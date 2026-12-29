@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingReportControlViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingReportFragmentViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnDiskService;
@@ -33,7 +34,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -67,7 +67,7 @@ import static org.mockito.Mockito.verify;
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class ReportActionSessionGuardUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mockitoCloseable;
 
@@ -84,9 +84,9 @@ class ReportActionSessionGuardUnitTest extends CarlosUnitTestBase {
         response = new MockHttpServletResponse();
         request.setMethod("POST");
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))

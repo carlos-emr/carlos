@@ -35,6 +35,10 @@ import java.io.IOException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.commn.model.EForm;
 import io.github.carlos_emr.carlos.eform.EFormNotice;
@@ -46,8 +50,8 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 
 import org.apache.commons.lang3.StringUtils;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
@@ -65,7 +69,8 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * {@code /demographic_no_not_provided} and {@code /demographic_no_invalid}, none of which was ever
  * mapped: the clinician landed on a bare 404 seconds after saving, which reads as a failed save.</p>
  */
-public class OpenEFormByName2Action extends ActionSupport {
+@PageController
+public class OpenEFormByName2Action extends PageSupport {
 
     /** Result that renders the {@link EFormNotice} page; see {@code struts-eform.xml}. */
     static final String NOTICE = "notice";
@@ -77,13 +82,17 @@ public class OpenEFormByName2Action extends ActionSupport {
     /** Says the form the clinician just saved is safe: this route is reached seconds after a save. */
     static final String ALREADY_SAVED_KEY = "eform.openByName.alreadySaved";
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
 
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
+    // The OSCAR 19 Rourke Baby Record opens the next well-baby form at the .do address.
+    @RequestMapping(path = {"/eform/efmOpenEformByName", "/eform/efmOpenEformByName.do"},
+            method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "notice", view = "/WEB-INF/jsp/eform/efmNotice.jsp")
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
     public String execute() throws IOException {
         String eform_name = request.getParameter("eform_name");

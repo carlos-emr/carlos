@@ -11,6 +11,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetUserCreatedDao;
 import io.github.carlos_emr.carlos.commn.dao.ValidationsDao;
 import io.github.carlos_emr.carlos.commn.model.FlowSheetUserCreated;
@@ -21,7 +22,6 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.ImportMeasur
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 import io.github.carlos_emr.carlos.test.xml.XmlGoldens;
 import java.util.Map;
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -77,14 +77,14 @@ class Flowsheet2ActionRuleSaveXmlIntegrationTest extends CarlosWebTestBase {
         addRequestParameters(Map.of("method", "saveFlowsheetItemWarning", "flowsheetId", "1",
                 "measurementType", "A1C", "strength", "warning", "condition", "monthrange",
                 "value", value, "message", "FAKE review A1C"));
-        assertThat(executeAction(new Flowsheet2Action())).isEqualTo(ActionSupport.NONE);
+        assertThat(executeAction(new Flowsheet2Action())).isEqualTo(PageSupport.NONE);
     }
 
     private void saveTarget(String type, String value) throws Exception {
         mockResponse.reset();
         addRequestParameters(Map.of("method", "saveFlowsheetItemTarget", "flowsheetId", "1",
                 "measurementType", "BP", "indicator", "HIGH", "type", type, "value", value));
-        assertThat(executeAction(new Flowsheet2Action())).isEqualTo(ActionSupport.NONE);
+        assertThat(executeAction(new Flowsheet2Action())).isEqualTo(PageSupport.NONE);
     }
 
     @Test

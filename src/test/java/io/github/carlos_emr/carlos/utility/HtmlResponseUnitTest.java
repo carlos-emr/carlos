@@ -27,7 +27,7 @@ import java.io.IOException;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 
-import org.apache.struts2.ActionSupport;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
@@ -285,7 +285,7 @@ class HtmlResponseUnitTest {
 
         String result = HtmlResponse.of(null, "<html><body>default</body></html>").writeTo(response);
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getContentType()).isEqualTo("text/html;charset=UTF-8");
         assertThat(response.getContentAsString()).isEqualTo("<html><body>default</body></html>");
     }
@@ -297,7 +297,7 @@ class HtmlResponseUnitTest {
 
         String result = HtmlResponse.of("text/html", (byte[]) null).writeTo(response);
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getContentType()).isEqualTo("text/html;charset=UTF-8");
         assertThat(response.getContentAsString()).isEmpty();
     }

@@ -23,9 +23,14 @@ package io.github.carlos_emr.carlos.documentManager.gate;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.documentManager.IncomingDocUtil;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Gates the incoming-document view and the PDF mutations its JSP dispatches.
@@ -34,6 +39,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  * incomingDocs.jsp repeats these checks because ManageDocument's nextIncomingDoc
  * result renders it without passing through this gate.
  */
+@PageController
 public final class ViewIncomingDocuments2Action extends ViewDocumentRead2Action {
     @Override
     protected String afterPrivilegeGranted(HttpServletRequest request, HttpServletResponse response,
@@ -54,5 +60,11 @@ public final class ViewIncomingDocuments2Action extends ViewDocumentRead2Action 
             return NONE;
         }
         return SUCCESS;
+    }
+
+    @RequestMapping(path = "/documentManager/ViewIncomingDocs", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/documentManager/incomingDocs.jsp")
+    public String viewIncomingDocs() throws Exception {
+        return execute();
     }
 }

@@ -21,6 +21,11 @@
  */
 package io.github.carlos_emr.carlos.programs.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.programs.service.ProgramReferralManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -28,9 +33,8 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 import java.io.IOException;
 import java.util.Locale;
@@ -41,7 +45,8 @@ import java.util.Set;
  *
  * @since 2026-12-13
  */
-public class ProgramWaitlist2Action extends ActionSupport {
+@PageController
+public class ProgramWaitlist2Action extends PageSupport {
 
     private static final long serialVersionUID = 1L;
     private static final Set<String> TRANSITION_METHODS = Set.of(
@@ -52,18 +57,27 @@ public class ProgramWaitlist2Action extends ActionSupport {
     private final ProgramReferralManager referralManager =
             SpringUtils.getBean(ProgramReferralManager.class);
 
+    @FormField
     private String method;
+    @FormField
     private Integer programId;
+    @FormField
     private String status;
+    @FormField
     private String assignedProviderNo;
+    @FormField
     private Integer referralId;
+    @FormField
     private boolean confirmOverCapacity;
+    @FormField
     private String outcomeNotes;
 
-    @Override
+    @RequestMapping(path = "/programs/ProgramWaitlist", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "list", view = "/WEB-INF/jsp/programs/programWaitlist.jsp")
+    @Outcome(name = "input", status = 400)
     public String execute() throws IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         String rawMethod = method != null ? method : request.getParameter("method");
@@ -107,37 +121,30 @@ public class ProgramWaitlist2Action extends ActionSupport {
         return "list";
     }
 
-    @StrutsParameter
     public void setMethod(String method) {
         this.method = method;
     }
 
-    @StrutsParameter
     public void setProgramId(Integer programId) {
         this.programId = programId;
     }
 
-    @StrutsParameter
     public void setStatus(String status) {
         this.status = status;
     }
 
-    @StrutsParameter
     public void setAssignedProviderNo(String assignedProviderNo) {
         this.assignedProviderNo = assignedProviderNo;
     }
 
-    @StrutsParameter
     public void setReferralId(Integer referralId) {
         this.referralId = referralId;
     }
 
-    @StrutsParameter
     public void setConfirmOverCapacity(boolean confirmOverCapacity) {
         this.confirmOverCapacity = confirmOverCapacity;
     }
 
-    @StrutsParameter
     public void setOutcomeNotes(String outcomeNotes) {
         this.outcomeNotes = outcomeNotes;
     }

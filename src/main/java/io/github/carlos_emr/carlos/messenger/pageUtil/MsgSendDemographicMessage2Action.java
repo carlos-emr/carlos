@@ -36,14 +36,18 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.providers.data.ProviderData;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Struts2 action for initiating a new message composition for a specific patient demographic.
@@ -71,16 +75,17 @@ import org.apache.struts2.ServletActionContext;
  * @see ProviderData
  * @see MsgCreateMessage2Action
  */
-public class MsgSendDemographicMessage2Action extends ActionSupport {
+@PageController
+public class MsgSendDemographicMessage2Action extends PageSupport {
     /**
      * HTTP request object for accessing session and parameters.
      */
-    HttpServletRequest request = ServletActionContext.getRequest();
+    HttpServletRequest request = CurrentRequest.getRequest();
     
     /**
      * HTTP response object, maintained for consistency but not actively used.
      */
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     /**
      * Security manager for enforcing write permissions on messaging operations.
@@ -125,6 +130,8 @@ public class MsgSendDemographicMessage2Action extends ActionSupport {
      * @throws ServletException if there's a servlet processing error
      * @throws SecurityException if user lacks write permissions for messaging
      */
+    @RequestMapping(path = "/messenger/SendDemoMessage", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/messenger/CreateMessage.jsp")
     public String execute() throws IOException, ServletException {
         // Get current provider number from session
         String provNo = (String) request.getSession().getAttribute("user");

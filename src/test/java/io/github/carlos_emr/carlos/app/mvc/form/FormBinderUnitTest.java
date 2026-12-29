@@ -81,9 +81,27 @@ class FormBinderUnitTest {
         }
 
         @Test
+        @DisplayName("should fail when there is neither a form object nor a way to store a new one")
+        void shouldThrow_whenFormObjectIsMissing() {
+            assertThatThrownBy(() -> FormBinder.bind(new NeverCreated(), request("reason.city", "FAKE City"), Locale.ENGLISH))
+                    .isInstanceOf(IllegalStateException.class).hasMessageContaining("getReason");
+        }
+
+        @Test
         @DisplayName("should fill in marked fields of a base class")
         void shouldFillInField_whenInherited() {
             assertThat(bind("base", "FAKE").getBase()).isEqualTo("FAKE");
+        }
+
+        @Test
+        @DisplayName("should fill in marked fields and setters of a base class that is not public")
+        void shouldFillInField_whenBaseClassIsHidden() {
+            Shown shown = new Shown();
+
+            FormBinder.bind(shown, request("field", "FAKE 1", "setter", "FAKE 2"), Locale.ENGLISH);
+
+            assertThat(shown.field).isEqualTo("FAKE 1");
+            assertThat(shown.stored).isEqualTo("FAKE 2");
         }
 
         @Test
@@ -178,7 +196,7 @@ class FormBinderUnitTest {
 
         @ParameterizedTest
         @ValueSource(classes = {NoSetter.class, FileField.class, ListField.class, LibraryObject.class,
-                NoConstructor.class, NeverCreated.class, TwoSetters.class})
+                NoConstructor.class, TwoSetters.class})
         @DisplayName("should refuse a mark a request cannot fill in")
         void shouldRefuseMark_whenNotFillable(Class<?> controller) {
             assertThatThrownBy(() -> FormShape.of(controller)).isInstanceOf(InvalidPageException.class)
@@ -220,6 +238,23 @@ class FormBinderUnitTest {
         public void setBase(String base) {
             this.base = base;
         }
+    }
+
+    abstract static class Hidden {
+        @FormField
+        String field;
+        String stored;
+
+        public void setField(String field) {
+            this.field = field;
+        }
+
+        public void setSetter(@FormField String value) {
+            this.stored = value;
+        }
+    }
+
+    public static class Shown extends Hidden {
     }
 
     public static class Visit extends Base {

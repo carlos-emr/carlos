@@ -23,6 +23,8 @@
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.app.mvc.BarePage;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdKeystoreAccess;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader;
@@ -32,6 +34,9 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Optional;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * {@code GET /oneId/jwks} — Read-only public client JWKS endpoint (mapped with
@@ -45,6 +50,7 @@ import java.util.Optional;
  *
  * @since 2026-12-05
  */
+@PageController
 public final class OneIdJwks2Action extends OneIdActionSupport {
 
     private static final long serialVersionUID = 1L;
@@ -80,8 +86,9 @@ public final class OneIdJwks2Action extends OneIdActionSupport {
     }
 
     // FindSecBugs XSS_SERVLET: response writes application/jwk-set+json serialized by Nimbus JWKSet.toString(true), never HTML.
+    @RequestMapping(path = "/oneId/jwks", method = {RequestMethod.GET, RequestMethod.POST})
+    @BarePage
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "writes application/jwk-set+json serialized strictly from public RSA key material")
-    @Override
     public String execute() throws Exception {
         HttpServletRequest req = request();
         HttpServletResponse resp = response();

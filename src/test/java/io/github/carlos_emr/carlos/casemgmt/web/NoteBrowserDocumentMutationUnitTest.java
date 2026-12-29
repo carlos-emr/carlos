@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.casemgmt.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
@@ -34,7 +35,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -56,7 +56,10 @@ import static org.mockito.Mockito.*;
 @Tag("caseManagement")
 class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    /** Where the browser is sent after a change; NoteBrowserDocumentMutationRoutesUnitTest follows it to the response. */
+    private static final String BROWSER = "redirect:/casemgmt/ViewNoteBrowser?demographic_no=1001";
+
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
     @Mock private SecurityInfoManager mockSecurityInfoManager;
@@ -107,9 +110,9 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
         mockRequest.setMethod("POST");
         mockRequest.setParameter("demographicNo", "1001");
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(mockResponse);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(jakarta.servlet.http.HttpServletRequest.class)))
@@ -230,13 +233,12 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo("success");
+        assertThat(result).isEqualTo(BROWSER + "&view=all&viewstatus=active&sortorder=Content");
         assertThat(action.deleted).containsExactly("42");
         assertThat(action.getDemographicNo()).isEqualTo("1001");
         assertThat(action.getView()).isEqualTo("all");
         assertThat(action.getViewstatus()).isEqualTo("active");
         assertThat(action.getSortorder()).isEqualTo("Content");
-        assertThat(action.getMutationErrorMessage()).isEmpty();
         assertThat(mockResponse.getRedirectedUrl()).isNull();
         verify(mockSecurityInfoManager).hasPrivilege(any(LoggedInInfo.class), eq("_eChart"), eq("w"), isNull());
         verify(mockSecurityInfoManager, never()).hasPrivilege(any(LoggedInInfo.class), eq("_eChart"), eq("r"), isNull());
@@ -249,10 +251,9 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
         action.fail = true;
         action.setDelDocumentNo("42");
 
-        assertThat(action.execute()).isEqualTo("success");
+        assertThat(action.execute()).isEqualTo(BROWSER + "&errorMessage=Document+update+failed.");
 
         assertThat(action.deleted).isEmpty();
-        assertThat(action.getMutationErrorMessage()).isEqualTo("Document update failed.");
     }
 
     @Test
@@ -293,9 +294,8 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
         TestUndeleteAction action = new TestUndeleteAction();
         action.setUndelDocumentNo("42");
 
-        assertThat(action.execute()).isEqualTo("success");
+        assertThat(action.execute()).isEqualTo(BROWSER);
         assertThat(action.undeleted).containsExactly("42");
-        assertThat(action.getMutationErrorMessage()).isEmpty();
         assertThat(mockResponse.getRedirectedUrl()).isNull();
     }
 
@@ -306,10 +306,9 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
         action.fail = true;
         action.setUndelDocumentNo("42");
 
-        assertThat(action.execute()).isEqualTo("success");
+        assertThat(action.execute()).isEqualTo(BROWSER + "&errorMessage=Document+update+failed.");
 
         assertThat(action.undeleted).isEmpty();
-        assertThat(action.getMutationErrorMessage()).isEqualTo("Document update failed.");
     }
 
     @ParameterizedTest
@@ -363,11 +362,10 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
         action.setRefileDocumentNo("42");
         action.setQueueId("7");
 
-        assertThat(action.execute()).isEqualTo("success");
+        assertThat(action.execute()).isEqualTo(BROWSER);
 
         assertThat(action.refiles).hasSize(1);
         assertThat(action.refiles.get(0)).containsExactly("42", "7");
-        assertThat(action.getMutationErrorMessage()).isEmpty();
         assertThat(mockResponse.getRedirectedUrl()).isNull();
     }
 
@@ -379,15 +377,14 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
         action.setRefileDocumentNo("42");
         action.setQueueId("7");
 
-        assertThat(action.execute()).isEqualTo("success");
+        assertThat(action.execute()).isEqualTo(BROWSER + "&errorMessage=Document+update+failed.");
 
         assertThat(action.refiles).isEmpty();
-        assertThat(action.getMutationErrorMessage()).isEqualTo("Document update failed.");
     }
 
     @Test
-    @DisplayName("should expose parameters for Struts redirect result")
-    void shouldExposeParameters_forStrutsRedirectResult() {
+    @DisplayName("should expose the parameters of the redirect address")
+    void shouldExposeParameters_ofTheRedirectAddress() {
         TestDeleteAction deleteAction = new TestDeleteAction();
         deleteAction.setDemographicNo("1001");
         deleteAction.setView("all");
@@ -414,7 +411,7 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = {"Delete", "Undelete", "Refile"})
-    @DisplayName("native mutations preserve their signed program through the actual Struts redirect")
+    @DisplayName("native mutations preserve their signed program through the actual redirect")
     void shouldPreserveOriginalProgram_whenAnotherWindowOpenedSamePatient(String operation) throws Exception {
         MockHttpSession session = new MockHttpSession();
         String original = programToken(session, "1001", "7");
@@ -425,14 +422,14 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("chartContext", original);
         AbstractNoteBrowserDocumentMutation2Action action = nativeAction(operation);
 
+        String outcome;
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
-            assertThat(action.execute()).isEqualTo("success");
+            outcome = action.execute();
             verifyMutation(documents, operation);
         }
 
-        assertThat(action.getChartContext()).isEqualTo(original).isNotEqualTo(later);
-        NoteBrowserDocumentMutationStrutsConfigUnitTest.executeRedirect(operation, action, mockRequest, mockResponse);
-        MockHttpServletRequest returned = returnedBrowser(session);
+        MockHttpServletRequest returned = returnedBrowser(outcome, session);
+        assertThat(original).isNotEqualTo(later);
         assertThat(returned.getParameterValues("chartContext")).containsExactly(original);
         assertThat(ChartProgramContext.resolve(returned)).isEqualTo("7");
         MockHttpServletRequest legacy = new MockHttpServletRequest();
@@ -447,13 +444,12 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
     void shouldPreserveLegacyRequests_withoutAddingBlankChartContext(String operation) throws Exception {
         AbstractNoteBrowserDocumentMutation2Action action = nativeAction(operation);
         mockRequest.setParameter("demographicNo", "1001");
+        String outcome;
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
-            assertThat(action.execute()).isEqualTo("success");
+            outcome = action.execute();
             verifyMutation(documents, operation);
         }
-        assertThat(action.getChartContext()).isNull();
-        NoteBrowserDocumentMutationStrutsConfigUnitTest.executeRedirect(operation, action, mockRequest, mockResponse);
-        MockHttpServletRequest returned = returnedBrowser(new MockHttpSession());
+        MockHttpServletRequest returned = returnedBrowser(outcome, new MockHttpSession());
         assertThat(returned.getParameterValues("chartContext")).isNull();
         assertThat(ChartProgramContext.token(returned)).isNull();
     }
@@ -526,9 +522,10 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
         return ChartProgramContext.token(chart);
     }
 
-    private MockHttpServletRequest returnedBrowser(MockHttpSession session) {
-        java.net.URI redirect = java.net.URI.create(mockResponse.getRedirectedUrl());
-        assertThat(redirect.getPath()).contains("casemgmt/ViewNoteBrowser");
+    /** What the browser asks for when it follows the redirect that an outcome names. */
+    private MockHttpServletRequest returnedBrowser(String outcome, MockHttpSession session) {
+        assertThat(outcome).startsWith(BROWSER);
+        java.net.URI redirect = java.net.URI.create(outcome.substring("redirect:".length()));
         MockHttpServletRequest returned = new MockHttpServletRequest();
         returned.setSession(session);
         for (String pair : redirect.getRawQuery().split("&")) {

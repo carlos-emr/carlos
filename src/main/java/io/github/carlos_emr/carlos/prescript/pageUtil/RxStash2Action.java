@@ -30,6 +30,11 @@
 
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
 
@@ -42,12 +47,12 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Moves the stash cursor and removes staged prescription cards from the Rx session.
@@ -59,15 +64,29 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
  *
  * @since 2004-02-05
  */
-public final class RxStash2Action extends ActionSupport {
+@PageController
+public final class RxStash2Action extends PageSupport {
 
     private static final String METHOD_DELETE_PRESCRIBE = "deletePrescribe";
     private static final String ACTION_DELETE = "delete";
 
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
+
+    @RequestMapping(path = {"/carlosrx/stash", "/carlosrx/rxStashDelete"},
+            method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/carlosrx/SearchDrug.jsp")
+    public String stash() throws IOException, ServletException {
+        return execute();
+    }
+
+    @RequestMapping(path = {"/rx/stash", "/rx/rxStashDelete"}, method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/rx/SearchDrug3.jsp")
+    public String rxStash() throws IOException, ServletException {
+        return execute();
+    }
 
     /**
      * Legacy stash dispatch. {@code action=edit} moves the cursor (read, falls back to the active patient);
@@ -290,14 +309,15 @@ public final class RxStash2Action extends ActionSupport {
         return false;
     }
 
+    @FormField
     private String action = null;
+    @FormField
     private int stashId = -1;
 
     public String getAction() {
         return this.action;
     }
 
-    @StrutsParameter
     public void setAction(String RHS) {
         this.action = RHS;
     }
@@ -306,7 +326,6 @@ public final class RxStash2Action extends ActionSupport {
         return this.stashId;
     }
 
-    @StrutsParameter
     public void setStashId(int RHS) {
         this.stashId = RHS;
     }

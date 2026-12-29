@@ -30,8 +30,10 @@
 
 package io.github.carlos_emr.carlos.messenger.pageUtil;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.MessagingManager;
 import io.github.carlos_emr.carlos.managers.MessengerDemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -55,6 +57,9 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Struts2 action for viewing individual messages with full details and attachments.
@@ -83,7 +88,8 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * @see MessengerDemographicManager
  * @see MsgDisplayMessage
  */
-public class MsgViewMessage2Action extends ActionSupport {
+@PageController
+public class MsgViewMessage2Action extends PageSupport {
 
     /**
      * Allowed values for the {@code orderBy} request parameter.
@@ -95,12 +101,12 @@ public class MsgViewMessage2Action extends ActionSupport {
     /**
      * HTTP request object for accessing parameters and session.
      */
-    HttpServletRequest request = ServletActionContext.getRequest();
+    HttpServletRequest request = CurrentRequest.getRequest();
     
     /**
      * HTTP response object used for redirecting to the view page.
      */
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     /**
      * Security manager for enforcing read permissions on messaging operations.
@@ -178,8 +184,9 @@ public class MsgViewMessage2Action extends ActionSupport {
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
+    @RequestMapping(path = "/messenger/ViewMessage", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/messenger/ViewMessage.jsp")
     @SuppressFBWarnings(value = {"IMPROPER_UNICODE", "UNVALIDATED_REDIRECT"}, justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
-    @Override
     public String execute() throws IOException, ServletException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null || loggedInInfo.getLoggedInProviderNo() == null) {

@@ -24,15 +24,20 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnPaymentViewModel;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnPaymentViewModelAssembler;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Conditional-POST gate for {@code billing/CA/ON/billingONPayment.jsp}. The
@@ -47,7 +52,8 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  *
  * @since 2026-04-13
  */
-public class BillingOnPayment2Action extends ActionSupport {
+@PageController
+public class BillingOnPayment2Action extends PageSupport {
 
     private final SecurityInfoManager securityInfoManager;
 
@@ -60,11 +66,12 @@ public class BillingOnPayment2Action extends ActionSupport {
     }
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
+    @RequestMapping(path = "/billing/CA/ON/BillingONPayment", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/billingONPayment.jsp")
     @SuppressFBWarnings(value = {"IMPROPER_UNICODE", "UNVALIDATED_REDIRECT"}, justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
-    @Override
     public String execute() throws Exception {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (loggedInInfo == null) {

@@ -35,6 +35,9 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.demographic.pageUtil.ReadHRMFile;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReport;
@@ -55,9 +58,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Base64;
 import java.util.List;
-import java.util.Optional;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.action.Action;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -72,7 +72,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 /**
  * Pure black-box characterization tests for Track 2 Batch 9b external contracts:
  * {@code hospitalReportManager/hrm}, {@code hospitalReportManager/HRMDownloadFile},
- * {@link ReadHRMFile}, and HRM Admin UI Struts wiring.
+ * {@link ReadHRMFile}, and HRM Admin UI page wiring.
  *
  * @since 2026-12-20
  */
@@ -81,8 +81,6 @@ import org.springframework.mock.web.MockHttpServletResponse;
 @DisplayName("Batch 9b HRM v4.3 Actions, Download, Export Reader and Admin UI Characterization")
 class Batch9bCharacterizationTest extends CarlosUnitTestBase {
 
-    private static final String STRUTS_DOCUMENT_XML = "struts-document.xml";
-    private static final String STRUTS_ADMIN_XML = "struts-admin.xml";
     private static final String HRM_ACTION = "hospitalReportManager/hrm";
     private static final String HRM_DOWNLOAD_ACTION = "hospitalReportManager/HRMDownloadFile";
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -94,7 +92,7 @@ class Batch9bCharacterizationTest extends CarlosUnitTestBase {
     private OscarLogDao oscarLogDao;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private LoggedInInfo loggedInInfo;
 
     @BeforeEach
@@ -120,9 +118,9 @@ class Batch9bCharacterizationTest extends CarlosUnitTestBase {
         loggedInInfo.setLoggedInProvider(provider);
         request.getSession(true).setAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY", loggedInInfo);
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
     }
 
     @AfterEach
@@ -132,24 +130,24 @@ class Batch9bCharacterizationTest extends CarlosUnitTestBase {
         }
     }
 
+    private String answer(String address) throws Exception {
+        return PageRoutes.of("/" + address).call(request, response);
+    }
+
     @Nested
     @DisplayName("hospitalReportManager/hrm endpoint contract")
     class HrmListAndCategoryContract {
 
         @Test
         void shouldWireCleanRoomAction_forHrmEndpoint() throws IOException {
-            Optional<String> actionClass = StrutsActionDispatchTestHarness.resolveActionClass(
-                    STRUTS_DOCUMENT_XML, HRM_ACTION);
-            assertThat(actionClass).isPresent();
-            assertThat(actionClass.get()).doesNotContain("CleanRoomPending");
+            assertThat(PageRoutes.of("/" + HRM_ACTION).controller()).doesNotContain("CleanRoomPending");
         }
 
         @Test
         void shouldReturn410Gone_forGetConfidentialityStatement() throws Exception {
             request.setMethod("GET");
             request.setParameter("method", "getConfidentialityStatement");
-            Action action = (Action) StrutsActionDispatchTestHarness.instantiateAction(STRUTS_DOCUMENT_XML, HRM_ACTION);
-            action.execute();
+            answer(HRM_ACTION);
             assertThat(response.getStatus()).isEqualTo(410);
         }
 
@@ -157,18 +155,14 @@ class Batch9bCharacterizationTest extends CarlosUnitTestBase {
         void shouldReturn405OnGetAnd410OnPost_forSaveConfidentialityStatement() throws Exception {
             request.setMethod("GET");
             request.setParameter("method", "saveConfidentialityStatement");
-            Action getAction = (Action) StrutsActionDispatchTestHarness.instantiateAction(
-                    STRUTS_DOCUMENT_XML, HRM_ACTION);
-            getAction.execute();
+            answer(HRM_ACTION);
             assertThat(response.getStatus()).isEqualTo(405);
             assertThat(response.getHeader("Allow")).contains("POST");
 
             response = new MockHttpServletResponse();
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
             request.setMethod("POST");
-            Action postAction = (Action) StrutsActionDispatchTestHarness.instantiateAction(
-                    STRUTS_DOCUMENT_XML, HRM_ACTION);
-            postAction.execute();
+            answer(HRM_ACTION);
             assertThat(response.getStatus()).isEqualTo(410);
         }
 
@@ -176,8 +170,7 @@ class Batch9bCharacterizationTest extends CarlosUnitTestBase {
         void shouldRejectGet_forSaveCategoryMutation() throws Exception {
             request.setMethod("GET");
             request.setParameter("method", "saveCategory");
-            Action action = (Action) StrutsActionDispatchTestHarness.instantiateAction(STRUTS_DOCUMENT_XML, HRM_ACTION);
-            action.execute();
+            answer(HRM_ACTION);
             assertThat(response.getStatus()).isEqualTo(405);
             assertThat(response.getHeader("Allow")).contains("POST");
         }
@@ -195,8 +188,7 @@ class Batch9bCharacterizationTest extends CarlosUnitTestBase {
             request.setMethod("GET");
             request.setParameter("method", "searchCategory");
             request.setParameter("query", "FAKE");
-            Action action = (Action) StrutsActionDispatchTestHarness.instantiateAction(STRUTS_DOCUMENT_XML, HRM_ACTION);
-            action.execute();
+            answer(HRM_ACTION);
 
             assertThat(response.getStatus()).isEqualTo(200);
             JsonNode root = JSON.readTree(response.getContentAsString());
@@ -213,13 +205,11 @@ class Batch9bCharacterizationTest extends CarlosUnitTestBase {
             request.setParameter("start", "0");
             request.setParameter("length", "10");
             request.setParameter("draw", "not-a-number");
-            Action badDrawAction = (Action) StrutsActionDispatchTestHarness.instantiateAction(
-                    STRUTS_DOCUMENT_XML, HRM_ACTION);
-            badDrawAction.execute();
+            answer(HRM_ACTION);
             assertThat(response.getStatus()).isEqualTo(400);
 
             response = new MockHttpServletResponse();
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
             request = new MockHttpServletRequest();
             request.setMethod("GET");
             request.getSession(true).setAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY", loggedInInfo);
@@ -228,7 +218,7 @@ class Batch9bCharacterizationTest extends CarlosUnitTestBase {
             request.setParameter("draw", "2");
             request.setParameter("order[0][column]", "99");
             request.setParameter("order[0][dir]", "asc");
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
 
             when(hrmDocumentDao.query(nullable(String.class), anyBoolean(), anyBoolean(), anyBoolean(),
                     anyInt(), anyInt(), nullable(String.class), nullable(String.class)))
@@ -237,9 +227,7 @@ class Batch9bCharacterizationTest extends CarlosUnitTestBase {
                     anyInt(), anyInt(), nullable(String.class), nullable(String.class)))
                     .thenReturn(0L);
 
-            Action unmappedOrderAction = (Action) StrutsActionDispatchTestHarness.instantiateAction(
-                    STRUTS_DOCUMENT_XML, HRM_ACTION);
-            unmappedOrderAction.execute();
+            answer(HRM_ACTION);
             assertThat(response.getStatus()).isEqualTo(200);
             JsonNode payload = JSON.readTree(response.getContentAsString());
             assertThat(payload.path("draw").asInt()).isEqualTo(2);
@@ -253,10 +241,7 @@ class Batch9bCharacterizationTest extends CarlosUnitTestBase {
 
         @Test
         void shouldWireCleanRoomAction_forDownloadEndpoint() throws IOException {
-            Optional<String> actionClass = StrutsActionDispatchTestHarness.resolveActionClass(
-                    STRUTS_DOCUMENT_XML, HRM_DOWNLOAD_ACTION);
-            assertThat(actionClass).isPresent();
-            assertThat(actionClass.get()).doesNotContain("CleanRoomPending");
+            assertThat(PageRoutes.of("/" + HRM_DOWNLOAD_ACTION).controller()).doesNotContain("CleanRoomPending");
         }
 
         @Test
@@ -264,19 +249,15 @@ class Batch9bCharacterizationTest extends CarlosUnitTestBase {
             when(securityInfoManager.hasPrivilege(any(), eq("_hrm"), eq("r"), nullable(String.class)))
                     .thenReturn(true);
 
-            Action missingAction = (Action) StrutsActionDispatchTestHarness.instantiateAction(
-                    STRUTS_DOCUMENT_XML, HRM_DOWNLOAD_ACTION);
-            missingAction.execute();
+            answer(HRM_DOWNLOAD_ACTION);
             assertThat(response.getStatus()).isEqualTo(400);
 
             response = new MockHttpServletResponse();
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
             request.setParameter("hash", "deadbeef000000000000000000000000");
             when(hrmDocumentDao.findByHash("deadbeef000000000000000000000000")).thenReturn(List.of());
 
-            Action missingDocAction = (Action) StrutsActionDispatchTestHarness.instantiateAction(
-                    STRUTS_DOCUMENT_XML, HRM_DOWNLOAD_ACTION);
-            missingDocAction.execute();
+            answer(HRM_DOWNLOAD_ACTION);
             assertThat(response.getStatus()).isEqualTo(404);
         }
 
@@ -314,9 +295,7 @@ class Batch9bCharacterizationTest extends CarlosUnitTestBase {
 
                 request.setParameter("hash", dupHash);
                 request.setParameter("disposition", "inline");
-                Action action = (Action) StrutsActionDispatchTestHarness.instantiateAction(
-                        STRUTS_DOCUMENT_XML, HRM_DOWNLOAD_ACTION);
-                action.execute();
+                answer(HRM_DOWNLOAD_ACTION);
 
                 assertThat(response.getStatus()).isEqualTo(200);
                 assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
@@ -396,11 +375,11 @@ class Batch9bCharacterizationTest extends CarlosUnitTestBase {
     }
 
     @Nested
-    @DisplayName("HRM Administration Struts route wiring")
+    @DisplayName("HRM Administration page addresses")
     class HrmAdminRoutesContract {
 
         @Test
-        void shouldWireHrmAdminRoutes_inStrutsAdminOrDocumentXml() throws IOException {
+        void shouldWireHrmAdminRoutes_forEveryAdministrationPage() {
             List<String> expectedRoutes = List.of(
                     "admin/ViewHrmConfig",
                     "admin/SaveHrmConfig",
@@ -408,13 +387,7 @@ class Batch9bCharacterizationTest extends CarlosUnitTestBase {
                     "admin/AcknowledgeHrmAlert",
                     "admin/ViewHrmCategories");
             for (String route : expectedRoutes) {
-                Optional<String> inAdmin = StrutsActionDispatchTestHarness.resolveActionClass(STRUTS_ADMIN_XML, route);
-                Optional<String> inDoc = StrutsActionDispatchTestHarness.resolveActionClass(STRUTS_DOCUMENT_XML, route);
-                Optional<String> resolved = inAdmin.isPresent() ? inAdmin : inDoc;
-                assertThat(resolved)
-                        .as("HRM admin route %s must be mapped in struts-admin.xml or struts-document.xml", route)
-                        .isPresent();
-                assertThat(resolved.get()).doesNotContain("CleanRoomPending");
+                assertThat(PageRoutes.of("/" + route).controller()).doesNotContain("CleanRoomPending");
             }
         }
     }

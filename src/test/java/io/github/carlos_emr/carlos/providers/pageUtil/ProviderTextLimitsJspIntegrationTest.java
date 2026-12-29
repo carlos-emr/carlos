@@ -23,7 +23,6 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
-import io.github.carlos_emr.carlos.test.web.StrutsRouteServlet;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.RefusalNotice;
 import io.github.carlos_emr.carlos.web.admin.ProviderPreferencesUIBean;
@@ -34,7 +33,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ResourceBundle;
-import org.apache.struts2.ServletActionContext;
 import org.jsoup.nodes.Document;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -46,7 +44,6 @@ import org.junit.jupiter.api.io.TempDir;
 /** What a provider sees after saving a text signature or a quick link that its column cannot hold. */
 @Tag("integration")
 class ProviderTextLimitsJspIntegrationTest {
-    private static final String SIGNATURE_ROUTE = "/WEB-INF/jsp/test-signature.jsp";
     private static final String LINK_ROUTE = "/WEB-INF/jsp/test-link.jsp";
     private static final String LINK_PAGE = "/WEB-INF/jsp/provider/providerPreferenceQuickLinksAction.jsp";
     private static final String LONGEST_ADDRESS = "https://example.invalid/" + "a".repeat(231);
@@ -69,15 +66,9 @@ class ProviderTextLimitsJspIntegrationTest {
         when(preferences.find("999997")).thenAnswer(call -> preference);
 
         server = JspRenderServer.builder(directory)
-                .jsp(StrutsRouteServlet.results("struts-provider.xml", "EnterSignature").values().toArray(String[]::new))
                 .jsp(LINK_PAGE)
-                .file(SIGNATURE_ROUTE, "<% pageContext.forward(\"/EnterSignature\"); %>")
                 .file(LINK_ROUTE, "<% pageContext.forward(\"/quickLink\"); %>")
-                .servlet("/EnterSignature", new StrutsRouteServlet("struts-provider.xml", "EnterSignature", () -> {
-                    ProEditSignature2Action action = new ProEditSignature2Action();
-                    action.setSignature(ServletActionContext.getRequest().getParameter("signature"));
-                    return action;
-                }))
+                .controller(ProEditSignature2Action.class, ProEditSignature2Action::new)
                 .servlet("/quickLink", new HttpServlet() {
                     @Override
                     protected void service(HttpServletRequest request, HttpServletResponse response)
@@ -132,7 +123,7 @@ class ProviderTextLimitsJspIntegrationTest {
     void shouldKeepTheTypedSignatureOnTheForm_whenItIsTooLong() throws Exception {
         String typed = "FAKE " + "s".repeat(251);
 
-        JspRenderServer.RenderedPage page = send(server.request(SIGNATURE_ROUTE).parameter("signature", typed));
+        JspRenderServer.RenderedPage page = send(server.open("/EnterSignature").parameter("signature", typed));
 
         assertThat(page.status()).isEqualTo(400);
         Document form = page.document();
@@ -147,7 +138,7 @@ class ProviderTextLimitsJspIntegrationTest {
     void shouldStoreTheWholeSignature_whenItFits() throws Exception {
         String typed = "FAKE " + "\uD83D\uDE00".repeat(250);
 
-        send(server.request(SIGNATURE_ROUTE).parameter("signature", typed)).assertOk();
+        send(server.open("/EnterSignature").parameter("signature", typed)).assertOk();
 
         assertThat(stored.getSignature()).isEqualTo(typed);
         verify(signatures).merge(stored);

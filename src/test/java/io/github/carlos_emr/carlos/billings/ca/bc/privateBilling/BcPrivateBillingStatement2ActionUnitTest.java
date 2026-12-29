@@ -36,6 +36,8 @@ import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingPreference;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingPreferencesDAO;
 import io.github.carlos_emr.carlos.clinic.ClinicData;
@@ -48,8 +50,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -79,7 +79,7 @@ class BcPrivateBillingStatement2ActionUnitTest extends CarlosUnitTestBase {
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private LoggedInInfo loggedInInfo;
-    private MockedStatic<ServletActionContext> servletContextMock;
+    private MockedStatic<CurrentRequest> servletContextMock;
     private MockedStatic<CarlosProperties> propsMock;
     private CarlosProperties carlosProperties;
     private BcPrivateBillingStatement2Action action;
@@ -99,9 +99,9 @@ class BcPrivateBillingStatement2ActionUnitTest extends CarlosUnitTestBase {
         loggedInInfo = new LoggedInInfo();
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
 
-        servletContextMock = mockStatic(ServletActionContext.class);
-        servletContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletContextMock = mockStatic(CurrentRequest.class);
+        servletContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
         carlosProperties = mock(CarlosProperties.class);
         propsMock = mockStatic(CarlosProperties.class);
@@ -143,7 +143,7 @@ class BcPrivateBillingStatement2ActionUnitTest extends CarlosUnitTestBase {
     void shouldReturn404_whenDeploymentProvinceIsNotBc() throws Exception {
         when(carlosProperties.getProperty("billregion", "")).thenReturn("ON");
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(404);
         verifyNoInteractions(statementRepository);
     }
@@ -172,7 +172,7 @@ class BcPrivateBillingStatement2ActionUnitTest extends CarlosUnitTestBase {
     void shouldReturn400_whenPreviewBillIdsMissingOrMalformed() throws Exception {
         request.setParameter("billIds", "not-json");
 
-        assertThat(action.preview()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.preview()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
     }
 

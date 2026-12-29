@@ -24,6 +24,8 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import java.util.List;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.BillingPaymentTypeDao;
 import io.github.carlos_emr.carlos.commn.model.BillingPaymentType;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -32,8 +34,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -64,7 +64,7 @@ import static org.mockito.Mockito.when;
 @Tag("billing")
 class PaymentType2ActionUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mockitoCloseable;
 
@@ -82,9 +82,9 @@ class PaymentType2ActionUnitTest extends CarlosUnitTestBase {
         mockResponse = new MockHttpServletResponse();
         mockRequest.setMethod("GET");
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(mockResponse);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -108,7 +108,7 @@ class PaymentType2ActionUnitTest extends CarlosUnitTestBase {
         when(mockDao.findAll()).thenReturn(List.of(cash));
 
         PaymentType2Action action = new PaymentType2Action(mockSecurityInfoManager, mockDao);
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
         @SuppressWarnings("unchecked")
         List<BillingPaymentType> list = (List<BillingPaymentType>) mockRequest.getAttribute("paymentTypeList");

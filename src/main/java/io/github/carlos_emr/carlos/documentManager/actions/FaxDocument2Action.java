@@ -23,6 +23,10 @@ package io.github.carlos_emr.carlos.documentManager.actions;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
@@ -37,8 +41,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -70,7 +74,8 @@ import java.nio.file.Paths;
  *
  * @since 2026-06
  */
-public class FaxDocument2Action extends ActionSupport {
+@PageController
+public class FaxDocument2Action extends PageSupport {
 
     private static final Logger logger = MiscUtils.getLogger();
 
@@ -103,10 +108,12 @@ public class FaxDocument2Action extends ActionSupport {
         this.faxManager = faxManager;
     }
 
-    @Override
+    @RequestMapping(path = "/documentManager/FaxDocument", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "noFax", view = "/WEB-INF/jsp/documentManager/faxNotAvailable.jsp")
+    @Outcome(name = "prepareFax", view = "/WEB-INF/jsp/eform/EFormFaxPreparation.jsp")
     public String execute() {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
 
         if (!"GET".equals(request.getMethod())) {
             // RFC 9110 requires Allow on a 405; without it a client cannot tell what to retry with.

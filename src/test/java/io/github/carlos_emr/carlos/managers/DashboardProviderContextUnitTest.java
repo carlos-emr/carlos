@@ -5,6 +5,8 @@
 package io.github.carlos_emr.carlos.managers;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.commn.dao.DashboardDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.dashboard.display.DisplayDashboard2Action;
 import io.github.carlos_emr.carlos.dashboard.display.DisplayDrilldown2Action;
@@ -12,16 +14,15 @@ import io.github.carlos_emr.carlos.dashboard.display.beans.DashboardBean;
 import io.github.carlos_emr.carlos.dashboard.display.beans.DrilldownBean;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import java.util.HashMap;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import org.apache.struts2.ActionContext;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.util.ReflectionTestUtils;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -36,12 +37,10 @@ class DashboardProviderContextUnitTest extends CarlosUnitTestBase {
     private LoggedInInfo actor;
     private SecurityInfoManager security;
     private ProviderDao providerDao;
-    private ActionContext originalContext;
     private void request(MockHttpServletRequest request) {
-        ActionContext.bind(ActionContext.of(new HashMap<>()).withServletRequest(request));
+        PageRequests.open(request, new MockHttpServletResponse());
     }
     @BeforeEach void prepare() {
-        originalContext = ActionContext.getContext();
         actor = mock(LoggedInInfo.class);
         when(actor.getLoggedInProviderNo()).thenReturn(LOGIN_PROVIDER);
         security = mock(SecurityInfoManager.class);
@@ -54,8 +53,8 @@ class DashboardProviderContextUnitTest extends CarlosUnitTestBase {
         ReflectionTestUtils.setField(manager, "securityInfoManager", security);
         manager.setProviderDao(providerDao);
     }
-    @AfterEach void restore() {
-        if (originalContext == null) ActionContext.clear(); else ActionContext.bind(originalContext);
+    @AfterEach void leaveThePageRequest() {
+        PageRequests.clear();
     }
     @Test void shouldKeepSelectionWithinEachRequest_whenTwoWindowsShareOneLogin() {
         var a = new MockHttpServletRequest(); var b = new MockHttpServletRequest();
@@ -79,12 +78,12 @@ class DashboardProviderContextUnitTest extends CarlosUnitTestBase {
             var a = workers.submit(() -> {
                 request(new MockHttpServletRequest());
                 try { manager.setRequestedProviderNo(actor, PROVIDER_A); ready.await(10, TimeUnit.SECONDS); return manager.getRequestedProviderNo(actor); }
-                finally { ActionContext.clear(); }
+                finally { PageRequests.clear(); }
             });
             var b = workers.submit(() -> {
                 request(new MockHttpServletRequest());
                 try { manager.setRequestedProviderNo(actor, PROVIDER_B); ready.await(10, TimeUnit.SECONDS); return manager.getRequestedProviderNo(actor); }
-                finally { ActionContext.clear(); }
+                finally { PageRequests.clear(); }
             });
             assertEquals(PROVIDER_A, a.get(15, TimeUnit.SECONDS));
             assertEquals(PROVIDER_B, b.get(15, TimeUnit.SECONDS));
@@ -97,9 +96,9 @@ class DashboardProviderContextUnitTest extends CarlosUnitTestBase {
         request(new MockHttpServletRequest()); assertNull(manager.getRequestedProviderNo(actor));
     }
     @Test void shouldKeepNoSelectionOutsideAnHttpRequest_withoutRetainingState() {
-        ActionContext.clear(); manager.setRequestedProviderNo(actor, PROVIDER_A);
+        PageRequests.clear(); manager.setRequestedProviderNo(actor, PROVIDER_A);
         assertNull(manager.getRequestedProviderNo(actor));
-        ActionContext.bind(ActionContext.of()); manager.setRequestedProviderNo(actor, PROVIDER_B);
+        PageRequests.clear(); manager.setRequestedProviderNo(actor, PROVIDER_B);
         assertNull(manager.getRequestedProviderNo(actor));
     }
     @Test void shouldIgnoreASelectionWithoutAnActor() {
@@ -172,7 +171,8 @@ class DashboardProviderContextUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = {"default", "blank", "chooser", "followup"})
-    void shouldKeepTheHeadingSeparateFromTheQueryOverride_whenOpeningDashboardAndDrilldown(String selection) {
+    void shouldKeepTheHeadingSeparateFromTheQueryOverride_whenOpeningDashboardAndDrilldown(String selection)
+            throws Exception {
         String provider = (selection.equals("default") || selection.equals("blank")) ? null : PROVIDER_A;
         Provider loggedInProvider = new Provider();
         loggedInProvider.setProviderNo(LOGIN_PROVIDER);
@@ -229,4 +229,23 @@ class DashboardProviderContextUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    /** The page of a dashboard that is not there used to fail; an empty dashboard would hide the wrong address. */
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"0", "4711"})
+    void shouldAnswerNotFound_whenDashboardDoesNotExist(String dashboardId) throws Exception {
+        when(security.hasPrivilege(actor, "_dashboardDisplay", SecurityInfoManager.READ, null)).thenReturn(true);
+        registerMock(SecurityInfoManager.class, security);
+        registerMock(ProviderManager2.class, mock(ProviderManager2.class));
+        registerMock(DashboardManager.class, manager);
+        ReflectionTestUtils.setField(manager, "dashboardDao", mock(DashboardDao.class));
+        var request = new MockHttpServletRequest();
+        request.setParameter("dashboardId", dashboardId);
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), actor);
+        var response = new MockHttpServletResponse();
+        PageRequests.open(request, response);
+        assertEquals("none", new DisplayDashboard2Action().execute());
+        assertEquals(404, response.getStatus());
+        assertNull(request.getAttribute("dashboard"));
+    }
 }

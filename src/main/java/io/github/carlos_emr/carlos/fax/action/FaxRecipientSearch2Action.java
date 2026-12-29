@@ -25,6 +25,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.dao.PharmacyInfoDao;
 import io.github.carlos_emr.carlos.commn.dao.ServiceSpecialistsDao;
@@ -38,8 +41,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 import java.util.List;
 
@@ -66,7 +69,8 @@ import java.util.List;
  *
  * @since 2026-06
  */
-public class FaxRecipientSearch2Action extends ActionSupport {
+@PageController
+public class FaxRecipientSearch2Action extends PageSupport {
 
     private static final Logger logger = MiscUtils.getLogger();
     private static final int MAX_RESULTS = 20;
@@ -88,14 +92,14 @@ public class FaxRecipientSearch2Action extends ActionSupport {
         this.providerDao = providerDao;
     }
 
-    @Override
+    @RequestMapping(path = "/fax/SearchFaxRecipient", method = {RequestMethod.GET, RequestMethod.POST})
     // Sonar flags the constant NONE return. That is the contract for a direct-response action:
     // this endpoint writes JSON itself, and any named result would resolve to a JSP forward that
     // corrupts the response body. Status codes carry the outcome instead.
     @SuppressWarnings("java:S3516") // direct-response action: NONE on every branch is mandatory
     public String execute() {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
 
         if (!"GET".equals(request.getMethod())) {
             response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);

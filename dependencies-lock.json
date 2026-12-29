@@ -891,7 +891,7 @@
     "groupId" : "ognl",
     "artifactId" : "ognl",
     "version" : "3.4.17",
-    "scope" : "compile",
+    "scope" : "test",
     "type" : "jar",
     "optional" : false,
     "integrity" : "sha512:9l10DhWJOkBPMcaqq+rYiyXccitN/IfuWqOkiWfuskNvu+EQff81hOCaHXljSkObIRUXZrygafGtfOuXlXAQTw=="
@@ -1103,22 +1103,6 @@
     "type" : "jar",
     "optional" : false,
     "integrity" : "sha512:R8qeXcORhVUgLXDB1sE1AWOLp2hFa2Ag/tq2b58YfbkDiXgNr8id5LPvpq4IjrdGGBNqoP6WFdzL3nl2EYa4fA=="
-  }, {
-    "groupId" : "org.apache.struts",
-    "artifactId" : "struts2-core",
-    "version" : "7.5.1",
-    "scope" : "compile",
-    "type" : "jar",
-    "optional" : false,
-    "integrity" : "sha512:rARK72h3cddx2AA81bXzLovCkng79/9LvBJhtrDUJn7XSuxS5K6eE4PRVRhY6X9LnfW950QuUM6If8WFLGoxvQ=="
-  }, {
-    "groupId" : "org.apache.struts",
-    "artifactId" : "struts2-spring-plugin",
-    "version" : "7.5.1",
-    "scope" : "compile",
-    "type" : "jar",
-    "optional" : false,
-    "integrity" : "sha512:6QUYYbQxxcjdFS3KOwL4yoRwPGr/FJZFCaYwZhOss6FBfToxiPokznq1wLAognOGya7hHygJsI9xEUHbF82X/g=="
   }, {
     "groupId" : "org.apache.tomcat.embed",
     "artifactId" : "tomcat-embed-core",
@@ -1721,14 +1705,6 @@
     "optional" : false,
     "integrity" : "sha512:ztth98mwc1bHGtlZqs7AzYR4Ire6s/Bnmsx02xP63mc5DNGthXj1y6gRnXsE9dETWqb8OsFNts/GqLumK4n4Rw=="
   }, {
-    "groupId" : "org.freemarker",
-    "artifactId" : "freemarker",
-    "version" : "2.3.35",
-    "scope" : "compile",
-    "type" : "jar",
-    "optional" : false,
-    "integrity" : "sha512:NwfTMVR3/0n0Cd7lrrYyjEJs3bVrnMluiNNm4pKw/klbXHxIk0CfBZwtLVGw73ROilEHptvShsXxhuvrx2fMKg=="
-  }, {
     "groupId" : "org.glassfish.external",
     "artifactId" : "management-api",
     "version" : "3.3.0",
@@ -1820,7 +1796,7 @@
     "groupId" : "org.javassist",
     "artifactId" : "javassist",
     "version" : "3.33.0-GA",
-    "scope" : "compile",
+    "scope" : "test",
     "type" : "jar",
     "optional" : false,
     "integrity" : "sha512:yiLunsyxDMYcL4P+M2+BTKlHMIHcdWItsgVBvg1wHh8cPZM8pDRpzqlT/2bjcxtJI/NUKjui46I30G7EdoRUbw=="
@@ -2344,14 +2320,6 @@
     "type" : "jar",
     "optional" : false,
     "integrity" : "sha512:aRjpV5sGchlC/c2R5AH1uZb7TqwTBW26/fWUZh81WjSHTrUmZ4S8LE+C35/dniGdcalvUpRaNU8BZl+F+BZrsw=="
-  }, {
-    "groupId" : "org.webjars",
-    "artifactId" : "webjars-locator-lite",
-    "version" : "1.1.5",
-    "scope" : "compile",
-    "type" : "jar",
-    "optional" : false,
-    "integrity" : "sha512:F3T9bNdlqGTLzChwY7R36thVP1S5OGXg/vsCPvyjG6Jte8iHfZ3JNINgCTIzB0b8hgw08wLzpmwh+P1UM0Lbug=="
   }, {
     "groupId" : "org.xerial",
     "artifactId" : "sqlite-jdbc",

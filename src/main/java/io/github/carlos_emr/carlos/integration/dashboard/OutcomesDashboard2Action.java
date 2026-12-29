@@ -30,6 +30,9 @@ package io.github.carlos_emr.carlos.integration.dashboard;
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.IndicatorTemplate;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -51,8 +54,8 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import org.w3c.dom.NodeList;
 
 /**
@@ -67,7 +70,8 @@ import org.w3c.dom.NodeList;
  *
  * @since 2016-09-01
  */
-public class OutcomesDashboard2Action extends ActionSupport {
+@PageController
+public class OutcomesDashboard2Action extends PageSupport {
 
     /** Maximum number of metric set names accepted per refresh request to bound outbound POST fan-out. */
     public static final int MAX_QUERY_LIST_SIZE = 50;
@@ -80,8 +84,8 @@ public class OutcomesDashboard2Action extends ActionSupport {
             .enable(com.fasterxml.jackson.core.StreamReadFeature.STRICT_DUPLICATE_DETECTION.mappedFeature())
             .enable(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
 
-    private HttpServletRequest request = ServletActionContext.getRequest();
-    private HttpServletResponse response = ServletActionContext.getResponse();
+    private HttpServletRequest request = CurrentRequest.getRequest();
+    private HttpServletResponse response = CurrentRequest.getResponse();
 
     private DashboardManager dashboardManager = SpringUtils.getBean(DashboardManager.class);
     private ProviderManager2 providerManager = SpringUtils.getBean(ProviderManager2.class);
@@ -94,7 +98,7 @@ public class OutcomesDashboard2Action extends ActionSupport {
      * @return {@link #NONE}; every outcome writes its JSON status body directly
      * @throws IOException if writing the response fails
      */
-    @Override
+    @RequestMapping(path = "/web/dashboard/OutcomesDashboard", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws IOException {
         return refreshIndicators();
     }

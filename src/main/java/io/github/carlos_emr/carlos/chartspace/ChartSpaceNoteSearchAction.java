@@ -22,6 +22,9 @@
 package io.github.carlos_emr.carlos.chartspace;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.web.CaseManagementView2Action;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -30,12 +33,9 @@ import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.config.ConfigurableBeanFactory;
-import org.springframework.context.annotation.Scope;
-import org.springframework.stereotype.Component;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 import java.io.IOException;
 import java.util.Optional;
@@ -55,11 +55,8 @@ import java.util.function.BiFunction;
  *
  * @since 2026-12-04
  */
-@Component(ChartSpaceNoteSearchAction.SPRING_BEAN_NAME)
-@Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
-public class ChartSpaceNoteSearchAction extends ActionSupport {
-
-    public static final String SPRING_BEAN_NAME = "chartSpaceNoteSearchAction";
+@PageController
+public class ChartSpaceNoteSearchAction extends PageSupport {
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
@@ -84,10 +81,10 @@ public class ChartSpaceNoteSearchAction extends ActionSupport {
         this.programs = programs;
     }
 
-    @Override
+    @RequestMapping(path = "/encounter/chartspace/noteSearch", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws Exception {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
 
         Optional<ChartSpaceRequestValidator.Validated> validated = validator.validatePostedRead(request, response);
         if (validated.isEmpty()) {

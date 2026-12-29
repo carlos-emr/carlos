@@ -5,14 +5,15 @@
 package io.github.carlos_emr.carlos.dxresearch.pageUtil;
 
 import java.lang.reflect.Field;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.dxresearch.bean.dxCodeSearchBeanHandler;
 import io.github.carlos_emr.carlos.dxresearch.bean.dxQuickListItemsHandler;
 import io.github.carlos_emr.carlos.dxresearch.util.dxResearchCodingSystem;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.parallel.Isolated;
 import org.junit.jupiter.api.parallel.Execution;
@@ -41,7 +42,7 @@ class DxResearchSiblingAuthorizationUnitTest extends CarlosUnitTestBase {
         return () -> field.set(null, previous);
     }
 
-    private ActionSupport action(boolean items) {
+    private PageSupport action(boolean items) {
         if (items) {
             var action = new dxResearchLoadQuickListItems2Action();
             action.setQuickListName("FAKE sibling");
@@ -59,15 +60,15 @@ class DxResearchSiblingAuthorizationUnitTest extends CarlosUnitTestBase {
         var response = new MockHttpServletResponse();
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
         request.setParameter("codeType", "icd9");
-        try (var servlet = mockStatic(ServletActionContext.class);
+        try (var servlet = mockStatic(CurrentRequest.class);
              var restoredSecurity = replaceSecurity(items, security);
              var searches = mockConstruction(dxCodeSearchBeanHandler.class);
              var lists = mockConstruction(dxQuickListItemsHandler.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             var action = action(items);
 
-            assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class)
+            assertThatThrownBy(() -> PageRequests.call(action, "execute")).isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_dxresearch)");
             verify(security).hasPrivilege(login, "_dxresearch", "r", null);
             assertThat(searches.constructed()).isEmpty();
@@ -88,14 +89,14 @@ class DxResearchSiblingAuthorizationUnitTest extends CarlosUnitTestBase {
         request.setParameter("codeType", "icd9");
         request.setParameter("xml_research1", "250.0");
         when(security.hasPrivilege(login, "_dxresearch", "r", null)).thenReturn(true);
-        try (var servlet = mockStatic(ServletActionContext.class);
+        try (var servlet = mockStatic(CurrentRequest.class);
              var restoredSecurity = replaceSecurity(items, security);
              var searches = mockConstruction(dxCodeSearchBeanHandler.class);
              var lists = mockConstruction(dxQuickListItemsHandler.class);
              var systems = mockConstruction(dxResearchCodingSystem.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
-            assertThat(action(items).execute()).isEqualTo(ActionSupport.SUCCESS);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
+            assertThat(PageRequests.call(action(items), "execute")).isEqualTo(PageSupport.SUCCESS);
             if (items) {
                 assertThat(lists.constructed()).hasSize(1);
                 assertThat(request.getSession().getAttribute("allQuickListItems")).isSameAs(lists.constructed().getFirst());

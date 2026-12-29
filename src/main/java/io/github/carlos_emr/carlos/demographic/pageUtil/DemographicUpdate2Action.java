@@ -22,6 +22,10 @@
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.phone.PhoneFormErrors;
 import io.github.carlos_emr.carlos.phone.PhoneFormResult;
 import io.github.carlos_emr.carlos.phone.PhoneFormValidator;
@@ -62,10 +66,10 @@ import io.github.carlos_emr.carlos.waitinglist.util.WLWaitingListUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 import java.io.IOException;
 import java.time.LocalDate;
@@ -97,7 +101,8 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  *
  * @since 2026-04-04
  */
-public class DemographicUpdate2Action extends ActionSupport {
+@PageController
+public class DemographicUpdate2Action extends PageSupport {
 
     // Omitted controls belong to another clinic configuration. Only an explicit blank clears a value.
     private static final Set<String> OPTIONAL_IDENTITY_FIELDS = Set.of(
@@ -140,8 +145,8 @@ public class DemographicUpdate2Action extends ActionSupport {
     private static final DateTimeFormatter STRICT_THREE_BOX_DATE =
             DateTimeFormatter.ofPattern("uuuu-M-d", Locale.ROOT).withResolverStyle(ResolverStyle.STRICT);
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private transient SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
@@ -163,7 +168,14 @@ public class DemographicUpdate2Action extends ActionSupport {
      * @throws SecurityException if the session is missing or the provider lacks
      *         {@code _demographic} write privilege
      */
-    @Override
+    @RequestMapping(path = "/demographic/DemographicUpdate", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "phoneError", forward = "/demographic/DemographicEdit")
+    @Outcome(view = "/WEB-INF/jsp/demographic/demographicupdatearecord.jsp")
+    @Outcome(name = "duplicate", view = "/WEB-INF/jsp/demographic/demographicupdatearecord.jsp")
+    @Outcome(name = "validationError", view = "/WEB-INF/jsp/demographic/demographicupdatearecord.jsp")
+    @Outcome(name = "conflict", view = "/WEB-INF/jsp/demographic/demographicUpdateConflict.jsp")
+    @Outcome(name = "methodNotAllowed", status = 405)
+    @Outcome(name = "error", view = "/WEB-INF/jsp/error/errorpage.jsp")
     public String execute() throws IOException {
         try {
             return updateRecord();

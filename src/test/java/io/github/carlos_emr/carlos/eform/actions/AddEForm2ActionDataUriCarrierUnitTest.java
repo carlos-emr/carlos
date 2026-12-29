@@ -38,8 +38,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.context.support.WebApplicationContextUtils;
 
-import org.apache.struts2.ServletActionContext;
-
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
 import io.github.carlos_emr.carlos.eform.EFormDataUriCarrier;
@@ -106,7 +105,7 @@ class AddEForm2ActionDataUriCarrierUnitTest extends CarlosUnitTestBase {
         return EFormDataUriCarrier.REFERENCE_PREFIX + NONCE + ":" + index;
     }
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private MockedStatic<EFormUtil> eFormUtilMock;
     private MockedStatic<EFormLoader> eFormLoaderMock;
@@ -139,9 +138,9 @@ class AddEForm2ActionDataUriCarrierUnitTest extends CarlosUnitTestBase {
         registerMock(EmailManager.class, mockEmailManager);        registerMock(DemographicManager.class, mockDemographicManager);
         registerMock(EFormRenderApprovalService.class, mockRenderApprovalService);
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(mockResponse);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -207,7 +206,7 @@ class AddEForm2ActionDataUriCarrierUnitTest extends CarlosUnitTestBase {
 
     private static final String REFUSAL = "The eForm was not saved: signature unreadable";
 
-    /** The action, with the localized refusal text resolvable outside a Struts request. */
+    /** The action, with the localized refusal text resolvable without the running application. */
     private AddEForm2Action refusingAction() {
         AddEForm2Action action = spy(new AddEForm2Action());
         doReturn(REFUSAL).when(action).getText("eform.submitDataUriRefused");
@@ -430,7 +429,7 @@ class AddEForm2ActionDataUriCarrierUnitTest extends CarlosUnitTestBase {
 
         mockRequest.setParameter("SignatureBox", ref(0));
         mockResponse = new MockHttpServletResponse();
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(mockResponse);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
         assertThat(new AddEForm2Action().execute()).isEqualTo("missingContent");
 
         verify(mockEformDataManager, times(1)).saveEformData(any(), any());

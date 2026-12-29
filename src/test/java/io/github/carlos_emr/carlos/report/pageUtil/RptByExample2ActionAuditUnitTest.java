@@ -32,6 +32,8 @@ import java.util.Properties;
 import java.util.regex.Pattern;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ReportByExamplesDao;
 import io.github.carlos_emr.carlos.commn.dao.ReportByExamplesFavoriteDao;
 import io.github.carlos_emr.carlos.commn.model.ReportByExamples;
@@ -46,8 +48,6 @@ import io.github.carlos_emr.carlos.report.data.RptByExampleData;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -87,7 +87,7 @@ class RptByExample2ActionAuditUnitTest extends CarlosUnitTestBase {
     private static final String SQL = "select demographic_no from demographic where last_name = 'FAKE-QBE-MARKER'";
     private static final String HASH = sha256(SQL);
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockHttpServletRequest request;
     private SecurityInfoManager securityInfoManager;
     private LoggedInInfo loggedInInfo;
@@ -106,9 +106,9 @@ class RptByExample2ActionAuditUnitTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest();
         request.setContextPath("/carlos");
         request.setMethod("POST");
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
 
         loggedInInfo = mock(LoggedInInfo.class);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
@@ -136,7 +136,7 @@ class RptByExample2ActionAuditUnitTest extends CarlosUnitTestBase {
     void shouldWriteOneSuccessRowWithTheQueryMetadataAndNoSqlText_whenTheQueryRuns() throws Exception {
         String result = runReturning(new RptByExampleData.QueryResult("<table></table>", 1, false, false, 23));
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("results")).isEqualTo("<table></table>");
         verify(reportByExamplesDao).persist(any(ReportByExamples.class));
         assertThat(theOneAuditRow()).isEqualTo(
@@ -179,7 +179,7 @@ class RptByExample2ActionAuditUnitTest extends CarlosUnitTestBase {
             String pageAttribute) throws Exception {
         String result = runThrowing(failure);
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute(pageAttribute)).isEqualTo(true);
         assertThat(request.getAttribute("results")).isNull();
         String data = theOneAuditRow();
@@ -211,7 +211,7 @@ class RptByExample2ActionAuditUnitTest extends CarlosUnitTestBase {
         RptByExample2Action action = new RptByExample2Action(securityInfoManager);
         action.setSql("   ");
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(request.getAttribute("queryValidationError")).isEqualTo(true);
         assertThat(theOneAuditRow()).isEqualTo(
@@ -225,7 +225,7 @@ class RptByExample2ActionAuditUnitTest extends CarlosUnitTestBase {
         action.setSql(SQL);
 
         try (MockedConstruction<RptByExampleData> reportData = mockConstruction(RptByExampleData.class)) {
-            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
             assertThat(reportData.constructed()).isEmpty();
         }
 
@@ -242,7 +242,7 @@ class RptByExample2ActionAuditUnitTest extends CarlosUnitTestBase {
         String result = runReturning(new RptByExampleData.QueryResult("<table></table>", 1, false, false, 23));
 
         // The query ran and its history was saved: an audit failure must not turn that into an error page.
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("results")).isEqualTo("<table></table>");
         assertThat(request.getAttribute("queryExecutionError")).isNull();
         assertThat(request.getAttribute("queryHistoryError")).isNull();
@@ -255,7 +255,7 @@ class RptByExample2ActionAuditUnitTest extends CarlosUnitTestBase {
         RptByExample2Action action = new RptByExample2Action(securityInfoManager);
 
         try (MockedConstruction<RptByExampleData> reportData = mockConstruction(RptByExampleData.class)) {
-            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         }
 
         logActionMock.verifyNoInteractions();

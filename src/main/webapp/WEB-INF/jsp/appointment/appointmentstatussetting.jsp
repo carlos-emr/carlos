@@ -46,7 +46,6 @@
 
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 
-<%@ taglib uri="/struts-tags" prefix="s" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 
@@ -92,8 +91,8 @@
     </tr>
 </table>
 
-<s:actionerror/>
-<s:actionmessage/>
+<carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
+<carlos:messages value="${actionMessages}" cssClass="actionMessage"/>
 
 
 <table class="borderAll" width="100%">

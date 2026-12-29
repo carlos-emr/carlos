@@ -27,25 +27,9 @@ record DispatchView(String location) implements OutcomeView {
 
     private static final Logger LOGGER = LogManager.getLogger(DispatchView.class);
 
-    /** The servlets that copy every request attribute into the data of a printed form. */
-    private static final String[] FORM_PRINTERS = {"/form/createpdf", "/eform/createpdf"};
-
     @Override
     public boolean handsOver() {
         return true;
-    }
-
-    /**
-     * Whether the target prints every request attribute it finds. Values published for pages must
-     * not reach it, or they would be printed on the form.
-     */
-    boolean printsRequestAttributes() {
-        for (String printer : FORM_PRINTERS) {
-            if (location.equals(printer) || location.startsWith(printer + "?")) {
-                return true;
-            }
-        }
-        return false;
     }
 
     @Override

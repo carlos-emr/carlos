@@ -1,11 +1,11 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.lab.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.lab.service.LabFilingService;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.List;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -22,13 +22,13 @@ class FileLabsOnBehalf2ActionUnitTest extends CarlosUnitTestBase {
     private final MockHttpServletResponse response = new MockHttpServletResponse();
     private final LabFilingService service = mock(LabFilingService.class);
     private final LoggedInInfo info = mock(LoggedInInfo.class);
-    private MockedStatic<ServletActionContext> servlet;
+    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> session;
     @BeforeEach void fixture() {
         registerMock(LabFilingService.class, service);
-        servlet = mockStatic(ServletActionContext.class);
-        servlet.when(ServletActionContext::getRequest).thenReturn(request);
-        servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        servlet = mockStatic(CurrentRequest.class);
+        servlet.when(CurrentRequest::getRequest).thenReturn(request);
+        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         session = mockStatic(LoggedInInfo.class);
         session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(info);
         request.setMethod("POST"); request.setParameter("labNo", "30"); request.setParameter("labType", "HL7");

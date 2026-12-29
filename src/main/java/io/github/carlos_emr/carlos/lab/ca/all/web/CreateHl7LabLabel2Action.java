@@ -23,6 +23,10 @@
  */
 package io.github.carlos_emr.carlos.lab.ca.all.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.lab.service.Hl7LabLabelService;
 import io.github.carlos_emr.carlos.lab.service.LabPatientAccess;
@@ -37,12 +41,9 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.Locale;
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.config.ConfigurableBeanFactory;
-import org.springframework.context.annotation.Scope;
-import org.springframework.stereotype.Component;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Struts 7 Pattern-2 prototype action serving {@code lab/CA/ALL/createLabLabel}.
@@ -54,12 +55,8 @@ import org.springframework.stereotype.Component;
  *
  * @since 2026-12-19
  */
-@Component(CreateHl7LabLabel2Action.SPRING_BEAN_NAME)
-@Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
-public class CreateHl7LabLabel2Action extends ActionSupport {
-
-    /** Spring prototype bean identifier for Struts dispatch. */
-    public static final String SPRING_BEAN_NAME = "createHl7LabLabel2Action";
+@PageController
+public class CreateHl7LabLabel2Action extends PageSupport {
 
     /** Struts result returned for non-AJAX requests forwarding to {@code labDisplay.jsp}. */
     public static final String COMPLETE = "complete";
@@ -107,10 +104,11 @@ public class CreateHl7LabLabel2Action extends ActionSupport {
      * @throws IOException if writing an HTTP error status fails
      * @throws SecurityException if {@code _lab} write privilege or patient-lock access is denied
      */
-    @Override
+    @RequestMapping(path = "/lab/CA/ALL/createLabLabel", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "complete", view = "/WEB-INF/jsp/lab/CA/ALL/labDisplay.jsp")
     public String execute() throws IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         // 1. Privilege check before any parameter parsing or DAO call.

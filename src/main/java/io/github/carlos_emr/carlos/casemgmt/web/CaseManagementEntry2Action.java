@@ -41,7 +41,6 @@ import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.commn.model.*;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.*;
-import org.apache.struts2.ActionSupport;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.module.SimpleModule;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -49,9 +48,6 @@ import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.math.NumberUtils;
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.action.SessionAware;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
@@ -59,6 +55,12 @@ import io.github.carlos_emr.carlos.appt.ApptStatusData;
 import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProviderManager;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementNoteProgramResolver;
 import io.github.carlos_emr.carlos.casemgmt.service.NoteLockLostException;
@@ -70,6 +72,8 @@ import io.github.carlos_emr.carlos.casemgmt.web.CaseManagementViewAction.IssueDi
 import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFormBean;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.context.support.WebApplicationContextUtils;
 import io.github.carlos_emr.CarlosProperties;
@@ -98,11 +102,12 @@ import java.util.regex.Pattern;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 // FindSecBugs DESERIALIZATION_GADGET: class-level heuristic triggered only because Struts ActionSupport implements Serializable, this action has a String 'method' field, and calls Spring BeanUtils.copyProperties on CaseManagementEntryFormBean; defines no readObject/readResolve/InvocationHandler and is never serialized.
+@PageController
 @SuppressFBWarnings(value = "DESERIALIZATION_GADGET", justification = "class-level heuristic triggered only because Struts ActionSupport implements Serializable, this action has a String 'method' field, and calls Spring BeanUtils.copyProperties on CaseManagementEntryFormBean; defines no readObject/readResolve/InvocationHandler and is never serialized")
-public class CaseManagementEntry2Action extends ActionSupport implements SessionAware {
+public class CaseManagementEntry2Action extends PageSupport {
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
     private static Logger logger = MiscUtils.getLogger();
 
     private transient CaseManagementNoteDAO caseManagementNoteDao;
@@ -222,6 +227,18 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
     public static final String DRAFT_ID_HEADER = "X-Carlos-Encounter-Draft-Id";
     private static final String AUTHORIZED_NOTE_PROGRAM = CaseManagementEntry2Action.class.getName() + ".authorizedNoteProgram";
 
+    @RequestMapping(path = "/CaseManagementEntry", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "setUpMainEncounterPage", view = "/WEB-INF/jsp/casemgmt/newEncounterLayout.jsp")
+    @Outcome(name = "view", view = "/WEB-INF/jsp/casemgmt/CaseManagementEntry.jsp")
+    @Outcome(name = "list", forward = "/CaseManagementView?method=view")
+    @Outcome(name = "IssueSearch", view = "/WEB-INF/jsp/casemgmt/IssueSearch.jsp")
+    @Outcome(name = "NoDemoERR", view = "/WEB-INF/jsp/casemgmt/noDemo.jsp")
+    @Outcome(name = "windowClose", view = "/WEB-INF/jsp/casemgmt/close.jsp")
+    @Outcome(name = "windowCloseError", view = "/WEB-INF/jsp/casemgmt/closeWithError.jsp")
+    @Outcome(name = "historyview", view = "/WEB-INF/jsp/casemgmt/historyview.jsp")
+    @Outcome(name = "showHistory", view = "/WEB-INF/jsp/casemgmt/showHistory.jsp")
+    @Outcome(name = "issueList_ajax", view = "/WEB-INF/jsp/casemgmt/noteIssueList.jsp")
+    @Outcome(name = "expired", view = "/WEB-INF/jsp/casemgmt/expired.jsp")
     public String execute() throws Exception {
         String operation = request.getParameter("method") != null ? request.getParameter("method")
                 : (String) request.getAttribute("method");
@@ -480,6 +497,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         } else if ("makeIssue".equals(method)) {
             return makeIssue();
         } else if ("issueAdd".equals(method)) {
+            tickPostedRows();
             return issueAdd();
         } else if ("changeDiagnosis".equals(method)) {
             return changeDiagnosis();
@@ -930,7 +948,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         synchronized (org.springframework.web.util.WebUtils.getSessionMutex(session)) {
             // An editor that holds no lock yet leaves the patient's cached lock to the window it belongs to.
             if (casemgmtNoteLock != null) session.setAttribute("casemgmtNoteLock" + demono, casemgmtNoteLock); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- publish this authorized editor's cache and form together
-            mySessionMap.put(frmName, cform);
+            session.setAttribute(frmName, cform);
         }
 
         String fwd, finalFwd = null;
@@ -1988,8 +2006,8 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
             return null;
         }
 
-        this.setReloadUrl("/CaseManagementView?" + reloadUrl);
-        return "listCPPNotes";
+        // The page sends the whole query it wants to see again, already encoded.
+        return REDIRECT + "/CaseManagementView?" + reloadUrl;
     }
 
     /** Publish persisted issue identities only after the CPP transaction has committed. */
@@ -3453,6 +3471,8 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         CaseManagementEntryFormBean sessionFrm = (CaseManagementEntryFormBean) session.getAttribute(sessionFrmName); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- FP (CWE-501): read of own-session form bean keyed by validated demographic scope
         sessionFrm.setNewIssueCheckList(issueList);
         sessionFrm.setShowList("true");
+        // The page draws the rows of this action, which took over those of the search before.
+        setNewIssueCheckList(issueList);
 
         if (request.getParameter("change_diagnosis") != null)
             request.setAttribute("change_diagnosis", request.getParameter("change_diagnosis"));
@@ -3495,6 +3515,14 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         sessionFrm.setNewIssueCheckList(caseIssueList);
 
         return issueAdd();
+    }
+
+    /** The issue search page sends the ticked rows by their position in the list of the last search. */
+    private void tickPostedRows() {
+        if (newIssueCheckList == null) return;
+        for (int row = 0; row < newIssueCheckList.length; row++) {
+            newIssueCheckList[row].setChecked(WebUtils.isChecked(request, "newIssueCheckList[" + row + "].checked"));
+        }
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
@@ -5103,7 +5131,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
     }
 
     protected WebApplicationContext getSpringContext() {
-        return WebApplicationContextUtils.getWebApplicationContext(ServletActionContext.getServletContext());
+        return WebApplicationContextUtils.getWebApplicationContext(CurrentRequest.getServletContext());
     }
 
     /* remove related issue list from note */
@@ -5244,19 +5272,12 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         }
     }
 
-    private Map<String, Object> mySessionMap;
-
-    @Override
-    public void withSession(Map<String, Object> session) {
-        this.mySessionMap = session;
-    }
-
     private boolean restoreFromSession() {
         String patient = null;
         if (request.getParameterValues("demographicNo") != null
                 || request.getParameterValues("demographic_no") != null) {
             try {
-                // Struts can join repeated String values with commas. Identity comes from
+                // The form binding joins repeated String values with commas. Identity comes from
                 // the raw request, using the same canonicalization as write authorization.
                 patient = EncounterPatientContext.requireDemographicNo(request);
             } catch (IllegalArgumentException invalidPatient) {
@@ -5274,9 +5295,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
             String sessionName = ChartProgramContext.formKey(request, patient);
             HttpSession session = request.getSession(false);
             CaseManagementEntryFormBean sessionFrm = null;
-            if (mySessionMap != null) {
-                sessionFrm = (CaseManagementEntryFormBean) mySessionMap.get(sessionName);
-            } else if (session != null) {
+            if (session != null) {
                 sessionFrm = (CaseManagementEntryFormBean) session.getAttribute(sessionName);
             }
             if (sessionFrm != null) {
@@ -5287,37 +5306,64 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         return true;
     }
 
+    @FormField
     private CaseManagementNote caseNote;
+    @FormField
     private CaseManagementCPP cpp;
+    @FormField
     private String demoNo;
+    @FormField
     private String noteId;
         private List<CheckBoxBean> issueCheckList;
     private CheckIssueBoxBean[] newIssueCheckList;
     private List newIssueList;
+    @FormField
     private String sign;
+    @FormField
     private String includeIssue;
+    @FormField
     private String method;
+    @FormField
     private String showList;
+    @FormField
     private String searString;
+    @FormField
     private String deleteId;
+    @FormField
     private String demographicNo;
+    @FormField
     private String providerNo;
+    @FormField
     private String programNo;
+    @FormField
     private String demoName;
+    @FormField
     private String caseNote_note;
+    @FormField
     private String caseNote_history;
+    @FormField
     private String chain;
+    @FormField
     private String appointmentNo;
+    @FormField
     private String appointmentDate;
+    @FormField
     private String startTime;
+    @FormField
     private String billRegion;
+    @FormField
     private String apptProvider;
+    @FormField
     private String providerview;
 
+    @FormField
     private String observation_date;
 
+    @FormField
     private boolean groupNote;
+    @FormField
     private String[] groupNoteClientIds;
+    @FormField
     private int groupNoteTotalAnonymous;
 
     private Integer hourOfEncounterTime;
@@ -5325,22 +5371,22 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
     private Integer hourOfEncTransportationTime;
     private Integer minuteOfEncTransportationTime;
 
+    @FormField
     private String reloadUrl;
 
     public String getObservation_date() {
         return this.observation_date;
     }
 
-    @StrutsParameter
     public void setObservation_date(String date) {
         this.observation_date = date;
     }
 
+    @PageAttribute
     public String getCaseNote_history() {
         return caseNote_history;
     }
 
-    @StrutsParameter
     public void setCaseNote_history(String caseNote_history) {
         this.caseNote_history = caseNote_history;
     }
@@ -5349,7 +5395,6 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         return deleteId;
     }
 
-    @StrutsParameter
     public void setDeleteId(String deleteId) {
         this.deleteId = deleteId;
     }
@@ -5358,17 +5403,14 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         return includeIssue;
     }
 
-    @StrutsParameter
     public void setIncludeIssue(String includeIssue) {
         this.includeIssue = includeIssue;
     }
 
-    @StrutsParameter(depth = 1)
     public List<CheckBoxBean> getIssueCheckList() {
         return issueCheckList;
     }
 
-    @StrutsParameter
     public void setIssueCheckList(List<CheckBoxBean> issueCheckList) {
         // Only set if it's a valid list with persisted objects (not from Struts parameter binding)
         // During parameter binding, Struts creates NEW unpersisted objects which causes errors
@@ -5391,27 +5433,23 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         return method;
     }
 
-    @StrutsParameter
     public void setMethod(String method) {
         this.method = method;
     }
 
-    @StrutsParameter(depth = 1)
+    @PageAttribute
     public CheckIssueBoxBean[] getNewIssueCheckList() {
         return newIssueCheckList;
     }
 
-    @StrutsParameter
     public void setNewIssueCheckList(CheckIssueBoxBean[] newIssueCheckList) {
         this.newIssueCheckList = newIssueCheckList;
     }
 
-    @StrutsParameter(depth = 1)
     public List getNewIssueList() {
         return newIssueList;
     }
 
-    @StrutsParameter
     public void setNewIssueList(List newIssueList) {
         this.newIssueList = newIssueList;
     }
@@ -5420,7 +5458,6 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         return noteId;
     }
 
-    @StrutsParameter
     public void setNoteId(String noteId) {
         this.noteId = noteId;
     }
@@ -5429,16 +5466,15 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         return searString;
     }
 
-    @StrutsParameter
     public void setSearString(String searString) {
         this.searString = searString;
     }
 
+    @PageAttribute
     public String getShowList() {
         return showList;
     }
 
-    @StrutsParameter
     public void setShowList(String showList) {
         this.showList = showList;
     }
@@ -5447,17 +5483,14 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         return sign;
     }
 
-    @StrutsParameter
     public void setSign(String sign) {
         this.sign = sign;
     }
 
-    @StrutsParameter(depth = 1)
     public CaseManagementNote getCaseNote() {
         return caseNote;
     }
 
-    @StrutsParameter
     public void setCaseNote(CaseManagementNote caseNote) {
         this.caseNote = caseNote;
     }
@@ -5466,16 +5499,15 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         return demoNo;
     }
 
-    @StrutsParameter
     public void setDemoNo(String demoNo) {
         this.demoNo = demoNo;
     }
 
+    @PageAttribute
     public String getDemographicNo() {
         return demographicNo;
     }
 
-    @StrutsParameter
     public void setDemographicNo(String demographicNo) {
         this.demographicNo = demographicNo;
     }
@@ -5484,7 +5516,6 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         return demoName;
     }
 
-    @StrutsParameter
     public void setDemoName(String demoName) {
         this.demoName = demoName;
     }
@@ -5493,7 +5524,6 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         return providerNo;
     }
 
-    @StrutsParameter
     public void setProviderNo(String providerNo) {
         this.providerNo = providerNo;
     }
@@ -5502,18 +5532,15 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         return programNo;
     }
 
-    @StrutsParameter
     public void setProgramNo(String programNo) {
         this.programNo = programNo;
     }
 
 
-    @StrutsParameter(depth = 1)
     public CaseManagementCPP getCpp() {
         return cpp;
     }
 
-    @StrutsParameter
     public void setCpp(CaseManagementCPP cpp) {
         this.cpp = cpp;
     }
@@ -5523,7 +5550,6 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         return caseNote_note;
     }
 
-    @StrutsParameter
     public void setCaseNote_note(String caseNote_note) {
 
         this.caseNote.setNote(caseNote_note);
@@ -5534,7 +5560,6 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         return chain;
     }
 
-    @StrutsParameter
     public void setChain(String chain) {
         this.chain = chain;
     }
@@ -5543,7 +5568,6 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         return appointmentNo;
     }
 
-    @StrutsParameter
     public void setAppointmentNo(String appointmentNo) {
         this.appointmentNo = appointmentNo;
     }
@@ -5552,7 +5576,6 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         return this.appointmentDate;
     }
 
-    @StrutsParameter
     public void setAppointmentDate(String appointmentDate) {
         this.appointmentDate = appointmentDate;
     }
@@ -5561,8 +5584,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         return this.startTime;
     }
 
-    @StrutsParameter
-    public void setStart_time(String startTime) {
+    public void setStart_time(@FormField String startTime) {
         this.startTime = startTime;
     }
 
@@ -5570,7 +5592,6 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         return this.billRegion;
     }
 
-    @StrutsParameter
     public void setBillRegion(String billRegion) {
         this.billRegion = billRegion;
     }
@@ -5579,7 +5600,6 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         return this.apptProvider;
     }
 
-    @StrutsParameter
     public void setApptProvider(String apptProvider) {
         this.apptProvider = apptProvider;
     }
@@ -5588,7 +5608,6 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         return this.providerview;
     }
 
-    @StrutsParameter
     public void setProviderview(String providerview) {
         this.providerview = providerview;
     }
@@ -5597,7 +5616,6 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         return groupNote;
     }
 
-    @StrutsParameter
     public void setGroupNote(boolean groupNote) {
         this.groupNote = groupNote;
     }
@@ -5606,7 +5624,6 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         return groupNoteClientIds;
     }
 
-    @StrutsParameter
     public void setGroupNoteClientIds(String[] groupNoteClientIds) {
         this.groupNoteClientIds = groupNoteClientIds;
     }
@@ -5615,7 +5632,6 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         return startTime;
     }
 
-    @StrutsParameter
     public void setStartTime(String startTime) {
         this.startTime = startTime;
     }
@@ -5624,7 +5640,6 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         return groupNoteTotalAnonymous;
     }
 
-    @StrutsParameter
     public void setGroupNoteTotalAnonymous(int groupNoteTotalAnonymous) {
         this.groupNoteTotalAnonymous = groupNoteTotalAnonymous;
     }
@@ -5671,7 +5686,6 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         return reloadUrl;
     }
 
-    @StrutsParameter
     public void setReloadUrl(String reloadUrl) {
         this.reloadUrl = reloadUrl;
     }

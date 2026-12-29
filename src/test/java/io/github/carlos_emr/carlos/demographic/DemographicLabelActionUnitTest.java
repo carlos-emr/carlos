@@ -29,6 +29,9 @@ import java.util.Map;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 import jakarta.servlet.http.HttpServletRequest;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
@@ -38,8 +41,6 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -66,8 +67,8 @@ class DemographicLabelActionUnitTest extends CarlosUnitTestBase {
         CHART(PrintDemoChartLabel2Action::new),
         CLIENT_LAB(PrintClientLabLabel2Action::new);
 
-        private final Supplier<ActionSupport> action;
-        Route(Supplier<ActionSupport> action) { this.action = action; }
+        private final Supplier<PageSupport> action;
+        Route(Supplier<PageSupport> action) { this.action = action; }
     }
 
     private MockHttpServletRequest request;
@@ -76,7 +77,7 @@ class DemographicLabelActionUnitTest extends CarlosUnitTestBase {
     private UserPropertyDAO preferences;
     private ProgramManager2 programs;
     private LoggedInInfo loggedInInfo;
-    private MockedStatic<ServletActionContext> servlet;
+    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> session;
     private MockedStatic<DemographicLabelPdf> pdf;
 
@@ -103,9 +104,9 @@ class DemographicLabelActionUnitTest extends CarlosUnitTestBase {
                     String patient = invocation.getArgument(3);
                     return patient == null || PatientRecordAccess.canonicalizePositiveDemographicNo(patient) != null;
                 });
-        servlet = mockStatic(ServletActionContext.class);
-        servlet.when(ServletActionContext::getRequest).thenReturn(request);
-        servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        servlet = mockStatic(CurrentRequest.class);
+        servlet.when(CurrentRequest::getRequest).thenReturn(request);
+        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         session = mockStatic(LoggedInInfo.class);
         session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -123,8 +124,8 @@ class DemographicLabelActionUnitTest extends CarlosUnitTestBase {
     void shouldRejectPatientDenial_beforeLoadingLabel(Route route) {
         when(security.hasPrivilege(loggedInInfo, "_demographic", "r", "12345"))
                 .thenReturn(false);
-        ActionSupport action = route.action.get();
-        assertThrows(SecurityException.class, action::execute);
+        PageSupport action = route.action.get();
+        assertThrows(SecurityException.class, () -> PageRequests.call(action, "execute"));
         assertNoLabelAccess();
     }
 
@@ -149,7 +150,7 @@ class DemographicLabelActionUnitTest extends CarlosUnitTestBase {
     void shouldReturnBadRequest_whenPatientIdInvalid(Route route, String id) throws Exception {
         if (id == null) request.removeParameter("demographic_no");
         else request.setParameter("demographic_no", id);
-        assertThat(route.action.get().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(PageRequests.call(route.action.get(), "execute")).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         // Only the chart-wide check ran: no patient, valid or aliased, was looked up.
         verify(security).hasPrivilege(loggedInInfo, "_demographic", "r", null);
@@ -168,8 +169,8 @@ class DemographicLabelActionUnitTest extends CarlosUnitTestBase {
         else request.setParameter("demographic_no", id);
         when(security.hasPrivilege(eq(loggedInInfo), eq("_demographic"), eq("r"), any()))
                 .thenReturn(false);
-        ActionSupport action = route.action.get();
-        assertThrows(SecurityException.class, action::execute);
+        PageSupport action = route.action.get();
+        assertThrows(SecurityException.class, () -> PageRequests.call(action, "execute"));
         assertThat(response.getErrorMessage()).isNull();
         assertNoLabelAccess();
     }
@@ -238,7 +239,7 @@ class DemographicLabelActionUnitTest extends CarlosUnitTestBase {
                     }
                     return null;
                 });
-        assertThat(route.action.get().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(PageRequests.call(route.action.get(), "execute")).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(200);
         pdf.verify(() -> DemographicLabelPdf.write(eq(response), anyMap(), any(), any()));
     }

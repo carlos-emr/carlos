@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.eform.actions;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.Prevention;
 import io.github.carlos_emr.carlos.managers.PreventionManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -29,8 +31,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.prevention.PreventionDateService;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -63,7 +63,7 @@ import static org.mockito.Mockito.*;
 @Tag("eform")
 class RtlPreventions2ActionTest extends CarlosUnitTestBase {
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
     @Mock
@@ -88,10 +88,10 @@ class RtlPreventions2ActionTest extends CarlosUnitTestBase {
         mockRequest = new MockHttpServletRequest();
         mockResponse = new MockHttpServletResponse();
 
-        // Mock ServletActionContext statics
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(mockResponse);
+        // Mock CurrentRequest statics
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
 
         // Mock LoggedInInfo.getLoggedInInfoFromSession()
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
@@ -108,7 +108,7 @@ class RtlPreventions2ActionTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_eform"), eq("r"), isNull()))
             .thenReturn(true);
 
-        // Create action (field initializers call ServletActionContext and SpringUtils)
+        // Create action (field initializers call CurrentRequest and SpringUtils)
         action = new RtlPreventions2Action();
     }
 
@@ -174,7 +174,7 @@ class RtlPreventions2ActionTest extends CarlosUnitTestBase {
 
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(400);
         }
 
@@ -195,7 +195,7 @@ class RtlPreventions2ActionTest extends CarlosUnitTestBase {
 
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(400);
         }
     }
@@ -407,14 +407,14 @@ class RtlPreventions2ActionTest extends CarlosUnitTestBase {
 
         @Test
         @DisplayName("Should return NONE result (writes directly to response)")
-        void shouldReturnNone_asStrutsResult() throws Exception {
+        void shouldReturnNone_afterWritingTheAnswer() throws Exception {
             mockRequest.setParameter("demographic_no", "123");
             when(mockPreventionManager.getPreventionsByDemographicNo(any(), eq(123)))
                 .thenReturn(new ArrayList<>());
 
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
         }
     }
 

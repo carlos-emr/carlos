@@ -126,7 +126,7 @@ path = [
   "test_convert_jrxml_v6_to_v7.py",
   "test_sonar_reliability_report.py",
   "test_sonar_scan_failure.py",
-  "validate_struts_actions.py",
+  "validate_page_routes.py",
   "verify-cds-export-source-catalogue.py",
 ]
 SPDX-FileCopyrightText = "2026 CARLOS Contributors"

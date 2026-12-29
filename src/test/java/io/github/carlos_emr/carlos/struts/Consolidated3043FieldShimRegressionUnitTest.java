@@ -22,13 +22,15 @@
  */
 package io.github.carlos_emr.carlos.struts;
 
+import io.github.carlos_emr.carlos.app.mvc.PageControllers;
 import io.github.carlos_emr.carlos.appt.status.service.AppointmentStatusMgr;
 import io.github.carlos_emr.carlos.appt.status.service.impl.AppointmentStatusMgrImpl;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.springframework.stereotype.Component;
-import org.springframework.stereotype.Controller;
+import org.springframework.beans.factory.config.ConfigurableBeanFactory;
+import org.springframework.context.annotation.Scope;
+import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.stereotype.Service;
 
 import java.io.Serializable;
@@ -264,21 +266,16 @@ class Consolidated3043FieldShimRegressionUnitTest {
         assertThat(AppointmentStatusMgrImpl.class.isAnnotationPresent(Service.class)).isTrue();
     }
 
+    /**
+     * These classes hold values of one request in fields. A controller that Spring built once for everybody would
+     * show one user the data of another.
+     */
     @Test
-    void shouldNotAnnotateClassMappedStrutsActions_withSpringComponent() throws Exception {
-        List<String> annotated = new ArrayList<>();
-        for (String className : MIGRATED_CLASS_NAMES) {
-            if (!className.endsWith("2Action")) {
-                continue;
-            }
-            Class<?> clazz = Class.forName(className);
-            if (clazz.isAnnotationPresent(Component.class)
-                    || clazz.isAnnotationPresent(Service.class)
-                    || clazz.isAnnotationPresent(Controller.class)) {
-                annotated.add(className);
-            }
+    void shouldBuildNewController_forEveryRequest() {
+        for (Class<?> controller : PageControllers.all()) {
+            assertThat(AnnotatedElementUtils.findMergedAnnotation(controller, Scope.class).scopeName())
+                    .as(controller.getName()).isEqualTo(ConfigurableBeanFactory.SCOPE_PROTOTYPE);
         }
-        assertThat(annotated).isEmpty();
     }
 
     private static boolean isInjectionConstructor(Constructor<?> constructor) {

@@ -24,6 +24,13 @@
 package io.github.carlos_emr.carlos.documentManager.actions;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
+import io.github.carlos_emr.carlos.app.mvc.upload.UploadReceiver;
+import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.commn.dao.ProviderInboxRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
@@ -43,12 +50,9 @@ import java.io.File;
 import java.io.IOException;
 import java.util.List;
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.action.UploadedFilesAware;
-import org.apache.struts2.dispatcher.multipart.UploadedFile;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Struts 7 action handling {@code documentManager/documentUpload} multipart uploads
@@ -56,7 +60,8 @@ import org.springframework.beans.factory.annotation.Autowired;
  *
  * @since 2026-12-19
  */
-public class DocumentIntakeUpload2Action extends ActionSupport implements UploadedFilesAware {
+@PageController
+public class DocumentIntakeUpload2Action extends PageSupport implements UploadReceiver {
 
     private static final String METHOD_EXECUTE_UPLOAD = "executeUpload";
     private static final String METHOD_SET_UPLOAD_DESTINATION = "setUploadDestination";
@@ -71,11 +76,17 @@ public class DocumentIntakeUpload2Action extends ActionSupport implements Upload
     private final transient DocumentUploadService documentUploadService;
     private final transient NioFileManager nioFileManager;
 
+    @FormField
     private String method;
+    @FormField
     private String destination;
+    @FormField
     private String queue;
+    @FormField
     private String destFolder;
+    @FormField
     private String provider;
+    @FormField
     private String source;
 
     private File filedata;
@@ -143,10 +154,11 @@ public class DocumentIntakeUpload2Action extends ActionSupport implements Upload
         }
     }
 
-    @Override
+    @RequestMapping(path = "/documentManager/documentUpload", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "input", view = "/WEB-INF/jsp/documentManager/uploadRejected.jsp")
     public String execute() throws IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
 
         try {
             if (!"POST".equalsIgnoreCase(request.getMethod())) {
@@ -288,7 +300,6 @@ public class DocumentIntakeUpload2Action extends ActionSupport implements Upload
      *
      * @param method operation identifier
      */
-    @StrutsParameter
     public void setMethod(String method) {
         this.method = method;
     }
@@ -298,7 +309,6 @@ public class DocumentIntakeUpload2Action extends ActionSupport implements Upload
      *
      * @param destination destination identifier
      */
-    @StrutsParameter
     public void setDestination(String destination) {
         this.destination = destination;
     }
@@ -308,7 +318,6 @@ public class DocumentIntakeUpload2Action extends ActionSupport implements Upload
      *
      * @param queue queue identifier string
      */
-    @StrutsParameter
     public void setQueue(String queue) {
         this.queue = queue;
     }
@@ -318,7 +327,6 @@ public class DocumentIntakeUpload2Action extends ActionSupport implements Upload
      *
      * @param destFolder folder name
      */
-    @StrutsParameter
     public void setDestFolder(String destFolder) {
         this.destFolder = destFolder;
     }
@@ -328,7 +336,6 @@ public class DocumentIntakeUpload2Action extends ActionSupport implements Upload
      *
      * @param provider provider number
      */
-    @StrutsParameter
     public void setProvider(String provider) {
         this.provider = provider;
     }
@@ -338,7 +345,6 @@ public class DocumentIntakeUpload2Action extends ActionSupport implements Upload
      *
      * @param source upload source label
      */
-    @StrutsParameter
     public void setSource(String source) {
         this.source = source;
     }

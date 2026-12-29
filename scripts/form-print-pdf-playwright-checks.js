@@ -400,7 +400,7 @@ async function main() {
     const failed = posts.filter((post) => post.status >= 400);
     assert(failed.length === 0,
       `Print answered HTTP ${(failed[0] || {}).status} instead of a PDF. A 500 is the submit token `
-      + 'resolving to "failure", a 404 is /form/createpdf being routed as a Struts action (issue #3735)');
+      + 'resolving to "failure", a 404 is /form/createpdf being looked up as a page instead of reaching its servlet (issue #3735)');
     const pdfs = posts.filter((post) => post.contentType.includes('application/pdf'));
     assert(pdfs.length > 0,
       `Print answered ${JSON.stringify(posts.map((post) => post.contentType))} rather than application/pdf; `

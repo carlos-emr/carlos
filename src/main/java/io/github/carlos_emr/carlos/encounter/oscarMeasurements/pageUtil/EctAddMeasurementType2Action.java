@@ -41,6 +41,11 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -52,9 +57,8 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.MeasurementT
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Struts2 action for adding a new custom measurement type to the system.
@@ -63,7 +67,8 @@ import org.apache.struts2.interceptor.parameter.StrutsParameter;
  *
  * @since 2004-02-23
  */
-public class EctAddMeasurementType2Action extends ActionSupport {
+@PageController
+public class EctAddMeasurementType2Action extends PageSupport {
     private static final int TYPE_COLUMN_MAX_LENGTH = 50;
 
     /**
@@ -76,7 +81,7 @@ public class EctAddMeasurementType2Action extends ActionSupport {
     private static final String ERRORS_MAXLENGTH = "errors.maxlength";
     private static final String ERRORS_REQUIRED = "errors.required";
 
-    HttpServletRequest request = ServletActionContext.getRequest();
+    HttpServletRequest request = CurrentRequest.getRequest();
 
 
     private MeasurementTypeDao dao = SpringUtils.getBean(MeasurementTypeDao.class);
@@ -84,13 +89,17 @@ public class EctAddMeasurementType2Action extends ActionSupport {
 
     // FindSecBugs IMPROPER_UNICODE: Locale.ROOT upper-casing gives the measurement type code one stored and looked-up
     // form; it is not a security or authorization decision, and only codes matching the ASCII-only pattern are stored.
+    @RequestMapping(path = "/encounter/oscarMeasurements/AddMeasurementType",
+            method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/encounter/oscarMeasurements/AddMeasurementType.jsp")
+    @Outcome(name = "failure", view = "/WEB-INF/jsp/encounter/oscarMeasurements/AddMeasurementType.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "Locale.ROOT upper-casing gives the measurement type code one stored and looked-up form; not a security or authorization decision")
     public String execute()
             throws ServletException, IOException {
         // Writes only from the form's POST: a link, image tag or prefetch must never change the
         // measurement configuration (issue #3335).
         if (!"POST".equals(request.getMethod())) {
-            HttpServletResponse response = ServletActionContext.getResponse();
+            HttpServletResponse response = CurrentRequest.getResponse();
             response.setHeader("Allow", "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
@@ -226,17 +235,21 @@ public class EctAddMeasurementType2Action extends ActionSupport {
     }
 
 
+    @FormField
     String type;
+    @FormField
     String typeDesc;
+    @FormField
     String typeDisplayName;
+    @FormField
     String measuringInstrc;
+    @FormField
     String validation;
 
     public String getType() {
         return this.type;
     }
 
-    @StrutsParameter
     public void setType(String type) {
         this.type = type;
     }
@@ -246,7 +259,6 @@ public class EctAddMeasurementType2Action extends ActionSupport {
         return this.typeDesc;
     }
 
-    @StrutsParameter
     public void setTypeDesc(String typeDesc) {
         this.typeDesc = typeDesc;
     }
@@ -255,7 +267,6 @@ public class EctAddMeasurementType2Action extends ActionSupport {
         return this.typeDisplayName;
     }
 
-    @StrutsParameter
     public void setTypeDisplayName(String typeDisplayName) {
         this.typeDisplayName = typeDisplayName;
     }
@@ -264,7 +275,6 @@ public class EctAddMeasurementType2Action extends ActionSupport {
         return this.measuringInstrc;
     }
 
-    @StrutsParameter
     public void setMeasuringInstrc(String measuringInstrc) {
         this.measuringInstrc = measuringInstrc;
     }
@@ -273,7 +283,6 @@ public class EctAddMeasurementType2Action extends ActionSupport {
         return this.validation;
     }
 
-    @StrutsParameter
     public void setValidation(String validation) {
         this.validation = validation;
     }

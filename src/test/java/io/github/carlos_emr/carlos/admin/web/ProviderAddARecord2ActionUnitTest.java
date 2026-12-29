@@ -22,9 +22,9 @@
  */
 package io.github.carlos_emr.carlos.admin.web;
 
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ProviderArchive;
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -33,14 +33,14 @@ import static org.mockito.Mockito.*;
 
 @Tag("unit")
 class ProviderAddARecord2ActionUnitTest extends ProviderRecordPhoneFormTestSupport {
-    @Override ActionSupport action() { return new ProviderAddARecord2Action(); }
+    @Override PageSupport action() { return new ProviderAddARecord2Action(); }
     @Override boolean creating() { return true; }
 
     @Test
     void shouldWriteNoContactField_whenNoneWasChanged() throws Exception {
         request.setParameter("phone", "");
         request.setParameter("xml_p_fax", "");
-        assertThat(submit()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(submit()).isEqualTo(PageSupport.SUCCESS);
         var saved = ArgumentCaptor.forClass(Provider.class);
         verify(providers).saveProvider(saved.capture());
         assertThat(saved.getValue().getPhone()).isNull();

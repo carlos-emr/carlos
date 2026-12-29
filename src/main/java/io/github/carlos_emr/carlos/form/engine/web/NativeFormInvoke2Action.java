@@ -19,6 +19,7 @@
  */
 package io.github.carlos_emr.carlos.form.engine.web;
 
+import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycle;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal;
 import io.github.carlos_emr.carlos.form.engine.operation.OperationResult;
@@ -27,7 +28,11 @@ import java.io.IOException;
 import java.util.Map;
 import java.util.Set;
 
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
 /** {@code form/nativeInvoke}: runs one operation that the behaviour file of the open form names. */
+@PageController
 public class NativeFormInvoke2Action extends FormRouteAction {
     private static final Set<String> FIELDS = Set.of("token", "receipt", "operation", "input");
 
@@ -50,5 +55,10 @@ public class NativeFormInvoke2Action extends FormRouteAction {
         OperationResult result = invoked.result();
         if (result.state() == OperationResult.State.DENIED) audit.write(call.user(), FormAudit.Event.REFUSED, call.address(), "operation");
         JsonReply.send(response, FormPageAssembler.result(result).put("renewed", invoked.isRenewed()));
+    }
+
+    @RequestMapping(path = "/form/nativeInvoke", method = {RequestMethod.GET, RequestMethod.POST})
+    public String nativeInvoke() throws IOException {
+        return execute();
     }
 }

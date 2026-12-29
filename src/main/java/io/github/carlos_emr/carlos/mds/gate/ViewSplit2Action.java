@@ -23,6 +23,10 @@
  */
 package io.github.carlos_emr.carlos.mds.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
 import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse;
@@ -35,9 +39,9 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * View gate and MVC ViewModel builder for {@code oscarMDS/Split.jsp}.
@@ -47,7 +51,8 @@ import org.springframework.beans.factory.annotation.Autowired;
  *
  * @since 2026-04-13
  */
-public final class ViewSplit2Action extends ActionSupport {
+@PageController
+public final class ViewSplit2Action extends PageSupport {
 
     /** Request attribute key carrying {@link SplitViewerViewModel}. */
     public static final String VIEW_MODEL_ATTRIBUTE = "splitViewModel";
@@ -76,9 +81,10 @@ public final class ViewSplit2Action extends ActionSupport {
         this(null, null);
     }
 
-    @Override
+    @RequestMapping(path = "/oscarMDS/ViewSplit", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/oscarMDS/Split.jsp")
     public String execute() {
-        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletRequest request = CurrentRequest.getRequest();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         SecurityInfoManager security = resolveSecurityInfoManager();
 
@@ -86,7 +92,7 @@ public final class ViewSplit2Action extends ActionSupport {
             throw new SecurityException("missing required sec object (_lab)");
         }
 
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletResponse response = CurrentRequest.getResponse();
         response.setHeader("Cache-Control", "no-store");
         int documentNo;
         try {

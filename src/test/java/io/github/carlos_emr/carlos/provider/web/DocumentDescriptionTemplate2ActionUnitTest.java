@@ -5,6 +5,8 @@
  */
 package io.github.carlos_emr.carlos.provider.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDescriptionTemplateDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.DocumentDescriptionTemplate;
@@ -16,8 +18,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -72,7 +72,7 @@ class DocumentDescriptionTemplate2ActionUnitTest {
     private DocumentDescriptionTemplateDao dao;
     private UserPropertyDAO userPropertyDAO;
     private LoggedInInfo user;
-    private MockedStatic<ServletActionContext> servletContext;
+    private MockedStatic<CurrentRequest> servletContext;
     private MockedStatic<LoggedInInfo> loggedInInfoStatic;
     private MockedStatic<LogAction> logAction;
 
@@ -86,9 +86,9 @@ class DocumentDescriptionTemplate2ActionUnitTest {
         user = mock(LoggedInInfo.class);
         when(user.getLoggedInProviderNo()).thenReturn(SELF);
 
-        servletContext = mockStatic(ServletActionContext.class);
-        servletContext.when(ServletActionContext::getRequest).thenReturn(request);
-        servletContext.when(ServletActionContext::getResponse).thenReturn(response);
+        servletContext = mockStatic(CurrentRequest.class);
+        servletContext.when(CurrentRequest::getRequest).thenReturn(request);
+        servletContext.when(CurrentRequest::getResponse).thenReturn(response);
         loggedInInfoStatic = mockStatic(LoggedInInfo.class);
         loggedInInfoStatic.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(user);
@@ -176,7 +176,7 @@ class DocumentDescriptionTemplate2ActionUnitTest {
             signInAsAdministrator();
             request.setMethod(httpMethod);
 
-            assertThat(run(actionMethod, "id", "7", "providerNo", "null")).isEqualTo(ActionSupport.NONE);
+            assertThat(run(actionMethod, "id", "7", "providerNo", "null")).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             assertThat(response.getHeader("Allow")).isEqualTo("POST");
             verifyNoInteractions(dao, userPropertyDAO);
@@ -187,7 +187,7 @@ class DocumentDescriptionTemplate2ActionUnitTest {
         void shouldAnswerBadRequest_forUnknownMethod() throws Exception {
             signInAsDoctor();
 
-            assertThat(run("dropEverything")).isEqualTo(ActionSupport.NONE);
+            assertThat(run("dropEverything")).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
             verifyNoInteractions(dao, userPropertyDAO);
         }
@@ -206,7 +206,7 @@ class DocumentDescriptionTemplate2ActionUnitTest {
 
             assertThat(run("getDocumentDescriptionFromDocType", "doctype", "lab",
                     "useDocumentDescriptionTemplateType", UserProperty.CLINIC, "providerNo", SELF))
-                    .isEqualTo(ActionSupport.NONE);
+                    .isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
             assertThat(response.getContentType()).startsWith("application/json");
             assertThat(response.getContentAsString()).contains("\"descriptionShortcut\":\"old\"");
@@ -284,7 +284,7 @@ class DocumentDescriptionTemplate2ActionUnitTest {
         void shouldAnswerNotFound_whenEntryMissing() throws Exception {
             signInAsDoctor();
 
-            assertThat(run("getDocumentDescriptionFromId", "id", "7")).isEqualTo(ActionSupport.NONE);
+            assertThat(run("getDocumentDescriptionFromId", "id", "7")).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
         }
 
@@ -294,7 +294,7 @@ class DocumentDescriptionTemplate2ActionUnitTest {
         void shouldAnswerBadRequest_whenIdMalformed(String id) throws Exception {
             signInAsDoctor();
 
-            assertThat(run("getDocumentDescriptionFromId", "id", id)).isEqualTo(ActionSupport.NONE);
+            assertThat(run("getDocumentDescriptionFromId", "id", id)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
             verifyNoInteractions(dao);
         }
@@ -383,7 +383,7 @@ class DocumentDescriptionTemplate2ActionUnitTest {
             signInAsDoctor();
 
             assertThat(run("addDocumentDescription", "providerNo", SELF, "doctype", docType,
-                    "description", description, "shortcut", shortcut)).isEqualTo(ActionSupport.NONE);
+                    "description", description, "shortcut", shortcut)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
             verify(dao, never()).persist(any());
         }

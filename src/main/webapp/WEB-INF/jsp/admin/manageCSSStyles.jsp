@@ -54,7 +54,7 @@
 
 <%@include file="/WEB-INF/jsp/casemgmt/taglibs.jsp" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%@ taglib prefix="s" uri="/struts-tags" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <fmt:setBundle basename="oscarResources"/>
 <c:set var="ctx" value="${pageContext.request.contextPath}" scope="request"/>
 <html>
@@ -278,9 +278,9 @@
 
 <h3><fmt:message key="admin.admin.manageCodeStyles"/></h3>
 
-<s:if test="hasActionErrors()">
-    <div class="alert alert-danger" role="alert"><s:actionerror escape="true"/></div>
-</s:if>
+<c:if test="${not empty actionErrors}">
+    <div class="alert alert-danger" role="alert"><carlos:messages value="${actionErrors}" cssClass="errorMessage"/></div>
+</c:if>
 
 <div class="container-fluid d-flex flex-wrap align-items-center gap-2">
 

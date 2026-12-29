@@ -27,13 +27,17 @@ import java.util.ResourceBundle;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.data.RptReportConfigData;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Gate and POST-only write action for {@code /report/ViewReportFormOrder}
@@ -41,7 +45,8 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  *
  * @since 2026-12-06
  */
-public final class ReportFormOrder2Action extends ActionSupport {
+@PageController
+public final class ReportFormOrder2Action extends PageSupport {
 
     private final SecurityInfoManager securityInfoManager =
             SpringUtils.getBean(SecurityInfoManager.class);
@@ -52,10 +57,11 @@ public final class ReportFormOrder2Action extends ActionSupport {
      * @return {@link #SUCCESS} to render {@code reportFormOrder.jsp}, or {@link #NONE} on HTTP error
      * @throws Exception if order persistence fails
      */
-    @Override
+    @RequestMapping(path = "/report/ViewReportFormOrder", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/report/reportFormOrder.jsp")
     public String execute() throws Exception {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
 
         String method = request.getMethod();
         boolean isGetOrHead = "GET".equals(method) || "HEAD".equals(method);

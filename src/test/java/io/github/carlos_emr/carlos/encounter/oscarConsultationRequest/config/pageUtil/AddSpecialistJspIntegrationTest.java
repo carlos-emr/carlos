@@ -5,6 +5,7 @@
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -13,8 +14,14 @@ import io.github.carlos_emr.carlos.commn.dao.DepartmentDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.commn.dao.InstitutionDao;
 import io.github.carlos_emr.carlos.commn.dao.InstitutitionDepartmentDao;
+import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
 import io.github.carlos_emr.carlos.commn.model.Department;
+import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
+import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.managers.ProfessionalSpecialistsManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import java.nio.file.Path;
 import java.util.List;
@@ -35,6 +42,7 @@ class AddSpecialistJspIntegrationTest {
     private static final String PAGE = "/WEB-INF/jsp/encounter/oscarConsultationRequest/config/AddSpecialist.jsp";
 
     private static final DepartmentDao DEPARTMENTS = mock(DepartmentDao.class);
+    private static final ProfessionalSpecialistDao SPECIALISTS = mock(ProfessionalSpecialistDao.class);
 
     @TempDir
     static Path directory;
@@ -45,9 +53,14 @@ class AddSpecialistJspIntegrationTest {
         Department unlinked = new Department();
         unlinked.setName("FAKE Unlisted Clinic");
         when(DEPARTMENTS.find(5)).thenReturn(unlinked);
+        SecurityInfoManager security = mock(SecurityInfoManager.class);
+        when(security.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
         server = JspRenderServer.builder(directory)
                 .jsp(PAGE)
-                .grantRole("admin", "x")
+                .controller(EctConAddSpecialist2Action.class, EctConAddSpecialist2Action::new)
+                .grantRole("admin", "x", security)
+                .bean(ProfessionalSpecialistDao.class, SPECIALISTS)
+                .bean(ProfessionalSpecialistsManager.class, mock(ProfessionalSpecialistsManager.class))
                 .bean(InstitutionDao.class, mock(InstitutionDao.class))
                 .bean(InstitutitionDepartmentDao.class, mock(InstitutitionDepartmentDao.class))
                 .bean(DepartmentDao.class, DEPARTMENTS)
@@ -85,7 +98,7 @@ class AddSpecialistJspIntegrationTest {
     @Test
     void shouldShowTheReasonAndKeepTheEntries_whenTheActionRefusesALongValue() throws Exception {
         Document html = page(request -> {
-            // What the action leaves: these set by it, the rest read from its getters by the Struts request.
+            // What the action leaves: attributes it sets itself, and its getters marked @PageAttribute.
             request.setAttribute("fName", "FAKE-First");
             request.setAttribute("lName", "FAKE-Last");
             request.setAttribute("actionErrors", List.of("FAKE reason <b>"));
@@ -105,6 +118,41 @@ class AddSpecialistJspIntegrationTest {
     void shouldAskForLettersAndDigits_whenTheReferralNumberIsRefused() throws Exception {
         assertThat(page(request -> request.setAttribute("refnoinvalid", true)).select(".text-danger").eachText())
                 .containsExactly("This referral number is invalid. Use letters and digits only");
+    }
+
+    /** The page gets the reason and every entry from the action that refused them. */
+    @Test
+    void shouldKeepEveryEntry_whenTheReferralNumberBelongsToSomebodyElse() throws Exception {
+        when(SPECIALISTS.getByReferralNo("90001")).thenReturn(new ProfessionalSpecialist());
+
+        Document page = server.open("/encounter/AddSpecialist").post()
+                .parameter("whichType", "1").parameter("specId", "").parameter("salutation", "")
+                .parameter("firstName", "FAKE \"First\"").parameter("lastName", "FAKE Last")
+                .parameter("proLetters", "FAKE MD").parameter("address", "1 FAKE <Road>")
+                .parameter("annotation", "FAKE note").parameter("phone", "604-555-0100").parameter("fax", "604-555-0101")
+                .parameter("website", "fake.example").parameter("email", "fake@example.com")
+                .parameter("privatePhoneNumber", "604-555-0102").parameter("cellPhoneNumber", "604-555-0103")
+                .parameter("pagerNumber", "604-555-0104").parameter("hideFromView", "true").parameter("eformId", "0")
+                .parameter("referralNo", "90001").parameter("institution", "3").parameter("department", "5")
+                .render(request -> {
+                    signIn(request);
+                    LoggedInInfo login = new LoggedInInfo();
+                    login.setLoggedInProvider(new Provider("999998"));
+                    LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
+                }).assertOk().document();
+
+        assertThat(page.select(".text-danger").eachText()).hasSize(1);
+        assertThat(page.select("input[name=firstName], input[name=lastName], input[name=proLetters]").eachAttr("value"))
+                .containsExactly("FAKE \"First\"", "FAKE Last", "FAKE MD");
+        assertThat(page.select("textarea").eachText()).containsExactly("1 FAKE <Road>", "FAKE note");
+        assertThat(page.select("#phone, #fax, #website, #email, #referralNo").eachAttr("value")).containsExactly(
+                "604-555-0100", "604-555-0101", "fake.example", "fake@example.com", "90001");
+        assertThat(page.select("#privatePhoneNumber, #cellPhoneNumber, #pagerNumber").eachAttr("value"))
+                .containsExactlyInAnyOrder("604-555-0102", "604-555-0103", "604-555-0104");
+        assertThat(page.select("#hideFromView option[selected]").eachAttr("value")).containsExactly("true");
+        assertThat(page.select("form script").html()).contains("department.value = '5'");
+        assertThat(page.select("input[name=whichType]").val()).isEqualTo("1");
+        assertThat(page.select(".alert-success")).isEmpty();
     }
 
     /** Without an option of its own the stored department could be neither seen nor posted. */

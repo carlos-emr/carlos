@@ -40,7 +40,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -50,6 +49,7 @@ import org.mockito.MockedStatic;
 
 import cds.OmdCdsDocument;
 import cds.ReportsDocument.Reports;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.utility.LegacyXmlBeans;
 
 /**
@@ -91,7 +91,7 @@ class DemographicExportAction42ActionHrmReportUnitTest extends DemographicExport
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         verify(response).setHeader("X-Export-Status", "success");
         Map<String, byte[]> archive = streamedArchive();
         List<Exported> ann = reports(archive, patientXml(101, "FAKE-Ann"));
@@ -127,7 +127,7 @@ class DemographicExportAction42ActionHrmReportUnitTest extends DemographicExport
         byte[] media = bytes(6, 50_001);
         hrmDocument(101, 31, "hrm31.xml", media, "FAKE consult note été");
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
         Map<String, byte[]> archive = streamedArchive();
         assertThat(reports(archive, patientXml(101, "FAKE-Ann"))).containsExactly(
@@ -152,7 +152,7 @@ class DemographicExportAction42ActionHrmReportUnitTest extends DemographicExport
         hrmDocument(101, 32, "hrm32.xml", good);
         hrmDocument(102, 41, "hrm41.xml", good);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
         Map<String, byte[]> archive = streamedArchive();
         // It used to count as a file with no reports: left out without a word.
@@ -188,7 +188,7 @@ class DemographicExportAction42ActionHrmReportUnitTest extends DemographicExport
             result = action.execute();
         }
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         Map<String, byte[]> archive = streamedArchive();
         // No empty report stands in for the one that was not exported.
         assertThat(reports(archive, patientXml(101, "FAKE-Ann")))

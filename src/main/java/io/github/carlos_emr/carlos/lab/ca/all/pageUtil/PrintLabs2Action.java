@@ -44,8 +44,14 @@ import java.io.IOException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.lab.service.LabPatientAccess;
@@ -61,17 +67,18 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
 /**
  * @author wrighd
  */
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 
-public class PrintLabs2Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+@PageController
+public class PrintLabs2Action extends PageSupport {
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
 
     Logger logger = MiscUtils.getLogger();
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
+    @RequestMapping(path = "/lab/CA/ALL/PrintPDF", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "error", view = "/WEB-INF/jsp/lab/CA/ALL/labDisplay.jsp", onFailure = true)
     public String execute() {
 
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_lab", "r", null)) {

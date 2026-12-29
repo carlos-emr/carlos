@@ -22,6 +22,9 @@
  */
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao;
 import io.github.carlos_emr.carlos.commn.dao.RecycleBinDao;
@@ -34,9 +37,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.spring.StrutsSpringObjectFactory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -47,6 +47,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.mock.web.MockServletContext;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.AbstractPlatformTransactionManager;
@@ -142,10 +143,10 @@ class DemographicMergeRecord2ActionMergeUnitTest extends CarlosUnitTestBase {
     }
 
     private String execute() {
-        try (var servlet = org.mockito.Mockito.mockStatic(ServletActionContext.class);
+        try (var servlet = org.mockito.Mockito.mockStatic(CurrentRequest.class);
              var loggedIn = org.mockito.Mockito.mockStatic(LoggedInInfo.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(info);
             return new DemographicMergeRecord2Action(security, demographicDao, transactions).execute();
         }
@@ -164,7 +165,7 @@ class DemographicMergeRecord2ActionMergeUnitTest extends CarlosUnitTestBase {
             request.setParameter("records", "10", "11");
         }
 
-        assertThat(execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(security, demographicDao, dao, privilegeDao, recycleBinDao);
@@ -216,20 +217,19 @@ class DemographicMergeRecord2ActionMergeUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldBuildFreshInjectedActions_throughTheStrutsSpringFactory() throws Exception {
-        try (var context = new AnnotationConfigApplicationContext()) {
-            context.registerBean(SecurityInfoManager.class, () -> security);
-            context.registerBean(DemographicDao.class, () -> demographicDao);
-            context.registerBean(PlatformTransactionManager.class, () -> transactions);
-            context.register(DemographicMergeRecord2Action.class);
-            context.refresh();
-            var factory = new StrutsSpringObjectFactory();
-            factory.setApplicationContext(context);
+    void shouldBuildFreshInjectedActions_forEveryRequest() {
+        try (var root = new AnnotationConfigApplicationContext()) {
+            root.registerBean(SecurityInfoManager.class, () -> security);
+            root.registerBean(DemographicDao.class, () -> demographicDao);
+            root.registerBean(PlatformTransactionManager.class, () -> transactions);
+            root.refresh();
+            try (var pages = PageServletFixture.createContext(new MockServletContext(), root,
+                    List.of(DemographicMergeRecord2Action.class))) {
+                Object first = pages.getBean(DemographicMergeRecord2Action.class);
 
-            Object first = factory.buildBean(DemographicMergeRecord2Action.SPRING_BEAN_NAME, Map.of(), false);
-            Object second = factory.buildBean(DemographicMergeRecord2Action.SPRING_BEAN_NAME, Map.of(), false);
-
-            assertThat(first).isInstanceOf(DemographicMergeRecord2Action.class).isNotSameAs(second);
+                assertThat(first).hasNoNullFieldsOrPropertiesExcept("messages")
+                        .isNotSameAs(pages.getBean(DemographicMergeRecord2Action.class));
+            }
         }
     }
 

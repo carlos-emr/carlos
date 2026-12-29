@@ -22,17 +22,17 @@
 package io.github.carlos_emr.carlos.chartspace;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.EForm;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.config.ConfigurableBeanFactory;
-import org.springframework.context.annotation.Scope;
-import org.springframework.stereotype.Component;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -50,11 +50,8 @@ import java.util.List;
  *
  * @since 2026-12-03
  */
-@Component(ChartSpaceWidgetOptionsAction.SPRING_BEAN_NAME)
-@Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
-public class ChartSpaceWidgetOptionsAction extends ActionSupport {
-
-    public static final String SPRING_BEAN_NAME = "chartSpaceWidgetOptionsAction";
+@PageController
+public class ChartSpaceWidgetOptionsAction extends PageSupport {
 
     /** Measurement codes are strings and form IDs are integers on the wire. */
     private record OptionDto<T>(T value, String label) { }
@@ -73,10 +70,10 @@ public class ChartSpaceWidgetOptionsAction extends ActionSupport {
         this.links = links;
     }
 
-    @Override
+    @RequestMapping(path = "/encounter/chartspace/widgetOptions", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         // HTTP method names are case-sensitive tokens (RFC 9110), so an exact match is the right test.
         if (!"GET".equals(request.getMethod()) && !"HEAD".equals(request.getMethod())) {
             response.setHeader("Allow", "GET, HEAD");

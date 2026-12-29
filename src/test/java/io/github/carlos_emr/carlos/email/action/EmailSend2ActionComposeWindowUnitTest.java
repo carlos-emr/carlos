@@ -17,7 +17,6 @@
  */
 package io.github.carlos_emr.carlos.email.action;
 
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -36,6 +35,7 @@ import java.util.Map;
 
 import org.mockito.ArgumentCaptor;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.model.EmailAttachment;
 import io.github.carlos_emr.carlos.commn.model.EmailLog;
 import io.github.carlos_emr.carlos.commn.model.EmailLog.EmailStatus;
@@ -74,7 +74,7 @@ import static org.mockito.Mockito.when;
 @DisplayName("EmailSend2Action compose windows and staged attachments")
 class EmailSend2ActionComposeWindowUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private EmailManager emailManager;
     private io.github.carlos_emr.carlos.managers.EmailComposeManager compose;
     private EformDataManager eformDataManager;
@@ -101,10 +101,10 @@ class EmailSend2ActionComposeWindowUnitTest extends CarlosUnitTestBase {
         sent.setStatus(EmailStatus.SUCCESS);
         when(emailManager.sendEmail(any(), any())).thenReturn(sent);
         when(ownership.allBelongToDemographic(anyMap(), any())).thenReturn(true);
-        // EmailSend2Action reads request/response from ServletActionContext in field initializers
+        // EmailSend2Action reads request/response from CurrentRequest in field initializers
         // (evaluated at construction), so mock the static to keep `new EmailSend2Action()` from
         // NPEing before each test assigns action.request/response explicitly.
-        servletActionContextMock = mockStatic(ServletActionContext.class);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
     }
 
     @AfterEach

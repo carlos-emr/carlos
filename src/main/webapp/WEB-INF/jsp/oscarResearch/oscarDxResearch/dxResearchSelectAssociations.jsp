@@ -46,7 +46,6 @@
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 
-<%@ taglib prefix="s" uri="/struts-tags" %>
 
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:message key="oscarResearch.oscarDxResearch.dxCustomization.issueList" var="i18nIssueList"/>
@@ -156,7 +155,7 @@
 
     <body onload="setfocus()">
     <div class="container pt-2">
-        <s:actionerror cssClass="alert alert-danger"/>
+        <carlos:messages value="${actionErrors}" cssClass="alert alert-danger"/>
 
         <%-- Page header matching search.jsp / report.jsp pattern --%>
         <div class="page-header-bar">

@@ -31,6 +31,10 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import io.github.carlos_emr.RscheduleBean;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.ScheduleDate;
 import io.github.carlos_emr.carlos.schedule.service.ScheduleDateOverrideService;
 
@@ -39,9 +43,10 @@ import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Saves or deletes a provider's schedule override for one date: the target of the
@@ -61,7 +66,8 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  *
  * @since 2026-04-05
  */
-public final class ScheduleDateSave2Action extends ActionSupport {
+@PageController
+public final class ScheduleDateSave2Action extends PageSupport {
 
     /** The popup's hidden {@code date} field: {@code year-month-day}, month and day unpadded. */
     private static final Pattern CALENDAR_DATE = Pattern.compile("(\\d{4})-(\\d{1,2})-(\\d{1,2})");
@@ -104,10 +110,11 @@ public final class ScheduleDateSave2Action extends ActionSupport {
      * @since 2026-04-05
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @RequestMapping(path = "/schedule/DateSave", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/schedule/scheduledatesave.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    @Override
     public String execute() throws Exception {
-        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletRequest request = CurrentRequest.getRequest();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_appointment", "w", null)) {
@@ -115,7 +122,7 @@ public final class ScheduleDateSave2Action extends ActionSupport {
         }
 
         if (!"POST".equalsIgnoreCase(request.getMethod())) {
-            ServletActionContext.getResponse().sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            CurrentRequest.getResponse().sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
         }
 
@@ -216,7 +223,7 @@ public final class ScheduleDateSave2Action extends ActionSupport {
 
     private String refuse(HttpServletRequest request, int status, String messageKey, String message)
             throws java.io.IOException {
-        io.github.carlos_emr.carlos.utility.RefusalNotice.send(request, ServletActionContext.getResponse(),
+        io.github.carlos_emr.carlos.utility.RefusalNotice.send(request, CurrentRequest.getResponse(),
                 status, messageKey, message);
         return NONE;
     }

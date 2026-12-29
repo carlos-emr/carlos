@@ -4,10 +4,13 @@ package io.github.carlos_emr.carlos.eform;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.jsoup.internal.StringUtil;
 import org.owasp.encoder.Encode;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -31,14 +34,14 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
  * </ul>
  *
  * @see EFormUtil#logError(int, String)
- * @see org.apache.struts2.ActionSupport
  * @since 2026-01-24
  */
-public class EformLogError2Action extends ActionSupport {
+@PageController
+public class EformLogError2Action extends PageSupport {
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     /**
      * Processes and logs eForm errors received via HTTP request parameters.
@@ -65,6 +68,7 @@ public class EformLogError2Action extends ActionSupport {
      * @return String Always returns null to prevent view rendering
      * @throws Exception if an error occurs during error logging or parameter processing
      */
+    @RequestMapping(path = "/eform/logEformError", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws Exception {
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");

@@ -21,9 +21,9 @@ import java.util.Map;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -97,7 +97,7 @@ class MasterRecordAddressUnitTest extends CarlosWebTestBase {
     @Test
     void unavailableIndexReturnsAnExplicitFailureAndCanBeRetried() throws IOException {
         mockRequest.setParameter("term", "G1A1A1");
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(503);
         create(Map.of("G1A", "missing version"));
         assertThatThrownBy(() -> directory.search("G1A1A1", null)).isInstanceOf(IOException.class);
@@ -132,7 +132,7 @@ class MasterRecordAddressUnitTest extends CarlosWebTestBase {
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         mockResponse.reset();
         mockRequest.setParameter("term", "G1A1A1");
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getContentType()).startsWith("application/json");
         assertThat(mockResponse.getHeader("Cache-Control")).contains("no-store");
         assertThat(mockResponse.getContentAsString()).isEqualTo(

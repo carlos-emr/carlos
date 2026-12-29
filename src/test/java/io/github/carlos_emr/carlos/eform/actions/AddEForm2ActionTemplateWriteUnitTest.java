@@ -35,8 +35,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.context.support.WebApplicationContextUtils;
 
-import org.apache.struts2.ServletActionContext;
-
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
 import io.github.carlos_emr.carlos.eform.EFormLoader;
@@ -94,7 +93,7 @@ import static org.mockito.Mockito.when;
 @Tag("eform")
 class AddEForm2ActionTemplateWriteUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private MockedStatic<EFormUtil> eFormUtilMock;
     private MockedStatic<EFormLoader> eFormLoaderMock;
@@ -131,9 +130,9 @@ class AddEForm2ActionTemplateWriteUnitTest extends CarlosUnitTestBase {
         // Resolved by offerEDocApproval when the render is refused.
         registerMock(EFormRenderApprovalService.class, mockRenderApprovalService);
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(mockResponse);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))

@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.EChartDao;
 import io.github.carlos_emr.carlos.commn.dao.EncounterTemplateDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementGroupStyleDao;
@@ -28,7 +29,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.apache.logging.log4j.Level;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -509,11 +509,11 @@ class EctDisplayRequestIsolationUnitTest extends CarlosUnitTestBase {
             session.invalidate();
             return appointment(202, "B22222");
         });
-        try (var servlet = mockStatic(ServletActionContext.class);
+        try (var servlet = mockStatic(CurrentRequest.class);
              var moduleSecurity = mockConstruction(SecurityManager.class,
                      (mock, context) -> when(mock.hasReadAccess(anyString(), anyString())).thenReturn(true))) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
             EctDisplayAction action = switch (command) {
                 case "forms" -> new EctDisplayForm2Action();
                 case "eforms" -> new EctDisplayEForm2Action();
@@ -548,7 +548,7 @@ class EctDisplayRequestIsolationUnitTest extends CarlosUnitTestBase {
         when(privilegeDao.findByObjectNames(List.of(object))).thenReturn(List.of(measRow));
         when(security.hasPrivilege(login, "_measurements", "r", "101")).thenReturn(false);
         RecordingDisplay action = execute(request, new MockHttpServletResponse());
-        assertThat(action.result).isNull();
+        assertThat(action.result).isEqualTo("none");
         assertThat(action.loaded).isNull();
         verify(security).hasPrivilege(login, "_measurements", "r", "101");
         verifyNoInteractions(demographics, templates, groups, charts, messages);
@@ -575,12 +575,12 @@ class EctDisplayRequestIsolationUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest request = request("101", "0");
         request.setParameter("cmd", "eConsult");
         MockHttpServletResponse response = new MockHttpServletResponse();
-        try (var servlet = mockStatic(ServletActionContext.class);
+        try (var servlet = mockStatic(CurrentRequest.class);
              var logs = LogCapture.forLogger(EctDisplayAction.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
 
-            assertThat(new EctDisplayEconsult2Action().execute()).isEqualTo(shown ? "success" : null);
+            assertThat(new EctDisplayEconsult2Action().execute()).isEqualTo(shown ? "success" : "none");
 
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(response.getContentAsString()).isEmpty();
@@ -691,9 +691,9 @@ class EctDisplayRequestIsolationUnitTest extends CarlosUnitTestBase {
     }
 
     private RecordingDisplay execute(MockHttpServletRequest request, MockHttpServletResponse response) throws Exception {
-        try (var servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        try (var servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             RecordingDisplay action = new RecordingDisplay();
             action.result = action.execute();
             return action;

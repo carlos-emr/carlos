@@ -25,13 +25,18 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingInrCreationService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Struts2 action for adding an INR billing record.
@@ -42,12 +47,13 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  *
  * @since 2026-04-05
  */
-public class InrBillingCreate2Action extends ActionSupport {
+@PageController
+public class InrBillingCreate2Action extends PageSupport {
 
     private static final long serialVersionUID = 1L;
 
-    private final HttpServletRequest request = ServletActionContext.getRequest();
-    private final HttpServletResponse response = ServletActionContext.getResponse();
+    private final HttpServletRequest request = CurrentRequest.getRequest();
+    private final HttpServletResponse response = CurrentRequest.getResponse();
 
     private final SecurityInfoManager securityInfoManager;
     private final BillingInrCreationService billingInrCreationService;
@@ -69,7 +75,9 @@ public class InrBillingCreate2Action extends ActionSupport {
      * @return {@link #SUCCESS} on success, {@link #ERROR} for validation failures, or {@link #NONE} if the method is not POST
      * @throws Exception if an unexpected error occurs during persistence
      */
-    @Override
+    @RequestMapping(path = "/billing/CA/ON/inr/DbINRbilling", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/inr/dbINRbilling.jsp")
+    @Outcome(name = "error", view = "/WEB-INF/jsp/billing/CA/ON/inr/dbINRbilling.jsp")
     public String execute() throws Exception {
         if (!BillingRequestGuards.requirePost(request, response)) {
             return NONE;

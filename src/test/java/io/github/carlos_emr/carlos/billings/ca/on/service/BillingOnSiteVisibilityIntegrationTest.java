@@ -3,6 +3,8 @@ package io.github.carlos_emr.carlos.billings.ca.on.service;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billing.CA.ON.dao.BillingONDiskNameDao;
 import io.github.carlos_emr.carlos.billing.CA.ON.dao.BillingONFilenameDao;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillActivityDao;
@@ -28,8 +30,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import javax.sql.DataSource;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -321,11 +321,11 @@ class BillingOnSiteVisibilityIntegrationTest extends CarlosTestBase {
         var generation = new BillingOnMriViewModelAssembler(providerDao, billActivityDao, providerDataDao,
                 providerBillCenterDao, security, reviews, lookup, fileAccess);
 
-        try (var properties = mockStatic(IsPropertiesOn.class); var struts = mockStatic(ServletActionContext.class)) {
+        try (var properties = mockStatic(IsPropertiesOn.class); var current = mockStatic(CurrentRequest.class)) {
             properties.when(IsPropertiesOn::isMultisitesEnable).thenReturn(multisites);
-            struts.when(ServletActionContext::getRequest).thenReturn(request);
-            assertThat(new ViewBillingOhipSimulation2Action(security, simulation).execute()).isEqualTo(ActionSupport.SUCCESS);
-            assertThat(new ViewBillingOnMri2Action(security, generation).execute()).isEqualTo(ActionSupport.SUCCESS);
+            current.when(CurrentRequest::getRequest).thenReturn(request);
+            assertThat(new ViewBillingOhipSimulation2Action(security, simulation).execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(new ViewBillingOnMri2Action(security, generation).execute()).isEqualTo(PageSupport.SUCCESS);
         }
         var simulationView = (BillingOhipSimulationViewModel) request.getAttribute("simulationModel");
         var generationView = (BillingOnMriViewModel) request.getAttribute("mriModel");

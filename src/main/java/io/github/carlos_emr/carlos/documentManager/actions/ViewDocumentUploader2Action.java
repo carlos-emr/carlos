@@ -24,6 +24,10 @@
 package io.github.carlos_emr.carlos.documentManager.actions;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.QueueDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -41,9 +45,9 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Dedicated CARLOS MVC view action for {@code documentManager/ViewDocumentUploader},
@@ -52,7 +56,8 @@ import org.springframework.beans.factory.annotation.Autowired;
  *
  * @since 2026-12-19
  */
-public class ViewDocumentUploader2Action extends ActionSupport {
+@PageController
+public class ViewDocumentUploader2Action extends PageSupport {
 
     /** Request attribute key exposing the immutable uploader ViewModel to JSPs. */
     public static final String VIEW_MODEL_ATTRIBUTE = "uploaderViewModel";
@@ -93,9 +98,10 @@ public class ViewDocumentUploader2Action extends ActionSupport {
         this(null, null, null, null);
     }
 
-    @Override
+    @RequestMapping(path = "/documentManager/ViewDocumentUploader", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/documentManager/documentUploader.jsp")
     public String execute() {
-        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletRequest request = CurrentRequest.getRequest();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         SecurityInfoManager security = resolveSecurityInfoManager();
         if (loggedInInfo == null || !security.hasPrivilege(loggedInInfo, "_edoc", "w", null)) {

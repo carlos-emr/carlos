@@ -14,6 +14,8 @@ package io.github.carlos_emr.carlos.appointment.pageUtil;
 
 import java.util.concurrent.atomic.AtomicInteger;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.OtherIdManager;
 import io.github.carlos_emr.carlos.commn.dao.OtherIdDAO;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
@@ -26,8 +28,6 @@ import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.waitinglist.WaitingList;
 import jakarta.servlet.http.HttpServletRequest;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -79,7 +79,7 @@ class AppointmentAddRecord2ActionSubmissionUnitTest extends CarlosUnitTestBase {
 
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<ServletActionContext> servlet;
+    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> sessions;
     private MockedStatic<OtherIdManager> otherIds;
     private MockedStatic<WaitingList> waitingLists;
@@ -103,9 +103,9 @@ class AppointmentAddRecord2ActionSubmissionUnitTest extends CarlosUnitTestBase {
         registerMock(EventService.class, events);
         registerMock(PlatformTransactionManager.class, transactions);
 
-        servlet = mockStatic(ServletActionContext.class);
-        servlet.when(ServletActionContext::getRequest).thenAnswer(inv -> request);
-        servlet.when(ServletActionContext::getResponse).thenAnswer(inv -> response);
+        servlet = mockStatic(CurrentRequest.class);
+        servlet.when(CurrentRequest::getRequest).thenAnswer(inv -> request);
+        servlet.when(CurrentRequest::getResponse).thenAnswer(inv -> response);
         sessions = mockStatic(LoggedInInfo.class);
         sessions.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class))).thenReturn(info);
         // OtherIdManager resolves its DAO when the class is first loaded.
@@ -162,8 +162,8 @@ class AppointmentAddRecord2ActionSubmissionUnitTest extends CarlosUnitTestBase {
         Object firstId = request.getAttribute("apptId");
         String repeat = submit(token);
 
-        assertThat(first).isEqualTo(ActionSupport.SUCCESS);
-        assertThat(repeat).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(first).isEqualTo(PageSupport.SUCCESS);
+        assertThat(repeat).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("success")).isEqualTo(true);
         assertThat(request.getAttribute("apptId")).isEqualTo(firstId).isEqualTo(501);
         verify(appointments, times(1)).persist(any(Appointment.class));
@@ -203,7 +203,7 @@ class AppointmentAddRecord2ActionSubmissionUnitTest extends CarlosUnitTestBase {
         assertThatThrownBy(() -> submit(token)).isInstanceOf(IllegalStateException.class);
         String retry = submit(token);
 
-        assertThat(retry).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(retry).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("apptId")).isEqualTo(777);
         assertThat(transactions.rollbacks).isEqualTo(1);
         assertThat(transactions.commits).isEqualTo(1);

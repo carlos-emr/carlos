@@ -31,7 +31,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao;
 import io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
-import io.github.carlos_emr.carlos.test.web.StrutsRouteServlet;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -52,13 +51,12 @@ import org.springframework.transaction.PlatformTransactionManager;
 
 /**
  * Add a Provider Record from the rendered form through the real action to the page that saves, with
- * the results the shipped Struts mapping names.
+ * the pages its declared outcomes name.
  */
 @Tag("integration")
 @Tag("admin")
 class ProviderAddARecordJspIntegrationTest {
     private static final String FORM = "/WEB-INF/jsp/admin/provideraddarecordhtm.jsp";
-    private static final String ROUTE = "/WEB-INF/jsp/test-route.jsp";
     private static final String ADDED = "Successful Addition of a Provider Record.";
 
     private static final List<Provider> saved = new ArrayList<>();
@@ -107,10 +105,7 @@ class ProviderAddARecordJspIntegrationTest {
         server = JspRenderServer.builder(directory)
                 .jsp(FORM, "/WEB-INF/jsp/admin/provideraddarecord.jsp", "/WEB-INF/jsp/common/phoneFormError.jsp",
                         "/WEB-INF/jsp/common/formSubmissionRefused.jsp")
-                .jsp(StrutsRouteServlet.results("struts-admin.xml", "admin/ProviderAddARecord").values().toArray(String[]::new))
-                .file(ROUTE, "<% pageContext.forward(\"/admin/ProviderAddARecord\"); %>")
-                .servlet("/admin/ProviderAddARecord",
-                        new StrutsRouteServlet("struts-admin.xml", "admin/ProviderAddARecord", ProviderAddARecord2Action::new))
+                .controller(ProviderAddARecord2Action.class, ProviderAddARecord2Action::new)
                 .grantRole("admin", "x", security)
                 .bean(ProviderDao.class, providers)
                 .bean(ProviderSiteDao.class, mock(ProviderSiteDao.class))
@@ -173,7 +168,7 @@ class ProviderAddARecordJspIntegrationTest {
     }
 
     private JspRenderServer.RenderedPage post(Map<String, String> fields) throws Exception {
-        JspRenderServer.Request request = server.request(ROUTE).post();
+        JspRenderServer.Request request = server.open("/admin/ProviderAddARecord").post();
         fields.forEach(request::parameter);
         return send(request);
     }

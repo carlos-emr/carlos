@@ -30,6 +30,10 @@ import io.github.carlos_emr.carlos.admin.web.SecurityUpdate2Action;
 import io.github.carlos_emr.carlos.admin.service.SecurityRecordUpdateService;
 import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
 import io.github.carlos_emr.carlos.app.HttpMethodGuardFilter;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageControllers;
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingCorrectionSubmitService;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewBillingCorrectionValid2Action;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
@@ -55,12 +59,7 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import javax.xml.XMLConstants;
-import javax.xml.parsers.DocumentBuilder;
-import javax.xml.parsers.DocumentBuilderFactory;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -73,14 +72,9 @@ import org.mockito.Mockito;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.w3c.dom.Element;
-import org.w3c.dom.NodeList;
-import org.xml.sax.InputSource;
 
 import java.io.File;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.StringReader;
 import java.lang.reflect.InvocationTargetException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -93,6 +87,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -105,11 +100,11 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * Aggregated contract test: every {@code *2Action} class registered as a
+ * Aggregated contract test: every page controller registered as a
  * mutator MUST reject GET/HEAD before any mutation side-effect fires.
  *
- * <p><b>Why this test exists.</b> CARLOS is mid-migration to gate
- * state-changing JSPs behind Struts2 {@code *2Action} classes. Each gate
+ * <p><b>Why this test exists.</b> CARLOS keeps
+ * state-changing JSPs behind controllers. Each gate
  * enforces its own HTTP-method restrictions. Before the migration,
  * {@code HttpMethodGuardFilter} caught GET-on-mutator attempts by filename
  * and the filter's unit tests pinned that behavior. Post-migration the real
@@ -1829,15 +1824,15 @@ class MutatorActionGetRejectionContractUnitTest {
         request.setContextPath("/carlos");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        try (MockedStatic<ServletActionContext> servletCtx = mockStatic(ServletActionContext.class)) {
-            servletCtx.when(ServletActionContext::getRequest).thenReturn(request);
-            servletCtx.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletCtx = mockStatic(CurrentRequest.class)) {
+            servletCtx.when(CurrentRequest::getRequest).thenReturn(request);
+            servletCtx.when(CurrentRequest::getResponse).thenReturn(response);
 
             DemographicMergeRecord2Action action = new DemographicMergeRecord2Action(
                     securityInfoManager, demographicDao, transactionManager);
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             assertThat(response.getHeader("Allow")).isEqualTo("POST");
             verifyNoInteractions(demographicDao, transactionManager);
@@ -1906,12 +1901,12 @@ class MutatorActionGetRejectionContractUnitTest {
 
     /**
      * One case per route and write parameter in {@link HttpMethodGuardFilter#MUTATION_INTENT_PARAMS_BY_ROUTE},
-     * with the action class the Struts configuration maps that route to. The filter is only the
+     * with the action class behind that address. The filter is only the
      * backstop: the action must refuse the GET itself, so a route listed there without its own guard
      * fails here (issue #3394).
      */
     static Stream<Arguments> filterListedWriteParameters() throws Exception {
-        Map<String, String> classByRoute = strutsActionClassesByRoute();
+        Map<String, String> classByRoute = pageControllersByRoute();
         List<Arguments> out = new ArrayList<>();
         for (Map.Entry<String, Set<String>> route :
                 new java.util.TreeMap<>(HttpMethodGuardFilter.MUTATION_INTENT_PARAMS_BY_ROUTE)
@@ -1919,7 +1914,7 @@ class MutatorActionGetRejectionContractUnitTest {
             String className = classByRoute.get(route.getKey());
             assertThat(className)
                     .as(
-                            "HttpMethodGuardFilter lists route %s, but no Struts action is mapped"
+                            "HttpMethodGuardFilter lists route %s, but no page is mapped"
                                     + " there",
                             route.getKey())
                     .isNotNull();
@@ -1955,11 +1950,11 @@ class MutatorActionGetRejectionContractUnitTest {
     }
 
     static Stream<Arguments> filterListedWriteMethods() throws Exception {
-        Map<String, String> classByRoute = strutsActionClassesByRoute();
+        Map<String, String> classByRoute = pageControllersByRoute();
         List<Arguments> out = new ArrayList<>();
         for (var route : HttpMethodGuardFilter.MUTATOR_METHOD_VALUES_BY_ROUTE.entrySet()) {
             String className = classByRoute.get(route.getKey());
-            assertThat(className).as("Struts action for %s", route.getKey()).isNotNull();
+            assertThat(className).as("page for %s", route.getKey()).isNotNull();
             for (String method : new TreeSet<>(route.getValue())) {
                 out.add(Arguments.of(className, method));
             }
@@ -1980,48 +1975,10 @@ class MutatorActionGetRejectionContractUnitTest {
         }
     }
 
-    /** Every Struts action in the {@code struts*.xml} modules, as {@code "/" + name} to its class. */
-    private static Map<String, String> strutsActionClassesByRoute() throws Exception {
-        Path configDir = Paths.get("src", "main", "webapp", "WEB-INF", "classes");
-        Map<String, String> classByRoute = new HashMap<>();
-        List<Path> configs;
-        try (Stream<Path> paths = Files.list(configDir)) {
-            configs =
-                    paths.filter(
-                                    p ->
-                                            p.getFileName()
-                                                    .toString()
-                                                    .matches("struts(?:-[a-z]+)?\\.xml"))
-                            .sorted()
-                            .toList();
-        }
-        DocumentBuilder db = newHardenedDocumentBuilder();
-        for (Path config : configs) {
-            try (InputStream in = Files.newInputStream(config)) {
-                NodeList actions = db.parse(in).getElementsByTagName("action");
-                for (int i = 0; i < actions.getLength(); i++) {
-                    Element action = (Element) actions.item(i);
-                    classByRoute.put(
-                            "/" + action.getAttribute("name"), action.getAttribute("class"));
-                }
-            }
-        }
-        return classByRoute;
-    }
-
-    private static DocumentBuilder newHardenedDocumentBuilder() throws Exception {
-        DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();
-        dbf.setValidating(false);
-        dbf.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
-        dbf.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
-        dbf.setFeature("http://xml.org/sax/features/external-general-entities", false);
-        dbf.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
-        dbf.setXIncludeAware(false);
-        dbf.setExpandEntityReferences(false);
-        DocumentBuilder db = dbf.newDocumentBuilder();
-        // The Struts modules declare a DOCTYPE; it is allowed but never resolved.
-        db.setEntityResolver((publicId, systemId) -> new InputSource(new StringReader("")));
-        return db;
+    /** The class behind every address of a page. */
+    private static Map<String, String> pageControllersByRoute() {
+        return PageRoutes.all().stream()
+                .collect(Collectors.toMap(PageRoutes.Route::address, PageRoutes.Route::controller));
     }
 
     /**
@@ -2041,16 +1998,16 @@ class MutatorActionGetRejectionContractUnitTest {
             Class<?> actionClass = Class.forName(className);
             Map<String, ?> methodMap;
             try (MockedStatic<SpringUtils> springUtils = mockStatic(SpringUtils.class);
-                    MockedStatic<ServletActionContext> servletCtx =
-                            mockStatic(ServletActionContext.class)) {
+                    MockedStatic<CurrentRequest> servletCtx =
+                            mockStatic(CurrentRequest.class)) {
                 springUtils
                         .when(() -> SpringUtils.getBean(any(Class.class)))
                         .thenAnswer(inv -> Mockito.mock((Class<?>) inv.getArgument(0)));
                 servletCtx
-                        .when(ServletActionContext::getRequest)
+                        .when(CurrentRequest::getRequest)
                         .thenReturn(new MockHttpServletRequest());
                 servletCtx
-                        .when(ServletActionContext::getResponse)
+                        .when(CurrentRequest::getResponse)
                         .thenReturn(new MockHttpServletResponse());
                 Object action = actionClass.getDeclaredConstructor().newInstance();
                 actionClass.getMethod("init").invoke(action);
@@ -2080,7 +2037,7 @@ class MutatorActionGetRejectionContractUnitTest {
 
     @Test
     @DisplayName(
-            "discovery: every *2Action dispatching through a methodMap must be in"
+            "discovery: every page class dispatching through a methodMap must be in"
                     + " METHOD_MAP_DISPATCHERS")
     void methodMapDispatchersMustBeRegistered() throws IOException {
         Path sourceRoot = Paths.get("src", "main", "java");
@@ -2088,19 +2045,14 @@ class MutatorActionGetRejectionContractUnitTest {
                 .as("Expected src/main/java relative to the test working directory")
                 .exists();
         Set<String> found = new TreeSet<>();
-        try (Stream<Path> paths = Files.walk(sourceRoot)) {
-            for (Path source :
-                    paths.filter(Files::isRegularFile)
-                            .filter(MutatorActionGetRejectionContractUnitTest::isActionSource)
-                            .toList()) {
-                if (Files.readString(source).contains("methodMap.put(")) {
-                    found.add(fileToClassName(sourceRoot, source));
-                }
+        for (String className : pageClasses()) {
+            if (Files.readString(source(sourceRoot, className)).contains("methodMap.put(")) {
+                found.add(className);
             }
         }
         assertThat(found)
                 .as(
-                        "*2Action classes that dispatch through a methodMap; register each in"
+                        "page classes that dispatch through a methodMap; register each in"
                             + " METHOD_MAP_DISPATCHERS so its write dispatches are driven with GET"
                             + " and HEAD")
                 .isEqualTo(new TreeSet<>(METHOD_MAP_DISPATCHERS));
@@ -2153,14 +2105,14 @@ class MutatorActionGetRejectionContractUnitTest {
         when(methodSecurity.hasAdminWrite()).thenReturn(true);
         when(methodSecurity.hasPrivilege(any(String.class), any(String.class))).thenReturn(true);
 
-        try (MockedStatic<ServletActionContext> servletCtx =
-                        mockStatic(ServletActionContext.class);
+        try (MockedStatic<CurrentRequest> servletCtx =
+                        mockStatic(CurrentRequest.class);
                 MockedStatic<LoggedInInfo> loggedInInfo = mockStatic(LoggedInInfo.class);
                 MockedStatic<SpringUtils> springUtils = mockStatic(SpringUtils.class);
                 MockedStatic<LogAction> logAction = mockStatic(LogAction.class)) {
 
-            servletCtx.when(ServletActionContext::getRequest).thenReturn(request);
-            servletCtx.when(ServletActionContext::getResponse).thenReturn(response);
+            servletCtx.when(CurrentRequest::getRequest).thenReturn(request);
+            servletCtx.when(CurrentRequest::getResponse).thenReturn(response);
 
             LoggedInInfo sessionInfo = mock(LoggedInInfo.class);
             when(sessionInfo.getLoggedInProviderNo()).thenReturn("999998");
@@ -2215,7 +2167,7 @@ class MutatorActionGetRejectionContractUnitTest {
                         .as(
                                 "%s to mutator %s must return NONE after sending 405",
                                 httpMethod, className)
-                        .isEqualTo(ActionSupport.NONE);
+                        .isEqualTo(PageSupport.NONE);
                 assertThat(response.getStatus())
                         .as("%s to mutator %s must send 405", httpMethod, className)
                         .isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -2460,7 +2412,7 @@ class MutatorActionGetRejectionContractUnitTest {
      */
     @Test
     @DisplayName(
-            "discovery: every *2Action with a SC_METHOD_NOT_ALLOWED + POST check must be"
+            "discovery: every page class with a SC_METHOD_NOT_ALLOWED + POST check must be"
                     + " registered")
     void discoveryCandidatesMustBeRegistered() throws IOException {
         Path sourceRoot = Paths.get("src", "main", "java");
@@ -2503,34 +2455,32 @@ class MutatorActionGetRejectionContractUnitTest {
                 .isEmpty();
     }
 
-    // ChartSpace names its mapped Struts actions by purpose, without a generation number.
-    private static boolean isActionSource(Path source) {
-        String name = source.getFileName().toString();
-        return name.endsWith("2Action.java")
-                || (source.getParent().endsWith("chartspace") && name.endsWith("Action.java"));
+    /** The controllers of all pages, with the CARLOS classes they extend. */
+    private static Set<String> pageClasses() {
+        Set<String> names = new TreeSet<>();
+        for (Class<?> controller : PageControllers.all()) {
+            for (Class<?> type = controller;
+                    type.getName().startsWith("io.github.carlos_emr.") && type != PageSupport.class;
+                    type = type.getSuperclass()) {
+                names.add(type.getName());
+            }
+        }
+        return names;
     }
 
     private static List<String> scanCandidates(Path sourceRoot) throws IOException {
         List<String> out = new ArrayList<>();
-        List<Path> actionSources;
-        try (Stream<Path> paths = Files.walk(sourceRoot)) {
-            actionSources =
-                    paths.filter(Files::isRegularFile)
-                            .filter(MutatorActionGetRejectionContractUnitTest::isActionSource)
-                            .toList();
-        }
-        for (Path actionSource : actionSources) {
-            String className = fileToClassName(sourceRoot, actionSource);
+        for (String className : pageClasses()) {
             if (!isInScope(className)) {
                 continue;
             }
             String source;
             try {
-                source = Files.readString(actionSource);
+                source = Files.readString(source(sourceRoot, className));
             } catch (IOException e) {
                 throw new IOException(
-                        "Unable to read in-scope 2Action source during mutator discovery: "
-                                + actionSource,
+                        "Unable to read the source of an in-scope page class during mutator discovery: "
+                                + className,
                         e);
             }
             if (source.contains("SC_METHOD_NOT_ALLOWED")
@@ -2540,7 +2490,6 @@ class MutatorActionGetRejectionContractUnitTest {
                 out.add(className);
             }
         }
-        Collections.sort(out);
         return out;
     }
 
@@ -2556,9 +2505,7 @@ class MutatorActionGetRejectionContractUnitTest {
         return false;
     }
 
-    private static String fileToClassName(Path sourceRoot, Path file) {
-        Path relative = sourceRoot.relativize(file);
-        String s = relative.toString().replace(File.separatorChar, '.');
-        return s.substring(0, s.length() - ".java".length());
+    private static Path source(Path sourceRoot, String className) {
+        return sourceRoot.resolve(className.replace('.', '/') + ".java");
     }
 }

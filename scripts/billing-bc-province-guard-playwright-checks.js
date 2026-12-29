@@ -10,12 +10,11 @@ const fs = require('node:fs');
 const h = require('./lib/playwright-harness');
 const { authenticatedProbe } = require('./lib/authenticated-probe');
 const { propertyValue } = require('./lib/download-contract');
+const { pageRoutes } = require('./lib/page-routes');
 
-// Derive all BC mappings from the shipped configuration so future routes cannot escape coverage.
-const path = require('node:path');
-const billingConfig = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/classes/struts-billing.xml'), 'utf8');
-const ROUTES = [...new Set([...billingConfig.matchAll(/<action\s+name="(billing\/CA\/BC\/[^"*]+)"/g)]
-  .map(match => '/' + match[1]).concat(['/quickBillingBC', '/saveQuickBillingBC']))];
+// Take all BC addresses from the route table so future routes cannot escape coverage.
+const ROUTES = pageRoutes().map(route => route.address)
+  .filter(address => address.startsWith('/billing/CA/BC/') || ['/quickBillingBC', '/saveQuickBillingBC'].includes(address));
 
 /** Require CARLOS's response marker even for HEAD, where no error-page body is available. */
 function assertApplicationNotFound(response, method, route) {
@@ -26,7 +25,7 @@ function assertApplicationNotFound(response, method, route) {
 }
 
 function assertReadRefusal(response, method, route) {
-  // The method filter runs before Struts. Its marked POST-only refusal is valid for reads;
+  // The method filter runs before the page servlet. Its marked POST-only refusal is valid for reads;
   // the authenticated, CSRF-valid POST below must still reach the province guard and return 404.
   if (response.status() === 405) {
     h.assert(response.headers().allow === 'POST', `${method} ${route} lacks the POST-only method contract`);

@@ -419,8 +419,8 @@ class BillingOnReviewDiagPersisterUnitTest extends CarlosUnitTestBase {
      * {@code ViewBillingOnReview2Action} resolves this class via
      * {@code SpringUtils.getBean(BillingOnReviewDiagPersister.class)} — without
      * the {@code @Service} stereotype the bean isn't registered and the
-     * constructor throws {@code NoSuchBeanDefinitionException}, which Struts
-     * surfaces as a 500 on {@code billing/CA/ON/ViewBillingONReview} (issue
+     * constructor throws {@code NoSuchBeanDefinitionException}, which shows
+     * as a 500 on {@code billing/CA/ON/ViewBillingONReview} (issue
      * #1921). Mock-mode unit tests don't catch this because they
      * {@code registerMock(BillingOnReviewDiagPersister.class, ...)} on the
      * test SpringUtils stub.
@@ -434,8 +434,7 @@ class BillingOnReviewDiagPersisterUnitTest extends CarlosUnitTestBase {
     }
 
     /**
-     * The constructor-injection ctor must be {@code public} so Struts2's
-     * {@code SpringObjectFactory} (and Spring's autowire-by-constructor) can
+     * The constructor-injection ctor must be {@code public} so that Spring can
      * instantiate the bean. A package-private ctor was the secondary cause of
      * #1921 — even with {@code @Service} present, Spring can't always
      * reflectively invoke a package-private ctor across class loaders.

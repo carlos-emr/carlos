@@ -29,6 +29,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingFavoritesDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
@@ -57,7 +58,6 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -115,7 +115,7 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
     private final LoggedInInfo user = mock(LoggedInInfo.class);
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
     private final Map<String, Object> originals = new LinkedHashMap<>();
-    private MockedStatic<ServletActionContext> servlet;
+    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> sessions;
     private TransactionTemplate tx;
     private Integer reportId;
@@ -150,9 +150,9 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
         ReflectionTestUtils.setField(CommonLabResultData.class, "securityInfoManager", security);
         ReflectionTestUtils.setField(CommonLabResultData.class, "providerLabRoutingDao", labRoutes);
 
-        servlet = mockStatic(ServletActionContext.class);
-        servlet.when(ServletActionContext::getRequest).thenReturn(request);
-        servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        servlet = mockStatic(CurrentRequest.class);
+        servlet.when(CurrentRequest::getRequest).thenReturn(request);
+        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         sessions = mockStatic(LoggedInInfo.class);
         sessions.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(user);
         when(user.getLoggedInProviderNo()).thenReturn(ACTING_PROVIDER);

@@ -30,6 +30,11 @@
 
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.data.RxDrugData;
 import io.github.carlos_emr.carlos.prescript.util.RxDrugRef;
@@ -40,11 +45,10 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import org.apache.struts2.ActionSupport;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -55,9 +59,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Vector;
 
-public final class RxSearchDrug2Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+@PageController
+public final class RxSearchDrug2Action extends PageSupport {
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
@@ -71,13 +76,26 @@ public final class RxSearchDrug2Action extends ActionSupport {
         this.drugref = new RxDrugRef();
     }
 
+    @RequestMapping(path = "/carlosrx/searchDrug", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/carlosrx/ChooseDrug.jsp")
+    @Outcome(name = "error", view = "/WEB-INF/jsp/error/500.jsp")
+    public String searchDrug() throws IOException, ServletException {
+        return execute();
+    }
+
+    @RequestMapping(path = "/rx/searchDrug", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/rx/ChooseDrug.jsp")
+    @Outcome(name = "error", view = "/WEB-INF/jsp/error/500.jsp")
+    public String rxSearchDrug() throws IOException, ServletException {
+        return execute();
+    }
+
     /**
      * Drug search for the Rx page; reads the patient through the resolver rather than binding
      * {@code demographicNo} (needs {@code _rx} read). Does not change any patient's Rx state.
      *
      * @return the search result view
      */
-    @Override
     public String execute()
             throws IOException, ServletException {
 
@@ -333,9 +351,12 @@ public final class RxSearchDrug2Action extends ActionSupport {
 
 
     private String demographicNo = null;
+    @FormField
     private String searchString = null;
+    @FormField
     private String searchRoute = null;
     private String genericString = null;
+    @FormField
     private String otcExcluded = null;
     private String ahfsString = null;
 
@@ -353,8 +374,7 @@ public final class RxSearchDrug2Action extends ActionSupport {
         return ahfsString;
     }
 
-    @StrutsParameter
-    public void setAhfsSearch(String str) {
+    public void setAhfsSearch(@FormField String str) {
         ahfsString = str;
     }
 
@@ -365,7 +385,6 @@ public final class RxSearchDrug2Action extends ActionSupport {
         return otcExcluded;
     }
 
-    @StrutsParameter
     public void setOtcExcluded(String str) {
         otcExcluded = str;
     }
@@ -387,7 +406,6 @@ public final class RxSearchDrug2Action extends ActionSupport {
         return (this.searchString);
     }
 
-    @StrutsParameter
     public void setSearchString(String searchString) {
         this.searchString = searchString;
     }
@@ -396,7 +414,6 @@ public final class RxSearchDrug2Action extends ActionSupport {
         return (this.searchRoute);
     }
 
-    @StrutsParameter
     public void setSearchRoute(String searchRoute) {
         this.searchRoute = searchRoute;
     }
@@ -405,8 +422,7 @@ public final class RxSearchDrug2Action extends ActionSupport {
         return genericString;
     }
 
-    @StrutsParameter
-    public void setGenericSearch(String str) {
+    public void setGenericSearch(@FormField String str) {
         genericString = str;
     }
 }

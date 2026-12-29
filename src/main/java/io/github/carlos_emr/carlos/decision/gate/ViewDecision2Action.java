@@ -28,9 +28,13 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
@@ -63,19 +67,59 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * extracting new save logic into a dedicated {@code *2Action} rather than
  * relying on this prefix heuristic.
  */
-public final class ViewDecision2Action extends ActionSupport {
+@PageController
+public final class ViewDecision2Action extends PageSupport {
 
     private static final Logger logger = MiscUtils.getLogger();
 
     private final SecurityInfoManager securityInfoManager =
             SpringUtils.getBean(SecurityInfoManager.class);
 
+    @RequestMapping(path = "/decision/annualreview/annualreviewplanner",
+            method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/decision/annualreview/annualreviewplanner.jsp")
+    public String annualreviewplanner() throws Exception {
+        return execute();
+    }
+
+    @RequestMapping(path = "/decision/annualreview/annualreviewplannerprint",
+            method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/decision/annualreview/annualreviewplannerprint.jsp")
+    public String annualreviewplannerprint() throws Exception {
+        return execute();
+    }
+
+    @RequestMapping(path = "/decision/antenatal/antenatalplanner", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/decision/antenatal/antenatalplanner.jsp")
+    public String antenatalplanner() throws Exception {
+        return execute();
+    }
+
+    @RequestMapping(path = "/decision/antenatal/antenatalplannerprint",
+            method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/decision/antenatal/antenatalplannerprint.jsp")
+    public String antenatalplannerprint() throws Exception {
+        return execute();
+    }
+
+    @RequestMapping(path = "/decision/antenatal/obarchecklistedit_99_12",
+            method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/decision/antenatal/obarchecklistedit_99_12.jsp")
+    public String obarchecklistedit9912() throws Exception {
+        return execute();
+    }
+
+    @RequestMapping(path = "/decision/antenatal/obarriskedit_99_12", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/decision/antenatal/obarriskedit_99_12.jsp")
+    public String obarriskedit9912() throws Exception {
+        return execute();
+    }
+
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    @Override
     public String execute() throws Exception {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null

@@ -10,27 +10,12 @@ const context = require('../src/main/webapp/carlosrx/js/rx-patient-context.js');
 const webInf = path.join(__dirname, '../src/main/webapp/WEB-INF');
 const read = file => fs.readFileSync(path.join(webInf, file), 'utf8');
 const reaction = read('jsp/carlosrx/AddReaction2.jsp');
-const routes = read('classes/struts-carlosrx.xml');
 
 test('Modify offers the stored non-drug value for an imported allergy with no DrugRef ID', () => {
     assert.match(reaction, /nonDrug = a\.isNonDrug\(\)/);
     assert.match(reaction, /atc == null && \(drugrefId == null \|\| drugrefId\.isBlank\(\)[^%]*%>\s*<tr>\s*<td><label for="nonDrug"/);
     assert.match(reaction, /<option value="on"[^>]*nonDrug\.booleanValue\(\) == true \? " selected/);
     assert.match(reaction, /<option value="off"[^>]*nonDrug\.booleanValue\(\) == false \? " selected/);
-});
-
-test('both allergy save redirects keep the chart window and omit the parameter on standalone visits', () => {
-    for (const route of ['addAllergy', 'addAllergy2']) {
-        const result = routes.split('name="carlosrx/' + route + '"')[1].split('</action>')[0];
-        assert.match(result, /<result name="success" type="redirect">/);
-        const params = Object.fromEntries(Array.from(result.matchAll(/<param name="([^"]+)">([^<]+)<\/param>/g),
-            match => [match[1], match[2]]));
-        assert.equal(params.location, '/carlosrx/allergies');
-        assert.equal(params.suppressEmptyParameters, 'true');
-        for (const key of ['demographicNo', 'identifiersUnresolved', 'chartContext']) {
-            assert.equal(params[key], '${' + key + '}');
-        }
-    }
 });
 
 test('the injected reaction form and its return links carry the window of the same patient', () => {

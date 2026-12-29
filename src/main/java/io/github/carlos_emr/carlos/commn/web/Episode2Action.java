@@ -34,6 +34,11 @@ import java.util.List;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.EpisodeDao;
 import io.github.carlos_emr.carlos.commn.model.Episode;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -46,27 +51,30 @@ import java.time.format.DateTimeParseException;
 
 import io.github.carlos_emr.CarlosProperties;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Lists and edits episodes, which are coded diagnoses, for users with read/write rights on both
  * the patient ({@code _demographic}) and the chart ({@code _eChart}).
  * Stored patient ownership is immutable; validation precedes managed-entity changes.
  */
-public class Episode2Action extends ActionSupport {
+@PageController
+public class Episode2Action extends PageSupport {
     private static final String INVALID_PATIENT_IDENTIFIER = "Invalid patient identifier";
     private static final String DEMOGRAPHIC_NO = "demographicNo";
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
 
     private EpisodeDao episodeDao = SpringUtils.getBean(EpisodeDao.class);
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
     /** Dispatches the requested episode operation, defaulting to the patient list. */
-    @Override
+    @RequestMapping(path = "/Episode", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "list", view = "/WEB-INF/jsp/episode/episodeList.jsp")
+    @Outcome(name = "form", view = "/WEB-INF/jsp/episode/episodeForm.jsp")
+    @Outcome(view = "/WEB-INF/jsp/episode/success.jsp")
     public String execute() throws IOException {
         if ("save".equals(request.getParameter("method"))) {
             return save();
@@ -205,14 +213,13 @@ public class Episode2Action extends ActionSupport {
         return NONE;
     }
 
+    @FormField
     private Episode episode;
 
-    @StrutsParameter(depth = 1)
     public Episode getEpisode() {
         return episode;
     }
 
-    @StrutsParameter
     public void setEpisode(Episode episode) {
         this.episode = episode;
     }

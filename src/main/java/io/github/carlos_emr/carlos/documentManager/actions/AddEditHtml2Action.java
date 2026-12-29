@@ -40,6 +40,11 @@ import java.util.Optional;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.documentManager.DocumentLink;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
@@ -54,14 +59,15 @@ import io.github.carlos_emr.carlos.utility.ScheduleNav;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
-public class AddEditHtml2Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
+@PageController
+public class AddEditHtml2Action extends PageSupport {
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private final transient SecurityInfoManager securityInfoManager;
 
@@ -79,6 +85,18 @@ public class AddEditHtml2Action extends ActionSupport {
      */
     public AddEditHtml2Action(SecurityInfoManager securityInfoManager) {
         this.securityInfoManager = securityInfoManager;
+    }
+
+    @RequestMapping(path = "/documentManager/addLink", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "failed", view = "/WEB-INF/jsp/documentManager/documentReport.jsp")
+    public String addLink() {
+        return execute();
+    }
+
+    @RequestMapping(path = "/documentManager/addEditHtml", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "failed", view = "/WEB-INF/jsp/documentManager/addedithtmldocument.jsp")
+    public String addEditHtml() {
+        return execute();
     }
 
     /**
@@ -290,43 +308,66 @@ public class AddEditHtml2Action extends ActionSupport {
         return (s != null && s.trim().length() > 0);
     }
 
+    @FormField
     private String function = "";
+    @FormField
     private String functionId = "";
+    @FormField
     private String docType = "";
+    @FormField
     private String docClass = "";
+    @FormField
     private String docSubClass = "";
+    @FormField
     private String docDesc = "";
+    @FormField
     private String docCreator = "";
+    @FormField
     private String responsibleId = "";
+    @FormField
     private String source = "";
+    @FormField
     private String sourceFacility = "";
     private File docFile;
 
     private File filedata;
 
+    @FormField
     private String docPublic = "";
+    @FormField
     private String mode = "";
+    @FormField
     private String observationDate = "";
+    @FormField
     private String reviewerId = "";
+    @FormField
     private String reviewDateTime = "";
+    @FormField
     private String contentDateTime = "";
+    @FormField
     private boolean reviewDoc = false;
+    @FormField
     private String html = "";
 
+    @FormField
     private String appointmentNo = "0";
 
+    @FormField
     private boolean restrictToProgram = false;
+    @FormField
     private String receivedDate = "";
+    @FormField
     private String abnormal = "";
 
+    @FormField
     private String extraReviewerId = "";
+    @FormField
     private boolean extraReviewDoc = false;
 
     public String getFunction() {
         return function;
     }
 
-    @StrutsParameter
     public void setFunction(String function) {
         this.function = function;
     }
@@ -335,7 +376,6 @@ public class AddEditHtml2Action extends ActionSupport {
         return functionId;
     }
 
-    @StrutsParameter
     public void setFunctionId(String functionId) {
         this.functionId = functionId;
     }
@@ -392,8 +432,7 @@ public class AddEditHtml2Action extends ActionSupport {
      * collapses them into the lowercase key, and the case-sensitive {@code @StrutsParameter}
      * lookup dropped the value — so a link/HTML document saved attached to no patient.
      */
-    @StrutsParameter
-    public void setFunctionid(String functionId) {
+    public void setFunctionid(@FormField String functionId) {
         setFunctionId(functionId);
     }
 
@@ -401,7 +440,6 @@ public class AddEditHtml2Action extends ActionSupport {
         return docType;
     }
 
-    @StrutsParameter
     public void setDocType(String docType) {
         this.docType = docType;
     }
@@ -410,7 +448,6 @@ public class AddEditHtml2Action extends ActionSupport {
         return docClass;
     }
 
-    @StrutsParameter
     public void setDocClass(String docClass) {
         this.docClass = docClass;
     }
@@ -419,7 +456,6 @@ public class AddEditHtml2Action extends ActionSupport {
         return docSubClass;
     }
 
-    @StrutsParameter
     public void setDocSubClass(String docSubClass) {
         this.docSubClass = docSubClass;
     }
@@ -428,7 +464,6 @@ public class AddEditHtml2Action extends ActionSupport {
         return docDesc;
     }
 
-    @StrutsParameter
     public void setDocDesc(String docDesc) {
         this.docDesc = docDesc;
     }
@@ -437,7 +472,6 @@ public class AddEditHtml2Action extends ActionSupport {
         return docCreator;
     }
 
-    @StrutsParameter
     public void setDocCreator(String docCreator) {
         this.docCreator = docCreator;
     }
@@ -446,7 +480,6 @@ public class AddEditHtml2Action extends ActionSupport {
         return responsibleId;
     }
 
-    @StrutsParameter
     public void setResponsibleId(String responsibleId) {
         this.responsibleId = responsibleId;
     }
@@ -455,7 +488,6 @@ public class AddEditHtml2Action extends ActionSupport {
         return source;
     }
 
-    @StrutsParameter
     public void setSource(String source) {
         this.source = source;
     }
@@ -464,7 +496,6 @@ public class AddEditHtml2Action extends ActionSupport {
         return sourceFacility;
     }
 
-    @StrutsParameter
     public void setSourceFacility(String sourceFacility) {
         this.sourceFacility = sourceFacility;
     }
@@ -483,7 +514,6 @@ public class AddEditHtml2Action extends ActionSupport {
         return mode;
     }
 
-    @StrutsParameter
     public void setMode(String mode) {
         this.mode = mode;
     }
@@ -492,7 +522,6 @@ public class AddEditHtml2Action extends ActionSupport {
         return docPublic;
     }
 
-    @StrutsParameter
     public void setDocPublic(String docPublic) {
         this.docPublic = docPublic;
     }
@@ -501,7 +530,6 @@ public class AddEditHtml2Action extends ActionSupport {
         return observationDate;
     }
 
-    @StrutsParameter
     public void setObservationDate(String observationDate) {
         this.observationDate = observationDate;
     }
@@ -510,7 +538,6 @@ public class AddEditHtml2Action extends ActionSupport {
         return reviewerId;
     }
 
-    @StrutsParameter
     public void setReviewerId(String reviewerId) {
         this.reviewerId = reviewerId;
     }
@@ -519,7 +546,6 @@ public class AddEditHtml2Action extends ActionSupport {
         return reviewDateTime;
     }
 
-    @StrutsParameter
     public void setReviewDateTime(String reviewDateTime) {
         this.reviewDateTime = reviewDateTime;
     }
@@ -528,7 +554,6 @@ public class AddEditHtml2Action extends ActionSupport {
         return contentDateTime;
     }
 
-    @StrutsParameter
     public void setContentDateTime(String contentDateTime) {
         this.contentDateTime = contentDateTime;
     }
@@ -537,7 +562,6 @@ public class AddEditHtml2Action extends ActionSupport {
         return reviewDoc;
     }
 
-    @StrutsParameter
     public void setReviewDoc(boolean reviewDoc) {
         this.reviewDoc = reviewDoc;
     }
@@ -546,7 +570,6 @@ public class AddEditHtml2Action extends ActionSupport {
         return html;
     }
 
-    @StrutsParameter
     public void setHtml(String html) {
         this.html = html;
     }
@@ -565,7 +588,6 @@ public class AddEditHtml2Action extends ActionSupport {
         return appointmentNo;
     }
 
-    @StrutsParameter
     public void setAppointmentNo(String appointment) {
         this.appointmentNo = appointment;
     }
@@ -574,7 +596,6 @@ public class AddEditHtml2Action extends ActionSupport {
         return restrictToProgram;
     }
 
-    @StrutsParameter
     public void setRestrictToProgram(boolean restrictToProgram) {
         this.restrictToProgram = restrictToProgram;
     }
@@ -583,7 +604,6 @@ public class AddEditHtml2Action extends ActionSupport {
         return receivedDate;
     }
 
-    @StrutsParameter
     public void setReceivedDate(String receivedDate) {
         this.receivedDate = receivedDate;
     }
@@ -592,7 +612,6 @@ public class AddEditHtml2Action extends ActionSupport {
         return abnormal;
     }
 
-    @StrutsParameter
     public void setAbnormal(String abnormal) {
         this.abnormal = abnormal;
     }
@@ -601,7 +620,6 @@ public class AddEditHtml2Action extends ActionSupport {
         return extraReviewerId;
     }
 
-    @StrutsParameter
     public void setExtraReviewerId(String extraReviewerId) {
         this.extraReviewerId = extraReviewerId;
     }
@@ -610,7 +628,6 @@ public class AddEditHtml2Action extends ActionSupport {
         return extraReviewDoc;
     }
 
-    @StrutsParameter
     public void setExtraReviewDoc(boolean extraReviewDoc) {
         this.extraReviewDoc = extraReviewDoc;
     }

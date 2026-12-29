@@ -22,6 +22,10 @@
 
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetCustomizationDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
@@ -51,9 +55,9 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.owasp.encoder.Encode;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 import java.io.IOException;
 import java.util.List;
@@ -94,7 +98,8 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  *
  * @since 2026-09-20
  */
-public class HealthTrackerUpdate2Action extends ActionSupport {
+@PageController
+public class HealthTrackerUpdate2Action extends PageSupport {
 
     private static final Logger logger = MiscUtils.getLogger();
 
@@ -132,12 +137,14 @@ public class HealthTrackerUpdate2Action extends ActionSupport {
 
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (the HTTP method name); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @RequestMapping(path = "/encounter/oscarMeasurements/HealthTrackerUpdate",
+            method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "failure", view = "/WEB-INF/jsp/encounter/oscarMeasurements/HealthTracker.jsp")
     @SuppressFBWarnings(value = {"UNVALIDATED_REDIRECT", "IMPROPER_UNICODE"},
             justification = "UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL. IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (the HTTP method name); not a security or authorization decision")
-    @Override
     public String execute() throws IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
 
         if (!"POST".equalsIgnoreCase(request.getMethod())) {
             logger.warn("Rejected Health Tracker save with method {} from {}",

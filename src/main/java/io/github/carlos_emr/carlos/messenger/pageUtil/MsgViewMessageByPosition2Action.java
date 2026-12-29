@@ -37,11 +37,11 @@ import jakarta.persistence.NoResultException;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 
-import org.apache.struts2.ServletActionContext;
-
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
-
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.LocalAddress;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormsDao;
 import io.github.carlos_emr.carlos.commn.model.ProviderData;
@@ -49,6 +49,9 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Struts2 action for viewing messages by their position in a demographic-specific message list.
@@ -73,12 +76,17 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  * @see MsgDisplayMessagesBean
  * @deprecated This action is deprecated and may be removed in a future release.
  */
+@PageController
 @Deprecated
-public class MsgViewMessageByPosition2Action extends ActionSupport {
+public class MsgViewMessageByPosition2Action extends PageSupport {
 
+    @FormField
     private String messageID;
+    @FormField
     private String from;
+    @FormField
     private String demographic_no;
+    @FormField
     private String messagePosition;
 
     /**
@@ -87,7 +95,7 @@ public class MsgViewMessageByPosition2Action extends ActionSupport {
     private final transient SecurityInfoManager securityInfoManager;
 
     /**
-     * Creates the action with Spring-managed collaborators for Struts instantiation.
+     * Creates the action with Spring-managed collaborators.
      */
     public MsgViewMessageByPosition2Action() {
         this(SpringUtils.getBean(SecurityInfoManager.class));
@@ -107,9 +115,7 @@ public class MsgViewMessageByPosition2Action extends ActionSupport {
      *
      * <p>This method performs session initialization, permission checks, and then
      * retrieves a specific message ID by its position in an ordered list for a given
-     * demographic. The results are set as action properties, which are then used by
-     * the Struts2 result configuration (typically a {@code redirectAction}) to forward
-     * to the appropriate message viewing action.</p>
+     * demographic, and sends the browser to the message page.</p>
      *
      * <p>Request Parameters:</p>
      * <ul>
@@ -118,15 +124,16 @@ public class MsgViewMessageByPosition2Action extends ActionSupport {
      *   <li>{@code demographic_no} - The patient demographic number.</li>
      * </ul>
      *
-     * @return {@code SUCCESS} with the resolved ID; {@code NONE} after a 404 for an inaccessible
+     * @return the redirect to the message; {@code NONE} after a 404 for an inaccessible
      *         chart or missing position, or a 500 for a database failure
      * @throws IOException if there's an I/O error
      * @throws ServletException if there's a servlet processing error
      * @throws SecurityException if user lacks read permissions for messaging
      */
+    @RequestMapping(path = "/messenger/ViewMessageByPosition", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws IOException, ServletException {
         this.messageID = null;
-        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletRequest request = CurrentRequest.getRequest();
 
         // Verify user has read permission for messages
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_msg", "r", null)) {
@@ -134,7 +141,7 @@ public class MsgViewMessageByPosition2Action extends ActionSupport {
         }
         this.demographic_no = request.getParameter("demographic_no");
         if (!MsgAttachmentAccess.canReadChart(LoggedInInfo.getLoggedInInfoFromSession(request), demographic_no)) {
-            ServletActionContext.getResponse().sendError(404);
+            CurrentRequest.getResponse().sendError(404);
             return NONE;
         }
 
@@ -198,23 +205,25 @@ public class MsgViewMessageByPosition2Action extends ActionSupport {
             // An empty or exhausted patient message list is an ordinary 404, not a server error.
         } catch (Exception e) {
             MiscUtils.getLogger().error("Error retrieving message by position", e);
-            ServletActionContext.getResponse().sendError(500);
+            CurrentRequest.getResponse().sendError(500);
             return NONE;
         }
 
         if (messageID == null) {
-            ServletActionContext.getResponse().sendError(404);
+            CurrentRequest.getResponse().sendError(404);
             return NONE;
         }
-        return SUCCESS;
+        return REDIRECT + LocalAddress.of("/messenger/ViewMessage")
+                .with("messageID", messageID)
+                .with("from", from)
+                .with("demographic_no", demographic_no)
+                .with("messagePosition", messagePosition);
     }
 
-    // Getters and Setters for Struts2 to use in the result
     public String getMessageID() {
         return messageID;
     }
 
-    @StrutsParameter
     public void setMessageID(String messageID) {
         this.messageID = messageID;
     }
@@ -223,7 +232,6 @@ public class MsgViewMessageByPosition2Action extends ActionSupport {
         return from;
     }
 
-    @StrutsParameter
     public void setFrom(String from) {
         this.from = from;
     }
@@ -232,7 +240,6 @@ public class MsgViewMessageByPosition2Action extends ActionSupport {
         return demographic_no;
     }
 
-    @StrutsParameter
     public void setDemographic_no(String demographic_no) {
         this.demographic_no = demographic_no;
     }
@@ -241,7 +248,6 @@ public class MsgViewMessageByPosition2Action extends ActionSupport {
         return messagePosition;
     }
 
-    @StrutsParameter
     public void setMessagePosition(String messagePosition) {
         this.messagePosition = messagePosition;
     }

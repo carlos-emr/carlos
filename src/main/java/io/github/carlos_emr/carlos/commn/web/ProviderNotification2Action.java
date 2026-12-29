@@ -36,11 +36,16 @@ import java.util.List;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.commn.dao.UserDSMessagePrefsDao;
 import io.github.carlos_emr.carlos.commn.model.UserDSMessagePrefs;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -49,15 +54,14 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 /**
  * Creates a providers notification record.
  */
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
-public class ProviderNotification2Action extends ActionSupport {
+@PageController
+public class ProviderNotification2Action extends PageSupport {
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
 
     private static Logger logger = MiscUtils.getLogger();
@@ -67,6 +71,7 @@ public class ProviderNotification2Action extends ActionSupport {
     
     private static final ObjectMapper objectMapper = new ObjectMapper();
 
+    @RequestMapping(path = "/notification/create", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_pref", "w", null)) {

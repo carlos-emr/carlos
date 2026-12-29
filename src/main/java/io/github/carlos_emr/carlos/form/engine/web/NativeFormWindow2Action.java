@@ -20,17 +20,22 @@
 package io.github.carlos_emr.carlos.form.engine.web;
 
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycle;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.Set;
 
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
 /**
  * {@code form/nativeWindow}: tells whether the page of an editor is still open. An open page says so from time to time, and
  * a page that is left says it with a beacon. It changes nothing in the chart. A refusal tells an open page that its editor
  * is gone, before more is typed into it.
  */
+@PageController
 public class NativeFormWindow2Action extends FormRouteAction {
     private static final Set<String> FIELDS = Set.of("token", "open");
 
@@ -49,5 +54,10 @@ public class NativeFormWindow2Action extends FormRouteAction {
         requireSame(forms, call, token);
         forms.window(call.user(), call.session(), token, open);
         JsonReply.send(response, JsonNodeFactory.instance.objectNode().put("open", open));
+    }
+
+    @RequestMapping(path = "/form/nativeWindow", method = {RequestMethod.GET, RequestMethod.POST})
+    public String nativeWindow() throws IOException {
+        return execute();
     }
 }

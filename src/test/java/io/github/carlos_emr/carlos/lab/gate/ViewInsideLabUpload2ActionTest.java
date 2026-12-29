@@ -22,14 +22,14 @@
  */
 package io.github.carlos_emr.carlos.lab.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -64,7 +64,7 @@ import static org.mockito.Mockito.when;
 @Tag("lab")
 class ViewInsideLabUpload2ActionTest extends CarlosUnitTestBase {
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private SecurityInfoManager mockSecurityInfoManager;
     private LoggedInInfo mockLoggedInInfo;
@@ -98,7 +98,7 @@ class ViewInsideLabUpload2ActionTest extends CarlosUnitTestBase {
         stubLabWritePrivilege(true);
         mockRequest.setMethod(method);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
@@ -120,15 +120,15 @@ class ViewInsideLabUpload2ActionTest extends CarlosUnitTestBase {
         stubLabWritePrivilege(true);
         mockRequest.setMethod("POST");
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("GET, HEAD");
     }
 
     private void stubServletActionContext() {
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(mockResponse);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
     }
 
     private void stubLoggedInInfo(LoggedInInfo loggedInInfo) {

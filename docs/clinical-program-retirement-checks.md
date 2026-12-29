@@ -13,7 +13,7 @@ Commit [e795043c7f4f](https://github.com/carlos-emr/carlos/commit/e795043c7f4f1e
 | M23 | `ClientRestrictionManagerImpl` | The obsolete restriction-date query is gone. Check patient lockout in the clinical program service. |
 | M23 | `WaitlistDaoImpl` | The legacy waitlist query is gone. Check allowed state transitions, waiting days, holds and the clinical program report. |
 
-The four live routes are registered in [struts-programs.xml](../src/main/webapp/WEB-INF/classes/struts-programs.xml). `ClinicalProgramsAndWaitlistUnitTest` covers the replacement workflows. `EctProgramUnitTest` exercises clinic mode, program selection and membership changes. `ChartProgramContextUnitTest` checks chart-window isolation. Keep the release installation, login, role, chart and printing checks open until CI completes on the integrated revisions.
+The four live routes are declared on the page classes of `io.github.carlos_emr.carlos.programs.web`. `ClinicalProgramsAndWaitlistUnitTest` covers the replacement workflows. `EctProgramUnitTest` exercises clinic mode, program selection and membership changes. `ChartProgramContextUnitTest` checks chart-window isolation. Keep the release installation, login, role, chart and printing checks open until CI completes on the integrated revisions.
 
 ## Retained preference
 

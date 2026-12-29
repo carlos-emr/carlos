@@ -5,6 +5,7 @@ import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramAccessDAO;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO;
+import io.github.carlos_emr.carlos.app.mvc.form.FormBinder;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartSessionKeys;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementIssueDAO;
@@ -51,6 +52,7 @@ import org.springframework.web.context.WebApplicationContext;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import java.util.Map;
 import java.util.Set;
@@ -1158,6 +1160,22 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         assertThat(action.issueNoteSave()).isNull();
 
         verify(manager, never()).saveCppNoteRevision(any(), any(), any(), any(), any());
+    }
+
+    /** A caller that does not ask for the bare note number (forward=none) sees the list it came from again. */
+    @Test
+    void shouldReopenTheList_afterACppSaveWithoutForwardNone() throws Exception {
+        prepareCppSave();
+        String list = "method=listNotes&demographicNo=101&issue_code=SocHistory&title=Social+History%2C+FAKE";
+        request.setParameter("reloadUrl", list);
+        assertThat(FormBinder.bind(action, request, Locale.CANADA)).isEmpty();
+        when(manager.saveCppNoteRevision(any(), any(), any(), any(), any())).thenAnswer(call ->
+                new CaseManagementNoteSaveResult(call.getArgument(0), "Committed chart text"));
+
+        assertThat(action.issueNoteSave()).isEqualTo("redirect:/CaseManagementView?" + list);
+
+        verify(manager).saveCppNoteRevision(any(), any(), any(), any(), any());
+        assertThat(response.getContentAsString()).isEmpty();
     }
 
     private CaseManagementNote prepareCppSave() {

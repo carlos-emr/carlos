@@ -22,20 +22,26 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
+import io.github.carlos_emr.carlos.app.mvc.BarePage;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdAuthorizationFlowService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
 /**
- * {@code GET|POST /oneId/callback} — OIDC redirect callback endpoint mapped with
- * {@code carlosBasicStack} in {@code struts-integration.xml} and CSRF-exempt in
+ * {@code GET|POST /oneId/callback} — OIDC redirect callback endpoint, a {@link BarePage} so that
+ * nothing reads a parameter before it does, and CSRF-exempt in
  * {@code Owasp.CsrfGuard.properties} (protected instead by single-use {@code state} +
  * host-only {@code OneIdCorrelationCookie} + RFC 9207 {@code iss}/{@code client_id} +
  * zero-session {@code form_post} continuation).
  *
  * @since 2026-12-05
  */
+@PageController
 public final class OneIdCallback2Action extends OneIdActionSupport {
 
     private static final long serialVersionUID = 1L;
@@ -57,7 +63,9 @@ public final class OneIdCallback2Action extends OneIdActionSupport {
         this.authFlowService = authFlowService;
     }
 
-    @Override
+    @RequestMapping(path = "/oneId/callback", method = {RequestMethod.GET, RequestMethod.POST})
+    // handleCallback reads the raw body: nothing may ask for a parameter before it.
+    @BarePage
     public String execute() throws Exception {
         HttpServletRequest req = request();
         HttpServletResponse resp = response();

@@ -81,8 +81,8 @@ adds it; a `viewall` the request names is kept.
 
 ## Routes
 
-All routes are in `struts-scheduling.xml`. Each action is a Spring prototype bean in
-`io.github.carlos_emr.carlos.schedule.workspace`.
+Each route is declared on its page class in
+`io.github.carlos_emr.carlos.schedule.workspace`; every request gets its own object.
 
 | Route | Method | Privilege | Action | Answer |
 | --- | --- | --- | --- | --- |

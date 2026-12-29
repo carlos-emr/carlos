@@ -37,6 +37,11 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.commons.text.WordUtils;
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
@@ -57,12 +62,11 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 
-public class ConsultationClinicalData2Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+@PageController
+public class ConsultationClinicalData2Action extends PageSupport {
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
 
     private static Logger logger = MiscUtils.getLogger();
@@ -105,6 +109,8 @@ public class ConsultationClinicalData2Action extends ActionSupport {
 
     private static final ObjectMapper objectMapper = new ObjectMapper();
 
+    @RequestMapping(path = "/oscarConsultationRequest/consultationClinicalData",
+            method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() {
         LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
         String patient = PatientRecordAccess.canonicalizePositiveDemographicNo(request.getParameter("demographicNo"));

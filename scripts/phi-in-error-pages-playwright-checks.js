@@ -13,9 +13,8 @@
  *   400  the family's own validation refusing a value (often the HIN or the name, sent as the bad value,
  *        which is where an exception message that echoes its input would show);
  *   403  a login with no sec objects, a doctor locked out of this patient (|o| on _demographic$N and
- *        _eChart$N), or, where the family's Struts package answers a refusal with a 500 (finding 199:
- *        eForm and messenger; billing has a view that gates with the securityError page), a POST without
- *        a CSRF token;
+ *        _eChart$N), or, for eForm and messenger, a POST without a CSRF token (their refusals ended in a
+ *        500 when the probe was chosen, finding 199);
  *   404  an action name the family does not map, and a missing resource;
  *   405  a GET to a mutator route, which HttpMethodGuardFilter refuses before the action runs.
  *
@@ -64,7 +63,7 @@ const FORM = { 'Content-Type': 'application/x-www-form-urlencoded' };
 
 /**
  * Where a tokened POST probe carries its CSRF token. CSRFGuard reads a classic form POST's token from the
- * body, so the Struts probes send it there. The REST surface reads it only from the CSRF-TOKEN header
+ * body, so the probes of pages send it there. The REST surface reads it only from the CSRF-TOKEN header
  * (RestCsrfRequestFilter): a form-encoded POST whose token is in the body is what a cross-site form can
  * send, so the filter refuses it 403 before any resource is matched, and the 405 probe would never reach
  * the container's method check.
@@ -80,7 +79,7 @@ function csrfTokenCarrier(probePath) {
  *   token  a POST sends the session's CSRF token (so CSRFGuard lets it reach the action); without it
  *          CSRFGuard answers 403 itself. csrfTokenCarrier says where the token travels
  * Every probe carries the patient in more than one place so an error page that echoes any of them shows.
- * Routes were chosen by reading the Struts maps and the actions' sendError calls, then confirmed live.
+ * Routes were chosen by reading the page addresses and the sendError calls behind them, then confirmed live.
  */
 const PATIENT = { demographic_no: '{N}', hin: '{HIN}', last_name: '{LAST}' };
 const FAMILIES = [
@@ -471,8 +470,8 @@ async function workflow(s) {
     h.assert(read && Number(read[1]) > 0, 'The PHI log scan read no journal line in this run window, so it cannot say the log is clean');
   });
 
-  // Finding 204 (#4570, fixed): Struts' Dispatcher logged each unmapped-action query string at WARN; log4j2.xml now
-  // drops that message. The scan reports counts and logger names, never the matching text, so its output is safe to quote.
+  // Finding 204 (#4570, fixed): the query string of every request for an address no page has was logged at WARN.
+  // The scan reports counts and logger names, never the matching text, so its output is safe to quote.
   await s.step('the server log holds none of this run HIN, FAKE- names, address or e-mail', async () => {
     h.assert(scan && scan.status === 0, `The server log holds this run patient data:\n${scan ? scan.out : 'no scan result'}`);
   });

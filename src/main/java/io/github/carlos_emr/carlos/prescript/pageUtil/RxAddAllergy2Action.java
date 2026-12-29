@@ -30,6 +30,10 @@
 
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.LocalAddress;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyWrite;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
@@ -59,12 +63,13 @@ import io.github.carlos_emr.carlos.prescript.data.RxPatientData;
 
 
 import org.apache.commons.lang3.StringUtils;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
-public final class RxAddAllergy2Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+@PageController
+public final class RxAddAllergy2Action extends PageSupport {
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
@@ -338,6 +343,28 @@ public final class RxAddAllergy2Action extends ActionSupport {
         }
 
         return succeed(patient.getDemographicNo());
+    }
+
+    @RequestMapping(path = {"/rx/addAllergy", "/rx/addAllergy2"}, method = {RequestMethod.GET, RequestMethod.POST})
+    public String addAllergy() throws IOException, ServletException {
+        return thenShow("/rx/showAllergy", execute());
+    }
+
+    @RequestMapping(path = {"/carlosrx/addAllergy", "/carlosrx/addAllergy2"},
+            method = {RequestMethod.GET, RequestMethod.POST})
+    public String addCarlosRxAllergy() throws IOException, ServletException {
+        return thenShow("/carlosrx/allergies", execute());
+    }
+
+    /** After a save, the way back to the allergy list of the patient it was made for. */
+    private String thenShow(String allergyList, String outcome) {
+        if (!SUCCESS.equals(outcome)) {
+            return outcome;
+        }
+        return REDIRECT + LocalAddress.of(allergyList)
+                .with("demographicNo", demographicNo)
+                .with("identifiersUnresolved", identifiersUnresolved)
+                .withOptional("chartContext", chartContext);
     }
 
     /** Ends a successful save: the redirect back to this patient's allergy list. */

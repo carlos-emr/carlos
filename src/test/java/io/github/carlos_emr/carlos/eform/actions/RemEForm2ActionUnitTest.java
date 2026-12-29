@@ -33,8 +33,6 @@ import static org.mockito.Mockito.when;
 
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -44,6 +42,8 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.eform.EFormInstanceService;
 import io.github.carlos_emr.carlos.eform.EFormInstanceService.EFormInstanceException;
 import io.github.carlos_emr.carlos.eform.EFormInstanceService.InstanceAccessDeniedException;
@@ -68,7 +68,7 @@ class RemEForm2ActionUnitTest extends CarlosUnitTestBase {
     private LoggedInInfo loggedInInfo;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
 
     @BeforeEach
     void setUp() {
@@ -82,9 +82,9 @@ class RemEForm2ActionUnitTest extends CarlosUnitTestBase {
 
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_eform", "w", null)).thenReturn(true);
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
     }
 
     @AfterEach
@@ -101,7 +101,7 @@ class RemEForm2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = new RemEForm2Action().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(instanceService);
@@ -126,7 +126,7 @@ class RemEForm2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = new RemEForm2Action().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         verifyNoInteractions(instanceService);
     }
@@ -140,7 +140,7 @@ class RemEForm2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = new RemEForm2Action().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
         verify(instanceService).delete(loggedInInfo, 18);
     }
@@ -158,13 +158,13 @@ class RemEForm2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should delegate deletion to EFormInstanceService and return SUCCESS when authorized")
-    void shouldReturnSuccess_whenAuthorizedInstanceDeleted() {
+    @DisplayName("should delegate deletion to EFormInstanceService and return to the list when authorized")
+    void shouldReturnToList_whenAuthorizedInstanceDeleted() {
         request.setParameter("fdid", "19");
 
         String result = new RemEForm2Action().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo("redirect:/eform/efmpatientformlist");
         verify(instanceService).delete(eq(loggedInInfo), eq(19));
     }
 }

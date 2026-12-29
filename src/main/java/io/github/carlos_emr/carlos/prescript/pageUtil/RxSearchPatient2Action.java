@@ -12,13 +12,17 @@
  */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.data.RxPatientData;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -29,16 +33,28 @@ import jakarta.servlet.http.HttpServletRequest;
  *
  * @since 2026-04-19
  */
-public final class RxSearchPatient2Action extends ActionSupport {
+@PageController
+public final class RxSearchPatient2Action extends PageSupport {
 
     static final String ATTR_SEARCH_PERFORMED = "searchPerformed";
     static final String ATTR_SEARCH_RESULTS = "searchResults";
     static final String ATTR_SEARCH_SURNAME = "searchSurname";
 
-    private final HttpServletRequest request = ServletActionContext.getRequest();
+    private final HttpServletRequest request = CurrentRequest.getRequest();
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
-    @Override
+    @RequestMapping(path = "/carlosrx/searchPatient", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/carlosrx/Print.jsp")
+    public String searchPatient() {
+        return execute();
+    }
+
+    @RequestMapping(path = "/rx/searchPatient", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/rx/Print.jsp")
+    public String rxSearchPatient() {
+        return execute();
+    }
+
     public String execute() {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 

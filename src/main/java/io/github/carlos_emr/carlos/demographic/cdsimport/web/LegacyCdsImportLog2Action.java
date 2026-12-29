@@ -18,22 +18,22 @@
  */
 package io.github.carlos_emr.carlos.demographic.cdsimport.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.Map;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.springframework.beans.factory.config.ConfigurableBeanFactory;
-import org.springframework.context.annotation.Scope;
-import org.springframework.stereotype.Component;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Old temporary basename links expire explicitly; they never become unrestricted durable-file
  * lookups.
  */
-@Component("legacyCdsImportLog2Action")
-@Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
-public class LegacyCdsImportLog2Action extends ActionSupport {
+@PageController
+public class LegacyCdsImportLog2Action extends PageSupport {
     private final transient SecurityInfoManager securityInfoManager;
     private final transient CdsWebService web;
 
@@ -42,10 +42,10 @@ public class LegacyCdsImportLog2Action extends ActionSupport {
         this.web = web;
     }
 
-    @Override
+    @RequestMapping(path = "/form/importLogDownload", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws Exception {
-        var request = ServletActionContext.getRequest();
-        var response = ServletActionContext.getResponse();
+        var request = CurrentRequest.getRequest();
+        var response = CurrentRequest.getResponse();
         var session = request.getSession(false);
         LoggedInInfo loggedInInfo =
                 session == null ? null : LoggedInInfo.getLoggedInInfoFromSession(session);

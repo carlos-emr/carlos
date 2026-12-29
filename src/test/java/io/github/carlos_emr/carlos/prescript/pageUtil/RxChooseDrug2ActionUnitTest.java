@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.AllergyDao;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
@@ -31,8 +33,6 @@ import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -65,7 +65,7 @@ class RxChooseDrug2ActionUnitTest extends CarlosUnitTestBase {
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private RxSessionBean bean;
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
     @BeforeEach
@@ -93,9 +93,9 @@ class RxChooseDrug2ActionUnitTest extends CarlosUnitTestBase {
         RxSessionBeanResolver.register(request.getSession(), bean);
         request.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO));
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -113,7 +113,7 @@ class RxChooseDrug2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("BN", "");
         request.setParameter("drugId", "");
 
-        assertThat(new RxChooseDrug2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new RxChooseDrug2Action().execute()).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(bean.getStashSize()).isEqualTo(1);
         assertThat(bean.getStashIndex()).isZero();
@@ -129,7 +129,7 @@ class RxChooseDrug2ActionUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should stage a custom card when the chooser sends no drug id parameter at all")
     void shouldStageCustomCard_whenDrugIdIsAbsent() throws Exception {
-        assertThat(new RxChooseDrug2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new RxChooseDrug2Action().execute()).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(bean.getStashSize()).isEqualTo(1);
         assertThat(bean.getStashItem(0).getGCN_SEQNO()).isEqualTo("0");
@@ -140,7 +140,7 @@ class RxChooseDrug2ActionUnitTest extends CarlosUnitTestBase {
     void shouldRejectGet_beforeStaging() throws Exception {
         request.setMethod("GET");
 
-        assertThat(new RxChooseDrug2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new RxChooseDrug2Action().execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
@@ -167,7 +167,7 @@ class RxChooseDrug2ActionUnitTest extends CarlosUnitTestBase {
         try (var mocked = org.mockito.Mockito.mockConstruction(
                 io.github.carlos_emr.carlos.prescript.data.RxDrugData.class,
                 (mock, ctx) -> when(mock.getDrug("12345")).thenReturn(monograph))) {
-            assertThat(new RxChooseDrug2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(new RxChooseDrug2Action().execute()).isEqualTo(PageSupport.SUCCESS);
         }
 
         assertThat(bean.getStashSize()).isEqualTo(1);

@@ -21,6 +21,7 @@ package io.github.carlos_emr.carlos.form.engine.web;
 
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycle;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal;
 import io.github.carlos_emr.carlos.form.engine.store.AnswerPatch;
@@ -31,7 +32,11 @@ import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.Set;
 
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
 /** {@code form/nativeDraft}: keeps or discards the unsaved work of this user. A draft is not a save and is not audited as one. */
+@PageController
 public class NativeFormDraft2Action extends FormRouteAction {
     private static final Set<String> FIELDS = Set.of("token", "action", "automatic", "page", "set", "rows");
 
@@ -57,5 +62,10 @@ public class NativeFormDraft2Action extends FormRouteAction {
         reply.put("hasDraft", hasDraft);
         reply.put("saved", patch == null || patch.isEmpty() ? null : LocalDateTime.now(ZoneId.systemDefault()).truncatedTo(ChronoUnit.SECONDS).toString());
         JsonReply.send(response, reply);
+    }
+
+    @RequestMapping(path = "/form/nativeDraft", method = {RequestMethod.GET, RequestMethod.POST})
+    public String nativeDraft() throws IOException {
+        return execute();
     }
 }

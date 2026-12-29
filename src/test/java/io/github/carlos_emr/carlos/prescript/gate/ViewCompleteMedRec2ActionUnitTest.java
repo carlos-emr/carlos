@@ -22,12 +22,12 @@
  */
 package io.github.carlos_emr.carlos.prescript.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -61,7 +61,7 @@ class ViewCompleteMedRec2ActionUnitTest extends CarlosUnitTestBase {
     private MockHttpServletRequest request;
     private SecurityInfoManager securityInfoManager;
     private LoggedInInfo loggedInInfo;
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
     @BeforeEach
@@ -75,9 +75,9 @@ class ViewCompleteMedRec2ActionUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_measurement", "w", DEMOGRAPHIC_NO)).thenReturn(true);
         when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, DEMOGRAPHIC_NO)).thenReturn(true);
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -92,7 +92,7 @@ class ViewCompleteMedRec2ActionUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should forward to the page when the caller is authorised for the named patient")
     void shouldForward_whenNamedPatientIsAuthorised() throws Exception {
-        assertThat(new ViewCompleteMedRec2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new ViewCompleteMedRec2Action().execute()).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
@@ -136,7 +136,7 @@ class ViewCompleteMedRec2ActionUnitTest extends CarlosUnitTestBase {
         request.removeParameter("demographicNo");
         if (patient != null) request.setParameter("demographicNo", patient);
         request.setParameter("demographic_no", String.valueOf(DEMOGRAPHIC_NO));
-        assertThat(new ViewCompleteMedRec2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new ViewCompleteMedRec2Action().execute()).isEqualTo(PageSupport.NONE);
     }
 
 }

@@ -32,10 +32,14 @@ package io.github.carlos_emr.carlos.messenger.pageUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -55,7 +59,8 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
  * @version 3.0
  * @since 2019
  */
-public class ImportDemographic2Action extends ActionSupport {
+@PageController
+public class ImportDemographic2Action extends PageSupport {
     private final transient SecurityInfoManager securityInfoManager;
 
     /**
@@ -79,13 +84,13 @@ public class ImportDemographic2Action extends ActionSupport {
     /**
      * The HTTP request object containing form parameters and session data.
      */
-    HttpServletRequest request = ServletActionContext.getRequest();
+    HttpServletRequest request = CurrentRequest.getRequest();
     
     /**
      * The HTTP response object for sending responses back to the client.
      * Currently not used but maintained for potential future enhancements.
      */
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     /**
      * Sets message display attributes and returns SUCCESS.
@@ -96,6 +101,8 @@ public class ImportDemographic2Action extends ActionSupport {
      *
      * @return SUCCESS constant indicating successful execution and forward to DisplayMessages.jsp
      */
+    @RequestMapping(path = "/messenger/ImportDemographic", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(forward = "/messenger/ViewMessage")
     public String execute() {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_msg", "w", null)) {

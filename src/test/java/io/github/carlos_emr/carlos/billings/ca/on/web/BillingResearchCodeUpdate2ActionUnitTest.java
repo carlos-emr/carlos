@@ -22,13 +22,13 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import jakarta.servlet.http.HttpServletRequest;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -62,7 +62,7 @@ import static org.mockito.Mockito.when;
 @Tag("billing")
 class BillingResearchCodeUpdate2ActionUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mockitoCloseable;
 
@@ -79,9 +79,9 @@ class BillingResearchCodeUpdate2ActionUnitTest extends CarlosUnitTestBase {
         mockResponse = new MockHttpServletResponse();
         mockRequest.setMethod("POST");
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(mockResponse);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -105,7 +105,7 @@ class BillingResearchCodeUpdate2ActionUnitTest extends CarlosUnitTestBase {
         BillingResearchCodeUpdate2Action action =
                 new BillingResearchCodeUpdate2Action(mockSecurityInfoManager);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         // Suffix is uppercased; order is parameter-iteration-order which is
         // implementation-defined, so just assert the set.
         assertThat(mockRequest.getAttribute("researchCodeCount")).isEqualTo(2);
@@ -134,7 +134,7 @@ class BillingResearchCodeUpdate2ActionUnitTest extends CarlosUnitTestBase {
         BillingResearchCodeUpdate2Action action =
                 new BillingResearchCodeUpdate2Action(mockSecurityInfoManager);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(405);
     }
 
@@ -150,7 +150,7 @@ class BillingResearchCodeUpdate2ActionUnitTest extends CarlosUnitTestBase {
         BillingResearchCodeUpdate2Action action =
                 new BillingResearchCodeUpdate2Action(mockSecurityInfoManager);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         // Total count reflects all 4 matched params; only first 3 slots fill.
         assertThat(mockRequest.getAttribute("researchCodeCount")).isEqualTo(4);
         // researchCode0/1/2 must each be a non-empty 3-char uppercase string.

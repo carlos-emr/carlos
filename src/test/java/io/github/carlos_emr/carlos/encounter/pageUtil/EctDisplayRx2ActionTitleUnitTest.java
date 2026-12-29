@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.carlosrx.RxPageResolver;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
@@ -75,13 +76,13 @@ class EctDisplayRx2ActionTitleUnitTest extends CarlosUnitTestBase {
         var actor = new LoggedInInfo();var provider = new Provider();provider.setProviderNo("999998");actor.setLoggedInProvider(provider);
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(),actor);
         var bean = new EctSessionBean();bean.setDemographicNo("11");bean.providerNo="999998";
-        try(var servlet=mockStatic(org.apache.struts2.ServletActionContext.class);
+        try(var servlet=mockStatic(CurrentRequest.class);
                 var prescriptions=mockConstruction(RxPrescriptionData.class,(mock,context) ->
                 when(mock.getUniquePrescriptionsByPatient(11)).thenReturn(new RxPrescriptionData.Prescription[]{medication}));
                 var preferences=mockConstruction(CppPreferencesUIBean.class,(mock,context) -> {
                     when(mock.getEnable()).thenReturn("on");when(mock.getMedicationStartDate()).thenReturn("on");when(mock.getMedicationEndDate()).thenReturn("on");
                 })) {
-            servlet.when(org.apache.struts2.ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
             var action=spy(new EctDisplayRx2Action(new CdsTemporalReadService(dates)));
             doReturn("Medications").when(action).getText(anyString());
             var display=new NavBarDisplayDAO();assertThat(action.getInfo(bean,request,display)).isTrue();
@@ -110,12 +111,12 @@ class EctDisplayRx2ActionTitleUnitTest extends CarlosUnitTestBase {
         bean.setDemographicNo("11");
         bean.providerNo = "999997";
 
-        try (var servlet = mockStatic(org.apache.struts2.ServletActionContext.class);
+        try (var servlet = mockStatic(CurrentRequest.class);
              var patients = mockStatic(RxPatientData.class);
              var entries = mockConstruction(RxPrescriptionData.class, (source, context) ->
                      when(source.getUniquePrescriptionsByPatient(11)).thenReturn(new RxPrescriptionData.Prescription[0]));
              var preferences = mockConstruction(CppPreferencesUIBean.class)) {
-            servlet.when(org.apache.struts2.ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
             var action = spy(new EctDisplayRx2Action(mock(CdsTemporalReadService.class)));
             doReturn("Medications").when(action).getText(anyString());
             var display = new NavBarDisplayDAO();

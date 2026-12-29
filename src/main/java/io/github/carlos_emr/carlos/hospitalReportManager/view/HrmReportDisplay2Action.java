@@ -24,6 +24,10 @@
 package io.github.carlos_emr.carlos.hospitalReportManager.view;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReport;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess;
@@ -50,9 +54,9 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.List;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Struts 7 read-only action serving {@code /hospitalReportManager/Display} in both
@@ -65,7 +69,8 @@ import org.springframework.beans.factory.annotation.Autowired;
  *
  * @since 2026-12-19
  */
-public class HrmReportDisplay2Action extends ActionSupport {
+@PageController
+public class HrmReportDisplay2Action extends PageSupport {
 
     /** Struts result name forwarding to {@code displayHRMReport.jsp}. */
     public static final String RESULT_DISPLAY = "display";
@@ -109,10 +114,11 @@ public class HrmReportDisplay2Action extends ActionSupport {
                 resolveAssembler());
     }
 
-    @Override
+    @RequestMapping(path = "/hospitalReportManager/Display", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "display", view = "/WEB-INF/jsp/hospitalReportManager/displayHRMReport.jsp")
     public String execute() throws IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         boolean serverSideInclude = request.getAttribute(RequestDispatcher.INCLUDE_REQUEST_URI) != null;
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);

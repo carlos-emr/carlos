@@ -1,14 +1,14 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.form.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.commn.model.EncounterForm;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EctSessionBean;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -104,11 +104,11 @@ public class FrmFormRecordOwnershipIntegrationTest {
         otherChart.setDemographicNo("202");
         request.getSession().setAttribute("EctSessionBean", otherChart);
         MockHttpServletResponse response = new MockHttpServletResponse();
-        try (var servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        try (var servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             assertThat(setup ? new FrmSetupForm2Action().execute() : new FrmForm2Action().execute())
-                    .isEqualTo(ActionSupport.NONE);
+                    .isEqualTo(PageSupport.NONE);
         }
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(response.getForwardedUrl()).isNull();

@@ -1,7 +1,10 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil;
 
-import io.github.carlos_emr.carlos.app.CarlosExceptionMappingInterceptor;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.IncidentLog;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.ClinicalReports.*;
 import io.github.carlos_emr.carlos.report.data.ConfiguredReportQuery;
@@ -10,12 +13,6 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import java.util.List;
 import java.util.UUID;
 import org.apache.logging.log4j.Level;
-import org.apache.struts2.ActionInvocation;
-import org.apache.struts2.ActionProxy;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.config.entities.ActionConfig;
-import org.apache.struts2.config.entities.ExceptionMappingConfig;
 import org.mockito.MockedStatic;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -38,10 +35,10 @@ class RunClinicalReport2ActionUnitTest extends CarlosUnitTestBase {
         var request = new MockHttpServletRequest(method, "/RunClinicalReport");
         request.setParameter("numerator10", "customMeas");
         var response = new MockHttpServletResponse();
-        try (var servlet = mockStatic(ServletActionContext.class); var manager = mockStatic(ClinicalReportManager.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
-            assertThat(new RunClinicalReport2Action().execute()).isEqualTo(ActionSupport.NONE);
+        try (var servlet = mockStatic(CurrentRequest.class); var manager = mockStatic(ClinicalReportManager.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
+            assertThat(new RunClinicalReport2Action().execute()).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(405);
             assertThat(response.getHeader("Allow")).isEqualTo("POST");
             manager.verifyNoInteractions();
@@ -54,10 +51,10 @@ class RunClinicalReport2ActionUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(any(), eq("_report"), eq("r"), isNull())).thenReturn(true);
         var request = new MockHttpServletRequest("GET", "/RunClinicalReport");
         var response = new MockHttpServletResponse();
-        try (var servlet = mockStatic(ServletActionContext.class); var manager = mockStatic(ClinicalReportManager.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
-            assertThat(new RunClinicalReport2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        try (var servlet = mockStatic(CurrentRequest.class); var manager = mockStatic(ClinicalReportManager.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
+            assertThat(new RunClinicalReport2Action().execute()).isEqualTo(PageSupport.SUCCESS);
             assertThat(response.getStatus()).isEqualTo(200);
             manager.verifyNoInteractions();
         }
@@ -80,11 +77,11 @@ class RunClinicalReport2ActionUnitTest extends CarlosUnitTestBase {
         when(reports.getDenominatorById("d")).thenReturn(denominator);
         when(reports.getNumeratorById("n")).thenReturn(mock(Numerator.class));
         when(reports.getNumeratorById("invalid")).thenReturn(numerator);
-        try (var servlet = mockStatic(ServletActionContext.class); var manager = mockStatic(ClinicalReportManager.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+        try (var servlet = mockStatic(CurrentRequest.class); var manager = mockStatic(ClinicalReportManager.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
             manager.when(ClinicalReportManager::getInstance).thenReturn(reports);
-            assertThat(new RunClinicalReport2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(new RunClinicalReport2Action().execute()).isEqualTo(PageSupport.SUCCESS);
             assertThat(request.getAttribute("clinicalReportInvalidValue")).isEqualTo(true);
             assertThat(request.getSession().getAttribute("ClinicalReports")).isSameAs(history);
             verify(denominator, never()).getDenominatorList();
@@ -95,9 +92,9 @@ class RunClinicalReport2ActionUnitTest extends CarlosUnitTestBase {
     void shouldRefuseReportWithoutPublishingState_whenReadPrivilegeIsMissing() {
         createAndRegisterMock(SecurityInfoManager.class);
         var request = new MockHttpServletRequest();
-        try (var servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+        try (var servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
             var action = new RunClinicalReport2Action();
             assertThatThrownBy(action::execute)
                     .isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_report)");
@@ -119,11 +116,11 @@ class RunClinicalReport2ActionUnitTest extends CarlosUnitTestBase {
         when(numerator.getOutputFields()).thenReturn(new String[0]);
         when(numerator.evaluate(any(), eq("101"))).thenReturn(true);
         when(reports.getDenominatorById("d")).thenReturn(denominator); when(reports.getNumeratorById("n")).thenReturn(numerator);
-        try (var servlet = mockStatic(ServletActionContext.class); var manager = mockStatic(ClinicalReportManager.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        try (var servlet = mockStatic(CurrentRequest.class); var manager = mockStatic(ClinicalReportManager.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             manager.when(ClinicalReportManager::getInstance).thenReturn(reports);
-            assertThat(new RunClinicalReport2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(new RunClinicalReport2Action().execute()).isEqualTo(PageSupport.SUCCESS);
             assertThat(request.getAttribute("numerator")).isEqualTo("1");
             assertThat(request.getAttribute("denominator")).isEqualTo("1");
             assertThat(request.getAttribute("percentage")).isEqualTo("100");
@@ -137,12 +134,12 @@ class RunClinicalReport2ActionUnitTest extends CarlosUnitTestBase {
         var request = reportRequest();
         var response = new MockHttpServletResponse();
         var refusal = identifierRefusal();
-        try (var servlet = mockStatic(ServletActionContext.class); var manager = mockStatic(ClinicalReportManager.class);
+        try (var servlet = mockStatic(CurrentRequest.class); var manager = mockStatic(ClinicalReportManager.class);
              var log = LogCapture.forLogger(RunClinicalReport2Action.class)) {
             failingReport(servlet, manager, request, response,
                     new IllegalStateException("Clinical report could not be completed; narrow the filters or retry", refusal));
             // The report still fails as a whole (no zero population, no partial result), on the error page ...
-            assertThat(new RunClinicalReport2Action().execute()).isEqualTo(ActionSupport.ERROR);
+            assertThat(new RunClinicalReport2Action().execute()).isEqualTo(PageSupport.ERROR);
             assertThat(response.getStatus()).isEqualTo(500);
             assertThat(request.getAttribute("denominator")).isNull();
             assertThat(request.getSession().getAttribute("ClinicalReports")).isNull();
@@ -150,7 +147,7 @@ class RunClinicalReport2ActionUnitTest extends CarlosUnitTestBase {
             assertThat(request.getAttribute("carlosReportLimitKey")).isEqualTo("report.configured.limitIdentifiers");
             assertThat(request.getAttribute("carlosReportLimitValue")).isEqualTo(100_000);
             assertThat(request.getAttribute("carlosReportLimitSetting")).isEqualTo("configured_report.max_identifier_rows");
-            String incidentId = (String) request.getAttribute(CarlosExceptionMappingInterceptor.INCIDENT_ID_ATTRIBUTE);
+            String incidentId = (String) request.getAttribute(IncidentLog.ATTRIBUTE);
             assertThat(UUID.fromString(incidentId)).hasToString(incidentId);
             // A refusal is the user's to fix: one warning naming the setting and the incident, no trace, no error.
             assertThat(messages(log, Level.WARN)).containsExactly("Clinical report refused by its "
@@ -164,64 +161,68 @@ class RunClinicalReport2ActionUnitTest extends CarlosUnitTestBase {
     void shouldNeitherWarnNorNameALimit_whenTheReportFailsForAnotherReason() throws Exception {
         var request = reportRequest();
         var failure = otherFailure();
-        try (var servlet = mockStatic(ServletActionContext.class); var manager = mockStatic(ClinicalReportManager.class);
+        try (var servlet = mockStatic(CurrentRequest.class); var manager = mockStatic(ClinicalReportManager.class);
              var log = LogCapture.forLogger(RunClinicalReport2Action.class)) {
             failingReport(servlet, manager, request, new MockHttpServletResponse(), failure);
             assertThatThrownBy(() -> new RunClinicalReport2Action().execute()).isSameAs(failure);
             assertThat(request.getAttribute("carlosReportLimitKey")).isNull();
-            assertThat(request.getAttribute(CarlosExceptionMappingInterceptor.INCIDENT_ID_ATTRIBUTE)).isNull();
+            assertThat(request.getAttribute(IncidentLog.ATTRIBUTE)).isNull();
             assertThat(messages(log, Level.WARN)).isEmpty();
         }
     }
 
     @Test
-    void shouldLogNoErrorAnywhere_whenALimitRefusalPassesTheExceptionMapping() throws Exception {
-        var request = reportRequest();
-        var response = new MockHttpServletResponse();
-        try (var servlet = mockStatic(ServletActionContext.class); var manager = mockStatic(ClinicalReportManager.class);
+    void shouldLogNoErrorAnywhere_whenALimitRefusesTheRequest() throws Exception {
+        try (var pages = new PageServletFixture(RunClinicalReport2Action.class);
+             var manager = mockStatic(ClinicalReportManager.class);
              var actionLog = LogCapture.forLogger(RunClinicalReport2Action.class);
-             var mappingLog = LogCapture.forLogger(CarlosExceptionMappingInterceptor.class)) {
-            failingReport(servlet, manager, request, response,
-                    new IllegalStateException("Clinical report could not be completed; narrow the filters or retry",
-                            identifierRefusal()));
+             var incidentLog = LogCapture.forLogger(IncidentLog.class)) {
+            failingReport(manager, new IllegalStateException("Clinical report could not be completed; narrow the filters or retry",
+                    identifierRefusal()));
+            var request = reportRequest(pages.signedIn("POST", "/RunClinicalReport"));
 
-            assertThat(throughExceptionMapping(new RunClinicalReport2Action())).isEqualTo("error");
+            var response = pages.send(request);
 
+            assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/error/errorpage.jsp");
             assertThat(response.getStatus()).isEqualTo(500);
-            assertThat(request.getAttribute(CarlosExceptionMappingInterceptor.INCIDENT_ID_ATTRIBUTE)).isNotNull();
+            assertThat(request.getAttribute(IncidentLog.ATTRIBUTE)).isNotNull();
             assertThat(request.getAttribute("carlosReportLimitKey")).isEqualTo("report.configured.limitIdentifiers");
             assertThat(messages(actionLog, Level.WARN)).hasSize(1);
-            assertThat(mappingLog.events()).isEmpty();
+            assertThat(incidentLog.events()).isEmpty();
             assertThat(actionLog.events()).allMatch(event -> event.getThrown() == null && event.getLevel() != Level.ERROR);
         }
     }
 
     @Test
-    void shouldStillLogOneError_whenAnotherFailurePassesTheExceptionMapping() throws Exception {
-        var request = reportRequest();
-        var response = new MockHttpServletResponse();
-        try (var servlet = mockStatic(ServletActionContext.class); var manager = mockStatic(ClinicalReportManager.class);
+    void shouldStillLogOneError_whenTheRequestFailsForAnotherReason() throws Exception {
+        try (var pages = new PageServletFixture(RunClinicalReport2Action.class);
+             var manager = mockStatic(ClinicalReportManager.class);
              var actionLog = LogCapture.forLogger(RunClinicalReport2Action.class);
-             var mappingLog = LogCapture.forLogger(CarlosExceptionMappingInterceptor.class)) {
-            failingReport(servlet, manager, request, response, otherFailure());
+             var incidentLog = LogCapture.forLogger(IncidentLog.class)) {
+            failingReport(manager, otherFailure());
+            var request = reportRequest(pages.signedIn("POST", "/RunClinicalReport"));
 
-            assertThat(throughExceptionMapping(new RunClinicalReport2Action())).isEqualTo("error");
+            var response = pages.send(request);
 
+            assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/error/errorpage.jsp");
             assertThat(response.getStatus()).isEqualTo(500);
-            assertThat(request.getAttribute(CarlosExceptionMappingInterceptor.INCIDENT_ID_ATTRIBUTE)).isNotNull();
+            assertThat(request.getAttribute(IncidentLog.ATTRIBUTE)).isNotNull();
             assertThat(request.getAttribute("carlosReportLimitKey")).isNull();
             assertThat(messages(actionLog, Level.WARN)).isEmpty();
             assertThat(messages(actionLog, Level.ERROR)).isEmpty();
-            assertThat(messages(mappingLog, Level.ERROR)).singleElement()
+            assertThat(messages(incidentLog, Level.ERROR)).singleElement()
                     .satisfies(message -> assertThat(message).startsWith("Unhandled java.lang.IllegalStateException [incident "));
         }
     }
 
     /** A POST of the report form for one denominator and one numerator, with report read access. */
     private MockHttpServletRequest reportRequest() {
+        return reportRequest(new MockHttpServletRequest("POST", "/RunClinicalReport"));
+    }
+
+    private MockHttpServletRequest reportRequest(MockHttpServletRequest request) {
         var security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), eq("_report"), eq("r"), isNull())).thenReturn(true);
-        var request = new MockHttpServletRequest("POST", "/RunClinicalReport");
         request.setParameter("numerator", "n");
         request.setParameter("denominator", "d");
         return request;
@@ -237,31 +238,22 @@ class RunClinicalReport2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     /** Wires the servlet context and a report whose denominator query fails with {@code failure}. */
-    private static void failingReport(MockedStatic<ServletActionContext> servlet, MockedStatic<ClinicalReportManager> manager,
+    private static void failingReport(MockedStatic<CurrentRequest> servlet, MockedStatic<ClinicalReportManager> manager,
                                       MockHttpServletRequest request, MockHttpServletResponse response,
                                       IllegalStateException failure) {
+        servlet.when(CurrentRequest::getRequest).thenReturn(request);
+        servlet.when(CurrentRequest::getResponse).thenReturn(response);
+        failingReport(manager, failure);
+    }
+
+    /** A report whose denominator query fails with {@code failure}. */
+    private static void failingReport(MockedStatic<ClinicalReportManager> manager, IllegalStateException failure) {
         var reports = mock(ClinicalReportManager.class);
         var denominator = mock(Denominator.class);
         when(denominator.getDenominatorList()).thenThrow(failure);
         when(reports.getDenominatorById("d")).thenReturn(denominator);
         when(reports.getNumeratorById("n")).thenReturn(mock(Numerator.class));
-        servlet.when(ServletActionContext::getRequest).thenReturn(request);
-        servlet.when(ServletActionContext::getResponse).thenReturn(response);
         manager.when(ClinicalReportManager::getInstance).thenReturn(reports);
-    }
-
-    /** Runs the action inside the exception mapping the report package configures (struts-report.xml). */
-    private static String throughExceptionMapping(RunClinicalReport2Action action) throws Exception {
-        ActionConfig config = new ActionConfig.Builder("report", "RunClinicalReport", RunClinicalReport2Action.class.getName())
-                .addExceptionMapping(new ExceptionMappingConfig.Builder("security", SecurityException.class.getName(), "securityError").build())
-                .addExceptionMapping(new ExceptionMappingConfig.Builder("any", Exception.class.getName(), "error").build())
-                .build();
-        ActionProxy proxy = mock(ActionProxy.class);
-        when(proxy.getConfig()).thenReturn(config);
-        ActionInvocation invocation = mock(ActionInvocation.class);
-        when(invocation.getProxy()).thenReturn(proxy);
-        when(invocation.invoke()).thenAnswer(call -> action.execute());
-        return new CarlosExceptionMappingInterceptor().intercept(invocation);
     }
 
     /** The messages a capture holds at one level. */

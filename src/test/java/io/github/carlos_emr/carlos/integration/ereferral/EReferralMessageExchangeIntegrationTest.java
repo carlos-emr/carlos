@@ -4,6 +4,8 @@
  */
 package io.github.carlos_emr.carlos.integration.ereferral;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
@@ -82,9 +84,6 @@ import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
-import org.apache.struts2.ActionContext;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.hibernate.Session;
 import org.hibernate.SessionFactory;
 import org.hibernate.cfg.Configuration;
@@ -3148,18 +3147,18 @@ class EReferralMessageExchangeIntegrationTest {
         return address.getAllValues();
     }
 
-    private static String run(ActionSupport action, MockHttpServletRequest request, MockHttpServletResponse response)
+    private static String run(PageSupport action, MockHttpServletRequest request, MockHttpServletResponse response)
             throws Exception {
         LoggedInInfo clinician = new LoggedInInfo();
         clinician.setLoggedInProvider(new Provider("999998"));
         request.getSession(true).setAttribute(clinician.LOGGED_IN_INFO_KEY, clinician);
-        ActionContext.of().bind();
+        PageRequests.clear();
         try {
-            ServletActionContext.setRequest(request);
-            ServletActionContext.setResponse(response);
-            return action.execute();
+            PageRequests.request(request);
+            PageRequests.response(response);
+            return PageRequests.call(action, "execute");
         } finally {
-            ActionContext.clear();
+            PageRequests.clear();
         }
     }
 }

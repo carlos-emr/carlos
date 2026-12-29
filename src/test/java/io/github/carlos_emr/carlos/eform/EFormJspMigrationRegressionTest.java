@@ -21,37 +21,33 @@
  */
 package io.github.carlos_emr.carlos.eform;
 
+import io.github.carlos_emr.carlos.app.mvc.PageDispatcherServlet;
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
+import io.github.carlos_emr.carlos.app.mvc.ShippedServlets;
+import io.github.carlos_emr.carlos.eform.actions.AddEForm2Action;
+import io.github.carlos_emr.carlos.eform.actions.DisplayImage2Action;
+import io.github.carlos_emr.carlos.eform.actions.OpenEFormByName2Action;
+import io.github.carlos_emr.carlos.eform.actions.PrintPDF2Action;
+import io.github.carlos_emr.carlos.eform.actions.RtlPreventions2Action;
+import io.github.carlos_emr.carlos.eform.gate.ViewEFormPage2Action;
+import io.github.carlos_emr.carlos.library.eforms.gate.ViewSignatureControl2Action;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.TreeMap;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-
-import javax.xml.XMLConstants;
-import javax.xml.parsers.DocumentBuilder;
-import javax.xml.parsers.DocumentBuilderFactory;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.w3c.dom.Element;
-import org.w3c.dom.NamedNodeMap;
-import org.w3c.dom.Node;
-import org.w3c.dom.NodeList;
-import org.xml.sax.InputSource;
+import org.junit.jupiter.api.io.TempDir;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Locks the migrated eForm callers onto Struts-backed endpoints and prevents
+ * Locks the migrated eForm callers onto routed page addresses and prevents
  * regressions back to dead or publicly reachable JSP routes.
  *
  * @since 2026-04-15
@@ -80,12 +76,6 @@ class EFormJspMigrationRegressionTest {
             Path.of("src/main/webapp/WEB-INF/jsp/eform/efmimagemanager.jsp");
     private static final Path ADMIN_LEFT_NAV_JSPF =
             Path.of("src/main/webapp/WEB-INF/jsp/administration/leftNav.jspf");
-    private static final Path STRUTS_EFORM_XML =
-            Path.of("src/main/webapp/WEB-INF/classes/struts-eform.xml");
-    private static final Path STRUTS_FORM_XML =
-            Path.of("src/main/webapp/WEB-INF/classes/struts-form.xml");
-    private static final Path STRUTS_XML =
-            Path.of("src/main/webapp/WEB-INF/classes/struts.xml");
     private static final Path RTL_ATTACHMENT_ROUTE_FIX_SQL =
             Path.of("database/mysql/updates/update-2026-06-29-rtl-attachment-route-fix.sql");
     private static final Path RTL_MODERNIZE_MIGRATION =
@@ -94,14 +84,13 @@ class EFormJspMigrationRegressionTest {
             Path.of("src/main/webapp/WEB-INF/web.xml");
     private static final Path EFORM_FAX_MISSING_CONTENT_JSP =
             Path.of("src/main/webapp/WEB-INF/jsp/fax/EFormMissingContent.jsp");
-    private static final Pattern STRUTS_ACTION_EXCLUDE_PATTERN = Pattern.compile(
-            "<constant name=\"struts\\.action\\.excludePattern\" value=\"([^\"]+)\"\\s*/>");
+    private static final Path WEBAPP = Path.of("src/main/webapp");
 
     @Test
     @DisplayName("should keep the legacy render URL mapped to the renamed browser render page servlet")
     void shouldKeepLegacyRenderUrl_mappedToBrowserRenderPageServlet() throws IOException {
         // The retained /EFormViewForPdfGenerationServlet URL is what the loopback render
-        // navigation, the LoginFilter/CSRF exclusions, and the Struts exclude pattern all key on;
+        // navigation and the LoginFilter/CSRF exclusions key on;
         // each of those is tested individually, but only this pin closes the loop on the
         // servlet-name -> renamed-class mapping itself.
         String webXml = Files.readString(WEB_XML, StandardCharsets.UTF_8);
@@ -144,26 +133,23 @@ class EFormJspMigrationRegressionTest {
     }
 
     @Test
-    @DisplayName("struts eForm config should forward only to internal WEB-INF views, not invented WEB-INF .do routes")
-    void strutsEFormConfigShouldNotForwardToWebInfDoRoutes() throws IOException {
-        String struts = Files.readString(STRUTS_EFORM_XML, StandardCharsets.UTF_8);
-
-        assertThat(struts).doesNotContainPattern("/WEB-INF/jsp/eform/[^<\"]+\\.do");
-        assertThat(struts).contains("<action name=\"eform/efmshowform_data\"");
-        assertThat(struts).contains("<action name=\"eform/efmformadd_data\"");
+    @DisplayName("eForm routes should show only existing internal WEB-INF pages")
+    void shouldShowOnlyInternalPages_forEveryEFormRoute() {
+        assertThat(PageRoutes.has("/eform/efmshowform_data")).isTrue();
+        assertThat(PageRoutes.has("/eform/efmformadd_data")).isTrue();
+        assertInternalPages("/eform/");
     }
 
     @Test
     @DisplayName("addEForm results should render the internal eForm JSP directly so POST save flows do not hit the GET-only gate")
     void shouldRenderInternalShowFormJsp_whenAddEFormReturnsResults() throws IOException {
-        String struts = Files.readString(STRUTS_EFORM_XML, StandardCharsets.UTF_8);
+        PageRoutes.Route addEForm = PageRoutes.of("/eform/addEForm");
         String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/eform/efmshowform_data.jsp"), StandardCharsets.UTF_8);
 
-        assertThat(struts)
-                .contains("<action name=\"eform/addEForm\" class=\"io.github.carlos_emr.carlos.eform.actions.AddEForm2Action\">")
-                .contains("<result name=\"close\">/WEB-INF/jsp/eform/efmshowform_data.jsp</result>")
-                .contains("<result name=\"download\">/WEB-INF/jsp/eform/efmshowform_data.jsp</result>")
-                .contains("<result name=\"error\">/WEB-INF/jsp/eform/efmshowform_data.jsp</result>");
+        assertThat(addEForm.controllerType()).isEqualTo(AddEForm2Action.class);
+        for (String outcome : List.of("close", "download", "error")) {
+            assertThat(addEForm.page(outcome)).as(outcome).isEqualTo("/WEB-INF/jsp/eform/efmshowform_data.jsp");
+        }
         assertThat(jsp).contains("request.getParameter(\"error\") != null ? request.getParameter(\"error\") : (String) request.getAttribute(\"error\")");
     }
 
@@ -300,100 +286,69 @@ class EFormJspMigrationRegressionTest {
     }
 
     @Test
-    @DisplayName("struts eForm config should keep both extensionless and legacy displayImage routes")
-    void shouldKeepDisplayImageCompatibilityRoutes_whenReadingStrutsEFormConfig() throws IOException {
-        String struts = Files.readString(STRUTS_EFORM_XML, StandardCharsets.UTF_8);
-
-        assertThat(struts).contains("<action name=\"eform/displayImage\"");
-        assertThat(struts).contains("<action name=\"eform/displayImage.do\"");
+    @DisplayName("displayImage should keep both its extensionless and its legacy .do address")
+    void shouldKeepDisplayImageCompatibilityRoute_forStoredForms() {
+        assertAlias("/eform/displayImage.do", "/eform/displayImage", DisplayImage2Action.class);
     }
 
     @Test
-    @DisplayName("struts eForm config should keep the legacy .do routes the OSCAR 19 Rourke eForm calls")
-    void shouldKeepRourkeEFormCompatibilityRoutes_whenReadingStrutsEFormConfig() throws Exception {
-        Map<String, Element> actions = strutsEFormActions();
-
+    @DisplayName("the legacy .do addresses that the OSCAR 19 Rourke eForm calls should stay")
+    void shouldKeepRourkeEFormCompatibilityRoutes_forInstalledForms() {
         // rbr2014.js posts its growth graphs to efmPrintPDF.do and, after Sign & Save, opens the
-        // next well-baby form at efmOpenEformByName.do. Each alias must reach the same action as
-        // its extensionless route. Read the parsed mappings, not the file's text: an alias inside
-        // a comment, or one left behind when its extensionless route changes class or results,
-        // has to fail here.
-        Map<String, String> actionClassByRoute = Map.of(
-                "eform/efmPrintPDF", "io.github.carlos_emr.carlos.eform.actions.PrintPDF2Action",
-                "eform/efmOpenEformByName", "io.github.carlos_emr.carlos.eform.actions.OpenEFormByName2Action");
-
-        actionClassByRoute.forEach((route, actionClass) -> {
-            assertThat(actions.keySet()).as("struts-eform.xml action routes").contains(route, route + ".do");
-            assertThat(actions.get(route).getAttribute("class")).as("%s action class", route).isEqualTo(actionClass);
-            assertThat(wiringOf(actions.get(route + ".do")))
-                    .as("%s.do must be wired exactly as %s", route, route)
-                    .isEqualTo(wiringOf(actions.get(route)));
-        });
+        // next well-baby form at efmOpenEformByName.do.
+        assertAlias("/eform/efmPrintPDF.do", "/eform/efmPrintPDF", PrintPDF2Action.class);
+        assertAlias("/eform/efmOpenEformByName.do", "/eform/efmOpenEformByName", OpenEFormByName2Action.class);
     }
 
     @Test
-    @DisplayName("struts eForm config should keep the rtlPreventions.do alias the shipped letter calls")
-    void shouldKeepRtlPreventionsCompatibilityRoute_whenReadingStrutsEFormConfig() throws IOException {
-        String struts = Files.readString(STRUTS_EFORM_XML, StandardCharsets.UTF_8);
+    @DisplayName("the rtlPreventions.do alias that the shipped letter calls should stay")
+    void shouldKeepRtlPreventionsCompatibilityRoute_forTheShippedLetter() throws IOException {
         String letterMigration = Files.readString(RTL_MODERNIZE_MIGRATION, StandardCharsets.UTF_8);
 
         // The stored form_html hardcodes the .do spelling; the alias must exist as long as it does.
         // The relative URL form appears only in the stored form_html, not in the file's SQL comment.
         assertThat(letterMigration).contains("../eform/rtlPreventions.do");
-        assertThat(struts).contains("<action name=\"eform/rtlPreventions\"");
-        assertThat(struts).contains("<action name=\"eform/rtlPreventions.do\"");
+        assertAlias("/eform/rtlPreventions.do", "/eform/rtlPreventions", RtlPreventions2Action.class);
     }
 
     @Test
-    @DisplayName("struts eForm config should keep the legacy Rich Text Letter template JSP compatibility route")
-    void shouldKeepLegacyRichTextLetterTemplateCompatibilityRoute_whenReadingStrutsConfigs()
-            throws IOException {
-        String struts = Files.readString(STRUTS_EFORM_XML, StandardCharsets.UTF_8);
-        String globalStruts = Files.readString(STRUTS_XML, StandardCharsets.UTF_8);
-        Matcher matcher = STRUTS_ACTION_EXCLUDE_PATTERN.matcher(globalStruts);
-
-        assertThat(struts).contains("<action name=\"eform/efmformrtl_templates\"");
-        assertThat(struts).contains("<action name=\"eform/efmformrtl_templates.jsp\"");
-        assertThat(matcher.find()).isTrue();
-
-        Pattern excludePattern = Pattern.compile(matcher.group(1));
-        assertThat(excludePattern.matcher("/eform/efmformrtl_templates.jsp").matches()).isFalse();
-        assertThat(excludePattern.matcher("/carlos/eform/efmformrtl_templates.jsp").matches()).isFalse();
-        assertThat(excludePattern.matcher("/eform/other.jsp").matches()).isTrue();
+    @DisplayName("the legacy Rich Text Letter template .jsp address should reach the page, no other .jsp should")
+    void shouldKeepLegacyRichTextLetterTemplateCompatibilityRoute_forInstalledLetters(@TempDir Path directory)
+            throws Exception {
+        assertAlias("/eform/efmformrtl_templates.jsp", "/eform/efmformrtl_templates", ViewEFormPage2Action.class);
+        try (ShippedServlets servlets = ShippedServlets.start(directory)) {
+            assertThat(servlets.answering("/eform/efmformrtl_templates.jsp")).isEqualTo(PageDispatcherServlet.NAME);
+            assertThat(servlets.answering("/eform/efmformrtl_templates")).isEqualTo(PageDispatcherServlet.NAME);
+            assertThat(servlets.answering("/eform/other.jsp")).isEqualTo(ShippedServlets.JSPS);
+            assertThat(servlets.answering("/WEB-INF/jsp/eform/efmformrtl_templates.jsp")).isEqualTo("404");
+        }
     }
 
     @Test
-    @DisplayName("struts global config should let rendering servlet routes reach web.xml mappings")
-    void shouldExcludeRenderingServletRoutes_whenReadingStrutsGlobalConfig() throws IOException {
-        String globalStruts = Files.readString(STRUTS_XML, StandardCharsets.UTF_8);
-        Matcher matcher = STRUTS_ACTION_EXCLUDE_PATTERN.matcher(globalStruts);
+    @DisplayName("the rendering servlets should answer their own addresses")
+    void shouldLetRenderingServletsAnswer_forTheirAddresses(@TempDir Path directory) throws Exception {
+        try (ShippedServlets servlets = ShippedServlets.start(directory)) {
+            assertThat(servlets.answering("/imageRenderingServlet")).isEqualTo("ImageRenderingServlet");
+            assertThat(servlets.answering("/EFormSignatureViewForPdfGenerationServlet"))
+                    .isEqualTo("EFormSignatureViewForPdfGenerationServlet");
+            assertThat(servlets.answering("/contentRenderingServlet/document/1")).isEqualTo("ContentRenderingServlet");
 
-        assertThat(matcher.find()).isTrue();
-
-        Pattern excludePattern = Pattern.compile(matcher.group(1));
-        assertThat(excludePattern.matcher("/imageRenderingServlet").matches()).isTrue();
-        assertThat(excludePattern.matcher("/carlos/imageRenderingServlet").matches()).isTrue();
-        assertThat(excludePattern.matcher("/EFormSignatureViewForPdfGenerationServlet").matches()).isTrue();
-        assertThat(excludePattern.matcher("/carlos/EFormSignatureViewForPdfGenerationServlet").matches()).isTrue();
-        assertThat(excludePattern.matcher("/contentRenderingServlet/document/1").matches()).isTrue();
-        assertThat(excludePattern.matcher("/carlos/contentRenderingServlet/document/1").matches()).isTrue();
-
-        // The signature-control library page must reach Struts (its compatibility-alias action),
-        // not be excluded as a static .jsp — otherwise legacy eForms 404 loading the signature pad.
-        assertThat(excludePattern.matcher("/library/eforms/signatureControl.jsp").matches()).isFalse();
-        assertThat(excludePattern.matcher("/carlos/library/eforms/signatureControl.jsp").matches()).isFalse();
-        // A different library .jsp stays excluded.
-        assertThat(excludePattern.matcher("/library/eforms/other.jsp").matches()).isTrue();
+            // The signature-control library page must reach the page servlet (its compatibility alias),
+            // not be drawn as a public .jsp — otherwise legacy eForms 404 loading the signature pad.
+            assertThat(servlets.answering("/library/eforms/signatureControl.jsp")).isEqualTo(PageDispatcherServlet.NAME);
+            // A different library .jsp stays outside.
+            assertThat(servlets.answering("/library/eforms/other.jsp")).isEqualTo(ShippedServlets.JSPS);
+        }
+        assertAlias("/library/eforms/signatureControl.jsp", "/library/eforms/signatureControl",
+                ViewSignatureControl2Action.class);
     }
 
     @Test
-    @DisplayName("struts form config should forward only to internal WEB-INF views, not invented WEB-INF .do routes")
-    void strutsFormConfigShouldNotForwardToWebInfDoRoutes() throws IOException {
-        String struts = Files.readString(STRUTS_FORM_XML, StandardCharsets.UTF_8);
-
-        assertThat(struts).doesNotContainPattern("/WEB-INF/jsp/form/[^<\"]+\\.do");
-        assertThat(struts).contains("<action name=\"form/xmlUpload\"");
-        assertThat(struts).contains("<action name=\"form/formname\"");
+    @DisplayName("form routes should show only existing internal WEB-INF pages")
+    void shouldShowOnlyInternalPages_forEveryFormRoute() {
+        assertThat(PageRoutes.has("/form/xmlUpload")).isTrue();
+        assertThat(PageRoutes.has("/form/formname")).isTrue();
+        assertInternalPages("/form/");
     }
 
     @Test
@@ -622,55 +577,21 @@ class EFormJspMigrationRegressionTest {
         return scripts;
     }
 
-    /** Every {@code <action>} of struts-eform.xml by route name, as Struts itself reads the file. */
-    private static Map<String, Element> strutsEFormActions() throws Exception {
-        DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
-        // A trusted local file, but its DOCTYPE names the Struts DTD on the web: parse it without
-        // fetching anything, so the test never depends on the network.
-        factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
-        factory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
-        factory.setFeature("http://xml.org/sax/features/external-general-entities", false);
-        factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
-        factory.setXIncludeAware(false);
-        factory.setExpandEntityReferences(false);
-        DocumentBuilder builder = factory.newDocumentBuilder();
-        builder.setEntityResolver((publicId, systemId) -> new InputSource(new StringReader("")));
-
-        Map<String, Element> actions = new LinkedHashMap<>();
-        try (InputStream in = Files.newInputStream(STRUTS_EFORM_XML)) {
-            NodeList nodes = builder.parse(in).getElementsByTagName("action");
-            for (int i = 0; i < nodes.getLength(); i++) {
-                Element action = (Element) nodes.item(i);
-                assertThat(actions.put(action.getAttribute("name"), action))
-                        .as("struts-eform.xml maps %s more than once", action.getAttribute("name"))
-                        .isNull();
-            }
-        }
-        return actions;
+    /** Every page below an address is a JSP that exists and that no browser can open itself. */
+    private static void assertInternalPages(String below) {
+        List<String> pages = PageRoutes.all().stream().filter(route -> route.address().startsWith(below))
+                .flatMap(route -> route.pages().stream()).distinct().toList();
+        assertThat(pages).hasSizeGreaterThan(5).allSatisfy(page -> {
+            assertThat(page).startsWith("/WEB-INF/jsp/").endsWith(".jsp");
+            assertThat(WEBAPP.resolve(page.substring(1))).isRegularFile();
+        });
     }
 
-    /** What an action mapping does apart from its route name: its attributes, then each child element. */
-    private static List<String> wiringOf(Element action) {
-        List<String> wiring = new ArrayList<>();
-        wiring.add(attributesOf(action).toString());
-        NodeList children = action.getChildNodes();
-        for (int i = 0; i < children.getLength(); i++) {
-            if (children.item(i) instanceof Element child) {
-                wiring.add(child.getTagName() + attributesOf(child) + "=" + child.getTextContent().strip());
-            }
-        }
-        return wiring;
-    }
-
-    private static Map<String, String> attributesOf(Element element) {
-        Map<String, String> attributes = new TreeMap<>();
-        NamedNodeMap nodes = element.getAttributes();
-        for (int i = 0; i < nodes.getLength(); i++) {
-            Node attribute = nodes.item(i);
-            if (!(element.getTagName().equals("action") && attribute.getNodeName().equals("name"))) {
-                attributes.put(attribute.getNodeName(), attribute.getNodeValue());
-            }
-        }
-        return attributes;
+    /** An address of OSCAR 19 must do exactly what the present address does. */
+    private static void assertAlias(String alias, String address, Class<?> controller) {
+        PageRoutes.Route present = PageRoutes.of(address);
+        assertThat(present.controllerType()).as("%s controller", address).isEqualTo(controller);
+        assertThat(PageRoutes.of(alias)).as("%s must be answered exactly as %s", alias, address).isEqualTo(new PageRoutes.Route(
+                alias, present.methods(), present.controller(), present.handler(), present.flags(), present.outcomes()));
     }
 }

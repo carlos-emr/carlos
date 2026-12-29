@@ -30,6 +30,10 @@
 
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
 
@@ -49,9 +53,7 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import org.apache.struts2.ActionSupport;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.struts2.ServletActionContext;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -62,6 +64,8 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import org.owasp.encoder.Encode;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
@@ -77,9 +81,10 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  *
  * @since 2006-04-20
  */
-public final class RxShowAllergy2Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+@PageController
+public final class RxShowAllergy2Action extends PageSupport {
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
@@ -135,6 +140,20 @@ public final class RxShowAllergy2Action extends ActionSupport {
             throw new RuntimeException(e);
         }
         return NONE;
+    }
+
+    @RequestMapping(path = "/carlosrx/allergies", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/carlosrx/ShowAllergies2.jsp")
+    @Outcome(name = "failure", view = "/WEB-INF/jsp/error/errorpage.jsp")
+    public String allergies() throws IOException, ServletException {
+        return execute();
+    }
+
+    @RequestMapping(path = "/rx/showAllergy", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/rx/ShowAllergies2.jsp")
+    @Outcome(name = "failure", view = "/WEB-INF/jsp/error/errorpage.jsp")
+    public String showAllergy() throws IOException, ServletException {
+        return execute();
     }
 
     /**

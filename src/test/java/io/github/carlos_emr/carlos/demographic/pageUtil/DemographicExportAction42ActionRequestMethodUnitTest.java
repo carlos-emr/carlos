@@ -22,11 +22,11 @@
  */
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.OscarLog;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -57,7 +57,7 @@ class DemographicExportAction42ActionRequestMethodUnitTest extends DemographicEx
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo(PageSupport.SUCCESS);
         verify(securityInfoManager).hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), isNull());
         verify(securityInfoManager).hasPrivilege(any(LoggedInInfo.class), eq("_demographicExport"), eq("r"), isNull());
         verifyNoInteractions(response);
@@ -72,7 +72,7 @@ class DemographicExportAction42ActionRequestMethodUnitTest extends DemographicEx
 
         String result = action.execute();
 
-        assertThat(result).isNotEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isNotEqualTo(PageSupport.SUCCESS);
         ArgumentCaptor<OscarLog> auditLogCaptor = ArgumentCaptor.forClass(OscarLog.class);
         logActionMock.verify(() -> LogAction.addLogSynchronous(auditLogCaptor.capture()));
         OscarLog auditLog = auditLogCaptor.getValue();

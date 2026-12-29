@@ -23,6 +23,7 @@
 
 package io.github.carlos_emr.carlos.report.oscarMeasurements.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementGroupDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
@@ -36,7 +37,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -60,8 +60,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * The CDM entry page posts the chosen group as {@code value(CDMgroup)}. Struts 7 never binds that
- * name to {@code setValue}, so before the fix the action saw a {@code null} group and every CDM
+ * The CDM entry page posts the chosen group as {@code value(CDMgroup)}. The form binder does not take
+ * that name to {@code setValue}, so before the fix the action saw a {@code null} group and every CDM
  * screen rendered no rows. These tests drive the action with only the raw request parameter, as
  * Tomcat delivers it.
  */
@@ -74,7 +74,7 @@ class RptSelectCDMReport2ActionUnitTest extends CarlosUnitTestBase {
     private static final String GROUP = "FAKE-OMD-CDM";
     private static final String AACP_NAME = "Asthma Action Plan ";
 
-    private MockedStatic<ServletActionContext> servletActionContext;
+    private MockedStatic<CurrentRequest> servletActionContext;
     private MockedStatic<LoggedInInfo> loggedInInfo;
     private HttpServletRequest request;
     private HttpSession session;
@@ -91,10 +91,10 @@ class RptSelectCDMReport2ActionUnitTest extends CarlosUnitTestBase {
         session = mock(HttpSession.class);
         when(request.getSession()).thenReturn(session);
 
-        servletActionContext = mockStatic(ServletActionContext.class);
+        servletActionContext = mockStatic(CurrentRequest.class);
         HttpServletResponse response = mock(HttpServletResponse.class);
-        servletActionContext.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
         LoggedInInfo loggedIn = mock(LoggedInInfo.class);
         loggedInInfo = mockStatic(LoggedInInfo.class);
         loggedInInfo.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))

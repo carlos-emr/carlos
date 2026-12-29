@@ -31,25 +31,33 @@ package io.github.carlos_emr.carlos.providers.pageUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
-public class ProEditAddress2Action extends ActionSupport {
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
+@PageController
+public class ProEditAddress2Action extends PageSupport {
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private UserPropertyDAO propertyDao = (UserPropertyDAO) SpringUtils.getBean(UserPropertyDAO.class);
 
-    @Override
+    @RequestMapping(path = "/EditAddress", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/provider/providerAddress.jsp")
+    @Outcome(name = "eject", view = "/WEB-INF/jsp/login/index.jsp")
     public String execute() throws Exception {
         String method = request.getMethod();
         boolean isPost = "POST".equals(request.getMethod());
@@ -99,16 +107,19 @@ public class ProEditAddress2Action extends ActionSupport {
         propertyDao.saveProp(prop);
     }
 
+    @FormField
     private String address;
+    @FormField
     private String city;
+    @FormField
     private String province;
+    @FormField
     private String postal;
 
     public String getAddress() {
         return address;
     }
 
-    @StrutsParameter
     public void setAddress(String address) {
         this.address = address;
     }
@@ -117,7 +128,6 @@ public class ProEditAddress2Action extends ActionSupport {
         return city;
     }
 
-    @StrutsParameter
     public void setCity(String city) {
         this.city = city;
     }
@@ -126,7 +136,6 @@ public class ProEditAddress2Action extends ActionSupport {
         return province;
     }
 
-    @StrutsParameter
     public void setProvince(String province) {
         this.province = province;
     }
@@ -135,7 +144,6 @@ public class ProEditAddress2Action extends ActionSupport {
         return postal;
     }
 
-    @StrutsParameter
     public void setPostal(String postal) {
         this.postal = postal;
     }

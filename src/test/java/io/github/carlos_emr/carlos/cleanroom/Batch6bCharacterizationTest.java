@@ -37,6 +37,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.InboxCategoryDao;
 import io.github.carlos_emr.carlos.commn.dao.InboxCategoryDao.Counts;
@@ -81,8 +84,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.jsoup.nodes.Document;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -110,7 +111,6 @@ import org.springframework.mock.web.MockHttpServletResponse;
 @ExtendWith(MockInvocationReleaseExtension.class)
 class Batch6bCharacterizationTest extends CarlosUnitTestBase {
 
-    private static final String STRUTS_DOCUMENT_XML = "struts-document.xml";
     private static final String INBOX_MANAGE_ACTION = "documentManager/inboxManage";
     private static final String INDEX_JSP = "/WEB-INF/jsp/oscarMDS/Index.jsp";
     private static final String PAGE_JSP = "/WEB-INF/jsp/oscarMDS/Page.jsp";
@@ -120,7 +120,7 @@ class Batch6bCharacterizationTest extends CarlosUnitTestBase {
     private InboxCategoryDao inboxCategoryDao;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -156,9 +156,9 @@ class Batch6bCharacterizationTest extends CarlosUnitTestBase {
         request.setContextPath("/carlos");
         response = new MockHttpServletResponse();
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
     }
 
     @AfterEach
@@ -169,9 +169,8 @@ class Batch6bCharacterizationTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldDeclareInboxManageRoute_inStrutsDocumentXml() throws Exception {
-        assertThat(StrutsActionDispatchTestHarness.resolveActionClass(STRUTS_DOCUMENT_XML, INBOX_MANAGE_ACTION))
-                .isPresent();
+    void shouldDeclareInboxManageRoute_forDocuments() {
+        assertThat(PageRoutes.has("/" + INBOX_MANAGE_ACTION)).isTrue();
     }
 
     @Test
@@ -311,7 +310,7 @@ class Batch6bCharacterizationTest extends CarlosUnitTestBase {
     void shouldRedirectToLogoutPage_whenPrepareForIndexPageSessionUnauthenticated() {
         String result = new DmsInboxManage2Action().prepareForIndexPage();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/logoutPage");
     }
 
@@ -319,7 +318,7 @@ class Batch6bCharacterizationTest extends CarlosUnitTestBase {
     void shouldRedirectToLogoutPage_whenPrepareForContentPageSessionUnauthenticated() {
         String result = new DmsInboxManage2Action().prepareForContentPage();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/logoutPage");
     }
 
@@ -464,7 +463,7 @@ class Batch6bCharacterizationTest extends CarlosUnitTestBase {
             request.getSession().setAttribute("user", "999998");
             request.setParameter("view", "documents");
             request.setParameter("isListView", "true");
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
             when(inboxResultsDao.readDocumentResults(anyString(), nullable(String.class), nullable(String.class),
                     nullable(String.class), nullable(String.class), anyString(), eq(true), eq(0), eq(20),
                     eq(false), isNull(), nullable(Date.class), isNull(), isNull()))
@@ -490,7 +489,7 @@ class Batch6bCharacterizationTest extends CarlosUnitTestBase {
             request.getSession().setAttribute("user", "999998");
             request.setParameter("view", "documents");
             request.setParameter("isListView", "false");
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
 
             LabResultData hrmRow = new LabResultData(LabResultData.HRM);
             hrmRow.setSegmentID("55");

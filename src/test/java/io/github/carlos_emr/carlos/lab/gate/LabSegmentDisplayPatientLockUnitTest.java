@@ -7,6 +7,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ConsultDocsDao;
 import io.github.carlos_emr.carlos.commn.dao.ConsultResponseDocDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDocsDao;
@@ -18,8 +20,6 @@ import io.github.carlos_emr.carlos.mds.data.MDSResultsData;
 import io.github.carlos_emr.carlos.mds.gate.ViewSegmentDisplay2Action;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -76,7 +76,7 @@ class LabSegmentDisplayPatientLockUnitTest extends CarlosUnitTestBase {
     private LoggedInInfo login;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<ServletActionContext> servlet;
+    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> sessions;
     private MockedConstruction<MDSResultsData> versionLookups;
     private String versionChain;
@@ -100,9 +100,9 @@ class LabSegmentDisplayPatientLockUnitTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest("GET", "/lab/segment");
         request.setParameter("segmentID", "77");
         response = new MockHttpServletResponse();
-        servlet = mockStatic(ServletActionContext.class);
-        servlet.when(ServletActionContext::getRequest).thenReturn(request);
-        servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        servlet = mockStatic(CurrentRequest.class);
+        servlet.when(CurrentRequest::getRequest).thenReturn(request);
+        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         sessions = mockStatic(LoggedInInfo.class);
         sessions.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(login);
 
@@ -149,7 +149,7 @@ class LabSegmentDisplayPatientLockUnitTest extends CarlosUnitTestBase {
     void shouldForwardToReport_whenActualOwnerIsUnlocked(Gate gate) throws Exception {
         owner(77, gate.labType, 123);
 
-        assertThat(execute(gate)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute(gate)).isEqualTo(PageSupport.SUCCESS);
 
         verify(routings).findByLabNoAndLabType(77, gate.labType);
         verify(security).isAllowedAccessToPatientRecord(login, 123);
@@ -209,7 +209,7 @@ class LabSegmentDisplayPatientLockUnitTest extends CarlosUnitTestBase {
         owner(88, gate.labType, 456);
         versionChain = "88,77,88";
 
-        assertThat(execute(gate)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute(gate)).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(versionLookups.constructed()).hasSize(1);
         MDSResultsData lookup = versionLookups.constructed().get(0);
@@ -232,7 +232,7 @@ class LabSegmentDisplayPatientLockUnitTest extends CarlosUnitTestBase {
         locked(999);
         request.setParameter("multiID", "77,99");
 
-        assertThat(execute(gate)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute(gate)).isEqualTo(PageSupport.SUCCESS);
 
         verify(routings, never()).findByLabNoAndLabType(99, gate.labType);
     }
@@ -244,7 +244,7 @@ class LabSegmentDisplayPatientLockUnitTest extends CarlosUnitTestBase {
         when(routings.findByLabNoAndLabType(77, gate.labType)).thenReturn(List.of(
                 new PatientLabRouting(77, gate.labType, 0), new PatientLabRouting(77, gate.labType, null)));
 
-        assertThat(execute(gate)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute(gate)).isEqualTo(PageSupport.SUCCESS);
 
         verify(security, never()).isAllowedAccessToPatientRecord(any(), anyInt());
     }
@@ -257,7 +257,7 @@ class LabSegmentDisplayPatientLockUnitTest extends CarlosUnitTestBase {
         owner(77, gate.labType, 456);
         locked(123);
 
-        assertThat(execute(gate)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute(gate)).isEqualTo(PageSupport.SUCCESS);
 
         verify(routings, never()).findByLabNoAndLabType(77, "HL7");
     }
@@ -269,7 +269,7 @@ class LabSegmentDisplayPatientLockUnitTest extends CarlosUnitTestBase {
         owner(77, gate.labType, 123);
         versionChain = "";
 
-        assertThat(execute(gate)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute(gate)).isEqualTo(PageSupport.SUCCESS);
 
         verify(routings, times(1)).findByLabNoAndLabType(anyInt(), anyString());
         verify(security).isAllowedAccessToPatientRecord(login, 123);
@@ -282,7 +282,7 @@ class LabSegmentDisplayPatientLockUnitTest extends CarlosUnitTestBase {
         owner(77, gate.labType, 123);
         versionChain = "77,not-a-lab";
 
-        assertThat(execute(gate)).isEqualTo(ActionSupport.NONE);
+        assertThat(execute(gate)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(response.getContentAsByteArray()).isEmpty();
@@ -307,7 +307,7 @@ class LabSegmentDisplayPatientLockUnitTest extends CarlosUnitTestBase {
             request.setParameter("segmentID", segmentId);
         }
 
-        assertThat(execute(gate)).isEqualTo(ActionSupport.NONE);
+        assertThat(execute(gate)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(routings);

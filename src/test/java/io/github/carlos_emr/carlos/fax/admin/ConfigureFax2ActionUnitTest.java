@@ -25,8 +25,6 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -39,6 +37,8 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.FaxConfigDao;
 import io.github.carlos_emr.carlos.commn.model.FaxConfig;
 import io.github.carlos_emr.carlos.fax.core.FaxImporter;
@@ -95,10 +95,10 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
                 throw new java.io.IOException("PRIVATE_RESPONSE_MESSAGE", new IllegalStateException("PRIVATE_RESPONSE_CAUSE"));
             }
         };
-        try (var context = mockStatic(ServletActionContext.class);
+        try (var context = mockStatic(CurrentRequest.class);
              var logs = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(ConfigureFax2Action.class)) {
-            context.when(ServletActionContext::getRequest).thenReturn(request);
-            context.when(ServletActionContext::getResponse).thenReturn(response);
+            context.when(CurrentRequest::getRequest).thenReturn(request);
+            context.when(CurrentRequest::getResponse).thenReturn(response);
             assertThat(new ConfigureFax2Action().execute()).isEqualTo(ConfigureFax2Action.NONE);
             verify(faxManager, never()).restartFaxScheduler(any());
             assertThat(logs.messages()).anyMatch(message -> message.contains("Error sending error response"));
@@ -131,10 +131,10 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
         }
         request.setMethod("POST");
         request.setParameter("method", method);
-        try (var context = mockStatic(ServletActionContext.class);
+        try (var context = mockStatic(CurrentRequest.class);
              var logs = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(ConfigureFax2Action.class)) {
-            context.when(ServletActionContext::getRequest).thenReturn(request);
-            context.when(ServletActionContext::getResponse).thenReturn(response);
+            context.when(CurrentRequest::getRequest).thenReturn(request);
+            context.when(CurrentRequest::getResponse).thenReturn(response);
             new ConfigureFax2Action().execute();
             assertThat(response.getContentAsString()).contains("\"success\":false").doesNotContain("PRIVATE_SCHEDULER");
             assertThat(logs.messages()).anyMatch(message -> message.contains(failure.getClass().getSimpleName()));
@@ -157,9 +157,9 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
         when(importer.listPendingIncomingFaxes()).thenReturn(inbox);
         request.setMethod("POST");
         request.setParameter("method", "getPendingIncomingFaxes");
-        try (var context = mockStatic(ServletActionContext.class)) {
-            context.when(ServletActionContext::getRequest).thenReturn(request);
-            context.when(ServletActionContext::getResponse).thenReturn(response);
+        try (var context = mockStatic(CurrentRequest.class)) {
+            context.when(CurrentRequest::getRequest).thenReturn(request);
+            context.when(CurrentRequest::getResponse).thenReturn(response);
             new ConfigureFax2Action().execute();
             var result = OBJECT_MAPPER.readTree(response.getContentAsString());
             assertThat(result.get("success").asBoolean()).isEqualTo(complete);
@@ -180,10 +180,10 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
         org.mockito.Mockito.doThrow(new IllegalArgumentException("PRIVATE_BACKEND_MESSAGE",
                         new IllegalStateException("PRIVATE_BACKEND_CAUSE")))
                 .when(faxConfigDao).saveEntity(any(FaxConfig.class));
-        try (var context = mockStatic(ServletActionContext.class);
+        try (var context = mockStatic(CurrentRequest.class);
              var logs = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(ConfigureFax2Action.class)) {
-            context.when(ServletActionContext::getRequest).thenReturn(request);
-            context.when(ServletActionContext::getResponse).thenReturn(response);
+            context.when(CurrentRequest::getRequest).thenReturn(request);
+            context.when(CurrentRequest::getResponse).thenReturn(response);
             new ConfigureFax2Action().execute();
             verify(faxConfigDao).saveEntity(any(FaxConfig.class));
             assertThat(response.getContentAsString()).contains("\"success\":false")
@@ -292,9 +292,9 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
         request.setMethod("GET");
         setSrfaxAccountRowParams("1", "4165550100", "test-secret-pw");
 
-        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
             new ConfigureFax2Action().execute();
 
@@ -312,9 +312,9 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
         request.setMethod("GET");
         request.setParameter("method", "restartFaxScheduler");
 
-        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
             new ConfigureFax2Action().execute();
 
@@ -336,9 +336,9 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.setParameter("method", "getFaxSchedularStatus");
 
-        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
             new ConfigureFax2Action().execute();
 
@@ -360,9 +360,9 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
         request.setMethod("GET");
         request.setParameter("method", "getFaxSchedularStatus");
 
-        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
             new ConfigureFax2Action().execute();
 
@@ -380,9 +380,9 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         setSrfaxAccountRowParams("1", "4165550100", "test-secret-pw");
 
-        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
             ConfigureFax2Action action = new ConfigureFax2Action();
 
@@ -430,9 +430,9 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         setSrfaxAccountRowParams("1", "0116834000", "test-secret-pw");
         if (changeBinding) request.setParameter("faxUser", "654321");
-        try (var context = mockStatic(ServletActionContext.class)) {
-            context.when(ServletActionContext::getRequest).thenReturn(request);
-            context.when(ServletActionContext::getResponse).thenReturn(response);
+        try (var context = mockStatic(CurrentRequest.class)) {
+            context.when(CurrentRequest::getRequest).thenReturn(request);
+            context.when(CurrentRequest::getResponse).thenReturn(response);
             new ConfigureFax2Action().execute();
             if (changeBinding) {
                 assertThat(response.getContentAsString()).contains("10-digit North American number");
@@ -479,9 +479,9 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
         // New SRFax row ("0" id) whose fax number cannot normalize to 10 digits.
         setSrfaxAccountRowParams("0", "12345", "test-secret-pw");
 
-        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
             new ConfigureFax2Action().execute();
 
@@ -515,9 +515,9 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         setSrfaxAccountRowParams("1", "416-555-0100", ConfigureFax2Action.PASSWORD_MASK_SENTINEL);
 
-        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
             new ConfigureFax2Action().execute();
 
@@ -543,9 +543,9 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
         when(faxConfigDao.getCountAll()).thenReturn(2);
         request.setMethod("POST");
         setSrfaxAccountRowParams("1", "4165550100", ConfigureFax2Action.PASSWORD_MASK_SENTINEL);
-        try (var context = mockStatic(ServletActionContext.class)) {
-            context.when(ServletActionContext::getRequest).thenReturn(request);
-            context.when(ServletActionContext::getResponse).thenReturn(response);
+        try (var context = mockStatic(CurrentRequest.class)) {
+            context.when(CurrentRequest::getRequest).thenReturn(request);
+            context.when(CurrentRequest::getResponse).thenReturn(response);
             new ConfigureFax2Action().execute();
             verify(faxConfigDao, never()).saveEntity(any(FaxConfig.class));
             assertThat(response.getContentAsString()).contains("inbox already assigned");
@@ -569,9 +569,9 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         setSrfaxAccountRowParams("1", "416-555-0100", ConfigureFax2Action.PASSWORD_MASK_SENTINEL);
 
-        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
             new ConfigureFax2Action().execute();
 
@@ -596,9 +596,9 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.setParameter("method", "configure");
 
-        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
             new ConfigureFax2Action().execute();
 
@@ -622,9 +622,9 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         setSrfaxAccountRowParams(" ", "416-555-0100", ConfigureFax2Action.PASSWORD_MASK_SENTINEL);
 
-        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
             new ConfigureFax2Action().execute();
 
@@ -650,9 +650,9 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
         setSrfaxAccountRowParams("1", "416-555-0100", ConfigureFax2Action.PASSWORD_MASK_SENTINEL);
         request.setParameter("activeState", "false");
 
-        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
             new ConfigureFax2Action().execute();
 
@@ -675,9 +675,9 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
         setSrfaxAccountRowParams("1", "416-555-0100", ConfigureFax2Action.PASSWORD_MASK_SENTINEL);
         request.setParameter("activeState", "false");
 
-        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
             new ConfigureFax2Action().execute();
 
@@ -721,9 +721,9 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
             case "plaintext" -> "http://203.0.113.10/relay";
             default -> stored.getUrl();
         });
-        try (var servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        try (var servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             new ConfigureFax2Action().execute();
             assertThat(OBJECT_MAPPER.readTree(response.getContentAsString()).get("success").asBoolean()).isFalse();
             verify(faxConfigDao, never()).saveEntity(any());
@@ -748,9 +748,9 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("faxUser", "123456");
         request.setParameter("faxUrl", "http://203.0.113.10/relay");
 
-        try (var servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        try (var servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             new ConfigureFax2Action().execute();
 
             var httpJson = OBJECT_MAPPER.readTree(response.getContentAsString());
@@ -759,7 +759,7 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
             verify(faxConfigDao, never()).saveEntity(any());
 
             response = new org.springframework.mock.web.MockHttpServletResponse();
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             request.setParameter("faxUrl", "https://203.0.113.10/relay");
             new ConfigureFax2Action().execute();
 
@@ -789,9 +789,9 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         setSrfaxAccountRowParams("1", "4165550100", "test-secret-pw");
 
-        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
             new ConfigureFax2Action().execute();
 
@@ -827,9 +827,9 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
         setSrfaxAccountRowParams("1", "4165550100", "test-secret-pw");
         request.removeParameter("providerType");
 
-        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
             new ConfigureFax2Action().execute();
 
@@ -848,9 +848,9 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
         request.setMethod("GET");
         setTestConnectionParams("1", "123456", "test-secret-pw");
 
-        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
             new ConfigureFax2Action().execute();
 
@@ -869,9 +869,9 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         setTestConnectionParams("1", "123456", "test-secret-pw");
 
-        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
             ConfigureFax2Action action = new ConfigureFax2Action();
 
@@ -892,9 +892,9 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
         // -1 is the form's "no stored row yet" id: a brand-new account being tested before save.
         setTestConnectionParams("-1", "123456", "test-secret-pw");
 
-        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
             String result = new ConfigureFax2Action().execute();
 
@@ -909,7 +909,7 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
             assertThat(response.getContentAsString())
                     .contains("\"success\":true")
                     .contains("Connection successful");
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
         }
     }
 
@@ -925,9 +925,9 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         setTestConnectionParams("-1", "123456", "test-secret-pw");
 
-        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
             try (var logs = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(ConfigureFax2Action.class)) {
                 new ConfigureFax2Action().execute();
@@ -962,9 +962,9 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         setTestConnectionParams("1", "123456", ConfigureFax2Action.PASSWORD_MASK_SENTINEL);
 
-        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
             new ConfigureFax2Action().execute();
 
@@ -986,9 +986,9 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         setTestConnectionParams("-1", "123456", ConfigureFax2Action.PASSWORD_MASK_SENTINEL);
 
-        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
             new ConfigureFax2Action().execute();
 
@@ -1010,9 +1010,9 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         setTestConnectionParams("-1", "987654", "test-secret-pw");
 
-        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
             new ConfigureFax2Action().execute();
 
@@ -1032,9 +1032,9 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
         request.setMethod("PUT");
         setTestConnectionParams("1", "123456", "test-secret-pw");
 
-        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
             new ConfigureFax2Action().execute();
 
@@ -1056,9 +1056,9 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
         // The classic mistake: the SRFax login email typed into the account-number field.
         setTestConnectionParams("-1", "someone@example.com", "test-secret-pw");
 
-        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
             new ConfigureFax2Action().execute();
 
@@ -1085,9 +1085,9 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
         setSrfaxAccountRowParams("0", "4165550100", "test-secret-pw");
         request.setParameter("faxUser", "someone@example.com");
 
-        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
             new ConfigureFax2Action().execute();
 
@@ -1110,9 +1110,9 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
         setSrfaxAccountRowParams("0", "4165550100", "test-secret-pw");
         request.setParameter("faxUser", "  123456 ");
 
-        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
             new ConfigureFax2Action().execute();
 
@@ -1150,9 +1150,9 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
         setTestConnectionParams("1", "123456", "test-secret-pw");
         request.setParameter("method", mutator);
 
-        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
             new ConfigureFax2Action().execute();
 
@@ -1174,9 +1174,9 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
         setTestConnectionParams("1", "relay-user", "test-secret-pw");
         request.setParameter("providerType", "MIDDLEWARE");
 
-        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
             new ConfigureFax2Action().execute();
 
@@ -1201,9 +1201,9 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("providerType", "MIDDLEWARE");
         request.setParameter("faxUrl", "http://203.0.113.10/relay");
 
-        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
             new ConfigureFax2Action().execute();
 
@@ -1213,7 +1213,7 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
             verifyNoInteractions(providerClientFactory, providerClient);
 
             response = new org.springframework.mock.web.MockHttpServletResponse();
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
             request.setParameter("faxUrl", "https://203.0.113.10/relay");
 
             new ConfigureFax2Action().execute();
@@ -1238,9 +1238,9 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
         setTestConnectionParams("-1", "123456", "test-secret-pw");
         request.setParameter("providerType", "BOGUS<script>");
 
-        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
             new ConfigureFax2Action().execute();
 
@@ -1277,9 +1277,9 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
         setSrfaxAccountRowParams("1", "4165550100", "**********");
         request.setParameter("faxUser", "someone@example.com");
 
-        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
             new ConfigureFax2Action().execute();
 
@@ -1304,9 +1304,9 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         setTestConnectionParams("-1", "", "test-secret-pw");
 
-        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
             new ConfigureFax2Action().execute();
 
@@ -1327,9 +1327,9 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         setTestConnectionParams("-1", "", "test-secret-pw");
 
-        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
             new ConfigureFax2Action().execute();
 
@@ -1374,9 +1374,9 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
                 .when(faxConfigDao).saveEntity(any(FaxConfig.class));
         request.setMethod("POST");
         setSrfaxAccountRowParams("1", "4165550100", "FAKE-updated-password");
-        try (var servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        try (var servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             new ConfigureFax2Action().execute();
             assertThat(OBJECT_MAPPER.readTree(response.getContentAsString()).get("success").asBoolean())
                     .isEqualTo(!failSave);
@@ -1416,9 +1416,9 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
                 .when(providerClient).verifyConnection(any(FaxConfig.class));
         request.setMethod("POST");
         setTestConnectionParams(account, "123456", "FAKE-probed-password");
-        try (var servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        try (var servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             new ConfigureFax2Action().execute();
             assertThat(OBJECT_MAPPER.readTree(response.getContentAsString()).get("success").asBoolean()).isEqualTo(success);
             if (storedProvider == FaxConfig.ProviderType.MIDDLEWARE) verifyNoInteractions(providerClient);
@@ -1450,9 +1450,9 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         setTestConnectionParams("1", "123456", "FAKE-probed-password");
 
-        try (var servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        try (var servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             new ConfigureFax2Action().execute();
         }
 
@@ -1473,9 +1473,9 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         setTestConnectionParams("1", "123456", "FAKE-probed-password");
 
-        try (var servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        try (var servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             new ConfigureFax2Action().execute();
         }
 
@@ -1495,9 +1495,9 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
         when(faxConfigDao.find(1)).thenReturn(stored).thenThrow(new IllegalStateException("FAKE lookup failure"));
         request.setMethod("POST");
         setTestConnectionParams("1", "123456", "FAKE-probed-password");
-        try (var servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        try (var servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             new ConfigureFax2Action().execute();
         }
         assertThat(response.getContentAsString()).contains("\"success\":true");
@@ -1555,9 +1555,9 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
             }
             return null;
         }).when(faxConfigDao).saveEntity(any(FaxConfig.class));
-        try (var servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        try (var servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             new ConfigureFax2Action().execute();
             assertThat(OBJECT_MAPPER.readTree(response.getContentAsString()).get("success").asBoolean()).isFalse();
             assertThat(importer.getPollingFailures()).containsOnlyKeys(2);
@@ -1579,9 +1579,9 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
                     .when(faxManager).startFaxSchedulerIfNotRunning(any(LoggedInInfo.class));
         }
         submitTwoSrfaxAccounts();
-        try (var servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        try (var servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             new ConfigureFax2Action().execute();
         }
         var result = OBJECT_MAPPER.readTree(response.getContentAsString());
@@ -1606,9 +1606,9 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
         when(faxConfigDao.findAll(isNull(), isNull())).thenReturn(List.of(retired));
         request.setMethod("POST");
         setSrfaxAccountRowParams("-1", "1-416-555-0100", "test-only");
-        try (var servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        try (var servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             new ConfigureFax2Action().execute();
             assertThat(response.getContentAsString()).contains("\"success\":false", "Reconcile");
             verify(faxConfigDao, never()).saveEntity(any());
@@ -1621,9 +1621,9 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
         grantConfigureWrite(true);
         submitTwoSrfaxAccounts();
         request.setParameter("faxNumber", new String[]{"4165550100", "1-416-555-0100"});
-        try (var servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        try (var servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             new ConfigureFax2Action().execute();
             assertThat(response.getContentAsString()).contains("\"success\":false", "already assigned");
             verify(faxConfigDao, never()).saveEntity(any());
@@ -1652,9 +1652,9 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         setSrfaxAccountRowParams(id, "4165550100",
                 "masked".equals(credential) ? ConfigureFax2Action.PASSWORD_MASK_SENTINEL : credential);
-        try (var servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        try (var servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             new ConfigureFax2Action().execute();
             assertThat(response.getContentAsString()).contains("\"success\":false", expected);
             verify(faxConfigDao, never()).saveEntity(any());
@@ -1670,9 +1670,9 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         setSrfaxAccountRowParams("-1", "4165550100", "FAKE-new");
         request.setParameter(field, "FAKE-unused");
-        try (var servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        try (var servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             new ConfigureFax2Action().execute();
             assertThat(response.getContentAsString()).contains("\"success\":false", "Relay settings").doesNotContain("FAKE");
             verify(faxConfigDao, never()).saveEntity(any());
@@ -1695,9 +1695,9 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
             case "short" -> request.setParameter("faxPassword", ConfigureFax2Action.PASSWORD_MASK_SENTINEL);
             default -> request.setParameter("faxPassword", new String[]{"", ""});
         }
-        try (var servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        try (var servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             new ConfigureFax2Action().execute();
             assertThat(response.getContentAsString()).contains("\"success\":true");
             for (FaxConfig account : List.of(first, second)) {
@@ -1718,9 +1718,9 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
         when(faxConfigDao.find(1)).thenReturn(stored);
         request.setMethod("POST");
         setTestConnectionParams("1", differentUser ? "654321" : "123456", ConfigureFax2Action.PASSWORD_MASK_SENTINEL);
-        try (var servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        try (var servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             new ConfigureFax2Action().execute();
             assertThat(response.getContentAsString()).contains("\"success\":false", "Enter the SRFax password");
             verifyNoInteractions(providerClientFactory);
@@ -1740,9 +1740,9 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
         when(faxConfigDao.find(1)).thenReturn(current, retired);
         request.setMethod("POST");
         setTestConnectionParams("1", "123456", ConfigureFax2Action.PASSWORD_MASK_SENTINEL);
-        try (var servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        try (var servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             new ConfigureFax2Action().execute();
             assertThat(response.getContentAsString()).contains("\"success\":true");
             assertThat(importer.getPollingFailures()).isEqualTo(original);

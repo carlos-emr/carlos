@@ -27,6 +27,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMCategoryDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentCommentDao;
@@ -48,10 +51,10 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Struts 7 POST-only JSON action handling {@code /hospitalReportManager/Modify}.
@@ -63,7 +66,8 @@ import org.springframework.transaction.PlatformTransactionManager;
  *
  * @since 2026-12-19
  */
-public class HrmReportModify2Action extends ActionSupport {
+@PageController
+public class HrmReportModify2Action extends PageSupport {
 
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
     private static final String JSON_CONTENT_TYPE = "application/json;charset=UTF-8";
@@ -90,10 +94,10 @@ public class HrmReportModify2Action extends ActionSupport {
         this(SpringUtils.getBean(SecurityInfoManager.class), resolveMutationService());
     }
 
-    @Override
+    @RequestMapping(path = "/hospitalReportManager/Modify", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
 
         String httpMethod = request.getMethod();
         if (httpMethod == null || !"POST".equals(httpMethod.toUpperCase(Locale.ROOT))) {

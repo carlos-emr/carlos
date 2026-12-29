@@ -48,8 +48,8 @@ session whose user has made no request of their own for longer than the session'
 (`setMaxInactiveInterval`, 2 hours after login), even while background polls keep the container
 session alive. Its rules (issue #5305):
 
-- It is mapped after `LoginFilter` and before Struts prepare/execute, for REQUEST dispatches
-  only. Until #5305 it was mapped after `struts2-execute`, so it never saw a Struts action.
+- It is mapped after `LoginFilter`, for REQUEST dispatches only. Until #5305 it was mapped behind
+  the filter that then answered pages itself, so it never saw a page request.
 - `autoRefresh=true` requests, the CSRFGuard script servlet (`/csrfguard`) and every path
   `LoginFilter` exempts from its own timer (`LoginFilter.isExemptFromInactivityTimer`: the
   heartbeat, the tab-alert and message polls, the schedule's self-refresh, the files pages are
@@ -77,17 +77,17 @@ session alive. Its rules (issue #5305):
 
 #### `LogoutBroadcastFilter`
 - Location: `src/main/java/io/github/carlos_emr/carlos/app/LogoutBroadcastFilter.java`
-- Servlet filter registered in `web.xml` before Struts execution
+- Servlet filter registered in `web.xml`
 - Injects ~1KB inline JavaScript into all authenticated HTML responses
 - Exclusions configured via init-param (excludes `/logoutPage` to prevent self-listening and `/status/SessionHeartbeat` so timeout polling stays lightweight)
 - Fast-passes static assets, AJAX requests, and anonymous public pages before wrapping
 - Configures the 1 MB append buffer lazily only after a wrapped response is marked `text/html`
-- Wraps `POST /login` and `POST /forcepasswordresetSubmit` before Struts so the first
+- Wraps `POST /login` and `POST /forcepasswordresetSubmit` before the page servlet so the first
   authenticated HTML page after login/reset receives the heartbeat script; failed submissions
   still skip injection because no authenticated `user` session attribute exists after the chain
 
 #### `logoutPage`
-- Public Struts action that renders `/WEB-INF/jsp/login/logout.jsp`
+- Public page that renders `/WEB-INF/jsp/login/logout.jsp`
 - The JSP broadcasts the logout signal before redirecting to `/logout`
 - Includes `<meta http-equiv="refresh">` as no-JavaScript fallback
 - `/logout` itself forwards to the same JSP, instead of redirecting to the login page, when it ended

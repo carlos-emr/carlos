@@ -22,6 +22,9 @@
  */
 package io.github.carlos_emr.carlos.login;
 
+import io.github.carlos_emr.carlos.administration.gate.ViewAdministrationIndex2Action;
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
+import io.github.carlos_emr.carlos.login.gate.ViewForcePasswordReset2Action;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -40,12 +43,13 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Locks the migrated root login/error pages onto Struts-backed routes and
+ * Locks the migrated root login/error pages onto their addresses and
  * internal WEB-INF views.
  *
  * <p>These tests are configuration guardrails, not a substitute for action-level unit tests or
@@ -59,12 +63,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("security")
 class LoginJspMigrationRegressionTest {
 
-    private static final Path STRUTS_LOGIN_XML =
-            Path.of("src/main/webapp/WEB-INF/classes/struts-login.xml");
-    private static final Path STRUTS_XML =
-            Path.of("src/main/webapp/WEB-INF/classes/struts.xml");
-    private static final Path STRUTS_INTEGRATION_XML =
-            Path.of("src/main/webapp/WEB-INF/classes/struts-integration.xml");
     private static final Path WEB_XML =
             Path.of("src/main/webapp/WEB-INF/web.xml");
     private static final Path CSRF_GUARD =
@@ -249,43 +247,37 @@ class LoginJspMigrationRegressionTest {
                 .containsSubsequence("if (activeElement", "return;", "document.loginForm.username.focus()");
     }
 
-    @Test
-    @DisplayName("struts login config should expose the migrated page actions and internal view targets")
-    void shouldExposeMigratedPageActions_inStrutsLoginConfig() throws IOException {
-        String struts = Files.readString(STRUTS_LOGIN_XML, StandardCharsets.UTF_8);
+    @ParameterizedTest
+    @CsvSource({"index, login/index", "logoutPage, login/logout", "loginfailed, login/loginfailed",
+            "forcepasswordreset, login/forcepasswordreset", "securityError, error/securityError",
+            "errorpage, error/errorpage", "failure, error/failure", "closenreload, common/closenreload"})
+    @DisplayName("should show the migrated pages at their addresses")
+    void shouldShowMigratedPage_atItsAddress(String address, String page) {
+        assertThat(PageRoutes.of("/" + address).page("success")).isEqualTo("/WEB-INF/jsp/" + page + ".jsp");
+        assertThat(Path.of("src/main/webapp/WEB-INF/jsp", page + ".jsp")).isRegularFile();
+    }
 
-        assertThat(struts).contains("<action name=\"index\"");
-        assertThat(struts).contains("<action name=\"logoutPage\"");
-        assertThat(struts).contains("<action name=\"loginfailed\"");
-        assertThat(struts).contains("<action name=\"forcepasswordreset\"");
-        assertThat(struts).contains("<action name=\"forcepasswordresetSubmit\"");
-        assertThat(struts).contains("<action name=\"mfa/loginMfa\"");
-        assertThat(struts).doesNotContain("<action name=\"location\"");
-        assertThat(struts).doesNotContain("<action name=\"select_facility\"");
-        assertThat(struts).contains("<action name=\"securityError\"");
-        assertThat(struts).contains("<action name=\"errorpage\"");
-        assertThat(struts).contains("<action name=\"failure\"");
-        assertThat(struts).contains("<action name=\"closenreload\"");
-        assertThat(struts).contains("/WEB-INF/jsp/login/index.jsp");
-        assertThat(struts).contains("/WEB-INF/jsp/error/errorpage.jsp");
-        assertThat(struts).contains("/WEB-INF/jsp/common/closenreload.jsp");
-        assertThat(actionBlock(struts, "login"))
-                .contains("<result name=\"error\">/WEB-INF/jsp/login/loginfailed.jsp</result>");
-        assertThat(actionBlock(struts, "forcepasswordresetSubmit"))
-                .contains("<result name=\"error\">/WEB-INF/jsp/login/loginfailed.jsp</result>");
-        assertThat(struts).doesNotContain("/WEB-INF/jsp/error/WEB-INF/jsp/error/");
-        assertThat(struts).doesNotContain("/WEB-INF/jsp/common/WEB-INF/jsp/common/");
+    @ParameterizedTest
+    @ValueSource(strings = {"/login", "/forcepasswordresetSubmit", "/mfa/loginMfa"})
+    @DisplayName("should show the refusal page when signing in fails")
+    void shouldShowRefusalPage_forEveryStepOfTheSignIn(String address) {
+        assertThat(PageRoutes.of(address).controllerType()).isEqualTo(Login2Action.class);
+        assertThat(PageRoutes.of(address).page("error")).isEqualTo("/WEB-INF/jsp/login/loginfailed.jsp");
+        assertThat(PageRoutes.of(address).page("mfaHandler")).isEqualTo("/WEB-INF/jsp/mfa/mfa_handler.jsp");
     }
 
     @Test
-    @DisplayName("MFA submit route should be mapped and CSRF protected")
-    void shouldMapAndProtectMfaSubmitRoute_whenOtpFormPosts() throws IOException {
-        String struts = Files.readString(STRUTS_LOGIN_XML, StandardCharsets.UTF_8);
+    @DisplayName("should not bring back the retired facility and location pages")
+    void shouldNotAnswer_forRetiredLoginPages() {
+        assertThat(PageRoutes.has("/location")).isFalse();
+        assertThat(PageRoutes.has("/select_facility")).isFalse();
+    }
+
+    @Test
+    @DisplayName("MFA submit form should be CSRF protected")
+    void shouldProtectMfaSubmitRoute_whenOtpFormPosts() throws IOException {
         String mfaOtpJsp = Files.readString(MFA_OTP_HANDLER_JSP, StandardCharsets.UTF_8);
 
-        assertThat(struts)
-                .contains("<action name=\"mfa/loginMfa\" class=\"io.github.carlos_emr.carlos.login.Login2Action\">")
-                .contains("<result name=\"mfaHandler\">/WEB-INF/jsp/mfa/mfa_handler.jsp</result>");
         assertThat(mfaOtpJsp)
                 .contains("action=\"<%= request.getContextPath() %>/mfa/loginMfa\"")
                 .contains("<%@ taglib prefix=\"csrf\" uri=\"https://owasp.org/www-project-csrfguard/Owasp.CsrfGuard.tld\" %>")
@@ -299,12 +291,8 @@ class LoginJspMigrationRegressionTest {
     @DisplayName("welcome page and error handling should point at the new action and WEB-INF error view")
     void webXmlShouldUseMigratedLoginAndErrorTargets() throws IOException {
         String webXml = Files.readString(WEB_XML, StandardCharsets.UTF_8);
-        String strutsXml = Files.readString(STRUTS_XML, StandardCharsets.UTF_8);
         int loginFilterIndex = filterMappingIndex(webXml, "LoginFilter");
-        int sectionRootCompatibilityIndex = filterMappingIndex(webXml, "SectionRootCompatibilityFilter");
-        int prepareIndex = filterMappingIndex(webXml, "struts2-prepare");
         int loggedInUserIndex = filterMappingIndex(webXml, "LoggedInUserFilter");
-        int executeIndex = filterMappingIndex(webXml, "struts2-execute");
 
         assertThat(webXml).contains("<welcome-file>index</welcome-file>");
         assertThat(webXml).contains("<location>/WEB-INF/jsp/error/errorpage.jsp</location>");
@@ -313,28 +301,16 @@ class LoginJspMigrationRegressionTest {
         assertThat(webXml).doesNotContain("<welcome-file>index.htm</welcome-file>");
         assertThat(webXml).doesNotContain("<url-pattern>*.do</url-pattern>");
         assertThat(webXml).contains("<filter-name>RootEntryRedirectFilter</filter-name>");
-        assertThat(webXml).contains("<filter-name>SectionRootCompatibilityFilter</filter-name>");
-        assertThat(webXml).contains("org.apache.struts2.dispatcher.filter.StrutsPrepareFilter");
-        assertThat(webXml).contains("org.apache.struts2.dispatcher.filter.StrutsExecuteFilter");
         assertThat(filterMappingBlock(webXml, "CsrfGuardScriptInjectionFilter"))
                 .contains("<dispatcher>FORWARD</dispatcher>")
                 .doesNotContain("<dispatcher>REQUEST</dispatcher>");
-        assertThat(webXml).doesNotContain("StrutsPrepareAndExecuteFilter");
         assertThat(loginFilterIndex).isGreaterThan(-1);
-        assertThat(sectionRootCompatibilityIndex).isGreaterThan(loginFilterIndex);
-        assertThat(prepareIndex).isGreaterThan(-1);
-        assertThat(prepareIndex).isGreaterThan(loginFilterIndex);
-        assertThat(loggedInUserIndex).isGreaterThan(prepareIndex);
-        assertThat(executeIndex).isGreaterThan(loggedInUserIndex);
-        assertThat(strutsXml).contains("woff|woff2|ttf");
-        assertThat(strutsXml).contains("html|htm");
-        assertThat(strutsXml).contains("^(/[^/]+)?/WEB-INF/.*");
+        assertThat(loggedInUserIndex).isGreaterThan(loginFilterIndex);
     }
 
     @Test
     @DisplayName("administration section home should keep the clean public route")
     void shouldKeepCleanPublicRoute_forAdministrationSectionHome() throws IOException {
-        String integrationStruts = Files.readString(STRUTS_INTEGRATION_XML, StandardCharsets.UTF_8);
         String personaService = Files.readString(
                 Path.of("src/main/java/io/github/carlos_emr/carlos/webserv/rest/PersonaService.java"),
                 StandardCharsets.UTF_8);
@@ -343,12 +319,11 @@ class LoginJspMigrationRegressionTest {
                 Files.readString(APPOINTMENT_PROVIDER_ADMIN_DAY, StandardCharsets.UTF_8);
         String administrationLeftNav = Files.readString(ADMINISTRATION_LEFT_NAV, StandardCharsets.UTF_8);
 
-        assertThat(actionBlock(integrationStruts, "administration/index"))
-                .contains("class=\"io.github.carlos_emr.carlos.administration.gate.ViewAdministrationIndex2Action\"")
-                .contains("<result name=\"success\">/WEB-INF/jsp/administration/index.jsp</result>");
-        assertThat(actionBlock(integrationStruts, "administration"))
-                .contains("class=\"io.github.carlos_emr.carlos.administration.gate.ViewAdministrationIndex2Action\"")
-                .contains("<result name=\"success\">/WEB-INF/jsp/administration/index.jsp</result>");
+        for (String address : List.of("/administration", "/administration/", "/administration/index")) {
+            assertThat(PageRoutes.of(address).controllerType()).as(address).isEqualTo(ViewAdministrationIndex2Action.class);
+            assertThat(PageRoutes.of(address).page("success")).as(address)
+                    .isEqualTo("/WEB-INF/jsp/administration/index.jsp");
+        }
         assertThat(MENU_CONFIG).doesNotExist();
         assertThat(personaService)
                 .contains("../administration")
@@ -546,12 +521,9 @@ class LoginJspMigrationRegressionTest {
                 .doesNotContain("setAttribute(\"userName\"")
                 .doesNotContain("Session expired. Please log in again.")
                 .doesNotContain("String result = super.execute()");
-        assertThat(actionBlock(Files.readString(STRUTS_LOGIN_XML, StandardCharsets.UTF_8), "forcepasswordreset"))
-                .contains("class=\"io.github.carlos_emr.carlos.login.gate.ViewForcePasswordReset2Action\"")
-                .contains("<result name=\"success\">/WEB-INF/jsp/login/forcepasswordreset.jsp</result>");
-        assertThat(actionBlock(Files.readString(STRUTS_LOGIN_XML, StandardCharsets.UTF_8), "forcepasswordresetSubmit"))
-                .contains("class=\"io.github.carlos_emr.carlos.login.Login2Action\"")
-                .contains("<result name=\"forcepasswordreset\">/WEB-INF/jsp/login/forcepasswordreset.jsp</result>");
+        PageRoutes.Route form = PageRoutes.of("/forcepasswordreset");
+        assertThat(form.controllerType()).isEqualTo(ViewForcePasswordReset2Action.class);
+        assertThat(form.page("success")).isEqualTo("/WEB-INF/jsp/login/forcepasswordreset.jsp");
         assertThat(loginFilter).contains("\"/forcepasswordresetSubmit\"");
         assertThat(loginAction)
                 .contains("LOGIN_CREDENTIALS_TOKEN_ATTR")
@@ -641,20 +613,6 @@ class LoginJspMigrationRegressionTest {
             }
             searchFrom = end + mappingEnd.length();
         }
-    }
-
-    private static String actionBlock(String strutsXml, String actionName) {
-        String actionStart = "<action name=\"" + actionName + "\"";
-        String actionEnd = "</action>";
-        int start = strutsXml.indexOf(actionStart);
-        if (start < 0) {
-            return "";
-        }
-        int end = strutsXml.indexOf(actionEnd, start);
-        if (end < 0) {
-            return "";
-        }
-        return strutsXml.substring(start, end + actionEnd.length());
     }
 
     private static String functionBlock(String source, String functionName) {

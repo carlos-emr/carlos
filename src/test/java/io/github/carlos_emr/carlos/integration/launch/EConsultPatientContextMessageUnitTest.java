@@ -14,6 +14,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -34,8 +36,6 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
 import java.util.Properties;
-import org.apache.struts2.ActionContext;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -75,14 +75,14 @@ class EConsultPatientContextMessageUnitTest {
         patient.setFirstName("FAKE-Pat");
         when(demographicDao.getDemographicById(1001)).thenReturn(patient);
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(true), clinician());
-        ActionContext.of().bind();
-        ServletActionContext.setRequest(request);
-        ServletActionContext.setResponse(response);
+        PageRequests.clear();
+        PageRequests.request(request);
+        PageRequests.response(response);
     }
 
     @AfterEach
     void tearDown() {
-        ActionContext.clear();
+        PageRequests.clear();
     }
 
     @Test
@@ -240,11 +240,10 @@ class EConsultPatientContextMessageUnitTest {
     @Test
     @DisplayName("should have a page and words in every language for both messages")
     void shouldHavePageAndWords_forBothMessages() throws Exception {
-        assertThat(Files.readString(Path.of("src/main/webapp/WEB-INF/classes/struts-encounter.xml")))
-                .contains("<result name=\"notLaunched\">" + PAGE + "</result>",
-                        "<result name=\"stepUp\">" + PAGE + "</result>",
-                        "<result name=\"chooseOrganisation\">" + PAGE + "</result>",
-                        "<result name=\"continueLaunch\">" + PAGE + "</result>");
+        PageRoutes.Route launch = PageRoutes.of("/econsult");
+        assertThat(launch.controllerType()).isEqualTo(EConsult2Action.class);
+        assertThat(List.of("notLaunched", "stepUp", "chooseOrganisation", "continueLaunch"))
+                .allSatisfy(outcome -> assertThat(launch.page(outcome)).isEqualTo(PAGE));
         assertThat(Files.readString(Path.of("src/main/webapp" + PAGE)))
                 .contains("econsultErrorCategory eq 'PATIENT_CONTEXT_INCOMPLETE'",
                         "econsultErrorCategory eq 'PATIENT_CONTEXT_NOT_CONFIRMED'", "econsult-reconnect-form");

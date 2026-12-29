@@ -15,8 +15,6 @@ package io.github.carlos_emr.carlos.clinical.gate;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -28,6 +26,8 @@ import org.mockito.MockitoAnnotations;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -52,7 +52,7 @@ import static org.mockito.Mockito.when;
 class ViewMeasurementMap2ActionUnitTest extends CarlosUnitTestBase {
 
     private AutoCloseable mocks;
-    private MockedStatic<ServletActionContext> servletActionContext;
+    private MockedStatic<CurrentRequest> servletActionContext;
     private MockedStatic<LoggedInInfo> loggedInInfoStatic;
     @Mock
     private SecurityInfoManager securityInfoManager;
@@ -68,9 +68,9 @@ class ViewMeasurementMap2ActionUnitTest extends CarlosUnitTestBase {
         registerMock(SecurityInfoManager.class, securityInfoManager);
         request = new MockHttpServletRequest("GET", "/encounter/oscarMeasurements/ViewViewMeasurementMap");
         response = new MockHttpServletResponse();
-        servletActionContext = mockStatic(ServletActionContext.class);
-        servletActionContext.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContext = mockStatic(CurrentRequest.class);
+        servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
         loggedInInfoStatic = mockStatic(LoggedInInfo.class);
         loggedInInfoStatic.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -90,7 +90,7 @@ class ViewMeasurementMap2ActionUnitTest extends CarlosUnitTestBase {
     void shouldReturnSuccess_whenAdminPrivilegeGranted() throws Exception {
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_admin"), eq("r"), isNull())).thenReturn(true);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
@@ -99,7 +99,7 @@ class ViewMeasurementMap2ActionUnitTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         request.setMethod("HEAD");
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
@@ -126,7 +126,7 @@ class ViewMeasurementMap2ActionUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_admin"), eq("r"), isNull())).thenReturn(true);
         request.setMethod("POST");
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD");
     }
@@ -146,6 +146,6 @@ class ViewMeasurementMap2ActionUnitTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         ViewMeasurementMap2Action injected = new ViewMeasurementMap2Action(securityInfoManager);
 
-        assertThat(injected.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(injected.execute()).isEqualTo(PageSupport.SUCCESS);
     }
 }

@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.CSSStylesDAO;
 import io.github.carlos_emr.carlos.commn.model.CssStyle;
 import java.util.ArrayList;
@@ -37,8 +39,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -72,7 +72,7 @@ class ManageCss2ActionUnitTest extends CarlosUnitTestBase {
     private MockHttpServletRequest mockRequest;
     private MockHttpServletResponse mockResponse;
     private SecurityInfoManager mockSecurity;
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private LoggedInInfo mockLoggedInInfo;
 
@@ -86,9 +86,9 @@ class ManageCss2ActionUnitTest extends CarlosUnitTestBase {
         registerMock(CSSStylesDAO.class, stylesDao);
         when(stylesDao.findAll()).thenReturn(new ArrayList<>());
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(mockResponse);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
 
         mockLoggedInInfo = mock(LoggedInInfo.class);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
@@ -168,7 +168,7 @@ class ManageCss2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = new ManageCss2Action().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
     }
@@ -185,7 +185,7 @@ class ManageCss2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = new ManageCss2Action().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
     }

@@ -13,15 +13,16 @@ import java.util.Optional;
 import java.util.Properties;
 import java.util.concurrent.locks.Lock;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.config.ConfigurableBeanFactory;
-import org.springframework.context.annotation.Scope;
-import org.springframework.stereotype.Component;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.util.WebUtils;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.SiteChoice;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
@@ -46,11 +47,8 @@ import jakarta.servlet.http.HttpSession;
  *
  * @since 2026-12-21
  */
-@Component(ViewScheduleWorkspace2Action.SPRING_BEAN_NAME)
-@Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
-public class ViewScheduleWorkspace2Action extends ActionSupport {
-
-    public static final String SPRING_BEAN_NAME = "viewScheduleWorkspace2Action";
+@PageController
+public class ViewScheduleWorkspace2Action extends PageSupport {
 
     /** The request attribute {@code csrf-token.jspf} and {@code LogoutBroadcastFilter} read the nonce from. */
     static final String NONCE_ATTRIBUTE = "cspNonce";
@@ -129,10 +127,11 @@ public class ViewScheduleWorkspace2Action extends ActionSupport {
      *                           provider the request names
      * @throws IOException       if writing an error status fails
      */
-    @Override
+    @RequestMapping(path = "/schedule/workspace", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/schedule/workspace.jsp")
     public String execute() throws IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         Optional<ScheduleWorkspaceRequest> validated = validator.validatePage(request, response);
         if (validated.isEmpty()) {
             return NONE;

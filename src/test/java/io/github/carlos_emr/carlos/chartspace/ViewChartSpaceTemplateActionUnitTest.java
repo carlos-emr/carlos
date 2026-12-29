@@ -21,12 +21,12 @@
  */
 package io.github.carlos_emr.carlos.chartspace;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver;
 import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferences;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ActionContext;
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -77,7 +77,7 @@ class ViewChartSpaceTemplateActionUnitTest {
         LoggedInInfo info = mock(LoggedInInfo.class);
         when(info.getLoggedInProviderNo()).thenReturn("999998");
         session.setAttribute(SESSION_KEY, info);
-        ActionContext.of().withServletRequest(request).withServletResponse(response).bind();
+        PageRequests.open(request, response);
         securityInfoManager = mock(SecurityInfoManager.class);
         layoutService = mock(ChartSpaceLayoutService.class);
         when(layoutService.resolve("999998")).thenReturn(new ChartSpaceLayoutService.Resolved(
@@ -94,7 +94,7 @@ class ViewChartSpaceTemplateActionUnitTest {
 
     @AfterEach
     void tearDown() {
-        ActionContext.clear();
+        PageRequests.clear();
     }
 
     private void grantEditing() {
@@ -107,7 +107,7 @@ class ViewChartSpaceTemplateActionUnitTest {
         grantEditing();
         request.setParameter("sample", "lots");
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
         var options = new com.fasterxml.jackson.databind.ObjectMapper().readTree(page().layout().catalogueJson());
         assertThat(options.path("latestResult").path("label").asText()).isEqualTo("Latest result");
@@ -139,7 +139,7 @@ class ViewChartSpaceTemplateActionUnitTest {
         request.addPreferredLocale(java.util.Locale.FRENCH);
         request.addPreferredLocale(java.util.Locale.GERMANY);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
         var options = new com.fasterxml.jackson.databind.ObjectMapper().readTree(page().layout().catalogueJson());
         assertThat(options.path("latestResult").path("label").asText()).isEqualTo("Dernier r\u00e9sultat");
@@ -150,7 +150,7 @@ class ViewChartSpaceTemplateActionUnitTest {
     void shouldUseSomeData_byDefault() throws Exception {
         grantEditing();
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(page().sample().id()).isEqualTo("some");
         assertThat(page().sample().from()).isEqualTo("preferences");
     }
@@ -178,7 +178,7 @@ class ViewChartSpaceTemplateActionUnitTest {
     void shouldRejectMethod_whenNotGetOrHead(String method) throws Exception {
         request.setMethod(method);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD");
         verifyNoInteractions(securityInfoManager, layoutService);
@@ -192,7 +192,7 @@ class ViewChartSpaceTemplateActionUnitTest {
         request.setParameter("sample", sample);
         request.setParameter("from", from);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(layoutService);
     }

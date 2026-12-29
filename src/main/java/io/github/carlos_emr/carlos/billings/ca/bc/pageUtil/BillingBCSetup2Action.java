@@ -31,10 +31,14 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.decisionSupport.BillingGuidelines;
 import io.github.carlos_emr.carlos.decisionSupport.model.DSConsequence;
@@ -68,7 +72,8 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  *
  * @since 2026-04-27
  */
-public final class BillingBCSetup2Action extends ActionSupport {
+@PageController
+public final class BillingBCSetup2Action extends PageSupport {
 
     private static final Logger _log = MiscUtils.getLogger();
 
@@ -81,12 +86,14 @@ public final class BillingBCSetup2Action extends ActionSupport {
      */
     public static final String WCB_BILL_SEED = "wcbBillSeed";
 
+    @FormField
     private BillingCreateBilling2Form form;
 
-    @Override
+    @RequestMapping(path = "/billing/CA/BC/billingSetup", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/billingBC.jsp")
     public String execute() throws IOException, ServletException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)) {
@@ -250,12 +257,10 @@ public final class BillingBCSetup2Action extends ActionSupport {
         bean.setApptStatus(request.getParameter("status"));
     }
 
-    @StrutsParameter(depth = 1)
     public BillingCreateBilling2Form getForm() {
         return form;
     }
 
-    @StrutsParameter
     public void setForm(BillingCreateBilling2Form form) {
         this.form = form;
     }

@@ -40,9 +40,8 @@ import org.junit.jupiter.api.Test;
  * <ul>
  *   <li>Routing — {@code /form/createcustomedpdf} is a plain servlet declared in
  *       {@code web.xml} ({@code FrmCustomedPDFServlet}); the Rx print and fax flows POST
- *       to it. Struts' global {@code struts.action.excludePattern} has to let it through,
- *       otherwise the Struts filter claims the request and answers 404 before the servlet
- *       runs — prescription faxing dies with "CARLOS Error: 404".</li>
+ *       to it. Without its mapping the page servlet would answer 404 — prescription faxing
+ *       dies with "CARLOS Error: 404".</li>
  *   <li>Rx body newlines — {@code Preview2.jsp} posts the prescription text in the
  *       {@code rx} parameter, which the servlet splits on the platform line separator.
  *       Writing the {@code replaceAll} with a {@code "\\\n"} literal inline in a JSP tag
@@ -63,8 +62,6 @@ import org.junit.jupiter.api.Test;
 @Tag("prescription")
 class RxFaxPipelineRegressionUnitTest {
 
-    private static final Path STRUTS_XML =
-            resolveProjectPath(Path.of("src/main/webapp/WEB-INF/classes/struts.xml"));
     private static final Path WEB_XML =
             resolveProjectPath(Path.of("src/main/webapp/WEB-INF/web.xml"));
     private static final Path PREVIEW2_JSP =
@@ -72,8 +69,6 @@ class RxFaxPipelineRegressionUnitTest {
     private static final Path VIEW_SCRIPT2_JSP =
             resolveProjectPath(Path.of("src/main/webapp/WEB-INF/jsp/rx/ViewScript2.jsp"));
 
-    private static final Pattern STRUTS_ACTION_EXCLUDE_PATTERN = Pattern.compile(
-            "<constant name=\"struts\\.action\\.excludePattern\" value=\"([^\"]+)\"\\s*/>");
     private static final Pattern CUSTOMED_PDF_SERVLET_MAPPING = Pattern.compile(
             "<servlet-mapping>\\s*<servlet-name>pdfCustomedCreator</servlet-name>\\s*"
                     + "<url-pattern>/form/createcustomedpdf</url-pattern>\\s*"
@@ -83,20 +78,6 @@ class RxFaxPipelineRegressionUnitTest {
             "function\\s+shouldDisableFaxControls\\(\\)\\s*\\{(.*?)\\}", Pattern.DOTALL);
     private static final Pattern FAILED_FAX_RESET = Pattern.compile(
             "function\\s+resetFailedFaxSubmission\\([^)]*\\)\\s*\\{(.*?)\\}", Pattern.DOTALL);
-
-    @Test
-    @DisplayName("should exclude the prescription PDF servlet URL from Struts action mapping")
-    void shouldExcludeCustomedPdfServletUrl_fromStrutsActionMapping() throws IOException {
-        String strutsXml = Files.readString(STRUTS_XML);
-        Matcher matcher = STRUTS_ACTION_EXCLUDE_PATTERN.matcher(strutsXml);
-        assertThat(matcher.find()).isTrue();
-
-        Pattern excludePattern = Pattern.compile(matcher.group(1));
-        assertThat(excludePattern.matcher("/form/createcustomedpdf").matches()).isTrue();
-        assertThat(excludePattern.matcher("/carlos/form/createcustomedpdf").matches()).isTrue();
-        assertThat(excludePattern.matcher("/carlosrx/createcustomedpdf").matches()).isTrue();
-        assertThat(excludePattern.matcher("/carlos/carlosrx/createcustomedpdf").matches()).isTrue();
-    }
 
     @Test
     @DisplayName("should keep the prescription PDF servlet mapping in web.xml")

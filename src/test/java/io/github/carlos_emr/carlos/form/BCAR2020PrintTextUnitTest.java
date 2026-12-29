@@ -14,6 +14,7 @@ import java.util.Properties;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.dao.PrintResourceLogDao;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormBCAR2020Dao;
@@ -33,7 +34,6 @@ import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.text.PDFTextStripper;
 import org.apache.pdfbox.text.TextPosition;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -184,9 +184,9 @@ class BCAR2020PrintTextUnitTest extends CarlosUnitTestBase {
         LoggedInInfo clinician = mock(LoggedInInfo.class);
         when(clinician.getLoggedInProviderNo()).thenReturn("999998");
         ByteArrayOutputStream output = new ByteArrayOutputStream();
-        try (MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(mock(HttpServletRequest.class));
-            servlet.when(ServletActionContext::getResponse).thenReturn(mock(HttpServletResponse.class));
+        try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(mock(HttpServletRequest.class));
+            servlet.when(CurrentRequest::getResponse).thenReturn(mock(HttpServletResponse.class));
             new FrmBCAR20202Action(mock(FormBCAR2020Dao.class), mock(BCAR2020FormSaveService.class),
                     mock(SecurityInfoManager.class)).printPdf(output, clinician, PATIENT, FORM, List.of(page));
         }

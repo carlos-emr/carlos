@@ -22,8 +22,15 @@
  */
 package io.github.carlos_emr.carlos.integration.ereferral.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralWorkflowService;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
@@ -63,9 +70,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 
 /**
  * {@code GET /ereferral/viewDetail}: read-only clinician view showing referral details, SDC
@@ -74,7 +78,8 @@ import org.apache.struts2.interceptor.parameter.StrutsParameter;
  *
  * @since 2026-12-21
  */
-public class ViewEReferralDetail2Action extends ActionSupport {
+@PageController
+public class ViewEReferralDetail2Action extends PageSupport {
 
     private static final long serialVersionUID = 1L;
     private static final Logger LOG = MiscUtils.getLogger();
@@ -91,6 +96,7 @@ public class ViewEReferralDetail2Action extends ActionSupport {
     private final transient EReferralConfigDao configDao;
     private final transient SdcQuestionnaireService sdcService;
 
+    @FormField
     private String serviceRequestId;
 
     public ViewEReferralDetail2Action() {
@@ -137,15 +143,15 @@ public class ViewEReferralDetail2Action extends ActionSupport {
         return serviceRequestId;
     }
 
-    @StrutsParameter
     public void setServiceRequestId(String serviceRequestId) {
         this.serviceRequestId = serviceRequestId;
     }
 
-    @Override
+    @RequestMapping(path = "/ereferral/viewDetail", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/integration/ereferral/detail.jsp")
     public String execute() throws IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         boolean hasGlobalRead = securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.CON, SecurityInfoManager.READ, null)

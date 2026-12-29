@@ -564,7 +564,7 @@ function isBaselinedText(text, baseline) {
  *
  * CARLOS is popup/opener/AJAX-driven (827 popup openers, 1,158 inline script
  * blocks, 171 AJAX call sites), so the thing that breaks for a user is usually
- * not the Struts action: it is the onclick, the opener callback, the DataTables
+ * not the address: it is the onclick, the opener callback, the DataTables
  * init, the autocomplete, or a script served with the wrong MIME type. Every
  * defect below shipped green past a check that only asserted its own POST:
  * "aSubmit is not defined" (add patient), "contextPath is not defined" (Inbox,

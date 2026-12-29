@@ -13,6 +13,8 @@
  */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.util.RxDrugRef;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -25,7 +27,6 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -74,7 +75,7 @@ import static org.mockito.Mockito.when;
 @Tag("rx")
 class RxUpdateDrugref2ActionUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mocks;
 
@@ -102,9 +103,9 @@ class RxUpdateDrugref2ActionUnitTest extends CarlosUnitTestBase {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mockLoggedInInfo);
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(mockResponse);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
 
         action = new RxUpdateDrugref2Action();
     }
@@ -268,7 +269,7 @@ class RxUpdateDrugref2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(org.apache.struts2.ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getContentAsString()).contains("\"state\":\"UNAVAILABLE\"");
     }
 
@@ -284,7 +285,7 @@ class RxUpdateDrugref2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(org.apache.struts2.ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getContentType()).startsWith("application/json");
         // No administration rights needed: prescriber read alone is enough.
         verify(mockSecurityInfoManager).hasPrivilege(mockLoggedInInfo, "_rx", "r", null);
@@ -327,7 +328,7 @@ class RxUpdateDrugref2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(org.apache.struts2.ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getContentType()).startsWith("application/json");
     }
 
@@ -365,7 +366,7 @@ class RxUpdateDrugref2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(org.apache.struts2.ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getContentType()).startsWith("application/json");
     }
 
@@ -385,7 +386,7 @@ class RxUpdateDrugref2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(org.apache.struts2.ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getContentAsString()).contains("result");
     }
 
@@ -407,7 +408,7 @@ class RxUpdateDrugref2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(org.apache.struts2.ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getContentType()).startsWith("application/json");
         String body = mockResponse.getContentAsString();
         assertThat(body).contains("\"state\":\"UNAVAILABLE\"");
@@ -456,7 +457,7 @@ class RxUpdateDrugref2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(org.apache.struts2.ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getContentAsString()).isEqualTo("{\"result\":null}");
     }
 

@@ -33,7 +33,7 @@
 <%--
     Page role: entry view for the CARLOS Health Tracker.
 
-    Reached only through the Struts route
+    Reached only through the address
     /encounter/oscarMeasurements/ViewHealthTracker (ViewClinical2Action, _eChart r);
     the page itself lives under /WEB-INF so it has no public JSP URL.
 

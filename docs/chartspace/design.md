@@ -48,7 +48,7 @@ Paths below start in the [Java package](../../src/main/java/io/github/carlos_emr
 
 ## HTTP contracts
 
-All paths are relative to the application's `encounter/chartspace` route. [struts-encounter.xml](../../src/main/webapp/WEB-INF/classes/struts-encounter.xml) maps each URL to a Spring prototype by bean name. ChartSpace uses descriptive `*Action` names. The Struts version and layout schema version do not form part of the filename.
+All paths are relative to the application's `encounter/chartspace` route. Each page class names its own address and is created anew for every request (see [Web pages](../web-pages.md)). ChartSpace uses descriptive `*Action` names. The Struts version and layout schema version do not form part of the filename.
 
 | Suffix | HTTP | Inputs and result |
 | --- | --- | --- |
@@ -92,7 +92,7 @@ Both caches are local to a running JVM. The request checks run on every call. Se
 
 | Step | Implementation | Acceptance check |
 | --- | --- | --- |
-| 1. Establish boundaries | Follow the [billing MVC pattern](../architecture/mvc.md) and keep existing Struts routes. | Map each URL to a fresh Spring action. Reject incorrect HTTP methods and unauthorized scope. |
+| 1. Establish boundaries | Follow the [billing MVC pattern](../architecture/mvc.md) and keep the existing addresses. | Serve each address with a fresh page object. Reject incorrect HTTP methods and unauthorized scope. |
 | 2. Move the page | Switch live and template actions and the JSP to `csPage` together. | Render both through Tomcat. Check localized identity, header-only JSON, sample isolation and notes-frame URLs. |
 | 3. Protect preferences | Separate validation, resolution, preview and transactional writes. | Round-trip provider and clinic settings. Reject lossy widget changes. Test explicit reset and precedence. |
 | 4. Isolate widget behavior | Derive editor choices from the server catalogue and browser factories. | Check two instances, a reused ID in another window, refresh, unavailable scripts, singletons and samples. |

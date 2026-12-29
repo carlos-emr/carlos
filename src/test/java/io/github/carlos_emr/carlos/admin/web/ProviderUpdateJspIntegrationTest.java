@@ -34,7 +34,6 @@ import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao;
 import io.github.carlos_emr.carlos.security.AccountAccessRevocationService;
 import io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
-import io.github.carlos_emr.carlos.test.web.StrutsRouteServlet;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -57,7 +56,6 @@ import org.springframework.transaction.PlatformTransactionManager;
 @Tag("admin")
 class ProviderUpdateJspIntegrationTest {
     private static final String FORM = "/WEB-INF/jsp/admin/providerupdateprovider.jsp";
-    private static final String ROUTE = "/WEB-INF/jsp/test-route.jsp";
     private static final String UPDATED = "Update a Provider Record Successfully";
 
     /** What the database holds for the one provider. */
@@ -118,10 +116,7 @@ class ProviderUpdateJspIntegrationTest {
 
         server = JspRenderServer.builder(directory)
                 .jsp(FORM)
-                .jsp(StrutsRouteServlet.results("struts-admin.xml", "admin/ProviderUpdate").values().toArray(String[]::new))
-                .file(ROUTE, "<% pageContext.forward(\"/admin/ProviderUpdate\"); %>")
-                .servlet("/admin/ProviderUpdate",
-                        new StrutsRouteServlet("struts-admin.xml", "admin/ProviderUpdate", ProviderUpdate2Action::new))
+                .controller(ProviderUpdate2Action.class, ProviderUpdate2Action::new)
                 .grantRole("admin", "x", security)
                 .bean(ProviderDataDao.class, records)
                 .bean(ProviderDao.class, providers)
@@ -192,7 +187,7 @@ class ProviderUpdateJspIntegrationTest {
     }
 
     private static JspRenderServer.RenderedPage post(Map<String, String> fields) throws Exception {
-        JspRenderServer.Request request = server.request(ROUTE).post();
+        JspRenderServer.Request request = server.open("/admin/ProviderUpdate").post();
         fields.forEach(request::parameter);
         return send(request);
     }

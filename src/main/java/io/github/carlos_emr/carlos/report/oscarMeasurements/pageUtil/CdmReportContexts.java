@@ -9,6 +9,8 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+
 /** Bounded, session-private definitions for independently rendered CDM forms.
  * @since 2026-11-09
  */
@@ -75,7 +77,7 @@ public final class CdmReportContexts {
         }
     }
 
-    public static void refuse(jakarta.servlet.http.HttpServletResponse response, org.apache.struts2.ActionSupport action)
+    public static void refuse(jakarta.servlet.http.HttpServletResponse response, PageSupport action)
             throws java.io.IOException {
         response.sendError(jakarta.servlet.http.HttpServletResponse.SC_CONFLICT,
                 action.getText("oscarReport.CDMReport.msgStaleForm"));

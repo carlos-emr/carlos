@@ -75,6 +75,11 @@ import org.apache.commons.lang3.time.DateUtils;
 import org.apache.logging.log4j.Logger;
 import org.apache.xmlbeans.XmlOptions;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteExt;
@@ -142,6 +147,8 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.WebUtils;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
 import org.owasp.encoder.Encode;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import org.w3c.dom.Document;
 import org.xml.sax.SAXException;
 
@@ -203,17 +210,15 @@ import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.util.StringUtils;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
  * @author Ronnie Cheng
  */
-public class DemographicExportAction42Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+@PageController
+public class DemographicExportAction42Action extends PageSupport {
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
 
     private static final Logger logger = MiscUtils.getLogger();
@@ -395,8 +400,10 @@ public class DemographicExportAction42Action extends ActionSupport {
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @RequestMapping(path = "/demographic/DemographicExport", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/demographic/demographicExport.jsp")
+    @Outcome(name = "fail", view = "/WEB-INF/jsp/demographic/demographicExport.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    @Override
     public String execute() throws Exception {
         boolean statusEditable = oscarProperties.isAppointmentStatusEditingEnabled();
 
@@ -4645,27 +4652,46 @@ public class DemographicExportAction42Action extends ActionSupport {
         de.setName(name);
     }
 
+    @FormField
     String demographicNo;
+    @FormField
     String patientSet;
+    @FormField
     String pgpReady;
+    @FormField
     String template;
 
+    @FormField
     boolean exPersonalHistory;
+    @FormField
     boolean exFamilyHistory;
+    @FormField
     boolean exPastHealth;
+    @FormField
     boolean exProblemList;
+    @FormField
     boolean exRiskFactors;
+    @FormField
     boolean exAllergiesAndAdverseReactions;
+    @FormField
     boolean exMedicationsAndTreatments;
+    @FormField
     boolean exImmunizations;
+    @FormField
     boolean exLaboratoryResults;
+    @FormField
     boolean exAppointments;
+    @FormField
     boolean exClinicalNotes;
+    @FormField
     boolean exReportsReceived;
+    @FormField
     boolean exCareElements;
+    @FormField
     boolean exAlertsAndSpecialNeeds;
 
 
+    @FormField
     String providerNo;
 
     /**
@@ -4750,92 +4776,74 @@ public class DemographicExportAction42Action extends ActionSupport {
      *
      * @param demographicNo
      */
-    @StrutsParameter
     public void setDemographicNo(String demographicNo) {
         this.demographicNo = demographicNo;
     }
 
-    @StrutsParameter
     public void setPatientSet(String patientSet) {
         this.patientSet = patientSet;
     }
 
-    @StrutsParameter
     public void setPgpReady(String pgpReady) {
         this.pgpReady = pgpReady;
     }
 
-    @StrutsParameter
     public void setTemplate(String template) {
         this.template = template;
     }
 
-    @StrutsParameter
     public void setExPersonalHistory(boolean rhs) {
         this.exPersonalHistory = rhs;
     }
 
-    @StrutsParameter
     public void setExFamilyHistory(boolean rhs) {
         this.exFamilyHistory = rhs;
     }
 
-    @StrutsParameter
     public void setExPastHealth(boolean rhs) {
         this.exPastHealth = rhs;
     }
 
-    @StrutsParameter
     public void setExProblemList(boolean rhs) {
         this.exProblemList = rhs;
     }
 
-    @StrutsParameter
     public void setExRiskFactors(boolean rhs) {
         this.exRiskFactors = rhs;
     }
 
-    @StrutsParameter
     public void setExAllergiesAndAdverseReactions(boolean rhs) {
         this.exAllergiesAndAdverseReactions = rhs;
     }
 
-    @StrutsParameter
     public void setExMedicationsAndTreatments(boolean rhs) {
         this.exMedicationsAndTreatments = rhs;
     }
 
-    @StrutsParameter
     public void setExImmunizations(boolean rhs) {
         this.exImmunizations = rhs;
     }
 
-    @StrutsParameter
     public void setExLaboratoryResults(boolean rhs) {
         this.exLaboratoryResults = rhs;
     }
 
-    @StrutsParameter
     public void setExAppointments(boolean rhs) {
         this.exAppointments = rhs;
     }
 
-    @StrutsParameter
     public void setExClinicalNotes(boolean rhs) {
         this.exClinicalNotes = rhs;
     }
 
-    @StrutsParameter
     public void setExReportsReceived(boolean rhs) {
         this.exReportsReceived = rhs;
     }
 
-    @StrutsParameter
     public void setExAlertsAndSpecialNeeds(boolean rhs) {
         this.exAlertsAndSpecialNeeds = rhs;
     }
 
-    @StrutsParameter
     public void setExCareElements(boolean rhs) {
         this.exCareElements = rhs;
     }
@@ -4844,7 +4852,6 @@ public class DemographicExportAction42Action extends ActionSupport {
         return providerNo;
     }
 
-    @StrutsParameter
     public void setProviderNo(String providerNo) {
         this.providerNo = providerNo;
     }

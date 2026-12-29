@@ -21,6 +21,10 @@
  */
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.demographic.PatientReadAccess;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -29,8 +33,8 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Struts2 action for demographic search. Replaces the {@code demographiccontrol.jsp}
@@ -46,14 +50,15 @@ import org.apache.struts2.ServletActionContext;
  *
  * @since 2026-04-04
  */
-public class DemographicSearch2Action extends ActionSupport {
+@PageController
+public class DemographicSearch2Action extends PageSupport {
 
     static final String RECENT_PATIENTS_ATTRIBUTE = "showRecentPatients";
 
     private static final Logger logger = MiscUtils.getLogger();
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private final SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
@@ -67,7 +72,9 @@ public class DemographicSearch2Action extends ActionSupport {
      * @throws SecurityException if the session is missing or the user lacks
      *         {@code _demographic} read privilege
      */
-    @Override
+    @RequestMapping(path = "/demographic/DemographicSearch", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/demographic/demographicsearchresults.jsp")
+    @Outcome(name = "apptResults", view = "/WEB-INF/jsp/demographic/demographicsearch2apptresults.jsp")
     public String execute() {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null) {

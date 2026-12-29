@@ -23,8 +23,12 @@
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.billings.ca.on.MohFileStore;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.commn.dao.BatchEligibilityDao;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingClaimsErrorReportImportService;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingObecOutputApplyService;
@@ -38,23 +42,20 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.apache.struts2.dispatcher.multipart.UploadedFile;
 import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.MockedStatic;
 import org.mockito.MockitoAnnotations;
 import org.springframework.context.annotation.Scope;
+import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.stereotype.Component;
 
 import java.io.File;
 import java.nio.file.Files;
@@ -91,7 +92,7 @@ import static org.mockito.Mockito.when;
 @Tag("billing")
 class BillingDocumentErrorReportUpload2ActionUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mockitoCloseable;
 
@@ -118,9 +119,9 @@ class BillingDocumentErrorReportUpload2ActionUnitTest extends CarlosUnitTestBase
         mockRequest.setMethod("POST");
         mockResponse = new MockHttpServletResponse();
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(mockResponse);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -141,10 +142,10 @@ class BillingDocumentErrorReportUpload2ActionUnitTest extends CarlosUnitTestBase
     }
 
     @Test
-    void shouldBePrototypeSpringComponent_forStrutsSpringObjectFactory() {
-        assertThat(BillingDocumentErrorReportUpload2Action.class.getAnnotation(Component.class))
-                .isNotNull();
-        Scope scope = BillingDocumentErrorReportUpload2Action.class.getAnnotation(Scope.class);
+    void shouldBeBuiltAnew_forEveryRequest() {
+        assertThat(BillingDocumentErrorReportUpload2Action.class).hasAnnotation(PageController.class);
+        Scope scope = AnnotatedElementUtils.findMergedAnnotation(
+                BillingDocumentErrorReportUpload2Action.class, Scope.class);
         assertThat(scope).isNotNull();
         assertThat(scope.value()).isEqualTo("prototype");
     }
@@ -210,7 +211,7 @@ class BillingDocumentErrorReportUpload2ActionUnitTest extends CarlosUnitTestBase
 
         BillingDocumentErrorReportUpload2Action action = newAction();
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(405);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(mockDemographicManager, mockBatchEligibilityDao,
@@ -226,7 +227,7 @@ class BillingDocumentErrorReportUpload2ActionUnitTest extends CarlosUnitTestBase
 
         BillingDocumentErrorReportUpload2Action action = newAction();
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(405);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
         verify(mockImportService, never()).importStream(any(), any());
@@ -241,7 +242,7 @@ class BillingDocumentErrorReportUpload2ActionUnitTest extends CarlosUnitTestBase
 
         BillingDocumentErrorReportUpload2Action action = newAction();
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(405);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
         verify(mockApplyService, never()).applyOutputSpec(any(LoggedInInfo.class), anyList());
@@ -438,7 +439,7 @@ class BillingDocumentErrorReportUpload2ActionUnitTest extends CarlosUnitTestBase
         try (MockedStatic<CarlosProperties> ignored = mohProperties(documents(), inbox())) {
             BillingDocumentErrorReportUpload2Action action = uploading(newAction(), "X1234.001", xRecord("NEWFILE00001"));
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         }
 
         assertThat(documents().resolve("X1234.001")).hasContent("old bytes");
@@ -460,7 +461,7 @@ class BillingDocumentErrorReportUpload2ActionUnitTest extends CarlosUnitTestBase
         try (MockedStatic<CarlosProperties> ignored = mohProperties(documents(), inbox())) {
             BillingDocumentErrorReportUpload2Action action = uploading(newAction(), "X1234.001", xRecord("NEWFILE00001"));
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         }
 
         assertThat(documents().resolve("X1234.001-2")).doesNotExist();
@@ -476,7 +477,7 @@ class BillingDocumentErrorReportUpload2ActionUnitTest extends CarlosUnitTestBase
         try (MockedStatic<CarlosProperties> ignored = mohProperties(documents(), inbox())) {
             BillingDocumentErrorReportUpload2Action action = uploading(newAction(), "X1234.001", xRecord("NEWFILE00001"));
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
             assertThat(action.getActionErrors()).isEmpty();
         }
 
@@ -494,7 +495,7 @@ class BillingDocumentErrorReportUpload2ActionUnitTest extends CarlosUnitTestBase
         try (MockedStatic<CarlosProperties> ignored = mohProperties(documents(), inbox())) {
             BillingDocumentErrorReportUpload2Action action = uploading(newAction(), "L1234.001", "outside use report");
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.ERROR);
+            assertThat(action.execute()).isEqualTo(PageSupport.ERROR);
             assertThat(action.getActionErrors()).containsExactly(
                     "This outside use report was not opened: the MOH inbox already holds a different file named "
                             + "L1234.001. Nothing was overwritten.");
@@ -531,7 +532,7 @@ class BillingDocumentErrorReportUpload2ActionUnitTest extends CarlosUnitTestBase
                     .when(action).getText("errors.incorrectFileFormat");
             uploading(action, "Q1234.001", xRecord("NEWFILE00001"));
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.ERROR);
+            assertThat(action.execute()).isEqualTo(PageSupport.ERROR);
             assertThat(action.getActionErrors())
                     .containsExactly("The File format is incorrect! Report cannot be generated.");
         }
@@ -550,7 +551,7 @@ class BillingDocumentErrorReportUpload2ActionUnitTest extends CarlosUnitTestBase
                     .when(action).getText("errors.incorrectFileFormat");
             uploading(action, "x1234.001", xRecord("NEWFILE00001"));
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.ERROR);
+            assertThat(action.execute()).isEqualTo(PageSupport.ERROR);
             assertThat(action.getActionErrors())
                     .containsExactly("The File format is incorrect! Report cannot be generated.");
         }
@@ -566,7 +567,7 @@ class BillingDocumentErrorReportUpload2ActionUnitTest extends CarlosUnitTestBase
         try (MockedStatic<CarlosProperties> ignored = mohProperties(documents(), null)) {
             BillingDocumentErrorReportUpload2Action action = uploading(newAction(), "X1234.001", xRecord("NEWFILE00001"));
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.ERROR);
+            assertThat(action.execute()).isEqualTo(PageSupport.ERROR);
             assertThat(action.getActionErrors()).containsExactly("MOH report directory is not configured.");
         }
 
@@ -580,7 +581,7 @@ class BillingDocumentErrorReportUpload2ActionUnitTest extends CarlosUnitTestBase
         try (MockedStatic<CarlosProperties> ignored = mohProperties(documents(), tempDir.resolve("no-such-inbox"))) {
             BillingDocumentErrorReportUpload2Action action = uploading(newAction(), "X1234.001", xRecord("NEWFILE00001"));
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.ERROR);
+            assertThat(action.execute()).isEqualTo(PageSupport.ERROR);
             assertThat(action.getActionErrors()).containsExactly("MOH report directory is not configured.");
         }
 
@@ -596,7 +597,7 @@ class BillingDocumentErrorReportUpload2ActionUnitTest extends CarlosUnitTestBase
         try (MockedStatic<CarlosProperties> ignored = mohProperties(documents(), notADirectory)) {
             BillingDocumentErrorReportUpload2Action action = uploading(newAction(), "X1234.001", xRecord("NEWFILE00001"));
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.ERROR);
+            assertThat(action.execute()).isEqualTo(PageSupport.ERROR);
             assertThat(action.getActionErrors()).containsExactly("MOH report directory is not configured.");
         }
 
@@ -611,7 +612,7 @@ class BillingDocumentErrorReportUpload2ActionUnitTest extends CarlosUnitTestBase
         try (MockedStatic<CarlosProperties> ignored = mohProperties(null, inbox())) {
             BillingDocumentErrorReportUpload2Action action = uploading(newAction(), "X1234.001", xRecord("NEWFILE00001"));
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.ERROR);
+            assertThat(action.execute()).isEqualTo(PageSupport.ERROR);
             assertThat(action.getActionErrors()).containsExactly("MOH report directory is not configured.");
         }
 
@@ -626,7 +627,7 @@ class BillingDocumentErrorReportUpload2ActionUnitTest extends CarlosUnitTestBase
         try (MockedStatic<CarlosProperties> ignored = mohProperties(notADirectory, inbox())) {
             BillingDocumentErrorReportUpload2Action action = uploading(newAction(), "X1234.001", xRecord("NEWFILE00001"));
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.ERROR);
+            assertThat(action.execute()).isEqualTo(PageSupport.ERROR);
             assertThat(action.getActionErrors()).containsExactly("MOH report directory is not configured.");
         }
 
@@ -640,14 +641,14 @@ class BillingDocumentErrorReportUpload2ActionUnitTest extends CarlosUnitTestBase
         Path upload = Files.writeString(tempDir.resolve("upload.tmp"), "report");
         UploadedFile uploaded = mock(UploadedFile.class);
         when(uploaded.getAbsolutePath()).thenReturn(upload.toString());
-        // A blocked final extension: Struts hands the original name over without the setter's check.
+        // A blocked final extension: withUploadedFiles takes the browser's name without the setter's check.
         when(uploaded.getOriginalName()).thenReturn("X1234.jsp");
 
         try (MockedStatic<CarlosProperties> ignored = mohProperties(documents(), inbox())) {
             BillingDocumentErrorReportUpload2Action action = newAction();
             action.withUploadedFiles(List.of(uploaded));
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.ERROR);
+            assertThat(action.execute()).isEqualTo(PageSupport.ERROR);
             assertThat(action.getActionErrors()).containsExactly("MOH report file could not be read.");
         }
 
@@ -665,7 +666,7 @@ class BillingDocumentErrorReportUpload2ActionUnitTest extends CarlosUnitTestBase
                     .thenReturn(MohFileStore.InboxCopy.FAILED);
             BillingDocumentErrorReportUpload2Action action = uploading(newAction(), "X1234.001", xRecord("NEWFILE00001"));
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.ERROR);
+            assertThat(action.execute()).isEqualTo(PageSupport.ERROR);
             assertThat(action.getActionErrors()).containsExactly("MOH report file could not be read.");
         }
 
@@ -686,7 +687,7 @@ class BillingDocumentErrorReportUpload2ActionUnitTest extends CarlosUnitTestBase
                     .when(action).getText("errors.incorrectFileFormat");
             action.withUploadedFiles(List.of(uploaded));
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.ERROR);
+            assertThat(action.execute()).isEqualTo(PageSupport.ERROR);
             assertThat(action.getActionErrors())
                     .containsExactly("The File format is incorrect! Report cannot be generated.");
         }
@@ -706,7 +707,7 @@ class BillingDocumentErrorReportUpload2ActionUnitTest extends CarlosUnitTestBase
             // A record too short for its type-2 fields: the X report cannot be generated.
             uploading(action, "X1234.001", "HX2 short");
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.ERROR);
+            assertThat(action.execute()).isEqualTo(PageSupport.ERROR);
             assertThat(action.getActionErrors())
                     .containsExactly("The File format is incorrect! Report cannot be generated.");
         }
@@ -764,7 +765,7 @@ class BillingDocumentErrorReportUpload2ActionUnitTest extends CarlosUnitTestBase
         return propsMock;
     }
 
-    /** Hands the action an upload as Struts does: a temp file and the name the browser sent. */
+    /** Hands the action an upload: a temp file and the name the browser sent. */
     private BillingDocumentErrorReportUpload2Action uploading(BillingDocumentErrorReportUpload2Action action,
                                                               String name, String content) throws Exception {
         Path upload = Files.writeString(tempDir.resolve("upload.tmp"), content);

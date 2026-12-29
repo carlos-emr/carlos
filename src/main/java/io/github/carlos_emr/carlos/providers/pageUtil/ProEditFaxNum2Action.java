@@ -32,6 +32,11 @@ package io.github.carlos_emr.carlos.providers.pageUtil;
 
 import java.util.List;
 import java.util.Map;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.phone.PhoneFields;
 import io.github.carlos_emr.carlos.phone.PhoneFormErrors;
 import io.github.carlos_emr.carlos.phone.PhoneFormValidator;
@@ -45,12 +50,12 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.providers.data.ProviderFaxUpdater;
 
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 
 /**
@@ -63,14 +68,19 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  *
  * @since 2001-11-01
  */
-public class ProEditFaxNum2Action extends ActionSupport {
+@PageController
+public class ProEditFaxNum2Action extends PageSupport {
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
 
     // IMPROPER_UNICODE: case-insensitive comparison of the literal HTTP method name, not user-identity folding.
+    @RequestMapping(path = "/EditFaxNum", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "phoneError", view = "/WEB-INF/jsp/common/phoneFormError.jsp")
+    @Outcome(view = "/WEB-INF/jsp/provider/providerFax.jsp")
+    @Outcome(name = "eject", view = "/WEB-INF/jsp/login/index.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE",
             justification = "case-insensitive comparison of the literal HTTP method name, not user-identity folding")
     public String execute()
@@ -118,13 +128,13 @@ public class ProEditFaxNum2Action extends ActionSupport {
 
     }
 
+    @FormField
     private String faxNumber;
 
     public String getFaxNumber() {
         return faxNumber;
     }
 
-    @StrutsParameter
     public void setFaxNumber(String faxNumber) {
         this.faxNumber = faxNumber;
     }

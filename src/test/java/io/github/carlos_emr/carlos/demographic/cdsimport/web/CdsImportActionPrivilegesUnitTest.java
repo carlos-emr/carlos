@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.demographic.cdsimport.web;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportAccessService;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -39,8 +41,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
-import org.apache.struts2.ActionContext;
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -69,7 +69,7 @@ class CdsImportActionPrivilegesUnitTest extends CarlosUnitTestBase {
 
     @AfterEach
     void clearContext() {
-        ActionContext.clear();
+        PageRequests.clear();
     }
 
     static Stream<Arguments> operatorGrants() {
@@ -85,14 +85,14 @@ class CdsImportActionPrivilegesUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @MethodSource("operatorGrants")
     void shouldAcceptEitherOperatorGrant_andRetainFinerAuthorization(
-            Class<? extends ActionSupport> type, String method, String grant) throws Exception {
+            Class<? extends PageSupport> type, String method, String grant) throws Exception {
         var security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), eq("_demographic"), eq("w"), (String) isNull()))
                 .thenReturn(true);
         when(security.hasPrivilege(any(), eq(grant), eq("w"), (String) isNull())).thenReturn(true);
         List<Object> services = new ArrayList<>();
-        ActionSupport action = action(type, method, security, services);
-        action.execute();
+        PageSupport action = action(type, method, security, services);
+        PageRequests.call(action, "execute");
         var access =
                 services.stream()
                         .filter(
@@ -111,11 +111,11 @@ class CdsImportActionPrivilegesUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @MethodSource("actions")
     void shouldDenyMissingDemographicPrivilege_beforeCallingAnyService(
-            Class<? extends ActionSupport> type, String method, boolean operator) throws Exception {
+            Class<? extends PageSupport> type, String method, boolean operator) throws Exception {
         var security = mock(SecurityInfoManager.class);
         List<Object> services = new ArrayList<>();
-        ActionSupport action = action(type, method, security, services);
-        assertThatThrownBy(action::execute)
+        PageSupport action = action(type, method, security, services);
+        assertThatThrownBy(() -> PageRequests.call(action, "execute"))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_demographic)");
         verifyNoInteractions(services.toArray());
@@ -124,30 +124,30 @@ class CdsImportActionPrivilegesUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @MethodSource("actions")
     void shouldRequireOperatorPrivilege_onlyForImportOperations(
-            Class<? extends ActionSupport> type, String method, boolean operator) throws Exception {
+            Class<? extends PageSupport> type, String method, boolean operator) throws Exception {
         var security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(
                         any(), eq("_demographic"), eq(operator ? "w" : "r"), (String) isNull()))
                 .thenReturn(true);
         List<Object> services = new ArrayList<>();
-        ActionSupport action = action(type, method, security, services);
+        PageSupport action = action(type, method, security, services);
         if (operator) {
-            assertThatThrownBy(action::execute)
+            assertThatThrownBy(() -> PageRequests.call(action, "execute"))
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_cds_import)");
             verifyNoInteractions(services.toArray());
         } else {
             // Source-field routes use the chart service's patient/category gate, not
             // import-operator access.
-            action.execute();
+            PageRequests.call(action, "execute");
             org.mockito.Mockito.verify(security)
                     .hasPrivilege(any(), eq("_demographic"), eq("r"), (String) isNull());
             org.mockito.Mockito.verifyNoMoreInteractions(security);
         }
     }
 
-    private ActionSupport action(
-            Class<? extends ActionSupport> type,
+    private PageSupport action(
+            Class<? extends PageSupport> type,
             String method,
             SecurityInfoManager security,
             List<Object> services)
@@ -163,10 +163,7 @@ class CdsImportActionPrivilegesUnitTest extends CarlosUnitTestBase {
         when(actor.getLoggedInProviderNo()).thenReturn("999998");
         request.getSession()
                 .setAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY", actor);
-        ActionContext.of()
-                .withServletRequest(request)
-                .withServletResponse(new MockHttpServletResponse())
-                .bind();
+        PageRequests.open(request, new MockHttpServletResponse());
         var constructor = type.getConstructors()[0];
         List<Object> arguments = new ArrayList<>();
         for (Class<?> dependency : constructor.getParameterTypes()) {
@@ -186,6 +183,6 @@ class CdsImportActionPrivilegesUnitTest extends CarlosUnitTestBase {
                 arguments.add(service);
             }
         }
-        return (ActionSupport) constructor.newInstance(arguments.toArray());
+        return (PageSupport) constructor.newInstance(arguments.toArray());
     }
 }

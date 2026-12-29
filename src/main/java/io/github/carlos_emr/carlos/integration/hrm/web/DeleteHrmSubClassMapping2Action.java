@@ -22,6 +22,9 @@
  */
 package io.github.carlos_emr.carlos.integration.hrm.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HrmFacilitySubClassRuleRepository;
 import io.github.carlos_emr.carlos.integration.hrm.service.HrmFeatureAvailability;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -32,8 +35,9 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Struts 7 POST-only action serving {@code POST admin/DeleteHrmSubClassMapping} to delete
@@ -41,7 +45,8 @@ import org.apache.struts2.ServletActionContext;
  *
  * @since 2026-12-20
  */
-public class DeleteHrmSubClassMapping2Action extends ActionSupport {
+@PageController
+public class DeleteHrmSubClassMapping2Action extends PageSupport {
 
     private static final long serialVersionUID = 1L;
 
@@ -71,10 +76,10 @@ public class DeleteHrmSubClassMapping2Action extends ActionSupport {
         this.subClassRuleRepository = subClassRuleRepository;
     }
 
-    @Override
+    @RequestMapping(path = "/admin/DeleteHrmSubClassMapping", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
 
         if (!HrmAdminSupport.requirePost(request, response)) {
             return NONE;

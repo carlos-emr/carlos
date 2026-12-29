@@ -28,10 +28,10 @@ plus one request wrapper instantiated internally by the validation filter.
 
 Auto-injects `<script src="contextPath/csrfguard"></script>` into HTML JSP responses before
 `</head>` (or `</body>` when the page has no `</head>`). The filter mapping is intentionally limited to `FORWARD` dispatches so injection
-happens at the JSP render layer without wrapping the top-level Struts `REQUEST` response.
-Do not re-add `REQUEST` dispatch unless the Struts/JSP wrapper interaction has been retested;
-double-wrapping has previously produced blank schedule pages even when the Struts action itself
-completed successfully.
+happens at the JSP render layer without wrapping the top-level `REQUEST` response of the page servlet.
+Do not re-add `REQUEST` dispatch unless the interaction of the wrappers with the page servlet and
+JSP has been retested; double-wrapping has previously produced blank schedule pages even when the
+page class itself completed successfully.
 
 **How it works:**
 - Wraps the `HttpServletResponse` with a `CaptureResponseWrapper` that captures `PrintWriter`
@@ -57,7 +57,7 @@ The Issue Editor repair for #6078 uses the full document pattern from #6116.
 `CaisicoreJspCsrfTokenRegressionUnitTest` checks the CAISI POST forms through the real filter;
 `admin-issue-editor-save` verifies native Save, Cancel and continued refusal of token-less POSTs.
 
-**Operational invariant:** CSRF validation still runs on protected Struts POST requests through
+**Operational invariant:** CSRF validation still runs on protected POST requests to pages through
 `CarlosCsrfGuardFilter`. The `FORWARD`-only script-injection mapping changes where the client
 script is added, not whether incoming mutating requests are validated.
 

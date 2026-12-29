@@ -1,22 +1,30 @@
 /* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 package io.github.carlos_emr.carlos.clinical.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /** Read-only print selection and POST preview; does not persist clinical data. */
-public final class ViewFlowSheetPrint2Action extends ActionSupport {
+@PageController
+public final class ViewFlowSheetPrint2Action extends PageSupport {
     private final SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
-    @Override
+    @RequestMapping(path = "/encounter/oscarMeasurements/ViewTemplateFlowSheetPrint",
+            method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/encounter/oscarMeasurements/TemplateFlowSheetPrint.jsp")
     public String execute() throws Exception {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         String method = request.getMethod();
         if (!"GET".equals(method) && !"HEAD".equals(method) && !"POST".equals(method)) {
             response.setHeader("Allow", "GET, HEAD, POST");

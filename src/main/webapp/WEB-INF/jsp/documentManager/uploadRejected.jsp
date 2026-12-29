@@ -11,9 +11,8 @@
     "(HTTP 500)".
 
     An empty part is NOT the only condition that lands here: the multipart
-    layer also rejects on struts.multipart.maxStringLength (default 4096, not
-    overridden in struts.xml), maxFiles, the 50MB maxSize, and generic parse
-    failures. It puts the real wording in the action's errors, so report that
+    layer also rejects a text field over 4,096 characters, too many files or
+    fields, a request over 50 MB, and one it cannot read (MultipartReader). It puts the real wording in the action's errors, so report that
     and fall back to the zero-length key only when there is nothing to report --
     hardcoding "Empty files not accepted." told a user whose 60MB scan was
     rejected for its size exactly the wrong thing.

@@ -52,22 +52,25 @@ class CheckServiceWarTest(unittest.TestCase):
 
     def test_rejects_retired_jars_and_repackaged_classes(self):
         cases = (
-            ({"jaxws-rt-4.0.5.jar": ("org/example/Empty.class",)}, (), "Retired service library"),
+            ({"jaxws-rt-4.0.5.jar": ("org/example/Empty.class",)}, (), "Retired library"),
             ({"repackaged.jar": ("META-INF/versions/25/com/sun/xml/ws/spi/ProviderImpl.class",)}, (),
-             "retired service classes"),
-            ({}, ("com/sun/xml/ws/transport/http/HttpAdapter.class",), "retired service classes"),
-            ({"ha-api-3.1.13.jar": ("org/example/Empty.class",)}, (), "Retired service library"),
-            ({"jersey-server-3.1.12.jar": ("org/example/Empty.class",)}, (), "Retired service library"),
-            ({"javax.ws.rs-api-2.1.1.jar": ("org/example/Empty.class",)}, (), "Retired service library"),
-            ({"repackaged.jar": ("META-INF/versions/25/javax/ws/rs/Path.class",)}, (), "retired service classes"),
-            ({}, ("jakarta/ws/rs/Path.class",), "retired service classes"),
+             "retired classes"),
+            ({}, ("com/sun/xml/ws/transport/http/HttpAdapter.class",), "retired classes"),
+            ({"ha-api-3.1.13.jar": ("org/example/Empty.class",)}, (), "Retired library"),
+            ({"jersey-server-3.1.12.jar": ("org/example/Empty.class",)}, (), "Retired library"),
+            ({"javax.ws.rs-api-2.1.1.jar": ("org/example/Empty.class",)}, (), "Retired library"),
+            ({"repackaged.jar": ("META-INF/versions/25/javax/ws/rs/Path.class",)}, (), "retired classes"),
+            ({}, ("jakarta/ws/rs/Path.class",), "retired classes"),
             ({"repackaged.jar": ("org/glassfish/ha/store/api/BackingStoreException.class",)}, (),
-             "retired service classes"),
+             "retired classes"),
             ({"repackaged.jar": ("org/glassfish/jersey/servlet/ServletContainer.class",)}, (),
-             "retired service classes"),
+             "retired classes"),
             ({"repackaged.jar": ("META-INF/versions/25/org/glassfish/ha/store/api/BackingStore.class",)}, (),
-             "retired service classes"),
-            ({}, ("org/glassfish/ha/store/api/BackingStoreException.class",), "retired service classes"),
+             "retired classes"),
+            ({}, ("org/glassfish/ha/store/api/BackingStoreException.class",), "retired classes"),
+            ({"struts2-core-7.5.1.jar": ("org/example/Empty.class",)}, (), "Retired library"),
+            ({"repackaged.jar": ("org/apache/struts2/ActionSupport.class",)}, (), "retired classes"),
+            ({"repackaged.jar": ("ognl/Ognl.class",)}, (), "retired classes"),
         )
         for extra_jars, extra_classes, expected in cases:
             with (

@@ -7,6 +7,7 @@ package io.github.carlos_emr.carlos.admin.web;
 import java.util.function.Supplier;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLifecycleInvalidationService;
@@ -16,9 +17,8 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ActionInvocation;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.AbstractInterceptor;
+import org.springframework.web.method.HandlerMethod;
+import org.springframework.web.servlet.HandlerInterceptor;
 
 /**
  * Tells ONE ID and SMART-on-FHIR that a provider's record or roles changed once the page that
@@ -29,8 +29,8 @@ import org.apache.struts2.interceptor.AbstractInterceptor;
  * provider and role rows. When the actions revoked ONE ID grants themselves, the revocation ran
  * before that write, so a ONE ID sign-in that finished in between kept a grant issued against the
  * record as it stood before the edit. The actions now only {@linkplain #schedule schedule} the
- * notice, and this interceptor sends it after {@link ActionInvocation#invoke()} returns: Struts runs
- * the result inside that call, so the page has written by then.</p>
+ * notice, and this interceptor sends it when the request is complete, so the page has written by
+ * then.</p>
  *
  * <p>The notice is sent even when the page failed part way, because a write may already have
  * committed; revoking grants for an edit that did not finish only asks the provider to sign in
@@ -40,15 +40,12 @@ import org.apache.struts2.interceptor.AbstractInterceptor;
  * message, which may carry the provider number) and the request goes on, as
  * {@code providerupdate.jsp} does for its own access revocation.</p>
  *
- * <p>The interceptor must sit innermost on the action, after {@code carlosDefaultStack}, so that
- * the stack's refusals (method, CSRF, fetch metadata) never reach the action and nothing is ever
- * scheduled for them. {@code OneIdProviderChangeInterceptorUnitTest} pins the mapping.</p>
+ * <p>A request that is refused before its action runs (method, CSRF, fetch metadata) schedules
+ * nothing, so nothing is sent for it.</p>
  *
  * @since 2026-12-10
  */
-public final class OneIdProviderChangeInterceptor extends AbstractInterceptor {
-
-    private static final long serialVersionUID = 1L;
+public final class OneIdProviderChangeInterceptor implements HandlerInterceptor {
 
     private static final Logger LOG = MiscUtils.getLogger();
 
@@ -68,12 +65,12 @@ public final class OneIdProviderChangeInterceptor extends AbstractInterceptor {
     record PendingChange(String providerNo, String actorProviderNo, String remoteIp) {
     }
 
-    private final transient Supplier<OneIdLifecycleInvalidationService> lifecycleLookup;
-    private final transient Supplier<SmartGrantRevocationCollaborator> smartRevocationLookup;
+    private final Supplier<OneIdLifecycleInvalidationService> lifecycleLookup;
+    private final Supplier<SmartGrantRevocationCollaborator> smartRevocationLookup;
 
     /**
-     * Creates the interceptor Struts builds from {@code struts-admin.xml}; the lifecycle services
-     * are looked up when a change is sent, so deployments without them wired send nothing.
+     * Creates the interceptor of the page servlet; the lifecycle services are looked up when a
+     * change is sent, so deployments without them wired send nothing.
      */
     public OneIdProviderChangeInterceptor() {
         this(OneIdProviderChangeInterceptor::lookupLifecycleService,
@@ -136,11 +133,12 @@ public final class OneIdProviderChangeInterceptor extends AbstractInterceptor {
     }
 
     @Override
-    public String intercept(ActionInvocation invocation) throws Exception {
-        try {
-            return invocation.invoke();
-        } finally {
-            sendPending(ServletActionContext.getRequest());
+    public void afterCompletion(HttpServletRequest request, HttpServletResponse response, Object handler,
+                                Exception failure) {
+        Object controller = ((HandlerMethod) handler).getBean();
+        // Another page can be drawn inside the result page before that one has written.
+        if (controller instanceof ProviderUpdate2Action || controller instanceof ProviderRole2Action) {
+            sendPending(request);
         }
     }
 

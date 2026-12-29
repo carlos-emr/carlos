@@ -231,7 +231,7 @@ Wrap database operations and external calls in try-catch:
     // For validating existing file paths
     PathValidationUtils.validateExistingPath(existingFile, allowedDir);
 
-    // For validating uploaded files from Struts2/Tomcat
+    // For validating the temporary file of an upload
     PathValidationUtils.validateUpload(uploadedFile);
 
     // Complete upload validation (source + destination)

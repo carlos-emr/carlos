@@ -9,7 +9,6 @@ import static org.mockito.Mockito.when;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -17,6 +16,7 @@ import org.springframework.beans.factory.NoSuchBeanDefinitionException;
 
 import cds.OmdCdsDocument;
 import cds.ProblemListDocument.ProblemList;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DxresearchDAO;
 import io.github.carlos_emr.carlos.commn.dao.EpisodeDao;
 import io.github.carlos_emr.carlos.commn.dao.IchppccodeDao;
@@ -95,7 +95,7 @@ class DemographicExportAction42ActionEpisodeCodeUnitTest extends DemographicExpo
     }
 
     private ProblemList exportedProblem() throws Exception {
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         String patientFile = patientXml(PATIENT, "FAKE-Ann");
         assertThat(streamedArchive()).containsKey(patientFile);
         OmdCdsDocument document = LegacyXmlBeans.parse(OmdCdsDocument.class, OmdCdsDocument.type,

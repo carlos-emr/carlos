@@ -30,6 +30,11 @@
 
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
@@ -64,6 +69,8 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.context.support.WebApplicationContextUtils;
 
@@ -73,9 +80,6 @@ import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.encounter.data.EctProgram;
 
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 
 /**
  * Struts 2 action for managing prescription deletion and discontinuation operations.
@@ -95,15 +99,30 @@ import org.apache.struts2.interceptor.parameter.StrutsParameter;
  *
  * @since 2006-04-20
  */
-public final class RxDeleteRx2Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+@PageController
+public final class RxDeleteRx2Action extends PageSupport {
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private final ObjectMapper objectMapper = new ObjectMapper();
     private DrugDao drugDao = SpringUtils.getBean(DrugDao.class);
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
     private static final String PRIVILEGE_UPDATE = "u";
+
+    @RequestMapping(path = "/carlosrx/deleteRx", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/carlosrx/SearchDrug.jsp")
+    @Outcome(name = "successClearStash", view = "/WEB-INF/jsp/carlosrx/SearchDrug.jsp")
+    public String deleteRx() throws IOException, ServletException {
+        return execute();
+    }
+
+    @RequestMapping(path = "/rx/deleteRx", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/rx/SearchDrug3.jsp")
+    @Outcome(name = "successClearStash", view = "/WEB-INF/jsp/rx/SearchDrug3.jsp")
+    public String rxDeleteRx() throws IOException, ServletException {
+        return execute();
+    }
 
     /**
      * Main execution method that routes to appropriate sub-methods based on parameterValue parameter.
@@ -128,7 +147,6 @@ public final class RxDeleteRx2Action extends ActionSupport {
      * @throws IOException if response writing fails
      * @throws ServletException if servlet processing fails
      */
-    @Override
     public String execute()
             throws IOException, ServletException {
         // Every dispatch of this action archives drugs or clears staged state: POST-only,
@@ -581,6 +599,7 @@ public final class RxDeleteRx2Action extends ActionSupport {
      * This property is set by Struts 2 when the drugList parameter is present
      * in the request. Used by the default execute() method for bulk deletions.
      */
+    @FormField
     private String drugList = null;
 
     /**
@@ -600,7 +619,6 @@ public final class RxDeleteRx2Action extends ActionSupport {
      *
      * @param RHS String comma-separated drug IDs
      */
-    @StrutsParameter
     public void setDrugList(String RHS) {
         this.drugList = RHS;
     }

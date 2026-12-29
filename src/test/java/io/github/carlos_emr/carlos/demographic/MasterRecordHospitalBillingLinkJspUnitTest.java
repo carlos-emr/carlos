@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.demographic;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
+import io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingShortcutPg1View2Action;
 import java.io.IOException;
 import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
@@ -134,11 +136,9 @@ class MasterRecordHospitalBillingLinkJspUnitTest {
 
     @Test
     void shouldMapTheLinkedRoute_toTheShortcutPageOneGate() throws Exception {
-        String struts = read("src/main/webapp/WEB-INF/classes/struts-billing.xml");
+        PageRoutes.Route route = PageRoutes.of("/" + ROUTE);
 
-        assertThat(struts).containsPattern(Pattern.compile(
-                "(?s)<action name=\"" + Pattern.quote(ROUTE) + "\"\\s+class=\""
-                        + Pattern.quote("io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingShortcutPg1View2Action")
-                        + "\">\\s*<result name=\"success\">/WEB-INF/jsp/billing/CA/ON/billingShortcutPg1.jsp</result>"));
+        assertThat(route.controllerType()).isEqualTo(ViewBillingShortcutPg1View2Action.class);
+        assertThat(route.page("success")).isEqualTo("/WEB-INF/jsp/billing/CA/ON/billingShortcutPg1.jsp");
     }
 }

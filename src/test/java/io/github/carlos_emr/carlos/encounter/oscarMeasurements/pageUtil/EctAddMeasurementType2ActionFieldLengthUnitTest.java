@@ -8,13 +8,13 @@ import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.MeasurementTypes;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -68,7 +68,7 @@ class EctAddMeasurementType2ActionFieldLengthUnitTest extends CarlosUnitTestBase
     private SecurityInfoManager security;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<ServletActionContext> servletContext;
+    private MockedStatic<CurrentRequest> servletContext;
     private MockedStatic<LoggedInInfo> loginContext;
     private MockedStatic<MeasurementTypes> catalog;
     private EctAddMeasurementType2Action action;
@@ -103,9 +103,9 @@ class EctAddMeasurementType2ActionFieldLengthUnitTest extends CarlosUnitTestBase
         registerMock(SecurityInfoManager.class, security);
         request = new MockHttpServletRequest("POST", "/encounter/oscarMeasurements/AddMeasurementType");
         response = new MockHttpServletResponse();
-        servletContext = mockStatic(ServletActionContext.class);
-        servletContext.when(ServletActionContext::getRequest).thenReturn(request);
-        servletContext.when(ServletActionContext::getResponse).thenReturn(response);
+        servletContext = mockStatic(CurrentRequest.class);
+        servletContext.when(CurrentRequest::getRequest).thenReturn(request);
+        servletContext.when(CurrentRequest::getResponse).thenReturn(response);
         loginContext = mockStatic(LoggedInInfo.class);
         loginContext.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(login);
         catalog = mockStatic(MeasurementTypes.class);

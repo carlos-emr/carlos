@@ -21,11 +21,11 @@
  */
 package io.github.carlos_emr.carlos.messenger.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -87,7 +87,7 @@ class MsgViewCreateMessage2ActionTest extends CarlosWebTestBase {
 
         String result = executeAction(action);
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo(PageSupport.SUCCESS);
         // A plain visit starts a new message: the compose page makes its own key.
         assertThat(getMockRequest().getAttribute(MsgAttachmentStaging.KEY_ATTRIBUTE)).isNull();
     }
@@ -99,7 +99,7 @@ class MsgViewCreateMessage2ActionTest extends CarlosWebTestBase {
         String key = MsgAttachmentStaging.newKey();
         getMockRequest().setParameter(MsgAttachmentStaging.KEY_PARAMETER, key);
 
-        assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(getMockRequest().getAttribute(MsgAttachmentStaging.KEY_ATTRIBUTE)).isEqualTo(key);
     }
@@ -112,7 +112,7 @@ class MsgViewCreateMessage2ActionTest extends CarlosWebTestBase {
         MsgAttachmentStaging.stageItems(getMockSession(), forwardKey, "<root>FAKE chart item</root>");
         getMockRequest().setParameter(MsgViewCreateMessage2Action.FORWARD_MESSAGE_PARAMETER, "100");
 
-        assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
 
         String handedOver = (String) getMockRequest().getAttribute(MsgAttachmentStaging.KEY_ATTRIBUTE);
         assertThat(handedOver).isNotEqualTo(forwardKey);
@@ -128,7 +128,7 @@ class MsgViewCreateMessage2ActionTest extends CarlosWebTestBase {
         MsgAttachmentStaging.stageItems(getMockSession(), source, "<root>FAKE large-ID item</root>");
         getMockRequest().setParameter(MsgViewCreateMessage2Action.FORWARD_MESSAGE_PARAMETER, Integer.toString(messageId));
 
-        assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
 
         String handedOver = (String) getMockRequest().getAttribute(MsgAttachmentStaging.KEY_ATTRIBUTE);
         assertThat(MsgAttachmentStaging.peek(getMockSession(), handedOver).itemAttachment())
@@ -142,7 +142,7 @@ class MsgViewCreateMessage2ActionTest extends CarlosWebTestBase {
         for (String value : new String[] {"0", "-1", "abc", "01", "99999999999"}) {
             getMockRequest().setParameter(MsgViewCreateMessage2Action.FORWARD_MESSAGE_PARAMETER, value);
 
-            assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
 
             assertThat(getMockRequest().getAttribute(MsgAttachmentStaging.KEY_ATTRIBUTE)).as(value).isNull();
         }
@@ -154,7 +154,7 @@ class MsgViewCreateMessage2ActionTest extends CarlosWebTestBase {
         allowPrivilege("_msg", "r");
         getMockRequest().setParameter(MsgAttachmentStaging.KEY_PARAMETER, "<script>");
 
-        assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(getMockRequest().getAttribute(MsgAttachmentStaging.KEY_ATTRIBUTE)).isNull();
     }

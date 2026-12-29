@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdDeploymentTrustRoots;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdEnvironment;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
@@ -46,6 +48,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
 /**
  * Struts 2 action for {@code GET|POST /admin/oneId/settings} (§8.1): Draft -> Validate -> Activate
  * Ontario ONE ID &amp; ONE Access Provider Gateway administration workflow gated by
@@ -53,6 +58,7 @@ import java.util.Set;
  *
  * @since 2026-12-05
  */
+@PageController
 public class OneIdAdminSettings2Action extends OneIdActionSupport {
 
     private static final long serialVersionUID = 1L;
@@ -83,7 +89,8 @@ public class OneIdAdminSettings2Action extends OneIdActionSupport {
         this.runtimeLoader = runtimeLoader;
     }
 
-    @Override
+    @RequestMapping(path = "/admin/oneId/settings", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/admin/oneid/settings.jsp")
     public String execute() throws Exception {
         HttpServletRequest req = request();
         HttpServletResponse resp = response();

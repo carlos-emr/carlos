@@ -31,6 +31,11 @@
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil;
 
 import java.io.IOException;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationServiceDao;
 
 import jakarta.servlet.ServletException;
@@ -42,16 +47,19 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
-public class EctConShowAllServices2Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+@PageController
+public class EctConShowAllServices2Action extends PageSupport {
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private static SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
+    @RequestMapping(path = "/encounter/ShowAllServices", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "list", view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/config/ShowAllServices.jsp")
+    @Outcome(view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/config/DisplayService.jsp")
     public String execute()
             throws ServletException, IOException {
 
@@ -84,8 +92,7 @@ public class EctConShowAllServices2Action extends ActionSupport {
         return service;
     }
 
-    @StrutsParameter
-    public void setServiceId(String str) {
+    public void setServiceId(@FormField String str) {
         MiscUtils.getLogger().debug("setter showall.Service");
         service = str;
     }
@@ -96,11 +103,11 @@ public class EctConShowAllServices2Action extends ActionSupport {
         return serviceDesc;
     }
 
-    @StrutsParameter
     public void setServiceDesc(String str) {
         serviceDesc = str;
     }
 
     String service;
+    @FormField
     String serviceDesc;
 }

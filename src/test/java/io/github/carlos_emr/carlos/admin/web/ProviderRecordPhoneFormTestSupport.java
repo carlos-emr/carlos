@@ -26,6 +26,9 @@ import java.util.List;
 import java.util.Map;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ProviderArchiveDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao;
@@ -33,8 +36,6 @@ import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalRow;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -57,7 +58,7 @@ abstract class ProviderRecordPhoneFormTestSupport extends CarlosUnitTestBase {
     ProviderArchiveDao history;
     PhoneOriginalDao originals;
 
-    abstract ActionSupport action();
+    abstract PageSupport action();
     abstract boolean creating();
 
     @BeforeEach
@@ -75,13 +76,13 @@ abstract class ProviderRecordPhoneFormTestSupport extends CarlosUnitTestBase {
         request.setParameter("provider_no", "007");
     }
 
-    /** Real Struts entry point followed by the JSP's checked save. */
+    /** The controller's real entry point followed by the JSP's checked save. */
     String submit() throws Exception {
-        try (MockedStatic<ServletActionContext> context = mockStatic(ServletActionContext.class)) {
-            context.when(ServletActionContext::getRequest).thenReturn(request);
-            context.when(ServletActionContext::getResponse).thenReturn(response);
-            String route = action().execute();
-            if (route.equals(ActionSupport.SUCCESS)) {
+        try (MockedStatic<CurrentRequest> context = mockStatic(CurrentRequest.class)) {
+            context.when(CurrentRequest::getRequest).thenReturn(request);
+            context.when(CurrentRequest::getResponse).thenReturn(response);
+            String route = PageRequests.call(action(), "execute");
+            if (route.equals(PageSupport.SUCCESS)) {
                 var form = ProviderRecordPhoneForm.check(request, creating());
                 if (creating()) form.provider().setProviderNo("007");
                 form.save();
@@ -95,7 +96,7 @@ abstract class ProviderRecordPhoneFormTestSupport extends CarlosUnitTestBase {
     void shouldSaveTheStoredForm_forEachUsualStyle(String number) throws Exception {
         request.setParameter("phone", number);
         request.setParameter("xml_p_fax", number);
-        assertThat(submit()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(submit()).isEqualTo(PageSupport.SUCCESS);
         var captured = org.mockito.ArgumentCaptor.forClass(Provider.class);
         if (creating()) verify(providers).saveProvider(captured.capture());
         else verify(providers).updateProvider(captured.capture());
@@ -139,7 +140,7 @@ abstract class ProviderRecordPhoneFormTestSupport extends CarlosUnitTestBase {
         inputs.forEach(request::setParameter);
         hidden.forEach((name, values) -> request.setParameter(name, values.toArray(String[]::new)));
         request.setParameter("workphone", "604-555-0123");
-        assertThat(submit()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(submit()).isEqualTo(PageSupport.SUCCESS);
 
         var saved = org.mockito.ArgumentCaptor.forClass(Provider.class);
         if (creating()) verify(providers).saveProvider(saved.capture());

@@ -32,7 +32,6 @@ import static org.mockito.Mockito.when;
 
 import java.util.Date;
 
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -47,6 +46,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.commn.dao.BillingBCDao;
 import io.github.carlos_emr.carlos.commn.dao.DiagnosticCodeDao;
@@ -77,7 +77,7 @@ class ViewWCB2ActionUnitTest extends CarlosUnitTestBase {
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private LoggedInInfo login;
-    private MockedStatic<ServletActionContext> servlet;
+    private MockedStatic<CurrentRequest> servlet;
     private DemographicManager demographics;
     private BillingmasterDAO billingmasterDao;
     private ProviderDao providerDao;
@@ -90,10 +90,10 @@ class ViewWCB2ActionUnitTest extends CarlosUnitTestBase {
         login = mock(LoggedInInfo.class);
         when(login.getLoggedInProviderNo()).thenReturn(PROVIDER);
         LoggedInInfo.setLoggedInInfoIntoSession(session, login);
-        servlet = mockStatic(ServletActionContext.class);
-        servlet.when(ServletActionContext::getRequest).thenReturn(request);
+        servlet = mockStatic(CurrentRequest.class);
+        servlet.when(CurrentRequest::getRequest).thenReturn(request);
         response = new MockHttpServletResponse();
-        servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        servlet.when(CurrentRequest::getResponse).thenReturn(response);
 
         SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), eq("_billing"), eq("r"), any())).thenReturn(true);

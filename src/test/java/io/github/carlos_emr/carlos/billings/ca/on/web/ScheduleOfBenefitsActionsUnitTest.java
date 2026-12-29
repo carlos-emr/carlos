@@ -21,6 +21,9 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.FeeScheduleApplyResult;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.FeeScheduleAppliedChange;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.FeeScheduleChange;
@@ -33,9 +36,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.dispatcher.multipart.StrutsUploadedFile;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -68,7 +68,7 @@ import static org.mockito.Mockito.when;
 @Tag("billing")
 class ScheduleOfBenefitsActionsUnitTest {
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
@@ -85,9 +85,9 @@ class ScheduleOfBenefitsActionsUnitTest {
         feeScheduleImportService = mock(FeeScheduleImportService.class);
         loggedInInfo = mock(LoggedInInfo.class);
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -124,7 +124,7 @@ class ScheduleOfBenefitsActionsUnitTest {
                 new ScheduleOfBenefitsUpload2Action(securityInfoManager, feeScheduleImportService);
         attachUpload(action);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("outcome")).isEqualTo("success");
         assertThat((List) request.getAttribute("warnings")).singleElement()
                 .satisfies(warning -> {
@@ -151,7 +151,7 @@ class ScheduleOfBenefitsActionsUnitTest {
         ScheduleOfBenefitsUpdate2Action action =
                 new ScheduleOfBenefitsUpdate2Action(securityInfoManager, feeScheduleImportService);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat((List) request.getAttribute("changes")).singleElement()
                 .satisfies(change -> assertThat((java.util.Map) change).containsEntry("code", "A001A"));
         verify(feeScheduleImportService).applySelected(any());
@@ -328,7 +328,7 @@ class ScheduleOfBenefitsActionsUnitTest {
         ScheduleOfBenefitsUpdate2Action action =
                 new ScheduleOfBenefitsUpdate2Action(securityInfoManager, feeScheduleImportService);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(jakarta.servlet.http.HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verify(feeScheduleImportService, org.mockito.Mockito.never()).applySelected(any());
@@ -349,7 +349,7 @@ class ScheduleOfBenefitsActionsUnitTest {
         ScheduleOfBenefitsUpdate2Action action =
                 new ScheduleOfBenefitsUpdate2Action(securityInfoManager, feeScheduleImportService);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat((List) request.getAttribute("changes")).singleElement()
                 .satisfies(applied -> assertThat((java.util.Map) applied).containsEntry("code", "A001A"));
         verify(feeScheduleImportService).applyAll(List.of(change));
@@ -365,7 +365,7 @@ class ScheduleOfBenefitsActionsUnitTest {
         ScheduleOfBenefitsUpdate2Action action =
                 new ScheduleOfBenefitsUpdate2Action(securityInfoManager, feeScheduleImportService);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("changes")).isEqualTo(List.of());
         assertThat(request.getAttribute("validationErrors"))
                 .isEqualTo(List.of("Invalid selected fee schedule change at row 1"));
@@ -377,7 +377,7 @@ class ScheduleOfBenefitsActionsUnitTest {
         ScheduleOfBenefitsUpdate2Action action =
                 new ScheduleOfBenefitsUpdate2Action(securityInfoManager, feeScheduleImportService);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         verify(feeScheduleImportService, org.mockito.Mockito.never()).applySelected(any());
         verify(feeScheduleImportService, org.mockito.Mockito.never()).applyAll(any());
     }
@@ -393,9 +393,12 @@ class ScheduleOfBenefitsActionsUnitTest {
     }
 
     private void attachUpload(ScheduleOfBenefitsUpload2Action action) {
-        action.withUploadedFiles(List.of(StrutsUploadedFile.Builder.create(uploadFile.toFile())
-                .withOriginalName(uploadFile.getFileName().toString())
-                .withInputName("importFile")
-                .build()));
+        UploadedFile file = mock(UploadedFile.class);
+        when(file.isFile()).thenReturn(true);
+        when(file.getContent()).thenReturn(uploadFile.toFile());
+        when(file.getAbsolutePath()).thenReturn(uploadFile.toString());
+        when(file.getOriginalName()).thenReturn(uploadFile.getFileName().toString());
+        when(file.getInputName()).thenReturn("importFile");
+        action.withUploadedFiles(List.of(file));
     }
 }

@@ -89,7 +89,7 @@ class UnauthenticatedRejectionResolverUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should answer a download whose session ended mid-request with JSON 401 when it asks for JSON")
     void shouldWriteJsonStatusResponse_whenSessionEndedDuringDownloadAcceptingJson() throws Exception {
-        MockHttpServletRequest request = request("/Download/report.pdf");
+        MockHttpServletRequest request = request("/servlet/OscarDownload/report.pdf");
         request.addHeader("Accept", "application/json");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
@@ -191,8 +191,8 @@ class UnauthenticatedRejectionResolverUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should scrub path parameters from rejection audit log")
     void shouldScrubPathParameters_fromRejectionAuditLog() throws Exception {
-        MockHttpServletRequest request = request("/Download;jsessionid=secret-token/file.pdf");
-        request.setRequestURI("/carlos/Download;jsessionid=secret-token/file.pdf");
+        MockHttpServletRequest request = request("/servlet/OscarDownload;jsessionid=secret-token/file.pdf");
+        request.setRequestURI("/carlos/servlet/OscarDownload;jsessionid=secret-token/file.pdf");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
         try (LogCapture capture = LogCapture.forLogger(UnauthenticatedRejectionResolver.class)) {
@@ -203,7 +203,7 @@ class UnauthenticatedRejectionResolverUnitTest extends CarlosUnitTestBase {
                     .map(event -> event.getMessage().getFormattedMessage())
                     .reduce("", (left, right) -> left + "\n" + right);
             assertThat(logText)
-                    .contains("uri=/carlos/Download/file.pdf")
+                    .contains("uri=/carlos/servlet/OscarDownload/file.pdf")
                     .doesNotContain("jsessionid")
                     .doesNotContain("secret-token");
         }
@@ -212,7 +212,7 @@ class UnauthenticatedRejectionResolverUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should not match plural download path as generated content")
     void shouldNotMatchPluralDownloadPath_asGeneratedContent() throws Exception {
-        MockHttpServletRequest request = request("/Downloads");
+        MockHttpServletRequest request = request("/servlet/OscarDownloads");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
         UnauthenticatedRejectionResolver.rejectUnauthenticatedRequest(request, response);
@@ -249,7 +249,7 @@ class UnauthenticatedRejectionResolverUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should write JSON status response when generated content accepts problem JSON")
     void shouldWriteJsonStatusResponse_whenGeneratedContentAcceptsProblemJson() throws Exception {
-        MockHttpServletRequest request = request("/Download");
+        MockHttpServletRequest request = request("/servlet/OscarDownload");
         request.addHeader("Accept", "application/problem+json");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
@@ -375,9 +375,9 @@ class UnauthenticatedRejectionResolverUnitTest extends CarlosUnitTestBase {
     @DisplayName("should match status-code path children only on path boundary")
     void shouldMatchStatusCodePathChildren_onPathBoundary() {
         assertThat(UnauthenticatedRejectionResolver.matchesStatusCodePath("/carlosrx/createcustomedpdf")).isTrue();
-        assertThat(UnauthenticatedRejectionResolver.matchesStatusCodePath("/Download")).isTrue();
-        assertThat(UnauthenticatedRejectionResolver.matchesStatusCodePath("/Download/file.pdf")).isTrue();
-        assertThat(UnauthenticatedRejectionResolver.matchesStatusCodePath("/Downloads")).isFalse();
+        assertThat(UnauthenticatedRejectionResolver.matchesStatusCodePath("/servlet/OscarDownload")).isTrue();
+        assertThat(UnauthenticatedRejectionResolver.matchesStatusCodePath("/servlet/OscarDownload/file.pdf")).isTrue();
+        assertThat(UnauthenticatedRejectionResolver.matchesStatusCodePath("/servlet/OscarDownloads")).isFalse();
     }
 
     private static MockHttpServletRequest request(String path) {

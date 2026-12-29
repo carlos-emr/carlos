@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.mds.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingFavoritesDao;
@@ -35,7 +36,6 @@ import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -99,7 +99,7 @@ class ReportReassign2ActionIntegrationTest extends CarlosTestBase {
     private final MockHttpServletResponse response = new MockHttpServletResponse();
     private final LoggedInInfo info = mock(LoggedInInfo.class);
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
-    private MockedStatic<ServletActionContext> servlet;
+    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> sessions;
     private Object previousRoutingDao;
     private Object previousPatientRoutes;
@@ -128,9 +128,9 @@ class ReportReassign2ActionIntegrationTest extends CarlosTestBase {
         em.persist(new ProviderLabRoutingModel(SENDER, DOCUMENT, "N", "", new Date(), "DOC"));
         em.flush();
 
-        servlet = mockStatic(ServletActionContext.class);
-        servlet.when(ServletActionContext::getRequest).thenReturn(request);
-        servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        servlet = mockStatic(CurrentRequest.class);
+        servlet.when(CurrentRequest::getRequest).thenReturn(request);
+        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         sessions = mockStatic(LoggedInInfo.class);
         sessions.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(info);
         when(info.getLoggedInProviderNo()).thenReturn(SENDER);

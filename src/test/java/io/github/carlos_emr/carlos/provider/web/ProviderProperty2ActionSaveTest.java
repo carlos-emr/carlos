@@ -96,10 +96,10 @@ class ProviderProperty2ActionSaveTest extends CarlosWebTestBase {
         String loggedInInfoKey = LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY";
         setSessionAttribute(loggedInInfoKey, null);
 
-        // When/Then - SecurityException wrapped in InvocationTargetException by reflection
+        // When/Then
         assertThatThrownBy(() -> executeActionMethod(action, "save"))
-                .hasCauseInstanceOf(SecurityException.class)
-                .hasRootCauseMessage("No valid session found");
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("No valid session found");
     }
 
     @Test

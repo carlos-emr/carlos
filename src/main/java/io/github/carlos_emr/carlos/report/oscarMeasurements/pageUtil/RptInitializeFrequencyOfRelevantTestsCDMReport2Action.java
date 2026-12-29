@@ -29,9 +29,11 @@
 
 package io.github.carlos_emr.carlos.report.oscarMeasurements.pageUtil;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -51,13 +53,22 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-public class RptInitializeFrequencyOfRelevantTestsCDMReport2Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
+@PageController
+public class RptInitializeFrequencyOfRelevantTestsCDMReport2Action extends PageSupport {
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
 
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
+    @RequestMapping(path = "/oscarReport/oscarMeasurements/InitializeFrequencyOfRelevantTestsCDMReport",
+            method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "input",
+            view = "/WEB-INF/jsp/oscarReport/oscarMeasurements/InitializeFrequencyOfRelevantTestsCDMReport.jsp")
+    @Outcome(view = "/WEB-INF/jsp/oscarReport/oscarMeasurements/CDMReport.jsp")
     public String execute() throws ServletException, IOException {
 
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_report", "r", null)) {
@@ -280,35 +291,35 @@ public class RptInitializeFrequencyOfRelevantTestsCDMReport2Action extends Actio
         return value != null ? value : MappedFormValues.get(request, key);
     }
 
+    @FormField
     private String[] patientSeenCheckbox;
 
     public String[] getPatientSeenCheckbox() {
         return patientSeenCheckbox;
     }
 
-    @StrutsParameter
     public void setPatientSeenCheckbox(String[] patientSeenCheckbox) {
         this.patientSeenCheckbox = patientSeenCheckbox;
     }
 
+    @FormField
     private String startDateA;
 
     public String getStartDateA() {
         return startDateA;
     }
 
-    @StrutsParameter
     public void setStartDateA(String startDateA) {
         this.startDateA = startDateA;
     }
 
+    @FormField
     private String endDateA;
 
     public String getEndDateA() {
         return endDateA;
     }
 
-    @StrutsParameter
     public void setEndDateA(String endDateA) {
         this.endDateA = endDateA;
     }
@@ -317,68 +328,68 @@ public class RptInitializeFrequencyOfRelevantTestsCDMReport2Action extends Actio
     /******************************************************************
      *Getter and Setter for Frequency of Relevant tests being performed
      ******************************************************************/
+    @FormField
     private String[] frequencyCheckbox;
 
     public String[] getFrequencyCheckbox() {
         return frequencyCheckbox;
     }
 
-    @StrutsParameter
     public void setFrequencyCheckbox(String[] frequencyCheckbox) {
         this.frequencyCheckbox = frequencyCheckbox;
     }
 
+    @FormField
     private String[] startDateD;
 
     public String[] getStartDateD() {
         return startDateD;
     }
 
-    @StrutsParameter
     public void setStartDateD(String[] startDateD) {
         this.startDateD = startDateD;
     }
 
+    @FormField
     private String[] endDateD;
 
     public String[] getEndDateD() {
         return endDateD;
     }
 
-    @StrutsParameter
     public void setEndDateD(String[] endDateD) {
         this.endDateD = endDateD;
     }
 
+    @FormField
     private int[] exactly;
 
     public int[] getExactly() {
         return exactly;
     }
 
-    @StrutsParameter
     public void setExactly(int[] exactly) {
         this.exactly = exactly;
     }
 
+    @FormField
     private int[] moreThan;
 
     public int[] getMoreThan() {
         return moreThan;
     }
 
-    @StrutsParameter
     public void setMoreThan(int[] moreThan) {
         this.moreThan = moreThan;
     }
 
+    @FormField
     private int[] lessThan;
 
     public int[] getLessThan() {
         return lessThan;
     }
 
-    @StrutsParameter
     public void setLessThan(int[] lessThan) {
         this.lessThan = lessThan;
     }

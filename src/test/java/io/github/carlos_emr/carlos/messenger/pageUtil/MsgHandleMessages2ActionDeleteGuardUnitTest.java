@@ -35,11 +35,10 @@ import static org.mockito.Mockito.when;
 
 import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -52,6 +51,9 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormBinder;
 import io.github.carlos_emr.carlos.commn.model.MessageTbl;
 import io.github.carlos_emr.carlos.managers.MessagingManager;
 import io.github.carlos_emr.carlos.managers.MessengerDemographicManager;
@@ -78,7 +80,7 @@ class MsgHandleMessages2ActionDeleteGuardUnitTest extends CarlosUnitTestBase {
     private MessagingManager messagingManager;
     private MessengerDemographicManager messengerDemographicManager;
     private LoggedInInfo loggedInInfo;
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
@@ -110,9 +112,9 @@ class MsgHandleMessages2ActionDeleteGuardUnitTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest();
         request.setSession(new MockHttpSession());
         response = new MockHttpServletResponse();
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -124,14 +126,11 @@ class MsgHandleMessages2ActionDeleteGuardUnitTest extends CarlosUnitTestBase {
         servletActionContextMock.close();
     }
 
-    /** Builds the action as Struts would: the request in place first, then the bound parameters. */
+    /** Builds the action as the servlet does: the request in place first, then the form values. */
     private String execute() throws Exception {
+        request.addParameter("messageNo", String.valueOf(MESSAGE_ID));
         MsgHandleMessages2Action action = new MsgHandleMessages2Action();
-        action.setMessageNo(String.valueOf(MESSAGE_ID));
-        String delete = request.getParameter("delete");
-        if (delete != null) {
-            action.setDelete(delete);
-        }
+        assertThat(FormBinder.bind(action, request, Locale.ENGLISH)).isEmpty();
         return action.execute();
     }
 
@@ -142,7 +141,7 @@ class MsgHandleMessages2ActionDeleteGuardUnitTest extends CarlosUnitTestBase {
         request.setMethod(httpMethod);
         request.addParameter("delete", "Delete");
 
-        assertThat(execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(messagingManager, messengerDemographicManager);
@@ -154,32 +153,31 @@ class MsgHandleMessages2ActionDeleteGuardUnitTest extends CarlosUnitTestBase {
         request.setMethod("GET");
         request.addParameter("delete", "");
 
-        assertThat(execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         verifyNoInteractions(messagingManager);
     }
 
     @Test
-    @DisplayName("should refuse a GET whose delete reached the action only through Struts binding")
+    @DisplayName("should refuse a GET whose delete reached the action only through the form binder")
     void shouldRefuseDelete_whenBoundWithoutTheExactParameter() throws Exception {
-        // E.g. a differently cased parameter name that the binder still maps to setDelete.
+        // The binder takes the first letter of a name in either case.
         request.setMethod("GET");
-        MsgHandleMessages2Action action = new MsgHandleMessages2Action();
-        action.setMessageNo(String.valueOf(MESSAGE_ID));
-        action.setDelete("Delete");
+        request.addParameter("Delete", "Delete");
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         verifyNoInteractions(messagingManager, messengerDemographicManager);
     }
 
-    @Test
+    @ParameterizedTest
+    @ValueSource(strings = {"delete", "Delete"})
     @DisplayName("should delete the message when the view's form posts Delete")
-    void shouldDeleteMessage_whenPosted() throws Exception {
+    void shouldDeleteMessage_whenPosted(String name) throws Exception {
         request.setMethod("POST");
-        request.addParameter("delete", "Delete");
+        request.addParameter(name, "Delete");
 
-        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute()).isEqualTo(PageSupport.SUCCESS);
         verify(messagingManager).deleteMessage(loggedInInfo, MESSAGE_ID);
     }
 

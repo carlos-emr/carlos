@@ -49,6 +49,10 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProgramAccessDAO;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramAccess;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
 import io.github.carlos_emr.carlos.casemgmt.dao.IssueDAO;
 import io.github.carlos_emr.carlos.casemgmt.dao.RoleProgramAccessDAO;
@@ -83,13 +87,13 @@ import io.github.carlos_emr.carlos.prescript.data.RxPatientData;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.commn.model.Allergy;
 import org.owasp.encoder.Encode;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 import java.util.Properties;
 import java.util.Vector;
 import java.util.regex.Pattern;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
@@ -106,7 +110,8 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * render it (issue #4676). A request that still carries {@code appointmentList} is an ordinary
  * entry for its own patient.</p>
  */
-public class EctIncomingEncounter2Action extends ActionSupport {
+@PageController
+public class EctIncomingEncounter2Action extends PageSupport {
 
     private static Logger log = MiscUtils.getLogger();
 
@@ -164,10 +169,14 @@ public class EctIncomingEncounter2Action extends ActionSupport {
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     // FindSecBugs UNVALIDATED_REDIRECT: the ChartSpace redirect goes to this application's own chart route
     // (ChartViewRoute.chartSpaceUrl: context path, fixed path, numeric patient, re-encoded context parameters).
+    @RequestMapping(path = "/encounter/IncomingEncounter", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "failure", view = "/WEB-INF/jsp/error/errorpage.jsp")
+    @Outcome(name = "success2", view = "/WEB-INF/jsp/encounter/Index2.jsp")
+    @Outcome(name = "domain-error", view = "/WEB-INF/jsp/casemgmt/domain-error.jsp")
     @SuppressFBWarnings(value = {"IMPROPER_UNICODE", "UNVALIDATED_REDIRECT"}, justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. UNVALIDATED_REDIRECT: same-origin redirect to this application's ChartSpace route built by ChartViewRoute, never to a URL taken from the request")
     public String execute() throws IOException, ServletException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 

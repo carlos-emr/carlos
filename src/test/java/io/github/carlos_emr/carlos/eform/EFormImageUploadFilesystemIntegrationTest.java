@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.eform;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.eform.upload.ImageUpload2Action;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -11,7 +12,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -48,9 +48,9 @@ class EFormImageUploadFilesystemIntegrationTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(),new LoggedInInfo());
         var security=mock(SecurityInfoManager.class);registerMock(SecurityInfoManager.class,security);
         when(security.hasPrivilege(any(),eq("_admin.eform"),eq("w"),isNull())).thenReturn(true);
-        try(var servlet=mockStatic(ServletActionContext.class);var folders=mockStatic(ImageUpload2Action.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+        try(var servlet=mockStatic(CurrentRequest.class);var folders=mockStatic(ImageUpload2Action.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
             folders.when(ImageUpload2Action::getImageFolder).thenReturn(images.toFile());
             var action=new ImageUpload2Action();action.setImage(upload.toFile());action.setImageFileName("owned.png");
             assertEquals(allowed?"success":"error",action.execute());

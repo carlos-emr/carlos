@@ -8,6 +8,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
@@ -16,7 +17,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.model.security.Secobjprivilege;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -71,12 +71,12 @@ class SearchDemographicPatientLockUnitTest extends CarlosUnitTestBase {
         when(appointments.findNextAppointmentDates(anyCollection())).thenReturn(Map.of());
         request.setParameter("term", "FAKE");
         request.setParameter("jqueryJSON", "true");
-        ActionContext.of().withServletRequest(request).withServletResponse(response).bind();
+        PageRequests.open(request, response);
     }
 
     @AfterEach
     void restoreRequestAndProperties() {
-        ActionContext.clear();
+        PageRequests.clear();
         if (previousWorkflowEnhance == null) {
             CarlosProperties.getInstance().remove("workflow_enhance");
         } else {

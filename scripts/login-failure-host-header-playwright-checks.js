@@ -289,7 +289,7 @@ legacyHarness.runLegacyCheck('login-failure-host-header',async({cancellation})=>
       honest.status === 200,
       `GET ${pathname} with a legitimate Host returned ${honest.status}, not 200. The failed-login `
         + 'page did not render, so nothing below was actually exercised. Check that /loginfailed is '
-        + 'still mapped to the public gate action in struts-login.xml.',
+        + 'still an address of ViewPublicPage2Action.',
     );
 
     // Establish the layer this run actually covered before asserting anything about it.

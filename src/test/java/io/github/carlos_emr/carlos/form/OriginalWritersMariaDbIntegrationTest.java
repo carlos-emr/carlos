@@ -29,6 +29,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.forms.ClinicalFormDao;
 import io.github.carlos_emr.carlos.form.model.clinical.FormConsult;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
@@ -81,7 +82,6 @@ import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
 import javax.sql.DataSource;
 import javax.xml.parsers.ParserConfigurationException;
-import org.apache.struts2.ServletActionContext;
 import org.hibernate.SessionFactory;
 import org.hibernate.cfg.Configuration;
 import org.junit.jupiter.api.AfterEach;
@@ -420,9 +420,9 @@ class OriginalWritersMariaDbIntegrationTest {
         request.getSession().setAttribute("user", PROVIDER);
         request.setParameter("saveandbill", "FAKE");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), actor);
-        try (var servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        try (var servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             var action = new WCBAction22Action();
             for (var setter : WCBAction22Action.class.getMethods()) {
                 if (setter.getName().startsWith("setW_") && setter.getParameterTypes()[0] == String.class) setter.invoke(action, "");

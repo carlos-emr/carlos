@@ -29,6 +29,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
 import io.github.carlos_emr.carlos.commn.model.Document;
@@ -52,8 +53,6 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Date;
 import java.util.List;
-import org.apache.struts2.ActionContext;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -75,7 +74,7 @@ class OtnEconsultAndOceanCleanRoomUnitTest {
 
     @AfterEach
     void tearDown() {
-        ActionContext.clear();
+        PageRequests.clear();
         io.github.carlos_emr.carlos.utility.SpringUtils.setBeanFactory(null);
     }
 
@@ -156,9 +155,9 @@ class OtnEconsultAndOceanCleanRoomUnitTest {
         req.getSession().setAttribute(SessionConstants.LOGGED_IN_PROVIDER, info.getLoggedInProvider());
         req.getSession().setAttribute(info.LOGGED_IN_INFO_KEY, info);
 
-        ActionContext.of().bind();
-        ServletActionContext.setRequest(req);
-        ServletActionContext.setResponse(resp);
+        PageRequests.clear();
+        PageRequests.request(req);
+        PageRequests.response(resp);
 
         // Missing _con r privilege throws SecurityException
         when(sec.hasPrivilege(any(), eq("_con"), eq("r"), eq(null))).thenReturn(false);
@@ -185,7 +184,7 @@ class OtnEconsultAndOceanCleanRoomUnitTest {
 
         // READY -> redirects directly to validated HTTPS OTNhub launch URL
         MockHttpServletResponse readyResp = new MockHttpServletResponse();
-        ServletActionContext.setResponse(readyResp);
+        PageRequests.response(readyResp);
         when(launch.prepareLaunch(any(), any(), any())).thenReturn(
                 ContextualLaunchResult.ready(
                         "https://otnhub.example.test/econsult?launch=opaque", "opaque",
@@ -196,8 +195,8 @@ class OtnEconsultAndOceanCleanRoomUnitTest {
         // Unsupported HTTP method PUT -> 405 Method Not Allowed
         MockHttpServletRequest putReq = new MockHttpServletRequest("PUT", "/carlos/econsult");
         MockHttpServletResponse putResp = new MockHttpServletResponse();
-        ServletActionContext.setRequest(putReq);
-        ServletActionContext.setResponse(putResp);
+        PageRequests.request(putReq);
+        PageRequests.response(putResp);
         action.execute();
         assertThat(putResp.getStatus()).isEqualTo(405);
     }
@@ -269,9 +268,9 @@ class OtnEconsultAndOceanCleanRoomUnitTest {
         req.getSession(true).setAttribute(SessionConstants.LOGGED_IN_SECURITY, info.getLoggedInSecurity());
         req.getSession().setAttribute(SessionConstants.LOGGED_IN_PROVIDER, info.getLoggedInProvider());
         req.getSession().setAttribute(info.LOGGED_IN_INFO_KEY, info);
-        ActionContext.of().bind();
-        ServletActionContext.setRequest(req);
-        ServletActionContext.setResponse(new MockHttpServletResponse());
+        PageRequests.clear();
+        PageRequests.request(req);
+        PageRequests.response(new MockHttpServletResponse());
 
         EctDisplayEconsult2Action action = new EctDisplayEconsult2Action(sec, consultMgr);
         EctSessionBean bean = new EctSessionBean();

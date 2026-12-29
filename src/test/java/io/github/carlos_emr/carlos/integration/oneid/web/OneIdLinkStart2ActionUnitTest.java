@@ -2,6 +2,7 @@
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
@@ -32,7 +33,6 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import org.apache.struts2.ActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -219,11 +219,11 @@ class OneIdLinkStart2ActionUnitTest extends CarlosUnitTestBase {
         OneIdLinkStart2Action action = new OneIdLinkStart2Action(
                 privileges, securityManager, securityDao, mfaManager, OneIdActionScenario.ontario(), flow, rateLimiter, CLOCK);
         action.setLocalPassword(password);
-        ActionContext.of(new HashMap<>()).withServletRequest(request).withServletResponse(response).bind();
+        PageRequests.open(request, response);
         try {
             action.execute();
         } finally {
-            ActionContext.clear();
+            PageRequests.clear();
         }
         return response;
     }

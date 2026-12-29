@@ -6,6 +6,8 @@
  */
 package io.github.carlos_emr.carlos.form.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.form.data.FrmData;
 import io.github.carlos_emr.carlos.form.engine.web.RemovedForms;
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
@@ -13,8 +15,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -50,14 +50,14 @@ class FormForward2ActionUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(any(), eq("_form"), eq(SecurityInfoManager.READ), eq("123")))
                 .thenReturn(true);
 
-        try (MockedStatic<ServletActionContext> servletActionContext = mockStatic(ServletActionContext.class);
+        try (MockedStatic<CurrentRequest> servletActionContext = mockStatic(CurrentRequest.class);
              MockedConstruction<FrmData> frmDataConstruction = mockConstruction(FrmData.class)) {
-            servletActionContext.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
+            servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
 
             FormForward2Action action = new FormForward2Action();
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(frmDataConstruction.constructed()).isEmpty();
         }
@@ -78,14 +78,14 @@ class FormForward2ActionUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(any(), eq("_form"), eq(SecurityInfoManager.READ), eq("123")))
                 .thenReturn(true);
 
-        try (MockedStatic<ServletActionContext> servletActionContext = mockStatic(ServletActionContext.class);
+        try (MockedStatic<CurrentRequest> servletActionContext = mockStatic(CurrentRequest.class);
              MockedConstruction<FrmData> frmDataConstruction = mockConstruction(FrmData.class)) {
-            servletActionContext.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
+            servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
 
             FormForward2Action action = new FormForward2Action();
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(frmDataConstruction.constructed()).isEmpty();
         }
@@ -106,17 +106,17 @@ class FormForward2ActionUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(any(), eq("_form"), eq(SecurityInfoManager.READ), eq("123")))
                 .thenReturn(true);
 
-        try (MockedStatic<ServletActionContext> servletActionContext = mockStatic(ServletActionContext.class);
+        try (MockedStatic<CurrentRequest> servletActionContext = mockStatic(CurrentRequest.class);
              MockedConstruction<FrmData> frmDataConstruction = mockConstruction(FrmData.class,
                      (frmData, context) -> when(frmData.getShortcutFormValue("123", "bad\r\nform"))
                              .thenReturn(new String[]{"/unknown-form"}));
              LogCapture capture = LogCapture.forLogger(FormForward2Action.class)) {
-            servletActionContext.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
+            servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
 
             FormForward2Action action = new FormForward2Action();
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(frmDataConstruction.constructed()).hasSize(1);
             String logged = capture.messages().stream()
@@ -146,13 +146,13 @@ class FormForward2ActionUnitTest extends CarlosUnitTestBase {
             return true;
         });
 
-        try (MockedStatic<ServletActionContext> servletActionContext = mockStatic(ServletActionContext.class);
+        try (MockedStatic<CurrentRequest> servletActionContext = mockStatic(CurrentRequest.class);
              MockedConstruction<FrmData> frmDataConstruction = mockConstruction(FrmData.class,
                      (frmData, context) -> when(frmData.getShortcutFormValue("123", "FAKE old form")).thenReturn(new String[] {"", "0"}))) {
-            servletActionContext.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
+            servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
 
-            assertThat(new FormForward2Action().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(new FormForward2Action().execute()).isEqualTo(PageSupport.NONE);
 
             assertThat(frmDataConstruction.constructed()).hasSize(1);
             assertThat(response.getStatus()).isEqualTo(503);

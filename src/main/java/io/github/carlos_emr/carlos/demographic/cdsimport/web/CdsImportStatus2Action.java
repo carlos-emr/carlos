@@ -21,6 +21,11 @@
  */
 package io.github.carlos_emr.carlos.demographic.cdsimport.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportService;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsUploadService;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsUploadException;
@@ -31,23 +36,22 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
-import org.springframework.beans.factory.config.ConfigurableBeanFactory;
-import org.springframework.context.annotation.Scope;
-import org.springframework.stereotype.Component;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /** Bounded owner-authorized reads; DTO projections deliberately exclude physical report/detail locations. */
-@Component("cdsImportStatus2Action")
-@Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
-public class CdsImportStatus2Action extends ActionSupport {
+@PageController
+public class CdsImportStatus2Action extends PageSupport {
     private final transient SecurityInfoManager securityInfoManager;
     private final transient CdsWebService web;
     private final transient CdsImportService imports;
     private final transient CdsUploadService uploads;
+    @FormField
     private String section = "job", runId, uploadId, afterKey = "";
+    @FormField
     private long afterId;
+    @FormField
     private int limit = 50;
 
     public CdsImportStatus2Action(
@@ -61,10 +65,11 @@ public class CdsImportStatus2Action extends ActionSupport {
         this.uploads = uploads;
     }
 
-    @Override
+    @RequestMapping(path = "/form/cdsImportStatus", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "input", status = 400)
     public String execute() throws Exception {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         if (!("GET".equals(request.getMethod()) || "HEAD".equals(request.getMethod()))) {
             response.setHeader("Allow", "GET, HEAD");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -140,32 +145,26 @@ public class CdsImportStatus2Action extends ActionSupport {
         return NONE;
     }
 
-    @StrutsParameter
     public void setSection(String value) {
         section = value;
     }
 
-    @StrutsParameter
     public void setRunId(String value) {
         runId = value;
     }
 
-    @StrutsParameter
     public void setUploadId(String value) {
         uploadId = value;
     }
 
-    @StrutsParameter
     public void setAfterKey(String value) {
         afterKey = value;
     }
 
-    @StrutsParameter
     public void setAfterId(long value) {
         afterId = value;
     }
 
-    @StrutsParameter
     public void setLimit(int value) {
         limit = value;
     }

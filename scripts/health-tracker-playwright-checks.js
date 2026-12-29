@@ -21,7 +21,7 @@
 //     "Save All" from doubling an observation. Nothing else in the suite covers it.
 //
 // The unit tests pin all three against mocks. Only a browser proves the rendered
-// page, the Struts route and the database agree. The delete confirmation's
+// page, the route and the database agree. The delete confirmation's
 // "entered by - Date: observed" line is also checked for its em dash, by code
 // point, since a raw one in the fragment's script reached the browser garbled (#6305).
 //

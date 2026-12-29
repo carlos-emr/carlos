@@ -18,6 +18,7 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.integration.launch.service.ContextualLaunchService;
 import io.github.carlos_emr.carlos.managers.ConsultationManager;
@@ -30,7 +31,6 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -57,7 +57,7 @@ class EctDisplayEconsult2ActionUnitTest extends CarlosUnitTestBase {
     private LoggedInInfo user;
     private MockHttpServletRequest request;
     private EctSessionBean bean;
-    private MockedStatic<ServletActionContext> servletContext;
+    private MockedStatic<CurrentRequest> servletContext;
 
     @BeforeEach
     void setUpChart() {
@@ -67,9 +67,9 @@ class EctDisplayEconsult2ActionUnitTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest();
         request.setContextPath("/carlos");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
-        // EctDisplayAction reads the current Struts request when it is constructed.
-        servletContext = mockStatic(ServletActionContext.class);
-        servletContext.when(ServletActionContext::getRequest).thenReturn(request);
+        // EctDisplayAction reads the current request when it is constructed.
+        servletContext = mockStatic(CurrentRequest.class);
+        servletContext.when(CurrentRequest::getRequest).thenReturn(request);
         bean = new EctSessionBean();
         bean.demographicNo = "1001";
         when(security.hasPrivilege(user, "_con", SecurityInfoManager.READ, "1001")).thenReturn(true);

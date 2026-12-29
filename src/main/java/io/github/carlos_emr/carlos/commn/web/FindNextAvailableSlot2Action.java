@@ -37,10 +37,13 @@ import jakarta.servlet.http.HttpServletResponse;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import org.apache.commons.lang3.StringUtils;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.appointment.web.NextAppointmentSearchBean;
 import io.github.carlos_emr.carlos.appointment.web.NextAppointmentSearchHelper;
 import io.github.carlos_emr.carlos.appointment.web.NextAppointmentSearchResult;
@@ -81,7 +84,8 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  *
  * @since 2026-03-22
  */
-public class FindNextAvailableSlot2Action extends ActionSupport {
+@PageController
+public class FindNextAvailableSlot2Action extends PageSupport {
 
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
@@ -111,12 +115,12 @@ public class FindNextAvailableSlot2Action extends ActionSupport {
         return DEFAULT_TARGET_SLOT_ORDINAL;
     }
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
-    @Override
+    @RequestMapping(path = "/demographic/FindNextAvailableSlot", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_appointment", "r", null)) {

@@ -23,6 +23,8 @@
 package io.github.carlos_emr.carlos.app.security;
 
 import io.github.carlos_emr.carlos.admin.web.ManageFlowsheetsUpload2Action;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementCSSLocationDao;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig.UploadResult;
@@ -34,8 +36,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.provider.web.ProviderSignatureStamp2Action;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.dispatcher.multipart.UploadedFile;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -48,6 +48,7 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -66,7 +67,7 @@ import static org.mockito.Mockito.when;
 @Tag("security")
 class UploadActionCallbackValidationUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private SecurityInfoManager securityInfoManager;
 
     @TempDir
@@ -76,9 +77,9 @@ class UploadActionCallbackValidationUnitTest extends CarlosUnitTestBase {
     void setUp() {
         MockHttpServletRequest request = new MockHttpServletRequest();
         MockHttpServletResponse response = new MockHttpServletResponse();
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
         securityInfoManager = mock(SecurityInfoManager.class);
         registerMock(SecurityInfoManager.class, securityInfoManager);
@@ -110,7 +111,7 @@ class UploadActionCallbackValidationUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("measurement stylesheet callback should convert invalid content to upload error")
     void shouldRejectMeasurementStylesheetUpload_whenContentIsNotFile() {
-        UploadedFile uploadedFile = uploadedFile("not-a-file", "style.css", "text/css");
+        UploadedFile uploadedFile = uploadedFile(tempDir.toFile(), "style.css", "text/css");
 
         EctAddMeasurementStyleSheet2Action action = new EctAddMeasurementStyleSheet2Action();
         action.withUploadedFiles(List.of(uploadedFile));
@@ -174,8 +175,8 @@ class UploadActionCallbackValidationUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setMethod("POST");
         MockHttpServletResponse response = new MockHttpServletResponse();
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         when(securityInfoManager.hasPrivilege(any(), eq("_admin"), eq("w"), isNull())).thenReturn(true);
 
         ManageFlowsheetsUpload2Action action = new ManageFlowsheetsUpload2Action();
@@ -194,7 +195,7 @@ class UploadActionCallbackValidationUnitTest extends CarlosUnitTestBase {
     void shouldDistinguishACommittedUploadFromARejectedWrite_whenRefreshingFlowsheets(String outcome) throws Exception {
         String xml = "<flowsheet name='FAKE'/>";
         Path upload = Files.writeString(tempDir.resolve("test.xml"), xml);
-        var request = (MockHttpServletRequest) ServletActionContext.getRequest();
+        var request = (MockHttpServletRequest) CurrentRequest.getRequest();
         request.setMethod("POST");
         when(securityInfoManager.hasPrivilege(any(), eq("_admin.flowsheet"), eq("w"), isNull())).thenReturn(true);
         var config = mock(MeasurementTemplateFlowSheetConfig.class);
@@ -226,7 +227,7 @@ class UploadActionCallbackValidationUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    private static UploadedFile uploadedFile(Object content, String originalName, String contentType) {
+    private static UploadedFile uploadedFile(File content, String originalName, String contentType) {
         UploadedFile uploadedFile = mock(UploadedFile.class);
         when(uploadedFile.getContent()).thenReturn(content);
         when(uploadedFile.getOriginalName()).thenReturn(originalName);

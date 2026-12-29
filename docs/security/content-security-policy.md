@@ -4,16 +4,15 @@ This document tracks the enforcing Content Security Policy baseline across stand
 
 ## 1. Enforcing Baseline Policy
 
-Both the application layer (`io.github.carlos_emr.carlos.utility.ResponseDefaultsFilter`, mapped to `/*` on `REQUEST` and `ERROR` dispatches ahead of Struts) and the packaged Nginx front door (`debian/assets/nginx/snippets/carlos-emr-headers.conf` with `$carlos_enforcing_csp` in `debian/assets/nginx/conf.d/carlos-emr-site-http.conf`) enforce the same baseline header:
+Both the application layer (`io.github.carlos_emr.carlos.utility.ResponseDefaultsFilter`, mapped to `/*` on `REQUEST` and `ERROR` dispatches ahead of the page servlet) and the packaged Nginx front door (`debian/assets/nginx/snippets/carlos-emr-headers.conf` with `$carlos_enforcing_csp` in `debian/assets/nginx/conf.d/carlos-emr-site-http.conf`) enforce the same baseline header:
 
 ```http
 Content-Security-Policy: frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self'
 ```
 
 This baseline covers:
-- Authenticated Struts actions using `carlosDefaultStack`
-- Direct-response / PDF Struts actions using `carlosBasicStack`
-- Non-Struts servlets (`/ws/*`, `/loginResource/*`, `/form/createpdf`, `/eform/*`, `/patientlistbyappt`, etc.)
+- Pages, and downloads and PDFs written by page classes (`@BarePage` ones included)
+- Other servlets (`/ws/*`, `/loginResource/*`, `/form/createpdf`, `/eform/*`, `/patientlistbyappt`, etc.)
 - Static resources and Tomcat error dispatches
 - Both standalone Tomcat deployments and packaged Nginx deployments
 
@@ -53,7 +52,7 @@ New and migrated MVC views follow the [linked script and integrity requirements]
 Enabling an enforcing nonce-based `script-src` globally today would break legacy OSCAR-lineage JSP views that still contain inline `<script>` blocks and inline `on*` event attributes. The transition is therefore staged per view:
 
 1. **Report-only telemetry**:
-   - `struts.xml` (`carlosDefaultStack`) keeps Struts 7.5's `csp` interceptor enabled with `enforcingMode=false` (`Content-Security-Policy-Report-Only`) on standalone deployments.
+   - `BrowserPolicyInterceptor` sends a nonce-based `Content-Security-Policy-Report-Only` with every page of a signed-in session on standalone deployments, except the addresses marked `@BarePage`.
    - Packaged Nginx strips downstream `Content-Security-Policy-Report-Only` (`proxy-params.conf`) and emits a single front-door report-only policy (`carlos-emr-headers.conf`) for site-level violation inventory.
 2. **Per-view nonce adoption pattern** (established by `annotateDocument.jsp` + `WEB-INF/jspf/csrf-token.jspf` + `LogoutBroadcastFilter`):
    - Move page JavaScript to external static files under `src/main/webapp/js/`.

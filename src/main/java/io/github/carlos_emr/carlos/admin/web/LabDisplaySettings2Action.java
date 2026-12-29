@@ -27,6 +27,10 @@ import java.sql.SQLException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
 import io.github.carlos_emr.carlos.lab.service.LabPdfPreviewSettings;
 import io.github.carlos_emr.carlos.lab.service.LabPdfPreviewSettingsService;
@@ -35,9 +39,9 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.springframework.dao.PessimisticLockingFailureException;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Lab Display Settings admin page ({@code admin/LabDisplaySettings}): whether PDFs embedded in
@@ -52,7 +56,8 @@ import org.springframework.dao.PessimisticLockingFailureException;
  *
  * @since 2026-09-30
  */
-public class LabDisplaySettings2Action extends ActionSupport {
+@PageController
+public class LabDisplaySettings2Action extends PageSupport {
 
     /**
      * Attempts at the transactional save before reporting a conflict. A first save on a table
@@ -77,10 +82,11 @@ public class LabDisplaySettings2Action extends ActionSupport {
         this.previewSettingsService = previewSettingsService;
     }
 
-    @Override
+    @RequestMapping(path = "/admin/LabDisplaySettings", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/admin/labDisplaySettings.jsp")
     public String execute() {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         String method = request.getMethod();
         boolean saveIntent = "Save".equals(request.getParameter("dboperation"));
         if ((!"GET".equals(method) && !"HEAD".equals(method) && !"POST".equals(method))

@@ -13,14 +13,14 @@
  */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -52,7 +52,7 @@ import static org.mockito.Mockito.when;
 @Tag("rx")
 class RxAddReaction2ActionUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private SecurityInfoManager securityInfoManager;
     private MockHttpServletRequest request;
@@ -71,9 +71,9 @@ class RxAddReaction2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("ID", "");
         request.setParameter("type", "8");
         request.setParameter("name", "PENICILLINS");
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
     }
 
     @AfterEach
@@ -87,7 +87,7 @@ class RxAddReaction2ActionUnitTest extends CarlosUnitTestBase {
     void shouldCarryAtcClass_whenShortcutSendsClassCode() throws Exception {
         request.setParameter("atc", " J01C ");
 
-        assertThat(new RxAddReaction2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new RxAddReaction2Action().execute()).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(request.getAttribute("atc")).isEqualTo("J01C");
         assertThat(request.getAttribute("type")).isEqualTo("8");

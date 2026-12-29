@@ -23,6 +23,8 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import java.util.Collections;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillingDetailDao;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillingInrDao;
 import io.github.carlos_emr.carlos.billing.CA.model.BillingDetail;
@@ -46,8 +48,6 @@ import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationExc
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -91,7 +91,7 @@ import static org.mockito.Mockito.when;
 @Tag("billing")
 class ViewInrBillingGeneration2ActionUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mockitoCloseable;
 
@@ -126,9 +126,9 @@ class ViewInrBillingGeneration2ActionUnitTest extends CarlosUnitTestBase {
         mockResponse = new MockHttpServletResponse();
         mockRequest.setMethod("POST");
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(mockResponse);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -204,7 +204,7 @@ class ViewInrBillingGeneration2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = newAction().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getContentAsString()).contains("self.close()");
         assertThat(mockResponse.getContentType()).contains("text/html");
 
@@ -305,7 +305,7 @@ class ViewInrBillingGeneration2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = newAction().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         verify(mockBillingDao, never()).persist(any());
         verify(mockBillingInrDao, never()).search_inrbilling_dt_billno(anyInt());
     }
@@ -317,7 +317,7 @@ class ViewInrBillingGeneration2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = newAction().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         verify(mockBillingDao, never()).persist(any());
         verify(mockBillingInrDao, never()).search_inrbilling_dt_billno(anyInt());
     }
@@ -370,7 +370,7 @@ class ViewInrBillingGeneration2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = newAction().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
         verify(mockBillingDao, never()).persist(any());
@@ -478,7 +478,7 @@ class ViewInrBillingGeneration2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = newAction().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getContentAsString()).contains("self.close()");
         verify(mockBillingDao, times(1)).persist(any(Billing.class));
         verify(mockBillingDetailDao, times(1)).persist(any(BillingDetail.class));
@@ -529,13 +529,13 @@ class ViewInrBillingGeneration2ActionUnitTest extends CarlosUnitTestBase {
     void shouldCloseTheWindowWithoutBilling_whenTheSameRenderingIsSubmittedTwice() throws Exception {
         stubBillableRow(lockedRow(7, "O", null));
         postBatchFor(7);
-        assertThat(newAction().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(newAction().execute()).isEqualTo(PageSupport.NONE);
 
         MockHttpServletResponse secondResponse = new MockHttpServletResponse();
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(secondResponse);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(secondResponse);
         String second = newAction().execute();
 
-        assertThat(second).isEqualTo(ActionSupport.NONE);
+        assertThat(second).isEqualTo(PageSupport.NONE);
         assertThat(secondResponse.getContentAsString()).contains("self.close()");
         assertThat(secondResponse.getContentType()).contains("text/html");
         verify(mockBillingDao, times(1)).persist(any(Billing.class));
@@ -614,7 +614,7 @@ class ViewInrBillingGeneration2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = newAction().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         verifyNoInteractions(mockBillingInrDao, mockBillingDao, mockBillingDetailDao, mockAssembler);
         assertThat(transactions.begun).isZero();
@@ -629,10 +629,10 @@ class ViewInrBillingGeneration2ActionUnitTest extends CarlosUnitTestBase {
         postBatchFor(7);
         HttpServletResponse broken = mock(HttpServletResponse.class);
         when(broken.getWriter()).thenThrow(new java.io.IOException("synthetic client disconnect"));
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(broken);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(broken);
 
         try (LogCapture logs = LogCapture.forLogger(ViewInrBillingGeneration2Action.class)) {
-            assertThat(newAction().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(newAction().execute()).isEqualTo(PageSupport.NONE);
 
             assertThat(logs.messages()).containsExactly("Failed to write window-close response");
         }

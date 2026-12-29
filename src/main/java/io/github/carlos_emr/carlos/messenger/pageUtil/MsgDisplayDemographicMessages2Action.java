@@ -37,6 +37,11 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.commn.dao.MsgDemoMapDao;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -44,11 +49,10 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 
 
 /**
@@ -89,16 +93,17 @@ import org.apache.struts2.interceptor.parameter.StrutsParameter;
  * @see MsgDemoMap
  * @see MsgDisplayMessagesBean
  */
-public class MsgDisplayDemographicMessages2Action extends ActionSupport {
+@PageController
+public class MsgDisplayDemographicMessages2Action extends PageSupport {
     /**
      * HTTP request object for accessing session and parameters.
      */
-    HttpServletRequest request = ServletActionContext.getRequest();
+    HttpServletRequest request = CurrentRequest.getRequest();
     
     /**
      * HTTP response object, maintained for consistency but not actively used.
      */
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     /**
      * Security manager for enforcing access control on message operations.
@@ -146,6 +151,8 @@ public class MsgDisplayDemographicMessages2Action extends ActionSupport {
      * @throws ServletException if there's a servlet processing error
      * @throws SecurityException if the user lacks required permissions
      */
+    @RequestMapping(path = "/messenger/DisplayDemographicMessages", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "demoMsg", view = "/WEB-INF/jsp/messenger/DisplayDemographicMessages.jsp")
     public String execute()
             throws IOException, ServletException {
 
@@ -217,6 +224,7 @@ public class MsgDisplayDemographicMessages2Action extends ActionSupport {
      * Array of message IDs to be unlinked from the demographic.
      * Populated from form submission when user selects messages to unlink.
      */
+    @FormField
     String[] messageNo;
 
     /**
@@ -243,7 +251,6 @@ public class MsgDisplayDemographicMessages2Action extends ActionSupport {
      *
      * @param mess String[] array of message IDs selected for unlinking
      */
-    @StrutsParameter
     public void setMessageNo(String[] mess) {
         this.messageNo = mess;
     }

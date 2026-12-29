@@ -37,6 +37,7 @@ import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
@@ -51,7 +52,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -85,7 +85,7 @@ class ViewEmbeddedDocumentFromLab2ActionUnitTest extends CarlosUnitTestBase {
     private static final int DEMOGRAPHIC_ID = 123;
     private static final String DEMOGRAPHIC_NO = String.valueOf(DEMOGRAPHIC_ID);
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private SecurityInfoManager securityInfoManager;
     private Hl7TextMessageDao hl7TextMessageDao;
@@ -111,9 +111,9 @@ class ViewEmbeddedDocumentFromLab2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("group", "0");
         response = new MockHttpServletResponse();
 
-        servletActionContextMock = org.mockito.Mockito.mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock = org.mockito.Mockito.mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         loggedInInfoMock = org.mockito.Mockito.mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -455,7 +455,7 @@ class ViewEmbeddedDocumentFromLab2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(response.getContentLength()).isEqualTo(getLength);
 
         response = new MockHttpServletResponse();
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         request.setMethod("HEAD");
         try (MockedStatic<EmbeddedLabDocumentLoader> loaderMock = org.mockito.Mockito.mockStatic(
                 EmbeddedLabDocumentLoader.class, org.mockito.Mockito.CALLS_REAL_METHODS)) {

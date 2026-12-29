@@ -202,6 +202,11 @@
         response.setContentType("text/plain;charset=UTF-8");
     }
     request.getRequestDispatcher(includeTarget).include(request, response);
+    // The included address is the whole answer, so its refusal or failure is the status of this page as well.
+    if (request.getAttribute(io.github.carlos_emr.carlos.app.mvc.IncidentLog.STATUS_ATTRIBUTE) instanceof Integer failed) {
+        response.setStatus(failed);
+        return;
+    }
     if (statusRequest) {
         Object status = request.getAttribute("providerAddStatusHttpStatus");
         if (status instanceof Integer) {

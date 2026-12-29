@@ -16,6 +16,7 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
@@ -41,7 +42,6 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.util.Date;
 import java.util.List;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -228,10 +228,10 @@ class OceanEReferralAttachmentEditIntegrationTest extends CarlosTestBase {
                 applicationContext.getBean(EFormDataDao.class),
                 applicationContext.getBean(HRMDocumentToDemographicDao.class), mock(FormsManager.class));
         try (var beans = mockStatic(SpringUtils.class, CALLS_REAL_METHODS);
-             var struts = mockStatic(ServletActionContext.class)) {
+             var current = mockStatic(CurrentRequest.class)) {
             beans.when(() -> SpringUtils.getBean(AttachmentSelectionAccess.class)).thenReturn(access);
-            struts.when(ServletActionContext::getRequest).thenReturn(request);
-            struts.when(ServletActionContext::getResponse).thenReturn(response);
+            current.when(CurrentRequest::getRequest).thenReturn(request);
+            current.when(CurrentRequest::getResponse).thenReturn(response);
             new OceanEReferralAttachment2Action(security, manager, batches, ownership, transactions).execute();
         }
         return response;

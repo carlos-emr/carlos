@@ -1,12 +1,12 @@
 /* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementGroupStyleDao;
 import io.github.carlos_emr.carlos.commn.model.MeasurementGroupStyle;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -36,7 +36,7 @@ class EctEditMeasurementStyle2ActionUnitTest extends CarlosUnitTestBase {
     private LoggedInInfo login;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<ServletActionContext> servletContext;
+    private MockedStatic<CurrentRequest> servletContext;
     private MockedStatic<LoggedInInfo> loginContext;
     private EctEditMeasurementStyle2Action action;
     private MeasurementGroupStyle row;
@@ -50,9 +50,9 @@ class EctEditMeasurementStyle2ActionUnitTest extends CarlosUnitTestBase {
         registerMock(SecurityInfoManager.class, security);
         request = new MockHttpServletRequest("POST", "/encounter/oscarMeasurements/EditMeasurementStyle");
         response = new MockHttpServletResponse();
-        servletContext = mockStatic(ServletActionContext.class);
-        servletContext.when(ServletActionContext::getRequest).thenReturn(request);
-        servletContext.when(ServletActionContext::getResponse).thenReturn(response);
+        servletContext = mockStatic(CurrentRequest.class);
+        servletContext.when(CurrentRequest::getRequest).thenReturn(request);
+        servletContext.when(CurrentRequest::getResponse).thenReturn(response);
         loginContext = mockStatic(LoggedInInfo.class);
         loginContext.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(login);
         when(security.hasPrivilege(login, "_admin", "w", null)).thenReturn(true);

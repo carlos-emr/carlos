@@ -36,6 +36,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -73,7 +74,6 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -230,9 +230,9 @@ class HrmOscar19HistoricalCompatibilityUnitTest extends CarlosUnitTestBase {
         req.setParameter("length", "10");
         MockHttpServletResponse resp = new MockHttpServletResponse();
 
-        try (MockedStatic<ServletActionContext> ctxMock = mockStatic(ServletActionContext.class)) {
-            ctxMock.when(ServletActionContext::getRequest).thenReturn(req);
-            ctxMock.when(ServletActionContext::getResponse).thenReturn(resp);
+        try (MockedStatic<CurrentRequest> ctxMock = mockStatic(CurrentRequest.class)) {
+            ctxMock.when(CurrentRequest::getRequest).thenReturn(req);
+            ctxMock.when(CurrentRequest::getResponse).thenReturn(resp);
 
             new HrmInboxListAndCategory2Action(sec, docDao, catDao, toDemoDao, toProvDao).execute();
             assertThat(resp.getStatus()).isEqualTo(200);
@@ -246,8 +246,8 @@ class HrmOscar19HistoricalCompatibilityUnitTest extends CarlosUnitTestBase {
             dlReq.setParameter("hash", pdfDigest.fullReportMd5());
             dlReq.setParameter("disposition", "inline");
             MockHttpServletResponse dlResp = new MockHttpServletResponse();
-            ctxMock.when(ServletActionContext::getRequest).thenReturn(dlReq);
-            ctxMock.when(ServletActionContext::getResponse).thenReturn(dlResp);
+            ctxMock.when(CurrentRequest::getRequest).thenReturn(dlReq);
+            ctxMock.when(CurrentRequest::getResponse).thenReturn(dlResp);
 
             new HrmBinaryDownload2Action(sec, docDao, toDemoDao).execute();
             assertThat(dlResp.getStatus()).isEqualTo(200);

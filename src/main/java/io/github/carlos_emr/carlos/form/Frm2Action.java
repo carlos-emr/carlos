@@ -33,14 +33,18 @@
 // c_lastVisited, formId - if the form has multiple pages
 package io.github.carlos_emr.carlos.form;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 
-import org.apache.struts2.ActionSupport;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -61,25 +65,34 @@ import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.text.SimpleDateFormat;
 import java.util.*;
+import java.util.Set;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.RedirectValidationUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
-public final class Frm2Action extends ActionSupport {
+@PageController
+public final class Frm2Action extends PageSupport {
     private static final String SAVE_SUCCESS = "saveSuccess";
     private static final String FORM_CLASS_PARAMETER = "form_class";
     private static final String PATIENT_PARAMETER = "demographic_no";
     private static final String FORM_PRIVILEGE = "_form";
+    /** The actions answered by the form printer, which draws a graph as well. */
+    private static final Set<String> PDF_ACTIONS = Set.of("printAll", "printAllJasperReport", "graph");
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
     private static final String SAVE_ACTION_PREFIX = "save?";
     private final ObjectMapper objectMapper = new ObjectMapper();
     Logger log = MiscUtils.getLogger();
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
+    @RequestMapping(path = "/form/formname", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "exit", view = "/WEB-INF/jsp/encounter/close.jsp")
+    @Outcome(name = "printLabReq", view = "/WEB-INF/jsp/form/formlabreqprint.jsp")
+    @Outcome(name = "print", view = "/WEB-INF/jsp/error/errorpage.jsp")
+    @Outcome(name = "failure", view = "/WEB-INF/jsp/error/errorpage.jsp")
     @SuppressWarnings("rawtypes")
-    public String execute() {
+    public String execute() throws IOException, ServletException {
 
         String submitType = request.getParameter("submit");
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request),
@@ -107,6 +120,7 @@ public final class Frm2Action extends ActionSupport {
         String where = "failure";
         String actionForward = where;
         boolean saveSuccess = Boolean.FALSE;
+        Integer pdfForm = null;
         String formClassName = request.getParameter(FORM_CLASS_PARAMETER);
         try {
             rec = new FrmRecordFactory().factory(formClassName);
@@ -347,11 +361,10 @@ public final class Frm2Action extends ActionSupport {
                     sendForwardNameRedirect(legacySaveUrl(actionUrl));
                     return null;
                 }
-                // A STRUTS 2 RESULT IS A NAME, NOT A PATH. createActionURL() builds a Struts 1
-                // style forward -- "printAll?demographic_no=1&formId=6" -- which was returned
-                // verbatim as the result name. No <result> is called that, so every print ended
-                // as "No result defined for action ... and result printAll?demographic_no=..."
-                // and the clinician got the error page instead of the PDF (issue #3735). The
+                // AN OUTCOME IS A NAME, NOT AN ADDRESS. createActionURL() builds a name with a
+                // query -- "printAll?demographic_no=1&formId=6" -- which was once returned as it
+                // is. No outcome is called that, so every print ended in the error page instead
+                // of the PDF (issue #3735). The
                 // save branch above is the one case that still needs the built URL, because it
                 // redirects through /form/forwardname; every other action forwards internally,
                 // and the forward carries this request's own parameters -- demographic_no,
@@ -364,10 +377,12 @@ public final class Frm2Action extends ActionSupport {
                 // overlays the posted fields, so printing a brand-new form loaded the blank
                 // defaults: anything the JSP does not post -- an unchecked box, and
                 // FrmLabReq07Record's clientRefNo, which it generates only for a positive id --
-                // came out of the printer wrong. The result locations append ${savedFormId}, and a
-                // forward's own query string takes precedence over the request's parameters of the
-                // same name, so the servlet sees the row that was just written.
-                savedFormId = newID;
+                // came out of the printer wrong. A forward's own query string takes precedence over
+                // the request's parameters of the same name, so the servlet is given the row that was
+                // just written.
+                if (PDF_ACTIONS.contains(strAction)) {
+                    pdfForm = newID;
+                }
             }
 
         } catch (StaleFormRevisionException stale) {
@@ -384,6 +399,12 @@ public final class Frm2Action extends ActionSupport {
 
         request.setAttribute(SAVE_SUCCESS, saveSuccess);
 
+        if (pdfForm != null) {
+            // Outside of the try block: a failure to print must not be reported as a failed save.
+            // The number of the new record wins over the formId the page posted, which is 0 for a first save.
+            request.getRequestDispatcher("/form/createpdf?formId=" + pdfForm).forward(request, response);
+            return NONE;
+        }
         return actionForward;
     }
 
@@ -441,19 +462,6 @@ public final class Frm2Action extends ActionSupport {
         } catch (IOException sendError) {
             log.error("Could not send PDF generation error response", sendError);
         }
-    }
-
-    /**
-     * The id of the record this request wrote, for the result locations to forward with.
-     *
-     * <p>Zero until a save happens, which is the same value the request already carries, so a path
-     * that saves nothing forwards unchanged.</p>
-     */
-    private int savedFormId;
-
-    /** Read by the {@code ${savedFormId}} in struts-form.xml's print and graph result locations. */
-    public int getSavedFormId() {
-        return savedFormId;
     }
 
     private String legacySaveUrl(String actionUrl) {

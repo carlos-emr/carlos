@@ -18,7 +18,7 @@ const types = {
   'upload.PhsStarHandler': {role: 'invalid-lab-parser', message: 'Unexpected error.:', causes: labCauses},
   'pageUtil.InsideLabUpload2Action': {role: 'invalid-lab-upload', message: 'Error occurred while processing uploaded lab file:',
     causes: ['java.lang.RuntimeException', ...labCauses]},
-  'app.CarlosExceptionMappingInterceptor': {role: 'cpp-rollback', causes: cppCauses},
+  'mvc.IncidentLog': {role: 'cpp-rollback', causes: cppCauses},
 };
 const cmlRules = [
   {role: 'invalid-cml-parser', logger: 'parsers.Factory', frame: 'parsers.CMLHandler.init',
@@ -57,7 +57,7 @@ function recognizedEvent(event) {
   const prefix = uploadPrefix.exec(body);
   const reference = prefix?.[1];
   const message = prefix ? body.slice(prefix[0].length) : body;
-  if (event.logger !== 'app.CarlosExceptionMappingInterceptor'
+  if (event.logger !== 'mvc.IncidentLog'
       && !uploadReference.test(reference)) return null;
   if (cmlLoggers.has(event.logger)) {
     const record = recognizedCmlEvent(event, message, first, rest);

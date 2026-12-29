@@ -1,10 +1,11 @@
 package io.github.carlos_emr.carlos.contactRegistry;
 
-import org.apache.struts2.ActionSupport;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.managers.ProfessionalSpecialistsManager;
 import io.github.carlos_emr.carlos.utility.JsonUtil;
@@ -16,6 +17,9 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.List;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Struts2 action class for managing professional specialist contact registry operations in the OpenO EMR system.
@@ -38,11 +42,12 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
  * @see io.github.carlos_emr.carlos.managers.ProfessionalSpecialistsManager
  * @see io.github.carlos_emr.carlos.utility.LoggedInInfo
  */
-public class ProfessionalSpecialist2Action extends ActionSupport {
+@PageController
+public class ProfessionalSpecialist2Action extends PageSupport {
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private final ProfessionalSpecialistsManager professionalSpecialistsManager = SpringUtils.getBean(ProfessionalSpecialistsManager.class);
 
@@ -94,6 +99,7 @@ public class ProfessionalSpecialist2Action extends ActionSupport {
      *
      * @throws NumberFormatException if the id parameter cannot be parsed as an integer
      */
+    @RequestMapping(path = "/getProfessionalSpecialist", method = {RequestMethod.GET, RequestMethod.POST})
     public void get() {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_con", "r", null)) {
@@ -143,6 +149,7 @@ public class ProfessionalSpecialist2Action extends ActionSupport {
      *   <li>Returns nothing if keyword not provided or no matches found</li>
      * </ul>
      */
+    @RequestMapping(path = "/searchProfessionalSpecialist", method = {RequestMethod.GET, RequestMethod.POST})
     public void search() {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null)) {
@@ -161,6 +168,7 @@ public class ProfessionalSpecialist2Action extends ActionSupport {
         }
     }
 
+    @FormField
     private String actionType; // Determines the type of action
 
     /**
@@ -185,7 +193,6 @@ public class ProfessionalSpecialist2Action extends ActionSupport {
      *
      * @param actionType String the action type path that determines which method to invoke
      */
-    @StrutsParameter
     public void setActionType(String actionType) {
         this.actionType = actionType;
     }

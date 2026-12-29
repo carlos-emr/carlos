@@ -27,6 +27,8 @@
 
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
@@ -36,17 +38,22 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.util.StringUtils;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 
+import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
+@PageController
 public class EctDisplayResolvedIssues2Action extends EctDisplayAction {
     private String cmd = "resolvedIssues";
 
+    private final CaseManagementManager caseManagementMgr;
 
-    private CaseManagementManager caseManagementMgr;
-
-    public void setCaseManagementManager(CaseManagementManager caseManagementMgr) {
+    public EctDisplayResolvedIssues2Action(CaseManagementManager caseManagementMgr) {
         this.caseManagementMgr = caseManagementMgr;
     }
 
@@ -116,5 +123,12 @@ public class EctDisplayResolvedIssues2Action extends EctDisplayAction {
             }
         }
         return false;
+    }
+
+    @RequestMapping(path = "/encounter/displayResolvedIssues", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp")
+    @Outcome(name = "error", view = "/WEB-INF/jsp/encounter/LeftNavBarError.jsp", onFailure = true)
+    public String displayResolvedIssues() throws IOException, ServletException {
+        return execute();
     }
 }

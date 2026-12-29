@@ -37,6 +37,11 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationServiceDao;
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
 import io.github.carlos_emr.carlos.commn.model.ConsultationServices;
@@ -47,16 +52,18 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
-public class EctConEnableReqResp2Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+@PageController
+public class EctConEnableReqResp2Action extends PageSupport {
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
+    @RequestMapping(path = "/encounter/EnableConRequestResponse", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/config/EnableRequestResponse.jsp")
     public String execute()
             throws ServletException, IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -100,14 +107,15 @@ public class EctConEnableReqResp2Action extends ActionSupport {
         return SUCCESS;
     }
 
+    @FormField
     boolean consultRequestEnabled = false;
+    @FormField
     boolean consultResponseEnabled = false;
 
     public boolean isConsultRequestEnabled() {
         return consultRequestEnabled;
     }
 
-    @StrutsParameter
     public void setConsultRequestEnabled(boolean consultRequestEnabled) {
         this.consultRequestEnabled = consultRequestEnabled;
     }
@@ -116,7 +124,6 @@ public class EctConEnableReqResp2Action extends ActionSupport {
         return consultResponseEnabled;
     }
 
-    @StrutsParameter
     public void setConsultResponseEnabled(boolean consultResponseEnabled) {
         this.consultResponseEnabled = consultResponseEnabled;
     }

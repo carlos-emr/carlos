@@ -3,7 +3,7 @@
 /*
  * Real Chromium window/iframe regression checks using the shipped HRM actions and Inboxhub
  * handlers, real jQuery AJAX and BroadcastChannel. A loopback fixture supplies report HTML and
- * JSON; installed-application checks are still needed for Struts, filters and persistence.
+ * JSON; installed-application checks are still needed for the page servlet, filters and persistence.
  * Runs one browser context at a time. CHROME_BIN may select the packaged Chromium.
  */
 

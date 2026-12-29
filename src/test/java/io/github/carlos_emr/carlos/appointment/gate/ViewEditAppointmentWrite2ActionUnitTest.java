@@ -13,6 +13,8 @@
  */
 package io.github.carlos_emr.carlos.appointment.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -20,8 +22,6 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import jakarta.servlet.http.HttpServletRequest;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.*;
 import org.mockito.*;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -44,7 +44,7 @@ import static org.mockito.Mockito.*;
 @Tag("gate")
 class ViewEditAppointmentWrite2ActionUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mocks;
     @Mock private SecurityInfoManager mockSecurityInfoManager;
@@ -60,9 +60,9 @@ class ViewEditAppointmentWrite2ActionUnitTest extends CarlosUnitTestBase {
         mockRequest = new MockHttpServletRequest();
         mockResponse = new MockHttpServletResponse();
         mockRequest.setMethod("GET");
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(mockResponse);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mockLoggedInInfo);
@@ -97,14 +97,14 @@ class ViewEditAppointmentWrite2ActionUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("appointment_no", "11");
         when(mockAppointmentDao.find(11)).thenReturn(new Appointment());
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(mockResponse.getStatus()).isEqualTo(200);
     }
 
     @Test
     @DisplayName("should answer 400 when appointment_no is absent")
     void shouldAnswerBadRequest_whenAppointmentNoAbsent() throws Exception {
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         verifyNoInteractions(mockAppointmentDao);
     }
@@ -114,7 +114,7 @@ class ViewEditAppointmentWrite2ActionUnitTest extends CarlosUnitTestBase {
     void shouldAnswerBadRequest_whenAppointmentNoNonNumeric() throws Exception {
         mockRequest.setParameter("appointment_no", "abc");
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         verifyNoInteractions(mockAppointmentDao);
     }
@@ -130,7 +130,7 @@ class ViewEditAppointmentWrite2ActionUnitTest extends CarlosUnitTestBase {
     void shouldAnswerBadRequest_whenAppointmentNoWhitespacePadded() throws Exception {
         mockRequest.setParameter("appointment_no", " 11 ");
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         verifyNoInteractions(mockAppointmentDao);
     }
@@ -140,7 +140,7 @@ class ViewEditAppointmentWrite2ActionUnitTest extends CarlosUnitTestBase {
     void shouldAnswerBadRequest_whenAppointmentNoNotPositive() throws Exception {
         mockRequest.setParameter("appointment_no", "0");
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         verifyNoInteractions(mockAppointmentDao);
     }
@@ -151,7 +151,7 @@ class ViewEditAppointmentWrite2ActionUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("appointment_no", "999999");
         when(mockAppointmentDao.find(999999)).thenReturn(null);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(404);
     }
 

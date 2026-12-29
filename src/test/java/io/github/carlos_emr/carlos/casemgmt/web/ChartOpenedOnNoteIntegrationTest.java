@@ -44,8 +44,8 @@ import java.net.URI;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Collections;
 import java.util.Date;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -105,7 +105,6 @@ class ChartOpenedOnNoteIntegrationTest extends CaseManagementNoteDaoBaseIntegrat
     private SecurityInfoManager security;
     private LoggedInInfo login;
     private CarlosProperties properties;
-    private Map<String, Object> forms;
     private String program;
     private MockedStatic<CarlosProperties> configuration;
     private MockedStatic<RoleCache> roles;
@@ -166,7 +165,6 @@ class ChartOpenedOnNoteIntegrationTest extends CaseManagementNoteDaoBaseIntegrat
         session.setAttribute("user", PROVIDER);
         session.setAttribute("userrole", "doctor");
         LoggedInInfo.setLoggedInInfoIntoSession(session, login);
-        forms = new HashMap<>();
         useProgram(PROGRAM);
     }
 
@@ -355,7 +353,8 @@ class ChartOpenedOnNoteIntegrationTest extends CaseManagementNoteDaoBaseIntegrat
         assertThat(edit(chartRequest(noteId))).isEqualTo("none");
 
         assertThat(response.getStatus()).isEqualTo(status);
-        assertThat(forms).isEmpty();
+        assertThat(Collections.list(session.getAttributeNames()))
+                .noneMatch(name -> name.startsWith("caseManagementEntryForm"));
     }
 
     /** What the open chart sends for a note chosen in it names that very version, whatever is newer or unsaved. */
@@ -443,7 +442,7 @@ class ChartOpenedOnNoteIntegrationTest extends CaseManagementNoteDaoBaseIntegrat
     }
 
     private CaseManagementEntryFormBean openedEditor() {
-        return (CaseManagementEntryFormBean) forms.get(ChartProgramContext.formKey(request, PATIENT));
+        return (CaseManagementEntryFormBean) session.getAttribute(ChartProgramContext.formKey(request, PATIENT));
     }
 
     private String edit(MockHttpServletRequest chart) throws Exception {
@@ -453,7 +452,6 @@ class ChartOpenedOnNoteIntegrationTest extends CaseManagementNoteDaoBaseIntegrat
         action.request = request;
         action.response = response;
         action.caseManagementMgr = manager;
-        action.withSession(forms);
         ReflectionTestUtils.setField(action, "casemgmtNoteLockDao", locks);
         ReflectionTestUtils.setField(action, "securityInfoManager", security);
         doReturn("FAKE-Last, FAKE-First").when(action).getDemoName(anyString());

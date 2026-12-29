@@ -23,13 +23,17 @@ package io.github.carlos_emr.carlos.documentManager.gate;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * View gate for document-manager JSPs that render add/edit/upload forms.
@@ -38,11 +42,35 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  * ({@code addEditDocument}, {@code addEditHtml}, {@code documentUpload}) are
  * already separate action routes with their own writes.
  */
-public final class ViewDocumentWrite2Action extends ActionSupport {
+@PageController
+public final class ViewDocumentWrite2Action extends PageSupport {
 
-    @Override
+    @RequestMapping(path = "/documentManager/ViewAddDocument", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/documentManager/addDocument.jsp")
+    public String viewAddDocument() throws Exception {
+        return execute();
+    }
+
+    @RequestMapping(path = "/documentManager/ViewEditDocument", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/documentManager/editDocument.jsp")
+    public String viewEditDocument() throws Exception {
+        return execute();
+    }
+
+    @RequestMapping(path = "/documentManager/ViewAddEditHtml", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/documentManager/addedithtmldocument.jsp")
+    public String viewAddEditHtml() throws Exception {
+        return execute();
+    }
+
+    @RequestMapping(path = "/documentManager/ViewHtml5AddDocuments", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/documentManager/html5AddDocuments.jsp")
+    public String viewHtml5AddDocuments() throws Exception {
+        return execute();
+    }
+
     public String execute() throws Exception {
-        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletRequest request = CurrentRequest.getRequest();
         SecurityInfoManager sim = SpringUtils.getBean(SecurityInfoManager.class);
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null || !sim.hasPrivilege(loggedInInfo, "_edoc", "w", null)) {

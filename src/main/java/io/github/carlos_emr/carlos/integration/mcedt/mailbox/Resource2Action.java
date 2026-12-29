@@ -35,8 +35,16 @@ import java.util.List;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.integration.mcedt.DelegateFactory;
 import io.github.carlos_emr.carlos.integration.mcedt.McedtMessageCreator;
 import io.github.carlos_emr.carlos.integration.mcedt.McedtSecurity;
@@ -48,18 +56,29 @@ import ca.ontario.health.edt.ResourceStatus;
 import ca.ontario.health.edt.TypeListResult;
 
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
-public class Resource2Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+@PageController
+public class Resource2Action extends PageSupport {
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private static Logger logger = MiscUtils.getLogger();
 
-    @Override
+    @RequestMapping(path = "/mcedt/kaimcedt", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/mcedt/mailbox/index.jsp")
+    @Outcome(name = "successUserDownload", view = "/WEB-INF/jsp/mcedt/mailbox/index.jsp?tab=download")
+    @Outcome(name = "successUserSent", view = "/WEB-INF/jsp/mcedt/mailbox/index.jsp?tab=sent")
+    public String kaimcedt() throws Exception {
+        return execute();
+    }
+
+    @RequestMapping(path = "/mcedt/openAutoUpload", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/mcedt/mailbox/autoUpload.jsp")
+    public String openAutoUpload() throws Exception {
+        return execute();
+    }
+
     public String execute() throws Exception {
         McedtSecurity.requireRead(request);
         String method = request.getParameter("method");
@@ -194,12 +213,16 @@ public class Resource2Action extends ActionSupport {
         return result;
     }
 
+    @FormField
     private String resourceType;
+    @FormField
     private String status;
+    @FormField
     private Integer pageNo;
 
     private TypeListResult typeListResult;
     private Detail detail;
+    @FormField
     private String serviceIdSent;
 
     public TypeListResult getTypeListResult() {
@@ -218,33 +241,34 @@ public class Resource2Action extends ActionSupport {
         this.detail = detail;
     }
 
+    @PageAttribute
     public String getResourceType() {
         return resourceType;
     }
 
-    @StrutsParameter
     public void setResourceType(String resourceType) {
         this.resourceType = resourceType;
     }
 
+    @PageAttribute
     public String getStatus() {
         return status;
     }
 
-    @StrutsParameter
     public void setStatus(String status) {
         this.status = status;
     }
 
+    @PageAttribute
     public Integer getPageNo() {
         return pageNo;
     }
 
-    @StrutsParameter
     public void setPageNo(Integer pageNo) {
         this.pageNo = pageNo;
     }
 
+    @PageAttribute
     public List<String> getResourceStatusValues() {
         List<String> result = new ArrayList<String>();
         for (ResourceStatus r : ResourceStatus.values()) {
@@ -278,11 +302,11 @@ public class Resource2Action extends ActionSupport {
         return BigInteger.valueOf(getPageNo().longValue());
     }
 
+    @PageAttribute
     public String getServiceIdSent() {
         return serviceIdSent;
     }
 
-    @StrutsParameter
     public void setServiceIdSent(String serviceId) {
         this.serviceIdSent = serviceId;
     }

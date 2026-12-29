@@ -4,11 +4,11 @@
  */
 package io.github.carlos_emr.carlos.form;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -43,7 +43,7 @@ class Frm2ActionLabCoverageUnitTest extends CarlosUnitTestBase {
             "LabReq10,vitd,printall"
     })
     void shouldRefuseBeforePrintingOrSaving_whenTwoCoverageOptionsAreSubmitted(
-            String edition, String test, String submit) {
+            String edition, String test, String submit) throws Exception {
         var request = new MockHttpServletRequest("POST", "/form/formname");
         request.setParameter("form_class", edition);
         request.setParameter("demographic_no", "1");
@@ -59,14 +59,14 @@ class Frm2ActionLabCoverageUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(actor, "_form", "w", "1")).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(actor, 1)).thenReturn(true);
         var formRecord = mock(FrmRecord.class);
-        try (var servlet = mockStatic(ServletActionContext.class);
+        try (var servlet = mockStatic(CurrentRequest.class);
              var login = mockStatic(LoggedInInfo.class);
              var factory = mockConstruction(FrmRecordFactory.class,
                      (created, context) -> when(created.factory(edition)).thenReturn(formRecord))) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(actor);
-            assertThat(new Frm2Action().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(new Frm2Action().execute()).isEqualTo(PageSupport.NONE);
             assertThat(factory.constructed()).hasSize(1);
         }
         verifyNoInteractions(formRecord);
@@ -96,12 +96,12 @@ class Frm2ActionLabCoverageUnitTest extends CarlosUnitTestBase {
         when(formRecord.saveFormRecord(eq(actor), any(Properties.class))).thenReturn(8);
         when(formRecord.findActionValue("exit")).thenReturn("exit");
         when(formRecord.createActionURL("exit", "exit", "1", "8")).thenReturn("exit");
-        try (var servlet = mockStatic(ServletActionContext.class);
+        try (var servlet = mockStatic(CurrentRequest.class);
              var login = mockStatic(LoggedInInfo.class);
              var factory = mockConstruction(FrmRecordFactory.class,
                      (created, context) -> when(created.factory("LabReq10")).thenReturn(formRecord))) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(actor);
             assertThat(new Frm2Action().execute()).isEqualTo("exit");
             assertThat(factory.constructed()).hasSize(1);
@@ -128,14 +128,14 @@ class Frm2ActionLabCoverageUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(actor, "_form", "w", "1")).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(actor, 1)).thenReturn(true);
         var formRecord = mock(FrmRecord.class);
-        try (var servlet = mockStatic(ServletActionContext.class);
+        try (var servlet = mockStatic(CurrentRequest.class);
              var login = mockStatic(LoggedInInfo.class);
              var factory = mockConstruction(FrmRecordFactory.class,
                      (created, context) -> when(created.factory("LabReq07")).thenReturn(formRecord))) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(actor);
-            assertThat(new Frm2Action().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(new Frm2Action().execute()).isEqualTo(PageSupport.NONE);
             assertThat(factory.constructed()).hasSize(1);
         }
         assertThat(response.getStatus()).isEqualTo(422);
@@ -165,18 +165,18 @@ class Frm2ActionLabCoverageUnitTest extends CarlosUnitTestBase {
         letterReq.setParameter("formId", "7");
         letterReq.setParameter("submit", "saveFormLetter");
 
-        try (var servlet = mockStatic(ServletActionContext.class);
+        try (var servlet = mockStatic(CurrentRequest.class);
              var login = mockStatic(LoggedInInfo.class);
              var factory = mockConstruction(FrmRecordFactory.class,
                      (created, context) -> when(created.factory("LabReq10")).thenReturn(formRecord))) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(zeroSaveReq);
-            servlet.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+            servlet.when(CurrentRequest::getRequest).thenReturn(zeroSaveReq);
+            servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(zeroSaveReq)).thenReturn(actor);
             assertThat(new Frm2Action().execute()).isEqualTo("failure");
             assertThat(zeroSaveReq.getAttribute("saveSuccess")).isEqualTo(Boolean.FALSE);
 
-            servlet.when(ServletActionContext::getRequest).thenReturn(letterReq);
-            servlet.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+            servlet.when(CurrentRequest::getRequest).thenReturn(letterReq);
+            servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(letterReq)).thenReturn(actor);
             assertThat(new Frm2Action().execute()).isEqualTo("failure");
             assertThat(letterReq.getAttribute("saveSuccess")).isEqualTo(Boolean.FALSE);
@@ -203,14 +203,14 @@ class Frm2ActionLabCoverageUnitTest extends CarlosUnitTestBase {
         saved.setProperty("psa_insured", "checked='checked'");
         var formRecord = mock(FrmRecord.class);
         when(formRecord.getFormRecord(actor, 1, 7)).thenReturn(saved);
-        try (var servlet = mockStatic(ServletActionContext.class);
+        try (var servlet = mockStatic(CurrentRequest.class);
              var login = mockStatic(LoggedInInfo.class);
              var factory = mockConstruction(FrmRecordFactory.class,
                      (created, context) -> when(created.factory("LabReq07")).thenReturn(formRecord))) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(actor);
-            assertThat(new Frm2Action().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(new Frm2Action().execute()).isEqualTo(PageSupport.NONE);
             assertThat(factory.constructed()).hasSize(1);
         }
         verify(formRecord, org.mockito.Mockito.never()).saveFormRecord(any(), any(Properties.class));
@@ -234,14 +234,14 @@ class Frm2ActionLabCoverageUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(actor, "_form", "r", "1")).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(actor, 1)).thenReturn(true);
         var formRecord = mock(FrmRecord.class);
-        try (var servlet = mockStatic(ServletActionContext.class);
+        try (var servlet = mockStatic(CurrentRequest.class);
              var login = mockStatic(LoggedInInfo.class);
              var factory = mockConstruction(FrmRecordFactory.class,
                      (created, context) -> when(created.factory("LabReq10")).thenReturn(formRecord))) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(actor);
-            assertThat(new Frm2Action().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(new Frm2Action().execute()).isEqualTo(PageSupport.NONE);
             assertThat(factory.constructed()).hasSize(1);
         }
         verifyNoInteractions(formRecord);

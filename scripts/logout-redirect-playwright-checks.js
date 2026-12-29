@@ -212,7 +212,7 @@ async function bodyText(page) {
 }
 
 function isErrorPageText(text) {
-  return /CARLOS has encountered an unexpected error|HTTP Status 500|Exception Report|Stacktrace|There is no Action mapped|InvocationTargetException/i.test(text);
+  return /CARLOS has encountered an unexpected error|HTTP Status 500|Exception Report|Stacktrace|InvocationTargetException/i.test(text);
 }
 
 function isLoginOrLogoutPage(text, url) {

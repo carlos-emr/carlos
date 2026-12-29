@@ -18,21 +18,27 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.apache.struts2.ActionContext;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PagePath;
 
 /**
  * Shared explicit gate for moved eForm page entrypoints.
  *
  * @since 2026-04-15
  */
+@PageController
 public class ViewEFormPage2Action extends BaseEFormView2Action {
     private static final String FIELDNOTE_SELECTION = "eform/fieldNoteReport/fieldnoteselect";
+    private static final String FORM_EDITOR = "eform/efmformmanageredit";
 
     @Override
     protected boolean isMethodAllowed(HttpServletRequest request) {
-        ActionContext actionContext = ActionContext.getContext();
-        if (actionContext != null && FIELDNOTE_SELECTION.equals(actionContext.getActionName())) {
+        String address = address(request);
+        if (FIELDNOTE_SELECTION.equals(address)) {
             if (hasFieldNoteMutation(request)) {
                 return "POST".equals(request.getMethod());
             }
@@ -46,27 +52,26 @@ public class ViewEFormPage2Action extends BaseEFormView2Action {
             return false;
         }
 
-        ActionContext ctx = ActionContext.getContext();
-        if (ctx == null) {
-            return false;
-        }
-        String actionName = ctx.getActionName();
-        return "eform/efmformmanageredit".equals(actionName)
+        return FORM_EDITOR.equals(address)
                 && request.getParameter("formHtmlG") != null;
     }
 
     @Override
     protected String allowedMethods() {
-        ActionContext ctx = ActionContext.getContext();
-        if (ctx != null && FIELDNOTE_SELECTION.equals(ctx.getActionName())
-                && hasFieldNoteMutation(ServletActionContext.getRequest())) {
+        HttpServletRequest request = CurrentRequest.getRequest();
+        String address = address(request);
+        if (FIELDNOTE_SELECTION.equals(address) && hasFieldNoteMutation(request)) {
             return "POST";
         }
-        if (ctx != null && ("eform/efmformmanageredit".equals(ctx.getActionName())
-                || FIELDNOTE_SELECTION.equals(ctx.getActionName()))) {
+        if (FORM_EDITOR.equals(address) || FIELDNOTE_SELECTION.equals(address)) {
             return "GET, HEAD, POST";
         }
         return super.allowedMethods();
+    }
+
+    /** The address of this page within the application, without the slash in front. */
+    private static String address(HttpServletRequest request) {
+        return PagePath.of(request).substring(1);
     }
 
     private static boolean hasFieldNoteMutation(HttpServletRequest request) {
@@ -77,13 +82,7 @@ public class ViewEFormPage2Action extends BaseEFormView2Action {
     protected String executeView(
             HttpServletRequest request,
             HttpServletResponse response) throws ServletException, IOException {
-        ActionContext ctx = ActionContext.getContext();
-        if (ctx == null) {
-            response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            return NONE;
-        }
-        String actionName = ctx.getActionName();
-        EFormViewRoutes.Route route = EFormViewRoutes.resolve(actionName);
+        EFormViewRoutes.Route route = EFormViewRoutes.resolve(address(request));
         if (route == null) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;
@@ -95,5 +94,19 @@ public class ViewEFormPage2Action extends BaseEFormView2Action {
                     loggedInInfo(request), "_admin.fieldnote", "w", null));
         }
         return forwardToInternalView(request, response, route.internalView());
+    }
+
+    // The Rich Text Letters that clinics have installed contain the .jsp address.
+    @RequestMapping(path = {"/eform/attachEform", "/eform/displayAttachedFiles", "/eform/efmformrtl_templates",
+            "/eform/efmformrtl_templates.jsp", "/eform/efmformmanager", "/eform/efmformmanagerdeleted",
+            "/eform/efmformmanageredit", "/eform/efmformslistadd", "/eform/efmimagemanager",
+            "/eform/efmmanageformgroups", "/eform/efmmanageindependent", "/eform/efmmanageindependentdeleted",
+            "/eform/efmpatientformlist", "/eform/efmpatientformlistsingle", "/eform/efmpatientformlistdeleted",
+            "/eform/eformGenerator", "/eform/Eform_dbtags", "/eform/eformFloatingToolbar/eform_floating_toolbar",
+            "/eform/partials/upload", "/eform/partials/import", "/eform/partials/upload_image",
+            "/eform/fieldNoteReport/fieldnotereport", "/eform/fieldNoteReport/fieldnotereportdetail",
+            "/eform/fieldNoteReport/fieldnoteselect"}, method = {RequestMethod.GET, RequestMethod.POST})
+    public String attachEform() throws ServletException, IOException {
+        return execute();
     }
 }

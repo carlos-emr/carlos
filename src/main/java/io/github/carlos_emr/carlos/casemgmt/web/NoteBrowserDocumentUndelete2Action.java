@@ -21,10 +21,15 @@
  */
 package io.github.carlos_emr.carlos.casemgmt.web;
 
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.utility.LogSafe;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Restores a deleted note-browser document through the POST-only mutation action flow.
@@ -36,8 +41,10 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
  *
  * @since 2026-06-01
  */
+@PageController
 public class NoteBrowserDocumentUndelete2Action extends AbstractNoteBrowserDocumentMutation2Action {
 
+    @FormField
     private String undelDocumentNo;
 
     @Override
@@ -82,5 +89,11 @@ public class NoteBrowserDocumentUndelete2Action extends AbstractNoteBrowserDocum
     }
 
     public String getUndelDocumentNo() { return undelDocumentNo; }
-    @StrutsParameter public void setUndelDocumentNo(String v) { this.undelDocumentNo = v; }
+    public void setUndelDocumentNo(String v) { this.undelDocumentNo = v; }
+
+    @RequestMapping(path = "/casemgmt/NoteBrowserDocumentUndelete", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "methodNotAllowed", status = 405)
+    public String noteBrowserDocumentUndelete() throws Exception {
+        return execute();
+    }
 }

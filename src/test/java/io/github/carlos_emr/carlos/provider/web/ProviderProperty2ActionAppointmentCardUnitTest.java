@@ -28,6 +28,7 @@ import org.mockito.Mockito;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.springframework.transaction.PlatformTransactionManager;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
@@ -35,7 +36,6 @@ import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.managers.ProviderManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -67,7 +67,7 @@ class ProviderProperty2ActionAppointmentCardUnitTest extends CarlosUnitTestBase 
     private final MockHttpServletRequest request = new MockHttpServletRequest();
     private final MockHttpServletResponse response = new MockHttpServletResponse();
     private final UserPropertyDAO userProperties = mock(UserPropertyDAO.class);
-    private MockedStatic<ServletActionContext> servlet;
+    private MockedStatic<CurrentRequest> servlet;
     private ProviderProperty2Action action;
 
     @BeforeEach
@@ -78,9 +78,9 @@ class ProviderProperty2ActionAppointmentCardUnitTest extends CarlosUnitTestBase 
         registerMock(ProviderDao.class, mock(ProviderDao.class));
         registerMock(ProviderManager2.class, mock(ProviderManager2.class));
         registerMock(SecurityInfoManager.class, mock(SecurityInfoManager.class));
-        servlet = mockStatic(ServletActionContext.class);
-        servlet.when(ServletActionContext::getRequest).thenReturn(request);
-        servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        servlet = mockStatic(CurrentRequest.class);
+        servlet.when(CurrentRequest::getRequest).thenReturn(request);
+        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         request.getSession().setAttribute("user", PROVIDER);
         when(userProperties.getProp(anyString(), anyString())).thenReturn(null);
         action = new ProviderProperty2Action();

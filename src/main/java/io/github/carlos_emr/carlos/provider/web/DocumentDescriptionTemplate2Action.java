@@ -38,6 +38,9 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDescriptionTemplateDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.DocumentDescriptionTemplate;
@@ -47,11 +50,12 @@ import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * JSON reads and POST-only writes behind the document description template page and the shortcut
@@ -67,7 +71,8 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * <p>Responses are written directly; a refused or malformed request gets an error status the page
  * reports, never a partial write.</p>
  */
-public class DocumentDescriptionTemplate2Action extends ActionSupport {
+@PageController
+public class DocumentDescriptionTemplate2Action extends PageSupport {
 
     private static final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -100,11 +105,11 @@ public class DocumentDescriptionTemplate2Action extends ActionSupport {
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @RequestMapping(path = "/DocumentDescriptionTemplate", method = {RequestMethod.GET, RequestMethod.POST})
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    @Override
     public String execute() throws IOException {
-        request = ServletActionContext.getRequest();
-        response = ServletActionContext.getResponse();
+        request = CurrentRequest.getRequest();
+        response = CurrentRequest.getResponse();
         loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         DocumentDescriptionTemplateAccess.requireAnyTemplateRight(securityInfoManager, loggedInInfo);
 

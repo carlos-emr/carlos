@@ -6,6 +6,8 @@
  */
 package io.github.carlos_emr.carlos.mds.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
@@ -15,8 +17,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.List;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -45,7 +45,7 @@ class ViewSplit2ActionUnitTest extends CarlosUnitTestBase {
     private final CtlDocumentDao links = mock(CtlDocumentDao.class);
     private final MockHttpServletRequest request = new MockHttpServletRequest();
     private final MockHttpServletResponse response = new MockHttpServletResponse();
-    private MockedStatic<ServletActionContext> context;
+    private MockedStatic<CurrentRequest> context;
     private ViewSplit2Action action;
 
     @BeforeEach
@@ -57,9 +57,9 @@ class ViewSplit2ActionUnitTest extends CarlosUnitTestBase {
         registerMock(CtlDocumentDao.class, links);
         registerMock(PatientLabRoutingDao.class, mock(PatientLabRoutingDao.class));
         registerMock(QueueDocumentLinkDao.class, mock(QueueDocumentLinkDao.class));
-        context = mockStatic(ServletActionContext.class);
-        context.when(ServletActionContext::getRequest).thenReturn(request);
-        context.when(ServletActionContext::getResponse).thenReturn(response);
+        context = mockStatic(CurrentRequest.class);
+        context.when(CurrentRequest::getRequest).thenReturn(request);
+        context.when(CurrentRequest::getResponse).thenReturn(response);
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), new LoggedInInfo());
         request.setParameter("document", "42");
         when(security.hasPrivilege(any(), eq("_lab"), eq("r"), isNull())).thenReturn(true);
@@ -92,7 +92,7 @@ class ViewSplit2ActionUnitTest extends CarlosUnitTestBase {
                 .thenReturn(List.of(link(10), link(20)));
         when(security.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
         verify(security).isAllowedAccessToPatientRecord(any(), eq(10));
         verify(security).isAllowedAccessToPatientRecord(any(), eq(20));
@@ -101,7 +101,7 @@ class ViewSplit2ActionUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldPreserveUnfiledProviderAccess_whenNoPatientIsLinked() {
         when(links.findByDocumentNoAndModule(42, "demographic")).thenReturn(List.of(link(-1), link(0)));
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         verify(security, never()).isAllowedAccessToPatientRecord(any(), anyInt());
     }
 
@@ -118,7 +118,7 @@ class ViewSplit2ActionUnitTest extends CarlosUnitTestBase {
     void shouldRejectMalformedDocumentBeforeJspDispatch(String id) {
         if (id == null) request.removeParameter("document");
         else request.setParameter("document", id);
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(links);
     }

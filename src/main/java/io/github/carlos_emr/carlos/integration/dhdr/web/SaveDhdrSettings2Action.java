@@ -23,8 +23,11 @@
 package io.github.carlos_emr.carlos.integration.dhdr.web;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.integration.dhdr.assembler.DhdrSettingsViewModelAssembler;
-import io.github.carlos_emr.carlos.integration.dhdr.assembler.DhdrSettingsViewModelAssembler.Outcome;
 import io.github.carlos_emr.carlos.integration.dhdr.config.DhdrPrivileges;
 import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrAvailability;
 import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrSettingsSaveOutcome;
@@ -42,9 +45,9 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 import java.io.IOException;
 import java.util.LinkedHashMap;
@@ -64,7 +67,8 @@ import java.util.ResourceBundle;
  *
  * @since 2026-12-08
  */
-public class SaveDhdrSettings2Action extends ActionSupport {
+@PageController
+public class SaveDhdrSettings2Action extends PageSupport {
 
     private static final long serialVersionUID = 1L;
     private static final Logger LOGGER = LogManager.getLogger(SaveDhdrSettings2Action.class);
@@ -102,10 +106,11 @@ public class SaveDhdrSettings2Action extends ActionSupport {
         this.assembler = assembler;
     }
 
-    @Override
+    @RequestMapping(path = "/admin/dhdr/settings/save", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/admin/dhdr/settings.jsp")
     public String execute() throws IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, DhdrPrivileges.ADMIN_CONFIG, "w", null)) {
             throw new SecurityException("missing required sec object (" + DhdrPrivileges.ADMIN_CONFIG + ")");
@@ -125,7 +130,7 @@ public class SaveDhdrSettings2Action extends ActionSupport {
         DhdrWebReplies.applySensitiveHeaders(response);
         if (availability.settings() == null) {
             // The tables cannot be read: the page names the migration, and nothing is saved.
-            return show(request, availability, null, List.of(), Outcome.FAILED, bundle);
+            return show(request, availability, null, List.of(), DhdrSettingsViewModelAssembler.Outcome.FAILED, bundle);
         }
 
         Map<String, String> posted = new LinkedHashMap<>();
@@ -134,7 +139,7 @@ public class SaveDhdrSettings2Action extends ActionSupport {
         }
         DhdrSettingsValidator.Result result = validator.validate(posted, searchService.today());
         if (!result.isValid()) {
-            return show(request, availability, posted, result.errors(), Outcome.INVALID, bundle);
+            return show(request, availability, posted, result.errors(), DhdrSettingsViewModelAssembler.Outcome.INVALID, bundle);
         }
 
         DhdrSettingsSaveOutcome saved;
@@ -146,7 +151,7 @@ public class SaveDhdrSettings2Action extends ActionSupport {
             throw refused;
         } catch (RuntimeException unexpected) {
             LOGGER.error("DHDR settings could not be saved: {}", unexpected.getClass().getName());
-            return show(request, availability, posted, List.of(), Outcome.FAILED, bundle);
+            return show(request, availability, posted, List.of(), DhdrSettingsViewModelAssembler.Outcome.FAILED, bundle);
         }
 
         return switch (saved) {
@@ -155,8 +160,8 @@ public class SaveDhdrSettings2Action extends ActionSupport {
                 yield NONE;
             }
             // Someone else saved first: show their settings, so that nothing is overwritten unseen.
-            case CONFLICT -> show(request, availabilityResolver.resolve(), null, List.of(), Outcome.CONFLICT, bundle);
-            case NOT_FOUND -> show(request, DhdrAvailability.schemaNotReady(), null, List.of(), Outcome.FAILED, bundle);
+            case CONFLICT -> show(request, availabilityResolver.resolve(), null, List.of(), DhdrSettingsViewModelAssembler.Outcome.CONFLICT, bundle);
+            case NOT_FOUND -> show(request, DhdrAvailability.schemaNotReady(), null, List.of(), DhdrSettingsViewModelAssembler.Outcome.FAILED, bundle);
         };
     }
 
@@ -170,7 +175,7 @@ public class SaveDhdrSettings2Action extends ActionSupport {
     }
 
     private String show(HttpServletRequest request, DhdrAvailability availability, Map<String, String> posted,
-            List<DhdrSettingsValidator.FieldError> errors, Outcome outcome, ResourceBundle bundle) {
+            List<DhdrSettingsValidator.FieldError> errors, DhdrSettingsViewModelAssembler.Outcome outcome, ResourceBundle bundle) {
         request.setAttribute("model", assembler.assemble(availability, true, posted, errors, outcome,
                 timeoutResolver.readTimeoutSeconds(), bundle));
         return SUCCESS;

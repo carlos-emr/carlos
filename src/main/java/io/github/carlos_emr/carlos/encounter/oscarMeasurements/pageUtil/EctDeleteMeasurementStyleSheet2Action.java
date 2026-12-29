@@ -41,6 +41,11 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementCSSLocationDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementGroupStyleDao;
 import io.github.carlos_emr.carlos.commn.model.MeasurementCSSLocation;
@@ -55,18 +60,23 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 
 import org.owasp.encoder.Encode;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 
-public class EctDeleteMeasurementStyleSheet2Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+@PageController
+public class EctDeleteMeasurementStyleSheet2Action extends PageSupport {
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
 
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
+    @RequestMapping(path = "/encounter/oscarMeasurements/DeleteMeasurementStyleSheet",
+            method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(forward = "/encounter/oscarMeasurements/SetupDisplayMeasurementStyleSheet")
+    @Outcome(name = "error",
+            forward = "/encounter/oscarMeasurements/SetupDisplayMeasurementStyleSheet", onFailure = true)
     public String execute() throws ServletException, IOException {
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
@@ -145,13 +155,13 @@ public class EctDeleteMeasurementStyleSheet2Action extends ActionSupport {
         }
     }
 
+    @FormField
     private String[] deleteCheckbox;
 
     public String[] getDeleteCheckbox() {
         return deleteCheckbox;
     }
 
-    @StrutsParameter
     public void setDeleteCheckbox(String[] deleteCheckbox) {
         this.deleteCheckbox = deleteCheckbox;
     }

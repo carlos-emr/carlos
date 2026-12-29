@@ -30,6 +30,11 @@
 
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
 
 import java.io.IOException;
@@ -50,16 +55,47 @@ import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 
-public final class RxAddFavorite2Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
+@PageController
+public final class RxAddFavorite2Action extends PageSupport {
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
+
+    @RequestMapping(path = "/carlosrx/addFavoriteStaticScript", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/carlosrx/StaticScript2.jsp")
+    public String addFavoriteStaticScript() throws IOException, ServletException {
+        return execute();
+    }
+
+    @RequestMapping(path = "/carlosrx/addFavoriteWriteScript", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/carlosrx/SearchDrug.jsp")
+    public String addFavoriteWriteScript() throws IOException, ServletException {
+        return execute();
+    }
+
+    @RequestMapping(path = {"/carlosrx/addFavorite2", "/rx/addFavorite2"},
+            method = {RequestMethod.GET, RequestMethod.POST})
+    public String addFavorite2() throws IOException, ServletException {
+        return execute();
+    }
+
+    @RequestMapping(path = "/rx/addFavoriteStaticScript", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/rx/StaticScript2.jsp")
+    public String rxAddFavoriteStaticScript() throws IOException, ServletException {
+        return execute();
+    }
+
+    @RequestMapping(path = "/rx/addFavoriteWriteScript", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/rx/SearchDrug3.jsp")
+    public String rxAddFavoriteWriteScript() throws IOException, ServletException {
+        return execute();
+    }
 
     /**
      * Changes the staged Rx state of the patient the request names ({@code demographicNo}); never the
@@ -328,7 +364,9 @@ public final class RxAddFavorite2Action extends ActionSupport {
         return saveFavorite(() -> template.AddToFavorites(provider, name));
     }
 
+    @FormField
     private String drugId = null;
+    @FormField
     private String stashId = null;
     private boolean validFavoriteName(String name) throws IOException {
         if (name != null && !name.isBlank() && name.codePointCount(0, name.length()) <= 50) return true;
@@ -336,6 +374,7 @@ public final class RxAddFavorite2Action extends ActionSupport {
         return false;
     }
 
+    @FormField
     private String favoriteName = null;
     private String returnParams = null;
 
@@ -343,7 +382,6 @@ public final class RxAddFavorite2Action extends ActionSupport {
         return (this.drugId);
     }
 
-    @StrutsParameter
     public void setDrugId(String drugId) {
         this.drugId = drugId;
     }
@@ -352,7 +390,6 @@ public final class RxAddFavorite2Action extends ActionSupport {
         return (this.stashId);
     }
 
-    @StrutsParameter
     public void setStashId(String stashId) {
         this.stashId = stashId;
     }
@@ -361,7 +398,6 @@ public final class RxAddFavorite2Action extends ActionSupport {
         return (this.favoriteName);
     }
 
-    @StrutsParameter
     public void setFavoriteName(String favoriteName) {
         this.favoriteName = favoriteName;
     }

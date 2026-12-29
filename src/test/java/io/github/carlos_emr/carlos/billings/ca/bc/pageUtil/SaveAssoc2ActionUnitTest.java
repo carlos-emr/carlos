@@ -24,11 +24,11 @@ package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
 import java.util.List;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -70,7 +70,7 @@ class SaveAssoc2ActionUnitTest extends CarlosUnitTestBase {
 
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<ServletActionContext> servlet;
+    private MockedStatic<CurrentRequest> servlet;
     private MockedConstruction<BillingAssociationPersistence> persistence;
     private SaveAssoc2Action action;
 
@@ -81,16 +81,16 @@ class SaveAssoc2ActionUnitTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), info);
         SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(info, "_billing", "w", null)).thenReturn(true);
-        servlet = mockStatic(ServletActionContext.class);
-        servlet.when(ServletActionContext::getRequest).thenReturn(request);
+        servlet = mockStatic(CurrentRequest.class);
+        servlet.when(CurrentRequest::getRequest).thenReturn(request);
         response = new MockHttpServletResponse();
-        servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         persistence = mockConstruction(BillingAssociationPersistence.class, (mock, context) -> {
             when(mock.serviceCodeExists(CODE)).thenReturn(true);
             when(mock.dxcodeExists(DX)).thenReturn(true);
             when(mock.assocExists(CODE)).thenReturn(true);
         });
-        // The bundle needs a Struts container; the key and the code stand in for the message.
+        // The key and the code stand in for the message.
         action = new SaveAssoc2Action() {
             @Override
             public String getText(String key, String[] args) {

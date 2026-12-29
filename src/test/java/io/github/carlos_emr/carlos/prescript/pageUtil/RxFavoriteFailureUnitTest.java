@@ -1,12 +1,13 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -42,15 +43,15 @@ class RxFavoriteFailureUnitTest extends CarlosUnitTestBase {
     private final RxSessionBean bean = mock(RxSessionBean.class);
     private final LoggedInInfo login = mock(LoggedInInfo.class);
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
-    private MockedStatic<ServletActionContext> servlet;
+    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> loginContext;
 
     @BeforeEach
     void setUpFavoriteRequest() {
         registerMock(SecurityInfoManager.class, security);
-        servlet = mockStatic(ServletActionContext.class);
-        servlet.when(ServletActionContext::getRequest).thenReturn(request);
-        servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        servlet = mockStatic(CurrentRequest.class);
+        servlet.when(CurrentRequest::getRequest).thenReturn(request);
+        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         loginContext = mockStatic(LoggedInInfo.class);
         loginContext.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(login);
         when(security.hasPrivilege(any(), anyString(), anyString(), isNull())).thenReturn(true);
@@ -212,7 +213,7 @@ class RxFavoriteFailureUnitTest extends CarlosUnitTestBase {
             var action = new RxUpdateFavorite2Action();
             action.setFavoriteId("42");
             action.setRepeat("0");
-            assertThat(ajax ? action.ajaxEditFavorite() : action.execute()).isEqualTo(org.apache.struts2.ActionSupport.NONE);
+            assertThat(ajax ? action.ajaxEditFavorite() : action.execute()).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(404);
             verify(data.constructed().getFirst()).getFavorite(42);
             verifyNoMoreInteractions(data.constructed().getFirst());
@@ -226,7 +227,7 @@ class RxFavoriteFailureUnitTest extends CarlosUnitTestBase {
         try (var data = mockConstruction(RxPrescriptionData.class)) {
             var action = new RxUpdateFavorite2Action();
             action.setFavoriteId("bad");
-            assertThat(ajax ? action.ajaxEditFavorite() : action.execute()).isEqualTo(org.apache.struts2.ActionSupport.NONE);
+            assertThat(ajax ? action.ajaxEditFavorite() : action.execute()).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(data.constructed()).isEmpty();
         }
@@ -260,10 +261,10 @@ class RxFavoriteFailureUnitTest extends CarlosUnitTestBase {
         request.setMethod(method);
         try (var data = mockConstruction(RxPrescriptionData.class)) {
             var action = new RxUpdateFavorite2Action();
-            assertThat(action.execute()).isEqualTo(org.apache.struts2.ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
             response.setCommitted(false);
             response.reset();
-            assertThat(action.ajaxEditFavorite()).isEqualTo(org.apache.struts2.ActionSupport.NONE);
+            assertThat(action.ajaxEditFavorite()).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(405);
             assertThat(response.getHeader("Allow")).isEqualTo("POST");
             assertThat(data.constructed()).isEmpty();

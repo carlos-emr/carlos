@@ -27,8 +27,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -40,6 +38,8 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
@@ -74,7 +74,7 @@ class ScheduleWorkspaceContext2ActionUnitTest {
     private LoggedInInfo info;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<ServletActionContext> context;
+    private MockedStatic<CurrentRequest> context;
 
     @BeforeEach
     void setUp() {
@@ -107,9 +107,9 @@ class ScheduleWorkspaceContext2ActionUnitTest {
             context.close();
         }
         request = next;
-        context = mockStatic(ServletActionContext.class);
-        context.when(ServletActionContext::getRequest).thenReturn(request);
-        context.when(ServletActionContext::getResponse).thenReturn(response);
+        context = mockStatic(CurrentRequest.class);
+        context.when(CurrentRequest::getRequest).thenReturn(request);
+        context.when(CurrentRequest::getResponse).thenReturn(response);
     }
 
     private HttpSession session() {
@@ -128,7 +128,7 @@ class ScheduleWorkspaceContext2ActionUnitTest {
         other.setParameter("group", "_grp_" + GROUP);
         use(other);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(security, settingsLoader, resourceResolver, persister, siteDao);
@@ -250,7 +250,7 @@ class ScheduleWorkspaceContext2ActionUnitTest {
         session().setAttribute(ScheduleRangeComposer.ViewContext.SESSION_GROUP, "FAKE Old");
         request.setParameter("group", "_grp_" + GROUP);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(json(response)).isEqualTo(Map.of("group", GROUP, "site", "none", "persisted", true));

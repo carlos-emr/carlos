@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.providers.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartSessionKeys;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
@@ -34,8 +36,6 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import java.util.Collections;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -78,7 +78,7 @@ class ViewStoreApptInSession2ActionUnitTest extends CarlosUnitTestBase {
     private final OscarAppointmentDao appointmentDao = mock(OscarAppointmentDao.class);
     private final LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
     private final MockHttpSession session = new MockHttpSession();
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
@@ -86,9 +86,9 @@ class ViewStoreApptInSession2ActionUnitTest extends CarlosUnitTestBase {
     @BeforeEach
     void setUp() {
         session.setAttribute("user", "999998");
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenAnswer(invocation -> request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenAnswer(invocation -> response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenAnswer(invocation -> request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenAnswer(invocation -> response);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -107,7 +107,7 @@ class ViewStoreApptInSession2ActionUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should keep each patient's appointment when another patient's is opened next")
     void shouldKeepEachPatientsAppointment_whenAnotherPatientsAppointmentOpenedNext() throws Exception {
-        assertThat(store("11")).isEqualTo(ActionSupport.NONE);
+        assertThat(store("11")).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NO_CONTENT);
         newRequest("POST");
         store("22");
@@ -177,7 +177,7 @@ class ViewStoreApptInSession2ActionUnitTest extends CarlosUnitTestBase {
     void shouldStoreNothing_whenAppointmentHasNoPatient() throws Exception {
         when(appointmentDao.find(33)).thenReturn(appointment(33, 0));
 
-        assertThat(store("33")).isEqualTo(ActionSupport.NONE);
+        assertThat(store("33")).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NO_CONTENT);
         assertThat(Collections.list(session.getAttributeNames())).containsExactly("user");
@@ -186,7 +186,7 @@ class ViewStoreApptInSession2ActionUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should store nothing for an unknown appointment")
     void shouldStoreNothing_whenAppointmentUnknown() throws Exception {
-        assertThat(store("44")).isEqualTo(ActionSupport.NONE);
+        assertThat(store("44")).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NO_CONTENT);
         assertThat(Collections.list(session.getAttributeNames())).containsExactly("user");
@@ -196,7 +196,7 @@ class ViewStoreApptInSession2ActionUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"", "0", "-1", "abc", "1234567890", "11;22"})
     @DisplayName("should answer 400 for a malformed appointment number")
     void shouldReturnBadRequest_whenAppointmentNumberMalformed(String appointmentNo) throws Exception {
-        assertThat(store(appointmentNo)).isEqualTo(ActionSupport.NONE);
+        assertThat(store(appointmentNo)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         verifyNoInteractions(appointmentDao);
@@ -205,7 +205,7 @@ class ViewStoreApptInSession2ActionUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should answer 400 when no appointment number is posted")
     void shouldReturnBadRequest_whenAppointmentNumberMissing() throws Exception {
-        assertThat(store(null)).isEqualTo(ActionSupport.NONE);
+        assertThat(store(null)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         verifyNoInteractions(appointmentDao);
@@ -217,7 +217,7 @@ class ViewStoreApptInSession2ActionUnitTest extends CarlosUnitTestBase {
     void shouldRejectRequest_whenMethodIsNotPost(String method) throws Exception {
         newRequest(method);
 
-        assertThat(store("11")).isEqualTo(ActionSupport.NONE);
+        assertThat(store("11")).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         verifyNoInteractions(appointmentDao);

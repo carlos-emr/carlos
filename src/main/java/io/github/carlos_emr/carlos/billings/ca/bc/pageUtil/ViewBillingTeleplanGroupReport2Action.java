@@ -14,11 +14,15 @@ package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.BcTeleplanAccessValidator;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
@@ -34,7 +38,8 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  *
  * @since 2026-04-13
  */
-public final class ViewBillingTeleplanGroupReport2Action extends ActionSupport {
+@PageController
+public final class ViewBillingTeleplanGroupReport2Action extends PageSupport {
 
     /** Request attribute holding the caller's resolved {@link BcTeleplanAccessValidator.Scope}. */
     public static final String SCOPE_ATTRIBUTE = "teleplanReadScope";
@@ -88,9 +93,11 @@ public final class ViewBillingTeleplanGroupReport2Action extends ActionSupport {
      * @throws Exception if the underlying Struts framework signals an error
      * @since 2026-04-13
      */
-    @Override
+    @RequestMapping(path = "/billing/CA/BC/ViewBillingTeleplanGroupReport",
+            method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/TeleplanSubmission.jsp")
     public String execute() throws Exception {
-        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletRequest request = CurrentRequest.getRequest();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         BcTeleplanAccessValidator.requireBillingRead(securityInfoManager, loggedInInfo);

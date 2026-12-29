@@ -23,6 +23,9 @@
 package io.github.carlos_emr.carlos.chartspace;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -30,13 +33,10 @@ import jakarta.persistence.PersistenceException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
-import org.springframework.context.annotation.Scope;
-import org.springframework.stereotype.Component;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 import java.io.IOException;
 import java.sql.SQLException;
@@ -78,11 +78,8 @@ import java.util.function.Supplier;
  *
  * @since 2026-12-03
  */
-@Component(ChartSpaceLayoutAction.SPRING_BEAN_NAME)
-@Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
-public class ChartSpaceLayoutAction extends ActionSupport {
-
-    public static final String SPRING_BEAN_NAME = "chartSpaceLayoutAction";
+@PageController
+public class ChartSpaceLayoutAction extends PageSupport {
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
@@ -130,10 +127,10 @@ public class ChartSpaceLayoutAction extends ActionSupport {
         this.layoutService = layoutService;
     }
 
-    @Override
+    @RequestMapping(path = "/encounter/chartspace/layout", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
 
         // A write: refuse every other method before any other work, GET and HEAD included.
         // HTTP method names are case-sensitive tokens (RFC 9110), so an exact match is the right test.

@@ -28,11 +28,15 @@
  */
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
+import java.io.IOException;
 import java.util.List;
 
+import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.commn.dao.ContactDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicContactDao;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
@@ -49,6 +53,10 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.util.StringUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
+@PageController
 public class EctDisplayContacts2Action extends EctDisplayAction {
 
     private static final String cmd = "contacts";
@@ -232,5 +240,12 @@ public class EctDisplayContacts2Action extends EctDisplayAction {
 
     public String getCmd() {
         return cmd;
+    }
+
+    @RequestMapping(path = "/encounter/displayContacts", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp")
+    @Outcome(name = "error", view = "/WEB-INF/jsp/encounter/LeftNavBarError.jsp", onFailure = true)
+    public String displayContacts() throws IOException, ServletException {
+        return execute();
     }
 }

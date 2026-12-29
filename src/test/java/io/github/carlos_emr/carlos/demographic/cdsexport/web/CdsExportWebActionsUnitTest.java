@@ -31,6 +31,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.demographic.cdsexport.assembler.CdsExportViewModelAssembler;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportJobDto;
@@ -42,8 +44,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.time.Instant;
 import java.util.Set;
 import java.util.UUID;
-import org.apache.struts2.ActionContext;
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -81,12 +81,12 @@ class CdsExportWebActionsUnitTest {
         security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), anyString(), anyString(), nullable(String.class)))
                 .thenReturn(true);
-        ActionContext.of().withServletRequest(request).withServletResponse(response).bind();
+        PageRequests.open(request, response);
     }
 
     @AfterEach
     void clear() {
-        ActionContext.clear();
+        PageRequests.clear();
     }
 
     @ParameterizedTest
@@ -102,7 +102,7 @@ class CdsExportWebActionsUnitTest {
                 mock(
                         io.github.carlos_emr.carlos.demographic.cdsexport.service
                                 .CdsExportArtifactService.class);
-        for (ActionSupport action :
+        for (PageSupport action :
                 java.util.List.of(
                         submission(),
                         new CdsExportControl2Action(web, exports, security),
@@ -111,8 +111,8 @@ class CdsExportWebActionsUnitTest {
                         new CdsExportReport2Action(web, exports, security))) {
             request.setMethod(action instanceof CdsExportStatus2Action ? "GET" : "POST");
             response = new MockHttpServletResponse();
-            ActionContext.getContext().withServletResponse(response);
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            PageRequests.response(response);
+            assertThat(PageRequests.call(action, "execute")).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(403);
             assertThat(response.getContentAsString()).doesNotContain("private identity context");
         }
@@ -150,7 +150,7 @@ class CdsExportWebActionsUnitTest {
         action.setOperation("resume");
         action.setExpectedRevision(12);
         when(exports.resume(viewer, job.id(), 12)).thenReturn(job);
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentAsString()).contains("\"ok\":true", job.id());
         verify(exports).resume(viewer, job.id(), 12);
@@ -181,7 +181,7 @@ class CdsExportWebActionsUnitTest {
         when(exports.report(viewer, id)).thenReturn(report);
         var action = new CdsExportReport2Action(web, exports, security);
         action.setRunId(id);
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getHeader("Content-Disposition"))
                 .isEqualTo("attachment; filename=\"cds-export-diagnostic.json\"");
@@ -229,12 +229,12 @@ class CdsExportWebActionsUnitTest {
         request.setMethod(method);
         var parser = mock(CdsExportWebCommandParser.class);
         assertThat(new SubmitCdsExport2Action(web, parser, exports, security).execute())
-                .isEqualTo(ActionSupport.NONE);
+                .isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         response = new MockHttpServletResponse();
-        ActionContext.getContext().withServletResponse(response);
+        PageRequests.response(response);
         assertThat(new CdsExportControl2Action(web, exports, security).execute())
-                .isEqualTo(ActionSupport.NONE);
+                .isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         verifyNoInteractions(exports, access, parser, security);
     }
@@ -256,7 +256,7 @@ class CdsExportWebActionsUnitTest {
                 mock(
                         io.github.carlos_emr.carlos.demographic.cdsexport.service
                                 .CdsExportArtifactService.class);
-        for (ActionSupport action :
+        for (PageSupport action :
                 java.util.List.of(
                         submission(),
                         new CdsExportControl2Action(web, exports, security),
@@ -265,8 +265,8 @@ class CdsExportWebActionsUnitTest {
                         new CdsExportReport2Action(web, exports, security))) {
             request.setMethod(action instanceof CdsExportStatus2Action ? "GET" : "POST");
             response = new MockHttpServletResponse();
-            ActionContext.getContext().withServletResponse(response);
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            PageRequests.response(response);
+            assertThat(PageRequests.call(action, "execute")).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(403);
         }
         request.setMethod("GET");
@@ -315,7 +315,7 @@ class CdsExportWebActionsUnitTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"write", "complete", "close"})
-    void shouldKeepCommittedDownloadBytes_withoutEnteringStrutsErrorRendering(String phase)
+    void shouldKeepCommittedDownloadBytes_withoutEnteringErrorPageRendering(String phase)
             throws Exception {
         request.setMethod("POST");
         var artifacts =
@@ -350,7 +350,7 @@ class CdsExportWebActionsUnitTest {
         var action = new CdsExportDownload2Action(web, exports, artifacts, security);
         action.setRunId(job().id());
         action.setArtifact("package");
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getContentAsByteArray()).containsExactly(1, 2, 3);
         verify(download).close();
         if (phase.equals("write"))
@@ -363,7 +363,7 @@ class CdsExportWebActionsUnitTest {
         var job = job();
         var action = submission();
         when(exports.submit(any(), any())).thenReturn(job);
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(202);
         assertThat(response.getHeader(CdsExportWebService.API_HEADER)).isEqualTo("1");
         assertThat(response.getContentAsString())
@@ -468,7 +468,7 @@ class CdsExportWebActionsUnitTest {
                         io.github.carlos_emr.carlos.demographic.cdsexport.command.CdsExportCommand
                                 .class);
         when(exports.submit(any(), submitted.capture())).thenReturn(job());
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(202);
         assertThat(submitted.getValue().patientNos()).containsExactlyElementsOf(listed);
     }
@@ -606,7 +606,7 @@ class CdsExportWebActionsUnitTest {
                         java.util.List.of());
         when(assembler.assemble(viewer)).thenReturn(model);
         assertThat(new ViewCdsExport2Action(web, assembler, security).execute())
-                .isEqualTo(ActionSupport.SUCCESS);
+                .isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("model")).isSameAs(model);
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
         verifyNoInteractions(exports);
@@ -677,7 +677,7 @@ class CdsExportWebActionsUnitTest {
         new CdsExportDownload2Action(web, exports, artifacts, security).execute();
         assertThat(response.getStatus()).isEqualTo(405);
         response = new MockHttpServletResponse();
-        ActionContext.getContext().withServletResponse(response);
+        PageRequests.response(response);
         new CdsExportReport2Action(web, exports, security).execute();
         assertThat(response.getStatus()).isEqualTo(405);
         verifyNoInteractions(exports, access, artifacts);

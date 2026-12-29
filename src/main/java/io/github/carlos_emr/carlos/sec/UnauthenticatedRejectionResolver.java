@@ -45,16 +45,14 @@ public final class UnauthenticatedRejectionResolver {
     /**
      * Paths whose unauthenticated responses are consumed by scripts, downloads, or generated
      * content clients. A request matches an entry exactly or as a child path, for example
-     * {@code /Download/file.pdf} matches {@code /Download} but {@code /Downloads} does not. The
+     * {@code /form/createpdf/a.pdf} matches {@code /form/createpdf} but {@code /form/createpdfs} does not. The
      * {@code List.of(...)} contents are unmodifiable, and the unit test pins the exact route
      * set so future migrations cannot accidentally change the rejection contract.
      */
     private static final List<String> STATUS_CODE_PATHS = List.of(
-            "/Download",
             "/patientlistbyappt",
             "/servlet/BackupDownload",
             "/servlet/OscarDownload",
-            "/report/reportDownload",
             "/contentRenderingServlet",
             "/imageRenderingServlet",
             "/eform/createpdf",

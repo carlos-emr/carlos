@@ -9,6 +9,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import jakarta.servlet.http.HttpSession;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ReportTemplatesDao;
 import io.github.carlos_emr.carlos.commn.model.ReportTemplates;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -19,8 +21,6 @@ import io.github.carlos_emr.carlos.report.reportByTemplate.Reporter;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.AfterEach;
@@ -52,7 +52,7 @@ class GenerateReport2ActionUnitTest extends CarlosUnitTestBase {
 
     private static final String PROVIDER = "999998";
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<ReportFactory> reportFactoryMock;
     private MockHttpServletRequest request;
     private ReportTemplatesDao reportTemplatesDao;
@@ -79,9 +79,9 @@ class GenerateReport2ActionUnitTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
         request.setParameter("templateId", "42");
         request.setParameter("type", "sql");
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
 
         reporter = mock(Reporter.class);
         reportFactoryMock = mockStatic(ReportFactory.class);
@@ -104,7 +104,7 @@ class GenerateReport2ActionUnitTest extends CarlosUnitTestBase {
             return true;
         });
 
-        assertThat(new GenerateReport2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new GenerateReport2Action().execute()).isEqualTo(PageSupport.SUCCESS);
 
         String token = (String) request.getAttribute(ReportCsvDownloads.TOKEN_ATTRIBUTE);
         assertThat(token).isNotBlank();
@@ -122,7 +122,7 @@ class GenerateReport2ActionUnitTest extends CarlosUnitTestBase {
         reportFactoryMock.when(() -> ReportFactory.getReporter("thirdAppt")).thenReturn(untrustedReporter);
         when(reporter.generateReport(any())).thenReturn(true);
 
-        assertThat(new GenerateReport2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new GenerateReport2Action().execute()).isEqualTo(PageSupport.SUCCESS);
 
         verify(reporter).generateReport(request);
         verify(untrustedReporter, never()).generateReport(any());
@@ -197,7 +197,7 @@ class GenerateReport2ActionUnitTest extends CarlosUnitTestBase {
             request.setAttribute("csv", "synthetic\r\n");
             return true;
         });
-        assertThat(new GenerateReport2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new GenerateReport2Action().execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("csv")).isNull();
         assertThat(request.getAttribute(ReportCsvDownloads.TOKEN_ATTRIBUTE)).isNull();
         assertThat(request.getAttribute(ReportCsvDownloads.DOWNLOADS_ATTRIBUTE)).isEqualTo(List.of(false));

@@ -6,12 +6,12 @@
  */
 package io.github.carlos_emr.carlos.appt.status.web;
 
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.appt.status.service.AppointmentStatusMgr;
 import io.github.carlos_emr.carlos.commn.model.AppointmentStatus;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 
 import jakarta.servlet.http.HttpServletResponse;
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -104,7 +104,7 @@ class AppointmentStatus2ActionUnitTest extends CarlosWebTestBase {
         when(appointmentStatusMgr.checkStatusUsuage(reorderedStatuses)).thenReturn(1);
         addRequestParameter("dispatch", "view");
 
-        assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
         assertThat(mockRequest.getAttribute("useStatus")).isEqualTo("c");
         verify(appointmentStatusMgr, never()).getStatus(2);
     }
@@ -119,7 +119,7 @@ class AppointmentStatus2ActionUnitTest extends CarlosWebTestBase {
         when(appointmentStatusMgr.checkStatusUsuage(statuses)).thenReturn(0);
         addRequestParameter("dispatch", "view");
 
-        assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
         assertThat(mockRequest.getAttribute("useStatus")).isEqualTo("c");
     }
 
@@ -146,7 +146,7 @@ class AppointmentStatus2ActionUnitTest extends CarlosWebTestBase {
         addRequestParameter("dispatch", "modify");
         action.setId(9999);
 
-        assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
         assertThat(action.getActionErrors()).isNotEmpty();
     }
 
@@ -158,7 +158,7 @@ class AppointmentStatus2ActionUnitTest extends CarlosWebTestBase {
         action.setApptDesc("  Missed appointment  ");
         action.setApptColor("#abcdef");
 
-        assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
         verify(appointmentStatusMgr).modifyStatus(13, "Missed appointment", "#abcdef");
         assertThat(action.getActionMessages()).isNotEmpty();
     }
@@ -171,7 +171,7 @@ class AppointmentStatus2ActionUnitTest extends CarlosWebTestBase {
         action.setApptDesc("Missed appointment");
         action.setApptColor("#cccccc");
 
-        assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
         verify(appointmentStatusMgr).modifyStatus(13, "Missed appointment", "#cccccc");
     }
 
@@ -183,7 +183,7 @@ class AppointmentStatus2ActionUnitTest extends CarlosWebTestBase {
         action.setApptDesc("No Show");
         action.setApptColor("#123456");
 
-        assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
         verify(appointmentStatusMgr).modifyStatus(13, "No Show", "#123456");
     }
 
@@ -202,7 +202,7 @@ class AppointmentStatus2ActionUnitTest extends CarlosWebTestBase {
         action.setApptDesc("Patient cancelled");
         action.setApptColor("#FFFFFF");
 
-        assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
         verify(appointmentStatusMgr).modifyStatus(14, "Patient cancelled", "");
     }
 
@@ -222,7 +222,7 @@ class AppointmentStatus2ActionUnitTest extends CarlosWebTestBase {
         action.setApptColor("#FFFFFF");
         action.setReplaceLegacyColor(true);
 
-        assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
         verify(appointmentStatusMgr).modifyStatus(14, "Patient cancelled", "#FFFFFF");
     }
 
@@ -260,7 +260,7 @@ class AppointmentStatus2ActionUnitTest extends CarlosWebTestBase {
         action.setApptDesc("Valid description");
         action.setApptColor("#abcdef");
 
-        assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
         assertThat(action.getActionErrors()).isNotEmpty();
         assertThat(mockRequest.getAttribute("allStatus")).isEqualTo(List.of());
         verify(appointmentStatusMgr, never()).modifyStatus(anyInt(), anyString(), anyString());
@@ -273,7 +273,7 @@ class AppointmentStatus2ActionUnitTest extends CarlosWebTestBase {
         action.setId(13);
         action.setActive(0);
 
-        assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
         verify(appointmentStatusMgr).changeStatus(13, 0);
     }
 
@@ -284,7 +284,7 @@ class AppointmentStatus2ActionUnitTest extends CarlosWebTestBase {
         action.setId(13);
         action.setActive(2);
 
-        assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
         assertThat(action.getActionErrors()).isNotEmpty();
         verify(appointmentStatusMgr, never()).changeStatus(13, 2);
     }
@@ -300,7 +300,7 @@ class AppointmentStatus2ActionUnitTest extends CarlosWebTestBase {
         action.setId(14);
         action.setActive(0);
 
-        assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
         assertThat(action.getActionErrors())
                 .containsExactly("admin.appt.status.mgr.error.notEditable");
         verify(appointmentStatusMgr, never()).changeStatus(14, 0);
@@ -311,7 +311,7 @@ class AppointmentStatus2ActionUnitTest extends CarlosWebTestBase {
         mockRequest.setMethod("POST");
         addRequestParameter("dispatch", "reset");
 
-        assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
         verify(appointmentStatusMgr).reset();
     }
 
@@ -329,7 +329,7 @@ class AppointmentStatus2ActionUnitTest extends CarlosWebTestBase {
         mockRequest.setMethod(requestMethod);
         addRequestParameter("dispatch", dispatch);
 
-        assertThat(executeAction(action)).isEqualTo(ActionSupport.NONE);
+        assertThat(executeAction(action)).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
         verify(appointmentStatusMgr, never()).reset();

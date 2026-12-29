@@ -40,6 +40,10 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.Lab;
 import io.github.carlos_emr.carlos.commn.model.LabTest;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -58,15 +62,16 @@ import io.github.carlos_emr.carlos.lab.ca.all.util.Utilities;
 
 import io.github.carlos_emr.CarlosProperties;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
-public class SubmitLabByForm2Action extends ActionSupport {
+@PageController
+public class SubmitLabByForm2Action extends PageSupport {
     private static final int STORAGE_NOT_STARTED = -1;
     private static final Pattern TEST_ROW = Pattern.compile("test_([1-9][0-9]{0,8})\\.id");
 
@@ -74,13 +79,15 @@ public class SubmitLabByForm2Action extends ActionSupport {
     public static final String TEST_NAME_PATTERN = "[\\s\\S]*[^\\p{Z}\\p{Cc}\\uFEFF][\\s\\S]*";
     private static final Pattern TEST_NAME = Pattern.compile(TEST_NAME_PATTERN);
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
 
     Logger logger = MiscUtils.getLogger();
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
+    @RequestMapping(path = "/oscarMDS/SubmitLab", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "manage", view = "/WEB-INF/jsp/oscarMDS/CreateLab.jsp")
     public String execute() throws Exception {
         if ("saveManage".equals(request.getParameter("method"))) {
             return saveManage();

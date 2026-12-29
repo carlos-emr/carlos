@@ -29,6 +29,11 @@
 
 package io.github.carlos_emr.carlos.billings.ca.bc.administration;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.billings.ca.bc.WcbContactPhone;
 
 import java.io.IOException;
@@ -45,6 +50,8 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.Logger;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.Misc;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.WcbDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.Wcb;
@@ -75,12 +82,10 @@ import io.github.carlos_emr.carlos.util.StringUtils;
  * Created on Mar 10, 2004
  */
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
-public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
+@PageController
+public class TeleplanCorrectionActionWCB2Action extends PageSupport {
     /** The correction page's Settle button posts this fixed value as {@code submit}. */
     static final String SUBMIT_SETTLE = "Settle Bill";
 
@@ -90,8 +95,8 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
 
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     static Logger log = MiscUtils.getLogger();
 
@@ -100,6 +105,9 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
     private DemographicManager demographicManager = SpringUtils.getBean(DemographicManager.class);
 
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
+    @RequestMapping(path = "/billing/CA/BC/billingTeleplanCorrectionWCB",
+            method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/billingTeleplanCorrectionWCB.jsp")
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
     public String execute()
             throws IOException, ServletException {
@@ -427,20 +435,24 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         }
     }
 
+    @FormField
     private String id = "", demographicNumber = "", lastName = "", firstName = "", yearOfBirth = "", monthOfBirth = "", dayOfBirth = "", address = "", city = "", province = "", postal = "", hin = "", practitioner = "", billingUnit = "", billingCode = "", billingAmount = "", serviceLocation = "", date = "", billingNo = "", dataSeqNo = "", w_mname = "", w_gender = "", w_doi = "", w_area = "", w_phone = "", w_empname = "", w_emparea = "", w_empphone = "", w_wcbno = "", w_opaddress = "", w_opcity = "", w_rphysician = "", w_duration = "", w_ftreatment = "", w_problem = "", w_servicedate = "", w_diagnosis = "", w_side = "", w_work = "", w_workdate = "", w_clinicinfo = "", w_capability = "", w_capreason = "", w_estimate = "", w_rehab = "", w_rehabtype = "", w_tofollow = "", w_wcbadvisor = "", w_feeitem = "", status = "", formNeeded = "", providerNo = "", w_payeeno = "", w_pracno = "";
     // The earlier JSP omitted unchecked code fields. Keep omitted values, while accepting an
     // explicit edit (including clearing a text field).
     private String legacyReportType;
+    @FormField
     private String w_reporttype, w_icd9, w_bp, w_noi, w_extrafeeitem, w_estimatedate;
+    @FormField
     private String xml_status;
+    @FormField
     private String adjType;
+    @FormField
     private String adjAmount;
 
     public String getId() {
         return id;
     }
 
-    @StrutsParameter
     public void setId(String id) {
         this.id = id;
     }
@@ -449,7 +461,6 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         return demographicNumber;
     }
 
-    @StrutsParameter
     public void setDemographicNumber(String demographicNumber) {
         this.demographicNumber = demographicNumber;
     }
@@ -458,7 +469,6 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         return lastName;
     }
 
-    @StrutsParameter
     public void setLastName(String lastName) {
         this.lastName = lastName;
     }
@@ -467,7 +477,6 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         return firstName;
     }
 
-    @StrutsParameter
     public void setFirstName(String firstName) {
         this.firstName = firstName;
     }
@@ -476,7 +485,6 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         return yearOfBirth;
     }
 
-    @StrutsParameter
     public void setYearOfBirth(String yearOfBirth) {
         this.yearOfBirth = yearOfBirth;
     }
@@ -485,7 +493,6 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         return monthOfBirth;
     }
 
-    @StrutsParameter
     public void setMonthOfBirth(String monthOfBirth) {
         this.monthOfBirth = monthOfBirth;
     }
@@ -494,7 +501,6 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         return dayOfBirth;
     }
 
-    @StrutsParameter
     public void setDayOfBirth(String dayOfBirth) {
         this.dayOfBirth = dayOfBirth;
     }
@@ -503,7 +509,6 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         return address;
     }
 
-    @StrutsParameter
     public void setAddress(String address) {
         this.address = address;
     }
@@ -512,7 +517,6 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         return city;
     }
 
-    @StrutsParameter
     public void setCity(String city) {
         this.city = city;
     }
@@ -521,7 +525,6 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         return province;
     }
 
-    @StrutsParameter
     public void setProvince(String province) {
         this.province = province;
     }
@@ -530,7 +533,6 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         return postal;
     }
 
-    @StrutsParameter
     public void setPostal(String postal) {
         this.postal = postal;
     }
@@ -539,7 +541,6 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         return hin;
     }
 
-    @StrutsParameter
     public void setHin(String hin) {
         this.hin = hin;
     }
@@ -548,7 +549,6 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         return practitioner;
     }
 
-    @StrutsParameter
     public void setPractitioner(String practitioner) {
         this.practitioner = practitioner;
     }
@@ -557,7 +557,6 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         return billingUnit;
     }
 
-    @StrutsParameter
     public void setBillingUnit(String billingUnit) {
         this.billingUnit = billingUnit;
     }
@@ -566,7 +565,6 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         return billingCode;
     }
 
-    @StrutsParameter
     public void setBillingCode(String billingCode) {
         this.billingCode = billingCode;
     }
@@ -575,7 +573,6 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         return billingAmount;
     }
 
-    @StrutsParameter
     public void setBillingAmount(String billingAmount) {
         this.billingAmount = billingAmount;
     }
@@ -584,7 +581,6 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         return serviceLocation;
     }
 
-    @StrutsParameter
     public void setServiceLocation(String serviceLocation) {
         this.serviceLocation = serviceLocation;
     }
@@ -593,7 +589,6 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         return date;
     }
 
-    @StrutsParameter
     public void setDate(String date) {
         this.date = date;
     }
@@ -602,7 +597,6 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         return billingNo;
     }
 
-    @StrutsParameter
     public void setBillingNo(String billingNo) {
         this.billingNo = billingNo;
     }
@@ -611,7 +605,6 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         return dataSeqNo;
     }
 
-    @StrutsParameter
     public void setDataSeqNo(String dataSeqNo) {
         this.dataSeqNo = dataSeqNo;
     }
@@ -622,8 +615,7 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         return getW_reporttype();
     }
 
-    @StrutsParameter
-    public void setW_reportype(String value) {
+    public void setW_reportype(@FormField String value) {
         legacyReportType = value;
     }
 
@@ -631,7 +623,6 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         return w_reporttype != null ? w_reporttype : legacyReportType;
     }
 
-    @StrutsParameter
     public void setW_reporttype(String w_reporttype) {
         this.w_reporttype = w_reporttype;
     }
@@ -640,7 +631,6 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         return w_mname;
     }
 
-    @StrutsParameter
     public void setW_mname(String w_mname) {
         this.w_mname = w_mname;
     }
@@ -649,7 +639,6 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         return w_gender;
     }
 
-    @StrutsParameter
     public void setW_gender(String w_gender) {
         this.w_gender = w_gender;
     }
@@ -658,7 +647,6 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         return w_doi;
     }
 
-    @StrutsParameter
     public void setW_doi(String w_doi) {
         this.w_doi = w_doi;
     }
@@ -667,7 +655,6 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         return w_area;
     }
 
-    @StrutsParameter
     public void setW_area(String w_area) {
         this.w_area = w_area;
     }
@@ -676,7 +663,6 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         return w_phone;
     }
 
-    @StrutsParameter
     public void setW_phone(String w_phone) {
         this.w_phone = w_phone;
     }
@@ -685,7 +671,6 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         return w_empname;
     }
 
-    @StrutsParameter
     public void setW_empname(String w_empname) {
         this.w_empname = w_empname;
     }
@@ -694,7 +679,6 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         return w_emparea;
     }
 
-    @StrutsParameter
     public void setW_emparea(String w_emparea) {
         this.w_emparea = w_emparea;
     }
@@ -703,7 +687,6 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         return w_empphone;
     }
 
-    @StrutsParameter
     public void setW_empphone(String w_empphone) {
         this.w_empphone = w_empphone;
     }
@@ -712,7 +695,6 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         return w_wcbno;
     }
 
-    @StrutsParameter
     public void setW_wcbno(String w_wcbno) {
         this.w_wcbno = w_wcbno;
     }
@@ -721,7 +703,6 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         return w_opaddress;
     }
 
-    @StrutsParameter
     public void setW_opaddress(String w_opaddress) {
         this.w_opaddress = w_opaddress;
     }
@@ -730,7 +711,6 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         return w_opcity;
     }
 
-    @StrutsParameter
     public void setW_opcity(String w_opcity) {
         this.w_opcity = w_opcity;
     }
@@ -739,7 +719,6 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         return w_rphysician;
     }
 
-    @StrutsParameter
     public void setW_rphysician(String w_rphysician) {
         this.w_rphysician = w_rphysician;
     }
@@ -748,7 +727,6 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         return w_duration;
     }
 
-    @StrutsParameter
     public void setW_duration(String w_duration) {
         this.w_duration = w_duration;
     }
@@ -757,7 +735,6 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         return w_ftreatment;
     }
 
-    @StrutsParameter
     public void setW_ftreatment(String w_ftreatment) {
         this.w_ftreatment = Misc.stripLineBreaks(w_ftreatment);
     }
@@ -766,7 +743,6 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         return w_problem;
     }
 
-    @StrutsParameter
     public void setW_problem(String w_problem) {
         this.w_problem = Misc.stripLineBreaks(w_problem);
     }
@@ -775,7 +751,6 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         return w_servicedate;
     }
 
-    @StrutsParameter
     public void setW_servicedate(String w_servicedate) {
         this.w_servicedate = w_servicedate;
     }
@@ -784,7 +759,6 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         return w_diagnosis;
     }
 
-    @StrutsParameter
     public void setW_diagnosis(String w_diagnosis) {
         this.w_diagnosis = Misc.stripLineBreaks(w_diagnosis);
     }
@@ -793,7 +767,6 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         return w_icd9;
     }
 
-    @StrutsParameter
     public void setW_icd9(String w_icd9) {
         this.w_icd9 = w_icd9;
     }
@@ -802,7 +775,6 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         return w_bp;
     }
 
-    @StrutsParameter
     public void setW_bp(String w_bp) {
         this.w_bp = w_bp;
     }
@@ -811,7 +783,6 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         return w_side;
     }
 
-    @StrutsParameter
     public void setW_side(String w_side) {
         this.w_side = w_side;
     }
@@ -820,7 +791,6 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         return w_noi;
     }
 
-    @StrutsParameter
     public void setW_noi(String w_noi) {
         this.w_noi = w_noi;
     }
@@ -829,7 +799,6 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         return w_work;
     }
 
-    @StrutsParameter
     public void setW_work(String w_work) {
         this.w_work = w_work;
     }
@@ -838,7 +807,6 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         return w_workdate;
     }
 
-    @StrutsParameter
     public void setW_workdate(String w_workdate) {
         this.w_workdate = w_workdate;
     }
@@ -847,7 +815,6 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         return w_clinicinfo;
     }
 
-    @StrutsParameter
     public void setW_clinicinfo(String w_clinicinfo) {
         this.w_clinicinfo = Misc.stripLineBreaks(w_clinicinfo);
     }
@@ -856,7 +823,6 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         return w_capability;
     }
 
-    @StrutsParameter
     public void setW_capability(String w_capability) {
         this.w_capability = w_capability;
     }
@@ -865,7 +831,6 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         return w_capreason;
     }
 
-    @StrutsParameter
     public void setW_capreason(String w_capreason) {
         this.w_capreason = Misc.stripLineBreaks(w_capreason);
     }
@@ -874,7 +839,6 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         return w_estimate;
     }
 
-    @StrutsParameter
     public void setW_estimate(String w_estimate) {
         this.w_estimate = w_estimate;
     }
@@ -883,7 +847,6 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         return w_rehab;
     }
 
-    @StrutsParameter
     public void setW_rehab(String w_rehab) {
         this.w_rehab = w_rehab;
     }
@@ -892,7 +855,6 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         return w_rehabtype;
     }
 
-    @StrutsParameter
     public void setW_rehabtype(String w_rehabtype) {
         this.w_rehabtype = w_rehabtype;
     }
@@ -901,7 +863,6 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         return w_estimatedate;
     }
 
-    @StrutsParameter
     public void setW_estimatedate(String w_estimatedate) {
         this.w_estimatedate = w_estimatedate;
     }
@@ -910,7 +871,6 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         return w_tofollow;
     }
 
-    @StrutsParameter
     public void setW_tofollow(String w_tofollow) {
         this.w_tofollow = w_tofollow;
     }
@@ -919,7 +879,6 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         return w_wcbadvisor;
     }
 
-    @StrutsParameter
     public void setW_wcbadvisor(String w_wcbadvisor) {
         this.w_wcbadvisor = w_wcbadvisor;
     }
@@ -928,7 +887,6 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         return w_feeitem;
     }
 
-    @StrutsParameter
     public void setW_feeitem(String w_feeitem) {
         this.w_feeitem = w_feeitem;
     }
@@ -937,7 +895,6 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         return w_extrafeeitem;
     }
 
-    @StrutsParameter
     public void setW_extrafeeitem(String w_extrafeeitem) {
         this.w_extrafeeitem = w_extrafeeitem;
     }
@@ -946,7 +903,6 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         return status;
     }
 
-    @StrutsParameter
     public void setStatus(String status) {
         this.status = status;
     }
@@ -955,7 +911,6 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         return formNeeded;
     }
 
-    @StrutsParameter
     public void setFormNeeded(String formNeeded) {
         this.formNeeded = formNeeded;
     }
@@ -964,7 +919,6 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         return providerNo;
     }
 
-    @StrutsParameter
     public void setProviderNo(String providerNo) {
         this.providerNo = providerNo;
     }
@@ -973,7 +927,6 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         return w_payeeno;
     }
 
-    @StrutsParameter
     public void setW_payeeno(String w_payeeno) {
         this.w_payeeno = w_payeeno;
     }
@@ -982,7 +935,6 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         return w_pracno;
     }
 
-    @StrutsParameter
     public void setW_pracno(String w_pracno) {
         this.w_pracno = w_pracno;
     }
@@ -991,7 +943,6 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         return xml_status;
     }
 
-    @StrutsParameter
     public void setXml_status(String xml_status) {
         this.xml_status = xml_status;
     }
@@ -1000,7 +951,6 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         return adjType;
     }
 
-    @StrutsParameter
     public void setAdjType(String adjType) {
         this.adjType = adjType;
     }
@@ -1009,7 +959,6 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         return adjAmount;
     }
 
-    @StrutsParameter
     public void setAdjAmount(String adjAmount) {
         this.adjAmount = adjAmount;
     }

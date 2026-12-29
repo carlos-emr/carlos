@@ -23,6 +23,10 @@
 package io.github.carlos_emr.carlos.integration.ereferral.web;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.integration.ereferral.retry.EReferralRetryWorkerService;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
@@ -34,9 +38,9 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.Objects;
 import java.util.UUID;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * {@code POST /admin/ereferral/requeueMessage}: POST-only admin mutator safely re-queuing a
@@ -44,7 +48,8 @@ import org.apache.struts2.interceptor.parameter.StrutsParameter;
  *
  * @since 2026-12-21
  */
-public class RequeueEReferralMessage2Action extends ActionSupport {
+@PageController
+public class RequeueEReferralMessage2Action extends PageSupport {
 
     private static final long serialVersionUID = 1L;
 
@@ -52,6 +57,7 @@ public class RequeueEReferralMessage2Action extends ActionSupport {
     private final transient SmartFeatureAvailability availability;
     private final transient EReferralRetryWorkerService retryWorkerService;
 
+    @FormField
     private Long messageLogId;
 
     public RequeueEReferralMessage2Action(
@@ -63,15 +69,14 @@ public class RequeueEReferralMessage2Action extends ActionSupport {
         this.retryWorkerService = Objects.requireNonNull(retryWorkerService, "retryWorkerService");
     }
 
-    @StrutsParameter
     public void setMessageLogId(Long messageLogId) {
         this.messageLogId = messageLogId;
     }
 
-    @Override
+    @RequestMapping(path = "/admin/ereferral/requeueMessage", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.EREFERRAL_ADMIN, "w", null)) {

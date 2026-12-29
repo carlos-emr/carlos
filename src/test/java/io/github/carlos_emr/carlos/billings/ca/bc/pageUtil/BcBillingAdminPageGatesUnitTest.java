@@ -21,13 +21,14 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -67,7 +68,7 @@ import static org.mockito.Mockito.when;
 class BcBillingAdminPageGatesUnitTest extends CarlosUnitTestBase {
 
     /** One gate: how to build it, and its two conditions as {right, objects...} (any object satisfies). */
-    private record Gate(String name, Function<SecurityInfoManager, ActionSupport> factory,
+    private record Gate(String name, Function<SecurityInfoManager, PageSupport> factory,
                         String[] first, String[] second, String idParameter) {
         @Override
         public String toString() {
@@ -107,7 +108,7 @@ class BcBillingAdminPageGatesUnitTest extends CarlosUnitTestBase {
                         .map(object -> Arguments.of(gate, condition == gate.first(), object))));
     }
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private SecurityInfoManager securityInfoManager;
     private LoggedInInfo loggedInInfo;
@@ -121,9 +122,9 @@ class BcBillingAdminPageGatesUnitTest extends CarlosUnitTestBase {
         loggedInInfo = mock(LoggedInInfo.class);
         request = new MockHttpServletRequest("GET", "/billing/CA/BC/gate");
         response = new MockHttpServletResponse();
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class))).thenReturn(loggedInInfo);
         when(securityInfoManager.hasPrivilege(any(), anyString(), anyString(), isNull()))
@@ -151,7 +152,7 @@ class BcBillingAdminPageGatesUnitTest extends CarlosUnitTestBase {
     void shouldRefuse_withoutSession(Gate gate) {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class))).thenReturn(null);
 
-        assertThatThrownBy(() -> gate.factory().apply(securityInfoManager).execute())
+        assertThatThrownBy(() -> PageRequests.call(gate.factory().apply(securityInfoManager), "execute"))
                 .isInstanceOf(SecurityException.class).hasMessage("missing session");
         verify(securityInfoManager, never()).hasPrivilege(any(), anyString(), anyString(), isNull());
     }
@@ -162,7 +163,7 @@ class BcBillingAdminPageGatesUnitTest extends CarlosUnitTestBase {
     void shouldForward_withBothConditions(Gate gate) throws Exception {
         grantBoth(gate);
 
-        assertThat(gate.factory().apply(securityInfoManager).execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(PageRequests.call(gate.factory().apply(securityInfoManager), "execute")).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
     }
 
@@ -172,7 +173,7 @@ class BcBillingAdminPageGatesUnitTest extends CarlosUnitTestBase {
     void shouldRefuse_withoutFirstCondition(Gate gate) {
         grant(gate.second(), gate.second()[1]);
 
-        assertThatThrownBy(() -> gate.factory().apply(securityInfoManager).execute())
+        assertThatThrownBy(() -> PageRequests.call(gate.factory().apply(securityInfoManager), "execute"))
                 .isInstanceOf(SecurityException.class).hasMessageStartingWith("missing required sec object (");
     }
 
@@ -182,7 +183,7 @@ class BcBillingAdminPageGatesUnitTest extends CarlosUnitTestBase {
     void shouldRefuse_withoutSecondCondition(Gate gate) {
         grant(gate.first(), gate.first()[1]);
 
-        assertThatThrownBy(() -> gate.factory().apply(securityInfoManager).execute())
+        assertThatThrownBy(() -> PageRequests.call(gate.factory().apply(securityInfoManager), "execute"))
                 .isInstanceOf(SecurityException.class).hasMessageStartingWith("missing required sec object (");
     }
 
@@ -195,7 +196,7 @@ class BcBillingAdminPageGatesUnitTest extends CarlosUnitTestBase {
         grant(condition, object);
         grant(other, other[1]);
 
-        assertThat(gate.factory().apply(securityInfoManager).execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(PageRequests.call(gate.factory().apply(securityInfoManager), "execute")).isEqualTo(PageSupport.SUCCESS);
     }
 
     @ParameterizedTest(name = "{0}")
@@ -205,7 +206,7 @@ class BcBillingAdminPageGatesUnitTest extends CarlosUnitTestBase {
         grant(gate.first(), gate.first()[1]);
         granted.add(gate.second()[1] + ":r");
 
-        assertThatThrownBy(() -> gate.factory().apply(securityInfoManager).execute())
+        assertThatThrownBy(() -> PageRequests.call(gate.factory().apply(securityInfoManager), "execute"))
                 .isInstanceOf(SecurityException.class).hasMessageStartingWith("missing required sec object (");
     }
 
@@ -215,11 +216,11 @@ class BcBillingAdminPageGatesUnitTest extends CarlosUnitTestBase {
     void shouldRejectMalformedId_afterRights(Gate gate) throws Exception {
         request.setParameter(gate.idParameter(), "12;x");
 
-        assertThatThrownBy(() -> gate.factory().apply(securityInfoManager).execute())
+        assertThatThrownBy(() -> PageRequests.call(gate.factory().apply(securityInfoManager), "execute"))
                 .isInstanceOf(SecurityException.class);
 
         grantBoth(gate);
-        assertThat(gate.factory().apply(securityInfoManager).execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(PageRequests.call(gate.factory().apply(securityInfoManager), "execute")).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
     }
 
@@ -229,9 +230,9 @@ class BcBillingAdminPageGatesUnitTest extends CarlosUnitTestBase {
     void shouldForward_withNumericOrMissingId(Gate gate) throws Exception {
         grantBoth(gate);
 
-        assertThat(gate.factory().apply(securityInfoManager).execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(PageRequests.call(gate.factory().apply(securityInfoManager), "execute")).isEqualTo(PageSupport.SUCCESS);
         request.setParameter(gate.idParameter(), "987654321");
-        assertThat(gate.factory().apply(securityInfoManager).execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(PageRequests.call(gate.factory().apply(securityInfoManager), "execute")).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
     }
 }

@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdDeploymentTrustRoots;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdPrivileges;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdAccountLinkDao;
@@ -39,7 +40,6 @@ import io.github.carlos_emr.carlos.integration.oneid.service.OneIdUaoService;
 import io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionService;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -126,7 +126,7 @@ class OneIdAccount2ActionUnitTest extends CarlosUnitTestBase {
         try (OneIdActionScenario scenario = signedIn(DIRECT_HANDLE, STEP_UP_HANDLE)) {
             String result = action(scenario).execute();
 
-            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(result).isEqualTo(PageSupport.SUCCESS);
             assertThat(scenario.request.getAttribute("oneIdActiveGrant")).isSameAs(stepUpGrant);
             assertThat(scenario.request.getAttribute("oneIdAwaitingOrganization")).isEqualTo(Boolean.FALSE);
             assertThat(scenario.request.getAttribute("oneIdCanConnect")).isEqualTo(Boolean.FALSE);
@@ -265,7 +265,7 @@ class OneIdAccount2ActionUnitTest extends CarlosUnitTestBase {
         // Stored organisations that cannot be read: no switch, and the page still renders.
         when(uaoService.eligibleOptions(any(), any())).thenThrow(new IllegalStateException("unreadable"));
         try (OneIdActionScenario scenario = signedIn(null, STEP_UP_HANDLE)) {
-            assertThat(action(scenario).execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(action(scenario).execute()).isEqualTo(PageSupport.SUCCESS);
             assertThat(scenario.request.getAttribute("oneIdCanSwitchOrganization")).isEqualTo(Boolean.FALSE);
         }
     }

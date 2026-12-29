@@ -22,14 +22,14 @@
  */
 package io.github.carlos_emr.carlos.administration.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.*;
 import org.mockito.*;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -44,7 +44,7 @@ import static org.mockito.Mockito.*;
 @Tag("gate")
 class ViewAdministrationIndex2ActionTest extends CarlosUnitTestBase {
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     @Mock private SecurityInfoManager mockSecurityInfoManager;
     @Mock private LoggedInInfo mockLoggedInInfo;
@@ -58,9 +58,9 @@ class ViewAdministrationIndex2ActionTest extends CarlosUnitTestBase {
         mockRequest = new MockHttpServletRequest();
         mockResponse = new MockHttpServletResponse();
         mockRequest.setMethod("GET");
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(mockResponse);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mockLoggedInInfo);
@@ -82,7 +82,7 @@ class ViewAdministrationIndex2ActionTest extends CarlosUnitTestBase {
     void shouldReturnSuccess_whenAdminGranted() throws Exception {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin"), eq("r"), isNull()))
                 .thenReturn(true);
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
@@ -90,7 +90,7 @@ class ViewAdministrationIndex2ActionTest extends CarlosUnitTestBase {
     void shouldReturnSuccess_whenSubPrivilegeGranted() throws Exception {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.billing"), eq("r"), isNull()))
                 .thenReturn(true);
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
     }
 
     @org.junit.jupiter.params.ParameterizedTest
@@ -99,7 +99,7 @@ class ViewAdministrationIndex2ActionTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.flowsheet"), eq("r"), isNull()))
                 .thenReturn(true);
         mockRequest.setMethod(method);
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(mockResponse.getStatus()).isEqualTo(200);
     }
 
@@ -108,7 +108,7 @@ class ViewAdministrationIndex2ActionTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.flowsheet"), eq("r"), isNull()))
                 .thenReturn(true);
         mockRequest.setMethod("POST");
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(405);
     }
 
@@ -117,7 +117,7 @@ class ViewAdministrationIndex2ActionTest extends CarlosUnitTestBase {
     void shouldOpenAdminShell_whenOnlyOneIdRecoveryIsGranted() throws Exception {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.oneid.recovery"), eq("r"), isNull()))
                 .thenReturn(true);
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(mockResponse.getStatus()).isEqualTo(200);
     }
 
@@ -140,7 +140,7 @@ class ViewAdministrationIndex2ActionTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin"), eq("r"), isNull()))
                 .thenReturn(true);
         mockRequest.setMethod("POST");
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
     }
 }

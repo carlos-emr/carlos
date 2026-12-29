@@ -40,6 +40,11 @@ import jakarta.servlet.http.HttpServletResponse;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.model.ProviderData;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -57,19 +62,20 @@ import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingFormData.BillingVi
  * 2. add entry to bean
  * 3. remove entry from bean
  */
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingBillingManager.UnreadablePriceException;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingSessionBean;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
-public class QuickBillingBC2Action extends ActionSupport {
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
+@PageController
+public class QuickBillingBC2Action extends PageSupport {
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
 
     private ObjectNode billingEntry;
@@ -90,6 +96,8 @@ public class QuickBillingBC2Action extends ActionSupport {
 
     private static final ObjectMapper objectMapper = new ObjectMapper();
 
+    @RequestMapping(path = "/quickBillingBC", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/quickBillingBC.jsp")
     public String execute() throws ServletException, IOException {
         String creator = (String) request.getSession().getAttribute("user");
         if (creator == null) {
@@ -162,22 +170,26 @@ public class QuickBillingBC2Action extends ActionSupport {
         return SUCCESS;
     }
     private ArrayList<BillingSessionBean> billingData;
+    @FormField
     private String billingProvider;
+    @FormField
     private String billingProviderNo;
+    @FormField
     private String serviceDate;
+    @FormField
     private String visitLocation;
     private List<BillingVisit> billingVisitTypes;
     private List<ProviderData> providerList;
     private Boolean isHeaderSet;
+    @FormField
     private String creator;
+    @FormField
     private String halfBilling;
 
-    @StrutsParameter(depth = 1)
     public ArrayList<BillingSessionBean> getBillingData() {
         return billingData;
     }
 
-    @StrutsParameter
     public void setBillingData(ArrayList<BillingSessionBean> billingData) {
         this.billingData = billingData;
     }
@@ -186,7 +198,6 @@ public class QuickBillingBC2Action extends ActionSupport {
         return billingProvider;
     }
 
-    @StrutsParameter
     public void setBillingProvider(String billingProvider) {
         this.billingProvider = billingProvider;
     }
@@ -195,7 +206,6 @@ public class QuickBillingBC2Action extends ActionSupport {
         return billingProviderNo;
     }
 
-    @StrutsParameter
     public void setBillingProviderNo(String billingProviderNo) {
         this.billingProviderNo = billingProviderNo;
     }
@@ -204,7 +214,6 @@ public class QuickBillingBC2Action extends ActionSupport {
         return serviceDate;
     }
 
-    @StrutsParameter
     public void setServiceDate(String serviceDate) {
         this.serviceDate = serviceDate;
     }
@@ -213,27 +222,22 @@ public class QuickBillingBC2Action extends ActionSupport {
         return visitLocation;
     }
 
-    @StrutsParameter
     public void setVisitLocation(String visitLocation) {
         this.visitLocation = visitLocation;
     }
 
-    @StrutsParameter(depth = 1)
     public List<BillingVisit> getBillingVisitTypes() {
         return billingVisitTypes;
     }
 
-    @StrutsParameter
     public void setBillingVisitTypes(List<BillingVisit> billingVisitTypes) {
         this.billingVisitTypes = billingVisitTypes;
     }
 
-    @StrutsParameter(depth = 1)
     public List<ProviderData> getProviderList() {
         return providerList;
     }
 
-    @StrutsParameter
     public void setProviderList(List<ProviderData> providerList) {
         this.providerList = providerList;
     }
@@ -242,8 +246,7 @@ public class QuickBillingBC2Action extends ActionSupport {
         return isHeaderSet;
     }
 
-    @StrutsParameter
-    public void setHeaderSet(Boolean headerSet) {
+    public void setHeaderSet(@FormField Boolean headerSet) {
         isHeaderSet = headerSet;
     }
 
@@ -251,7 +254,6 @@ public class QuickBillingBC2Action extends ActionSupport {
         return creator;
     }
 
-    @StrutsParameter
     public void setCreator(String creator) {
         this.creator = creator;
     }
@@ -260,7 +262,6 @@ public class QuickBillingBC2Action extends ActionSupport {
         return halfBilling;
     }
 
-    @StrutsParameter
     public void setHalfBilling(String halfBilling) {
         this.halfBilling = halfBilling;
     }

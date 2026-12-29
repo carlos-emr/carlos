@@ -23,6 +23,10 @@
  */
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
 import io.github.carlos_emr.carlos.documentManager.AttachmentOwnershipService;
 import io.github.carlos_emr.carlos.managers.ConsultationManager;
@@ -33,9 +37,9 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.Objects;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Struts 7 action assembling and streaming the combined inline consultation print PDF
@@ -43,7 +47,8 @@ import org.springframework.beans.factory.annotation.Autowired;
  *
  * @since 2026-12-19
  */
-public class ConsultationPrintPacket2Action extends ActionSupport {
+@PageController
+public class ConsultationPrintPacket2Action extends PageSupport {
 
     private static final long serialVersionUID = 1L;
     private static final String MISSING_CON_PRIVILEGE = "missing required sec object (_con)";
@@ -87,10 +92,12 @@ public class ConsultationPrintPacket2Action extends ActionSupport {
      * @return String {@link ActionSupport#NONE} on inline PDF stream or committed response,
      *         {@link ActionSupport#ERROR} on pre-commit failure
      */
-    @Override
+    @RequestMapping(path = "/encounter/oscarConsultationRequest/printPdf2",
+            method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "error", forward = "/encounter/ViewRequest?error=true", onFailure = true)
     public String execute() {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_con", SecurityInfoManager.READ, null)) {

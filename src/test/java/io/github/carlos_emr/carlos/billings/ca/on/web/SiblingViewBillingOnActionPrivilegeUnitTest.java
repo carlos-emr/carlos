@@ -22,14 +22,14 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -77,7 +77,7 @@ import static org.mockito.Mockito.when;
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)  // Allows non-static @MethodSource that closes over @Mock fields
 class SiblingViewBillingOnActionPrivilegeUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mockitoCloseable;
 
@@ -119,9 +119,9 @@ class SiblingViewBillingOnActionPrivilegeUnitTest extends CarlosUnitTestBase {
         registerMock(io.github.carlos_emr.carlos.commn.dao.ProviderBillCenterDao.class,
                 org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.ProviderBillCenterDao.class));
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(mockResponse);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
     }
@@ -165,7 +165,7 @@ class SiblingViewBillingOnActionPrivilegeUnitTest extends CarlosUnitTestBase {
                 .thenReturn(null);
 
         if ("ViewBillingOnMri2Action".equals(name)) {
-            assertThat(exec.call()).isEqualTo(ActionSupport.NONE);
+            assertThat(exec.call()).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getRedirectedUrl()).isEqualTo("/logoutPage");
             return;
         }
@@ -196,6 +196,6 @@ class SiblingViewBillingOnActionPrivilegeUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("r"), isNull()))
                 .thenReturn(true);
 
-        assertThat(exec.call()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(exec.call()).isEqualTo(PageSupport.SUCCESS);
     }
 }

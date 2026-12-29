@@ -35,24 +35,24 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.MyDateFormat;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commons.KeyConstants;
 import io.github.carlos_emr.carlos.model.FieldDefValue;
 import io.github.carlos_emr.carlos.model.LookupTableDefValue;
 import io.github.carlos_emr.carlos.services.LookupManager;
 import io.github.carlos_emr.carlos.utils.Utility;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
-public class LookupCodeEdit2Action extends ActionSupport {
+public class LookupCodeEdit2Action extends PageSupport {
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private LookupManager lookupManager = SpringUtils.getBean(LookupManager.class);
 
@@ -202,16 +202,16 @@ public class LookupCodeEdit2Action extends ActionSupport {
     }
 
     List codeFields;
+    @FormField
     LookupTableDefValue tableDef;
+    @FormField
     boolean newCode;
     String errMsg;
 
-    @StrutsParameter(depth = 1)
     public List getCodeFields() {
         return codeFields;
     }
 
-    @StrutsParameter
     public void setCodeFields(List codeFields) {
         this.codeFields = codeFields;
     }
@@ -220,17 +220,14 @@ public class LookupCodeEdit2Action extends ActionSupport {
         return newCode;
     }
 
-    @StrutsParameter
     public void setNewCode(boolean newCode) {
         this.newCode = newCode;
     }
 
-    @StrutsParameter(depth = 1)
     public LookupTableDefValue getTableDef() {
         return tableDef;
     }
 
-    @StrutsParameter
     public void setTableDef(LookupTableDefValue tableDef) {
         this.tableDef = tableDef;
     }

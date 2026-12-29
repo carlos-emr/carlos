@@ -36,7 +36,14 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.commn.ISO36612;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
 import io.github.carlos_emr.carlos.commn.model.Property;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -51,13 +58,10 @@ import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingPreferencesDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingBillingManager.BillingItem;
 import io.github.carlos_emr.carlos.demographic.data.DemographicData;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
-
 import io.github.carlos_emr.carlos.utility.LogSafe;
+@PageController
 public final class BillingView2Action
-        extends ActionSupport {
+        extends PageSupport {
 
     /** Request attribute: the billing numbers (digits) of every bill the rendered receipt combines. */
     static final String RECEIPT_BILLING_NOS = "receiptBillingNos";
@@ -71,11 +75,14 @@ public final class BillingView2Action
 
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private static Logger log = MiscUtils.getLogger();
 
+    @RequestMapping(path = "/billing/CA/BC/billingView", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/billingView.jsp")
+    @Outcome(name = "private", view = "/WEB-INF/jsp/billing/CA/BC/billReceipt.jsp")
     public String execute() throws IOException,
             ServletException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -199,17 +206,29 @@ public final class BillingView2Action
         return SUCCESS;
     }
 
+    @FormField
     private String amountReceived;
+    @FormField
     private String messageNotes;
+    @FormField
     private String recipientAddress;
+    @FormField
     private String recipientCity;
+    @FormField
     private String recipientName;
+    @FormField
     private String recipientPostal;
+    @FormField
     private String recipientProvince;
+    @FormField
     String requestId;
+    @FormField
     private String billStatus;
+    @FormField
     private String billingNo;
+    @FormField
     private String paymentMethod;
+    @FormField
     private String billPatient;
 
     public String getRequestId() {
@@ -260,62 +279,50 @@ public final class BillingView2Action
         return billPatient;
     }
 
-    @StrutsParameter
     public void setRequestId(String id) {
         this.requestId = id;
     }
 
-    @StrutsParameter
     public void setAmountReceived(String amountReceived) {
         this.amountReceived = amountReceived;
     }
 
-    @StrutsParameter
     public void setMessageNotes(String messageNotes) {
         this.messageNotes = messageNotes;
     }
 
-    @StrutsParameter
     public void setRecipientAddress(String recipientAddress) {
         this.recipientAddress = recipientAddress;
     }
 
-    @StrutsParameter
     public void setRecipientCity(String recipientCity) {
         this.recipientCity = recipientCity;
     }
 
-    @StrutsParameter
     public void setRecipientName(String recipientName) {
         this.recipientName = recipientName;
     }
 
-    @StrutsParameter
     public void setRecipientPostal(String recipientPostal) {
         this.recipientPostal = recipientPostal;
     }
 
-    @StrutsParameter
     public void setRecipientProvince(String recipientProvince) {
         this.recipientProvince = recipientProvince;
     }
 
-    @StrutsParameter
     public void setBillStatus(String billStatus) {
         this.billStatus = billStatus;
     }
 
-    @StrutsParameter
     public void setBillingNo(String billingNo) {
         this.billingNo = billingNo;
     }
 
-    @StrutsParameter
     public void setPaymentMethod(String paymentMethod) {
         this.paymentMethod = paymentMethod;
     }
 
-    @StrutsParameter
     public void setBillPatient(String billPatient) {
         this.billPatient = billPatient;
     }

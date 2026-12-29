@@ -85,6 +85,23 @@
         </attribute>
     </tag>
 
+    <tag>
+        <description>Shows a list of texts to the user, encoded. Draws nothing when the list is empty or missing.</description>
+        <name>messages</name>
+        <tag-class>io.github.carlos_emr.carlos.utility.tld.MessageListTag</tag-class>
+        <body-content>empty</body-content>
+        <attribute>
+            <name>value</name>
+            <required>true</required>
+            <rtexprvalue>true</rtexprvalue>
+            <type>java.util.Collection</type>
+        </attribute>
+        <attribute>
+            <name>cssClass</name>
+            <required>true</required>
+        </attribute>
+    </tag>
+
     <!-- ============================================================
          EL FUNCTIONS: ${carlos:forXxx(value)}
 

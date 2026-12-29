@@ -32,6 +32,11 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.report.export.DxResearchExcel;
 import io.github.carlos_emr.carlos.report.export.ScopedExportDrafts;
 import io.github.carlos_emr.carlos.utility.ContentDispositionHeader;
@@ -48,6 +53,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.owasp.encoder.Encode;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 import io.github.carlos_emr.carlos.commn.dao.AbstractCodeSystemDao;
 import io.github.carlos_emr.carlos.commn.dao.DxresearchDAO;
@@ -66,17 +73,15 @@ import io.github.carlos_emr.carlos.dxresearch.util.dxResearchCodingSystem;
 /**
  * @author toby
  */
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
-public class DxresearchReport2Action extends ActionSupport {
+@PageController
+public class DxresearchReport2Action extends PageSupport {
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private static final String LIST_VIEW = "listview";
     /** Request attribute holding the opaque export draft token for {@code oscarReportDxReg.jsp}. */
@@ -178,7 +183,9 @@ public class DxresearchReport2Action extends ActionSupport {
         }
     }
 
-    @Override
+    @RequestMapping(path = "/report/DxresearchReport", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/oscarReport/oscarReportDxReg.jsp")
+    @Outcome(name = "error", view = "/WEB-INF/jsp/error/errorpage.jsp")
     public String execute() throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_report", "r", null)) {
@@ -236,8 +243,6 @@ public class DxresearchReport2Action extends ActionSupport {
             return addSearchCode();
         } else if ("clearSearchCode".equals(method)) {
             return clearSearchCode();
-        } else if ("getQuickListName".equals(method)) {
-            return getQuickListName();
         }
 
         request.setAttribute(LIST_VIEW, new ArrayList<DxRegistedPTInfo>());
@@ -523,13 +528,13 @@ public class DxresearchReport2Action extends ActionSupport {
         }
     }
 
+    @FormField
     private String quickListName;
 
     public String getQuickListName() {
         return quickListName;
     }
 
-    @StrutsParameter
     public void setQuickListName(String quickListName) {
         this.quickListName = quickListName;
     }

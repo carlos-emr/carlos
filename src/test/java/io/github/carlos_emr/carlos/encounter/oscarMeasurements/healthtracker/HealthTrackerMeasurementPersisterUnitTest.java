@@ -198,7 +198,7 @@ class HealthTrackerMeasurementPersisterUnitTest {
     @DisplayName("should reject a malformed blood pressure under the key the bundles define")
     void shouldRejectEntry_whenBloodPressureInvalid() {
         // The key must be errors.bloodPressure, which every bundle carries. The earlier
-        // error.bloodPressure existed in none of them, so Struts rendered the key itself.
+        // error.bloodPressure existed in none of them, so the page showed the key itself.
         when(validation.isValidBloodPressure(any(), anyString())).thenReturn(false);
 
         EntryOutcome outcome = persister.persist(bloodPressure("120-80", "2026-09-01"), 111, "999998", 0);

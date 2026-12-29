@@ -32,8 +32,6 @@ import static org.mockito.Mockito.when;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -49,6 +47,8 @@ import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.github.carlos_emr.carlos.admin.service.ProviderPrivilegeService;
 import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.daos.security.SecuserroleDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -73,7 +73,7 @@ class ProviderPrivilegeRoleWriteGuardUnitTest extends CarlosUnitTestBase {
     private UserAdminTargetValidator targetValidator;
     private SecuserroleDao secuserroleDao;
     private LoggedInInfo loggedInInfo;
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
@@ -90,9 +90,9 @@ class ProviderPrivilegeRoleWriteGuardUnitTest extends CarlosUnitTestBase {
         loggedInInfo = mock(LoggedInInfo.class);
         request = new MockHttpServletRequest();
         response = new MockHttpServletResponse();
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -109,7 +109,7 @@ class ProviderPrivilegeRoleWriteGuardUnitTest extends CarlosUnitTestBase {
     }
 
     private void assertRefusedWith405(String result) {
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
     }
@@ -128,7 +128,7 @@ class ProviderPrivilegeRoleWriteGuardUnitTest extends CarlosUnitTestBase {
         void shouldOpenPage_whenBareGet() throws Exception {
             request.setMethod("GET");
 
-            assertThat(new ProviderPrivilege2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(new ProviderPrivilege2Action().execute()).isEqualTo(PageSupport.SUCCESS);
             assertThat(response.getStatus()).isEqualTo(200);
         }
 
@@ -159,7 +159,7 @@ class ProviderPrivilegeRoleWriteGuardUnitTest extends CarlosUnitTestBase {
             when(providerPrivilegeService.updatePrivilege(any(), any(), any(), any(), any(), any(), any()))
                     .thenReturn(new ProviderPrivilegeService.PrivilegeWriteResult("", false));
 
-            assertThat(new ProviderPrivilege2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(new ProviderPrivilege2Action().execute()).isEqualTo(PageSupport.SUCCESS);
             assertThat(response.getStatus()).isEqualTo(200);
         }
 
@@ -189,7 +189,7 @@ class ProviderPrivilegeRoleWriteGuardUnitTest extends CarlosUnitTestBase {
             request.addParameter("keyword", "FAKE");
             request.addParameter("search", "Filter");
 
-            assertThat(new ProviderRole2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(new ProviderRole2Action().execute()).isEqualTo(PageSupport.SUCCESS);
             assertThat(response.getStatus()).isEqualTo(200);
         }
 
@@ -248,7 +248,7 @@ class ProviderPrivilegeRoleWriteGuardUnitTest extends CarlosUnitTestBase {
                 when(secuserroleDao.findById(10)).thenReturn(owned);
             }
 
-            assertThat(new ProviderRole2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(new ProviderRole2Action().execute()).isEqualTo(PageSupport.SUCCESS);
             assertThat(response.getStatus()).isEqualTo(200);
         }
 

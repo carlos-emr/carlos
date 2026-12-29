@@ -41,6 +41,9 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
@@ -73,13 +76,15 @@ import io.github.carlos_emr.carlos.util.UtilDateUtilities;
  * @Company: iConcept Technologes Inc.
  * @Created on: October 31, 2004
  */
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
-public final class FrmSetupForm2Action extends ActionSupport {
-    private transient HttpServletRequest request = ServletActionContext.getRequest();
-    private transient HttpServletResponse response = ServletActionContext.getResponse();
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
+@PageController
+public final class FrmSetupForm2Action extends PageSupport {
+    private transient HttpServletRequest request = CurrentRequest.getRequest();
+    private transient HttpServletResponse response = CurrentRequest.getResponse();
 
 
     private String _dateFormat = "yyyy-MM-dd";
@@ -107,6 +112,7 @@ public final class FrmSetupForm2Action extends ActionSupport {
     // FindSecBugs PATH_TRAVERSAL_IN: path validated for directory containment via PathValidationUtils before use
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
     // FindSecBugs HRS_REQUEST_PARAMETER_TO_HTTP_HEADER: formName reaches the redirect Location header, but only after isAllowedSetupFormName() has matched it against VALID_FORM_NAME_PATTERN (^[a-zA-Z0-9_]+$) and returned 400 otherwise, so CR/LF can never reach the header.
+    @RequestMapping(path = "/form/SetupForm", method = {RequestMethod.GET, RequestMethod.POST})
     @SuppressFBWarnings(value = {"IMPROPER_UNICODE", "PATH_TRAVERSAL_IN", "UNVALIDATED_REDIRECT", "HRS_REQUEST_PARAMETER_TO_HTTP_HEADER"}, justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision; and path validated for directory containment via PathValidationUtils before use. UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL. HRS_REQUEST_PARAMETER_TO_HTTP_HEADER: formName is allowlisted against ^[a-zA-Z0-9_]+$ before the redirect, so it cannot carry CR/LF")
     public String execute() throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);

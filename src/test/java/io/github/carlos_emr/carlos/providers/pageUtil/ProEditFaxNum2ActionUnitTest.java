@@ -26,6 +26,8 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager;
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
 import io.github.carlos_emr.carlos.commn.model.Property;
@@ -38,8 +40,6 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import java.util.List;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -97,11 +97,11 @@ class ProEditFaxNum2ActionUnitTest {
         PropertyDao properties = mock(PropertyDao.class);
         when(properties.findByNameAndProvider(any(String.class), eq(PROVIDER_NO))).thenReturn(stored);
 
-        try (MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class);
+        try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class);
              MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class);
              MockedStatic<LoggedInInfo> login = mockStatic(LoggedInInfo.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             spring.when(() -> SpringUtils.getBean(any(Class.class))).thenAnswer(call -> {
                 Class<?> type = call.getArgument(0);
                 if (type.equals(SecurityInfoManager.class)) {
@@ -133,7 +133,7 @@ class ProEditFaxNum2ActionUnitTest {
     void shouldRefuseSave_whenSentByGetOrHead(String method) throws Exception {
         Run run = run(method, "905-555-0100", true);
 
-        assertThat(run.result()).isEqualTo(ActionSupport.NONE);
+        assertThat(run.result()).isEqualTo(PageSupport.NONE);
         assertThat(run.response().getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(run.response().getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(run.properties(), run.security());
@@ -144,7 +144,7 @@ class ProEditFaxNum2ActionUnitTest {
     void shouldRefuseOtherMethods_withAllowedMethods() throws Exception {
         Run run = run("PUT", "905-555-0100", true);
 
-        assertThat(run.result()).isEqualTo(ActionSupport.NONE);
+        assertThat(run.result()).isEqualTo(PageSupport.NONE);
         assertThat(run.response().getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(run.response().getHeader("Allow")).isEqualTo("GET, HEAD, POST");
         verifyNoInteractions(run.properties());
@@ -155,7 +155,7 @@ class ProEditFaxNum2ActionUnitTest {
     void shouldRenderEditor_whenGetCarriesNoValue() throws Exception {
         Run run = run("GET", null, false);
 
-        assertThat(run.result()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(run.result()).isEqualTo(PageSupport.SUCCESS);
         assertThat(run.request().getAttribute("status")).isNull();
         verifyNoInteractions(run.properties());
     }
@@ -188,7 +188,7 @@ class ProEditFaxNum2ActionUnitTest {
     void shouldSaveTheStoredForm_forEachUsualStyle(String value) throws Exception {
         Run run = run("POST", value, true);
 
-        assertThat(run.result()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(run.result()).isEqualTo(PageSupport.SUCCESS);
         assertThat(run.request().getAttribute("status")).isEqualTo("complete");
         var row = ArgumentCaptor.forClass(Property.class);
         verify(run.properties()).persist(row.capture());
@@ -199,13 +199,13 @@ class ProEditFaxNum2ActionUnitTest {
     @Test
     void shouldAcceptAnEmptyFax_whenPosted() throws Exception {
         Run result = run("POST", "", true);
-        assertThat(result.result()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result.result()).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
     void shouldAcceptAnExtension_whenWrittenWithItsLabel() throws Exception {
         Run result = run("POST", "604-555-0123 ext. 22", true);
-        assertThat(result.result()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result.result()).isEqualTo(PageSupport.SUCCESS);
     }
 
 
@@ -220,7 +220,7 @@ class ProEditFaxNum2ActionUnitTest {
         second.setValue("6045550123");
         ReflectionTestUtils.setField(second, "id", 2);
         Run result = run("POST", "legacy fax", true, true, List.of(second, first));
-        assertThat(result.result()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result.result()).isEqualTo(PageSupport.SUCCESS);
         verify(result.properties(), Mockito.never()).merge(any());
         verify(result.properties(), Mockito.never()).persist(any());
         assertThat(second.getValue()).isEqualTo("604-555-0123");
@@ -236,7 +236,7 @@ class ProEditFaxNum2ActionUnitTest {
         ReflectionTestUtils.setField(fax, "id", 2);
 
         Run result = run("POST", "416-555-0101", true, true, List.of(unrelated, fax));
-        assertThat(result.result()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result.result()).isEqualTo(PageSupport.SUCCESS);
         assertThat(fax.valueAsNumber().stored()).isEqualTo("+14165550101");
         assertThat(unrelated.getValue()).isEqualTo("legacy");
         verify(result.properties(), Mockito.never()).merge(unrelated);
@@ -254,7 +254,7 @@ class ProEditFaxNum2ActionUnitTest {
         ReflectionTestUtils.setField(second, "id", 2);
 
         Run result = run("POST", "416-555-0101", true, true, List.of(second, first));
-        assertThat(result.result()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result.result()).isEqualTo(PageSupport.SUCCESS);
         assertThat(first.valueAsNumber().stored()).isEqualTo("+14165550101");
         assertThat(second.valueAsNumber().stored()).isEqualTo("+14165550101");
         verify(result.properties()).merge(first);

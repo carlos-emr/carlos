@@ -30,6 +30,9 @@
 
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.A1cPercent;
 import java.io.IOException;
 import io.github.carlos_emr.carlos.eform.util.BrowserChartRenderer;
@@ -52,6 +55,8 @@ import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.math.NumberUtils;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao;
 import io.github.carlos_emr.carlos.commn.model.MeasurementsExt;
 import io.github.carlos_emr.carlos.demographic.PatientReadAccess;
@@ -69,13 +74,12 @@ import io.github.carlos_emr.carlos.lab.ca.on.CommonLabTestValues;
 /**
  * @author jaygallagher
  */
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
-public class MeasurementGraphAction22Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+@PageController
+public class MeasurementGraphAction22Action extends PageSupport {
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
 
     private static final Logger log = MiscUtils.getLogger();
@@ -86,6 +90,7 @@ public class MeasurementGraphAction22Action extends ActionSupport {
     private static final String DIASTOLIC = "Diastolic";
 
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
+    @RequestMapping(path = "/encounter/GraphMeasurements", method = {RequestMethod.GET, RequestMethod.POST})
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
     public String execute() throws IOException, ParseException {
         log.debug("In MeasurementGraphAction22Action");

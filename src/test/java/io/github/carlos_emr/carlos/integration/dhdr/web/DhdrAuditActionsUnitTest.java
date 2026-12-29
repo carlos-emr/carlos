@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.integration.dhdr.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.integration.dhdr.assembler.DhdrConsentReportViewModelAssembler;
 import io.github.carlos_emr.carlos.integration.dhdr.assembler.DhdrTransactionLogViewModelAssembler;
 import io.github.carlos_emr.carlos.integration.dhdr.command.DhdrConsentReportCommand;
@@ -46,8 +48,6 @@ import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -109,15 +109,15 @@ class DhdrAuditActionsUnitTest {
             "dhdr/Bundle", "FHIR_iss", "PCOI_url", "hub.url", List.of(), DhdrSearchDefault.STANDARD,
             LocalDate.of(1900, 1, 1), 50, 1000, 120, 300, "https://fake.example/dhdr", null, null, 1L);
 
-    private MockedStatic<ServletActionContext> servlet;
+    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> login;
     private MockedStatic<LogAction> log;
 
     @BeforeEach
     void setUp() {
-        servlet = mockStatic(ServletActionContext.class);
-        servlet.when(ServletActionContext::getRequest).thenReturn(request);
-        servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        servlet = mockStatic(CurrentRequest.class);
+        servlet.when(CurrentRequest::getRequest).thenReturn(request);
+        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         login = mockStatic(LoggedInInfo.class);
         login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(loggedIn);
         log = mockStatic(LogAction.class);
@@ -229,7 +229,7 @@ class DhdrAuditActionsUnitTest {
         void shouldAnswerMethodNotAllowed_forOtherMethods(String method) throws Exception {
             request.setMethod(method);
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
             assertThat(response.getStatus()).isEqualTo(405);
             assertThat(response.getHeader("Allow")).isEqualTo("GET, POST");
@@ -242,7 +242,7 @@ class DhdrAuditActionsUnitTest {
             request.setMethod("GET");
             when(availabilityResolver.resolve()).thenReturn(DhdrAvailability.notOntario());
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
             assertThat(response.getStatus()).isEqualTo(404);
             verifyNoInteractions(loader, assembler);
@@ -257,7 +257,7 @@ class DhdrAuditActionsUnitTest {
             when(availabilityResolver.resolve()).thenReturn(DhdrAvailability.disabled(settings));
             when(loader.load(any())).thenReturn(report(0));
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
             verify(loader).load(DhdrConsentReportCommand.FIRST_PAGE);
             assertThat(request.getAttribute("model")).isSameAs(model);
@@ -269,7 +269,7 @@ class DhdrAuditActionsUnitTest {
             request.setMethod("GET");
             when(availabilityResolver.resolve()).thenReturn(DhdrAvailability.schemaNotReady());
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
             verify(assembler).assemble(any(), eq(List.of()), isNull(),
                     eq(DhdrConsentReportViewModelAssembler.Problem.UNREADABLE), any());
@@ -288,7 +288,7 @@ class DhdrAuditActionsUnitTest {
             request.setParameter(DhdrAuditFilterValidator.PAGE, "2");
             when(loader.load(any())).thenReturn(report(0));
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
             verify(loader).load(DhdrConsentReportCommand.FIRST_PAGE);
             assertThat(filtersAssembled()).isEmpty();
@@ -303,7 +303,7 @@ class DhdrAuditActionsUnitTest {
             DhdrConsentReport report = report(2);
             when(loader.load(any())).thenReturn(report);
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
             verify(loader).load(new DhdrConsentReportCommand(LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 8),
                     90001, LAST_NAME, 2));
@@ -333,7 +333,7 @@ class DhdrAuditActionsUnitTest {
             request.setMethod("POST");
             request.setParameter(DhdrAuditFilterValidator.LAST_NAME, "FAKE%");
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
             verifyNoInteractions(loader);
             verify(assembler).assemble(any(), eq(List.of(new FilterError(DhdrAuditFilterValidator.LAST_NAME,
@@ -348,7 +348,7 @@ class DhdrAuditActionsUnitTest {
             postFilters();
             when(loader.load(any())).thenThrow(new IllegalStateException("FAKE detail that must not reach the page"));
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
             verify(assembler).assemble(any(), eq(List.of()), isNull(),
                     eq(DhdrConsentReportViewModelAssembler.Problem.FAILED), any());
@@ -431,7 +431,7 @@ class DhdrAuditActionsUnitTest {
         void shouldAnswerMethodNotAllowed_forOtherMethods(String method) throws Exception {
             request.setMethod(method);
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
             assertThat(response.getStatus()).isEqualTo(405);
             assertThat(response.getHeader("Allow")).isEqualTo("GET");
@@ -444,7 +444,7 @@ class DhdrAuditActionsUnitTest {
             request.setMethod("GET");
             when(availabilityResolver.resolve()).thenReturn(DhdrAvailability.notOntario());
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
             assertThat(response.getStatus()).isEqualTo(404);
             verifyNoInteractions(loader, assembler);
@@ -457,7 +457,7 @@ class DhdrAuditActionsUnitTest {
             getFilters();
             when(availabilityResolver.resolve()).thenReturn(DhdrAvailability.schemaNotReady());
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
             verify(assembler).assemble(any(), eq(List.of()), isNull(), isNull(),
                     eq(DhdrTransactionLogViewModelAssembler.Problem.UNREADABLE), any());
@@ -474,7 +474,7 @@ class DhdrAuditActionsUnitTest {
             DhdrTransactionLogPages pages = pages(1, 2);
             when(loader.load(any())).thenReturn(pages);
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
             verify(loader).load(new DhdrTransactionLogCommand(LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 8),
                     FILTER_PROVIDER, 90001, OUTCOME, REFERENCE, 1, 3));
@@ -490,7 +490,7 @@ class DhdrAuditActionsUnitTest {
             request.setMethod("GET");
             when(loader.load(any())).thenReturn(pages(0, 0));
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
             verify(loader).load(new DhdrTransactionLogCommand(null, null, null, null, null, null, 0, 0));
         }
@@ -514,7 +514,7 @@ class DhdrAuditActionsUnitTest {
             request.setMethod("GET");
             request.setParameter(DhdrAuditFilterValidator.REFERENCE, "FAKE REF");
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
             verifyNoInteractions(loader);
             verify(assembler).assemble(any(), eq(List.of(new FilterError(DhdrAuditFilterValidator.REFERENCE,
@@ -529,7 +529,7 @@ class DhdrAuditActionsUnitTest {
             getFilters();
             when(loader.load(any())).thenThrow(new IllegalStateException("FAKE detail that must not reach the page"));
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
             verify(assembler).assemble(any(), eq(List.of()), eq(expected), isNull(),
                     eq(DhdrTransactionLogViewModelAssembler.Problem.FAILED), any());

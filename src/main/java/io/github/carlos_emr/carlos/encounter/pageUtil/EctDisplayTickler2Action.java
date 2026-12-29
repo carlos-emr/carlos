@@ -31,6 +31,8 @@
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.commn.model.Tickler;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -39,11 +41,17 @@ import io.github.carlos_emr.carlos.utility.SafeEncode;
 import io.github.carlos_emr.carlos.util.DateUtils;
 import io.github.carlos_emr.carlos.util.StringUtils;
 
+import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
+import java.io.IOException;
 import java.util.Date;
 import java.util.List;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
+@PageController
 public class EctDisplayTickler2Action extends EctDisplayAction {
     private static final String cmd = "tickler";
 
@@ -124,5 +132,12 @@ public class EctDisplayTickler2Action extends EctDisplayAction {
 
     public String getCmd() {
         return cmd;
+    }
+
+    @RequestMapping(path = "/encounter/displayTickler", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp")
+    @Outcome(name = "error", view = "/WEB-INF/jsp/encounter/LeftNavBarError.jsp", onFailure = true)
+    public String displayTickler() throws IOException, ServletException {
+        return execute();
     }
 }

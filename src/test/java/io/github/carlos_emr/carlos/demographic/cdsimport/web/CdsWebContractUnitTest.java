@@ -25,10 +25,15 @@ package io.github.carlos_emr.carlos.demographic.cdsimport.web;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.commn.model.Security;
+import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsUploadDto;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportAccessService;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportService;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsUploadService;
@@ -39,7 +44,6 @@ import jakarta.servlet.ServletInputStream;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Stream;
-import org.apache.struts2.ActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -78,7 +82,7 @@ class CdsWebContractUnitTest extends CarlosUnitTestBase {
 
     @AfterEach
     void clearContext() {
-        ActionContext.clear();
+        PageRequests.clear();
     }
 
     @ParameterizedTest
@@ -112,7 +116,7 @@ class CdsWebContractUnitTest extends CarlosUnitTestBase {
             if (versions != null)
                 request.addParameter(CdsWebService.API_VERSION_PARAMETER, versions);
             var response = new MockHttpServletResponse();
-            ActionContext.of().withServletRequest(request).withServletResponse(response).bind();
+            PageRequests.open(request, response);
             if ("submit".equals(operation)) {
                 new SubmitCdsImport2Action(
                                 new CdsWebService(access), submissions, securityInfoManager)
@@ -174,78 +178,46 @@ class CdsWebContractUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldPreserveRequestContractUnderFrameworkBinding_withoutActionPropertyOrWorkflowError()
             throws Exception {
-        var request = new MockHttpServletRequest();
-        request.setMethod("POST");
-        request.addParameter("apiVersion", "2");
-        request.addParameter("operation", "begin");
-        var response = new MockHttpServletResponse();
         var uploads = mock(CdsUploadService.class);
-        var action =
-                org.mockito.Mockito.spy(
-                        new CdsUpload2Action(
-                                new CdsWebService(mock(CdsImportAccessService.class)),
-                                uploads,
-                                securityInfoManager));
-        var previous = ActionContext.getContext();
-        var previousDispatcher = org.apache.struts2.dispatcher.Dispatcher.getInstance();
-        var dispatcher =
-                new org.apache.struts2.dispatcher.Dispatcher(
-                        request.getServletContext(),
-                        Map.of("config", "struts-default.xml", "struts.devMode", "false"));
-        dispatcher.init();
-        try {
-            var container = dispatcher.getContainer();
-            container
-                    .getInstance(org.apache.struts2.ognl.ThreadAllowlist.class)
-                    .allowClassHierarchy(action.getClass());
-            var stack =
-                    container
-                            .getInstance(org.apache.struts2.util.ValueStackFactory.class)
-                            .createValueStack();
-            stack.push(action);
-            var context =
-                    stack.getActionContext()
-                            .withContainer(container)
-                            .withValueStack(stack)
-                            .withServletRequest(request)
-                            .withServletResponse(response)
-                            .withParameters(
-                                    org.apache.struts2.dispatcher.HttpParameters.create(
-                                                    request.getParameterMap())
-                                            .build())
-                            .bind();
-            var invocation = mock(org.apache.struts2.ActionInvocation.class);
-            var proxy = mock(org.apache.struts2.ActionProxy.class);
-            when(proxy.getMethod()).thenReturn("execute");
-            when(invocation.getProxy()).thenReturn(proxy);
-            when(invocation.getAction()).thenReturn(action);
-            when(invocation.getInvocationContext()).thenReturn(context);
-            when(invocation.getStack()).thenReturn(stack);
-            when(invocation.invoke()).thenReturn("none");
-            var interceptor = new org.apache.struts2.interceptor.parameter.ParametersInterceptor();
-            container.inject(interceptor);
-            interceptor.setRequireAnnotations("true");
-            interceptor.init();
-            try {
-                assertThat(interceptor.intercept(invocation)).isEqualTo("none");
-            } finally {
-                interceptor.destroy();
-            }
-            org.mockito.Mockito.verify(action).setOperation("begin");
-            assertThat(action.hasErrors()).isFalse();
-            web.parameters(request, Set.of("operation"));
-            verifyNoInteractions(uploads);
-        } finally {
-            dispatcher
-                    .getContainer()
-                    .getInstance(org.apache.struts2.ognl.ThreadAllowlist.class)
-                    .clearAllowlist();
-            dispatcher.cleanup();
-            if (previousDispatcher == null)
-                org.apache.struts2.dispatcher.Dispatcher.clearInstance();
-            else org.apache.struts2.dispatcher.Dispatcher.setInstance(previousDispatcher);
-            if (previous == null) ActionContext.clear();
-            else previous.bind();
+        var receipt =
+                new CdsUploadDto(
+                        "FAKE-upload", "FAKE.xml", 12, 0, 8, 0, "RECEIVING", null, null, null, null, 1, null);
+        when(uploads.begin("web-42", "FAKE.xml", 12)).thenReturn(receipt);
+        LoggedInInfo actor = mock(LoggedInInfo.class);
+        Security security = new Security();
+        security.setSecurityNo(42);
+        when(actor.getLoggedInSecurity()).thenReturn(security);
+        when(actor.getLoggedInProviderNo()).thenReturn("999998");
+        try (var pages =
+                PageServletFixture.with(
+                        CdsUpload2Action.class,
+                        () ->
+                                new CdsUpload2Action(
+                                        new CdsWebService(mock(CdsImportAccessService.class)),
+                                        uploads,
+                                        securityInfoManager))) {
+            var request = pages.signedIn("POST", "/form/cdsUpload");
+            LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), actor);
+            // No property of the action takes the version; that must be no reason to refuse the form.
+            request.addParameter("apiVersion", "2");
+            request.addParameter("operation", "begin");
+            request.addParameter("fileName", "FAKE.xml");
+            request.addParameter("expectedBytes", "12");
+
+            var response = pages.send(request);
+
+            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(response.getHeader(CdsWebService.API_VERSION_HEADER)).isEqualTo("2");
+            assertThat(response.getContentAsString()).contains("\"ok\":true", "\"apiVersion\":2");
+            verify(uploads).begin("web-42", "FAKE.xml", 12);
+
+            // The service reads the parameters itself, and still refuses one that it does not know.
+            request.addParameter("path", "/private/source");
+            response = pages.send(request);
+
+            assertThat(response.getStatus()).isEqualTo(400);
+            assertThat(response.getContentAsString()).contains("IMPORT_PARAMETERS_INVALID");
+            verifyNoMoreInteractions(uploads);
         }
     }
 }

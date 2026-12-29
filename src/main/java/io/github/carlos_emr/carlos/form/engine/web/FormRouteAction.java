@@ -21,6 +21,8 @@ package io.github.carlos_emr.carlos.form.engine.web;
 
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycle;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.OpenedForm;
@@ -33,15 +35,13 @@ import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 import java.util.List;
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 
 /**
  * What the routes for the script of a form page have in common. A request with another method is refused before anything
  * is read. Every refusal is JSON, so a script never receives an HTML page from here and a failed request is never
- * mistaken for a finished one. The class is public because Struts calls {@link #execute()} by reflection.
+ * mistaken for a finished one.
  */
-public abstract class FormRouteAction extends ActionSupport {
+public abstract class FormRouteAction extends PageSupport {
     private static final Logger LOGGER = MiscUtils.getLogger();
 
     final transient FormAudit audit;
@@ -59,10 +59,9 @@ public abstract class FormRouteAction extends ActionSupport {
     /** Sends the complete answer, or throws before the first byte. */
     abstract void answer(Call call, HttpServletResponse response) throws FormRefusal, RequestRefused, IOException;
 
-    @Override
     public final String execute() throws IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         if (writes ? !"POST".equals(request.getMethod()) : !reads(request)) {
             JsonReply.allowOnly(response, writes ? "POST" : "GET, HEAD");
             return NONE;

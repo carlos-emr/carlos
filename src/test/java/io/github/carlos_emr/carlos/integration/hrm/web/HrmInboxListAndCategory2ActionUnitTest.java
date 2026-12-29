@@ -38,6 +38,7 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReport;
@@ -55,7 +56,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.Date;
 import java.util.List;
 import java.util.Set;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -88,7 +88,7 @@ class HrmInboxListAndCategory2ActionUnitTest extends CarlosUnitTestBase {
     private OscarLogDao oscarLogDao;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<ServletActionContext> servletCtxMock;
+    private MockedStatic<CurrentRequest> servletCtxMock;
     private LoggedInInfo loggedInInfo;
 
     @BeforeEach
@@ -115,9 +115,9 @@ class HrmInboxListAndCategory2ActionUnitTest extends CarlosUnitTestBase {
         loggedInInfo.setLoggedInProvider(p);
         request.getSession(true).setAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY", loggedInInfo);
 
-        servletCtxMock = mockStatic(ServletActionContext.class);
-        servletCtxMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletCtxMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletCtxMock = mockStatic(CurrentRequest.class);
+        servletCtxMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletCtxMock.when(CurrentRequest::getResponse).thenReturn(response);
     }
 
     @AfterEach
@@ -141,7 +141,7 @@ class HrmInboxListAndCategory2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(response.getStatus()).isEqualTo(410);
 
         response = new MockHttpServletResponse();
-        servletCtxMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletCtxMock.when(CurrentRequest::getResponse).thenReturn(response);
         request.setMethod("GET");
         request.setParameter("method", "saveConfidentialityStatement");
         newAction().execute();
@@ -149,7 +149,7 @@ class HrmInboxListAndCategory2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
 
         response = new MockHttpServletResponse();
-        servletCtxMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletCtxMock.when(CurrentRequest::getResponse).thenReturn(response);
         request.setMethod("POST");
         newAction().execute();
         assertThat(response.getStatus()).isEqualTo(410);
@@ -166,7 +166,7 @@ class HrmInboxListAndCategory2ActionUnitTest extends CarlosUnitTestBase {
         // Non-integer IDs return {} without throwing NumberFormatException or mutating
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", "w", null)).thenReturn(true);
         response = new MockHttpServletResponse();
-        servletCtxMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletCtxMock.when(CurrentRequest::getResponse).thenReturn(response);
         request.setMethod("POST");
         request.setParameter("hrmDocumentId", "not-an-int");
         request.setParameter("categoryId", "abc");
@@ -182,7 +182,7 @@ class HrmInboxListAndCategory2ActionUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 500)).thenReturn(false);
 
         response = new MockHttpServletResponse();
-        servletCtxMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletCtxMock.when(CurrentRequest::getResponse).thenReturn(response);
         request.setParameter("hrmDocumentId", "77");
         request.setParameter("categoryId", "5");
         newAction().execute();
@@ -204,7 +204,7 @@ class HrmInboxListAndCategory2ActionUnitTest extends CarlosUnitTestBase {
         when(hrmCategoryDao.find(5)).thenReturn(cat);
 
         response = new MockHttpServletResponse();
-        servletCtxMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletCtxMock.when(CurrentRequest::getResponse).thenReturn(response);
         newAction().execute();
         assertThat(response.getStatus()).isEqualTo(200);
         JsonNode root = JSON.readTree(response.getContentAsString());
@@ -305,14 +305,14 @@ class HrmInboxListAndCategory2ActionUnitTest extends CarlosUnitTestBase {
 
         // Negative start -> 400
         response = new MockHttpServletResponse();
-        servletCtxMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletCtxMock.when(CurrentRequest::getResponse).thenReturn(response);
         request.setParameter("start", "-5");
         newAction().execute();
         assertThat(response.getStatus()).isEqualTo(400);
 
         // Non-numeric order column -> 400
         response = new MockHttpServletResponse();
-        servletCtxMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletCtxMock.when(CurrentRequest::getResponse).thenReturn(response);
         request.setParameter("start", "0");
         request.setParameter("order[0][column]", "bad");
         newAction().execute();
@@ -321,7 +321,7 @@ class HrmInboxListAndCategory2ActionUnitTest extends CarlosUnitTestBase {
         // Unauthenticated session -> 401
         request.getSession(false).invalidate();
         response = new MockHttpServletResponse();
-        servletCtxMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletCtxMock.when(CurrentRequest::getResponse).thenReturn(response);
         newAction().execute();
         assertThat(response.getStatus()).isEqualTo(401);
     }
@@ -435,7 +435,7 @@ class HrmInboxListAndCategory2ActionUnitTest extends CarlosUnitTestBase {
 
         // Page 2 (start=1, length=1) reaches doc4
         response = new MockHttpServletResponse();
-        servletCtxMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletCtxMock.when(CurrentRequest::getResponse).thenReturn(response);
         request.setParameter("start", "1");
         request.setParameter("draw", "6");
         newAction().execute();

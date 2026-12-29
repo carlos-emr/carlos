@@ -1,6 +1,8 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.provider.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
@@ -9,8 +11,6 @@ import org.mockito.ArgumentCaptor;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -37,7 +37,7 @@ class ProviderRxInteractionWarningLevel2ActionUnitTest extends CarlosUnitTestBas
     private final MockHttpServletRequest request = new MockHttpServletRequest();
     private final MockHttpServletResponse response = new MockHttpServletResponse();
     private final LoggedInInfo info = mock(LoggedInInfo.class);
-    private MockedStatic<ServletActionContext> context;
+    private MockedStatic<CurrentRequest> context;
     private SecurityInfoManager security;
     private UserPropertyDAO dao;
 
@@ -46,9 +46,9 @@ class ProviderRxInteractionWarningLevel2ActionUnitTest extends CarlosUnitTestBas
         security = createAndRegisterMock(SecurityInfoManager.class);
         when(info.getLoggedInProviderNo()).thenReturn(PROVIDER);
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), info);
-        context = mockStatic(ServletActionContext.class);
-        context.when(ServletActionContext::getRequest).thenReturn(request);
-        context.when(ServletActionContext::getResponse).thenReturn(response);
+        context = mockStatic(CurrentRequest.class);
+        context.when(CurrentRequest::getRequest).thenReturn(request);
+        context.when(CurrentRequest::getResponse).thenReturn(response);
         dao = createAndRegisterMock(UserPropertyDAO.class);
         when(security.hasPrivilege(info, "_pref", "w", null)).thenReturn(true);
     }
@@ -64,7 +64,7 @@ class ProviderRxInteractionWarningLevel2ActionUnitTest extends CarlosUnitTestBas
         request.setMethod(verb);
         request.addParameter("value", "4");
 
-        assertThat(new ProviderRxInteractionWarningLevel2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new ProviderRxInteractionWarningLevel2Action().execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(dao);
@@ -79,7 +79,7 @@ class ProviderRxInteractionWarningLevel2ActionUnitTest extends CarlosUnitTestBas
             request.addParameter("value", value);
         }
 
-        assertThat(new ProviderRxInteractionWarningLevel2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new ProviderRxInteractionWarningLevel2Action().execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(dao);
     }
@@ -89,7 +89,7 @@ class ProviderRxInteractionWarningLevel2ActionUnitTest extends CarlosUnitTestBas
         request.setMethod("POST");
         request.addParameter("value", "4");
 
-        assertThat(new ProviderRxInteractionWarningLevel2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new ProviderRxInteractionWarningLevel2Action().execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getContentAsString()).isEqualToIgnoringWhitespace("ok");
         ArgumentCaptor<UserProperty> saved = ArgumentCaptor.forClass(UserProperty.class);
         verify(dao).saveProp(saved.capture());

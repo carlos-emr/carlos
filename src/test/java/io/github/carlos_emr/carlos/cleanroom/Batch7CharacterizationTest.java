@@ -38,6 +38,9 @@ import static org.mockito.Mockito.when;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayHRM2Action;
@@ -64,9 +67,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.ResourceBundle;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.action.Action;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -92,8 +92,6 @@ import org.springframework.transaction.support.SimpleTransactionStatus;
 @DisplayName("Batch 7 HRM actions and display characterization")
 class Batch7CharacterizationTest extends CarlosUnitTestBase {
 
-    private static final String STRUTS_DOCUMENT_XML = "struts-document.xml";
-    private static final String STRUTS_ENCOUNTER_XML = "struts-encounter.xml";
     private static final String DISPLAY_HRM_ACTION = "hospitalReportManager/Display";
     private static final String MODIFY_HRM_ACTION = "hospitalReportManager/Modify";
     private static final String VIEW_DOC_LIST_ACTION = "hospitalReportManager/ViewDocList";
@@ -115,7 +113,7 @@ class Batch7CharacterizationTest extends CarlosUnitTestBase {
     private PlatformTransactionManager transactionManager;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private LoggedInInfo loggedInInfo;
 
     @BeforeEach
@@ -158,9 +156,9 @@ class Batch7CharacterizationTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
         request.getSession().setAttribute("user", "999998");
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
     }
 
     @AfterEach
@@ -170,16 +168,16 @@ class Batch7CharacterizationTest extends CarlosUnitTestBase {
         }
     }
 
+    private String answer(String address) throws Exception {
+        return PageRoutes.of("/" + address).call(request, response);
+    }
+
     @Test
-    void shouldDeclareExternalHrmRoutes_inStrutsConfigs() throws Exception {
-        assertThat(StrutsActionDispatchTestHarness.resolveActionClass(STRUTS_ENCOUNTER_XML, ECT_DISPLAY_HRM_ACTION))
-                .isPresent();
-        assertThat(StrutsActionDispatchTestHarness.resolveActionClass(STRUTS_DOCUMENT_XML, VIEW_DOC_LIST_ACTION))
-                .isPresent();
-        assertThat(StrutsActionDispatchTestHarness.resolveActionClass(STRUTS_DOCUMENT_XML, DISPLAY_HRM_ACTION))
-                .isPresent();
-        assertThat(StrutsActionDispatchTestHarness.resolveActionClass(STRUTS_DOCUMENT_XML, MODIFY_HRM_ACTION))
-                .isPresent();
+    void shouldDeclareExternalRoutes_forHrm() {
+        assertThat(PageRoutes.has("/" + ECT_DISPLAY_HRM_ACTION)).isTrue();
+        assertThat(PageRoutes.has("/" + VIEW_DOC_LIST_ACTION)).isTrue();
+        assertThat(PageRoutes.has("/" + DISPLAY_HRM_ACTION)).isTrue();
+        assertThat(PageRoutes.has("/" + MODIFY_HRM_ACTION)).isTrue();
     }
 
     @Test
@@ -263,9 +261,7 @@ class Batch7CharacterizationTest extends CarlosUnitTestBase {
         request.setMethod("GET");
         request.setParameter("id", "99");
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", "r", null)).thenReturn(false);
-        Action action = instantiateMappedAction(STRUTS_DOCUMENT_XML, DISPLAY_HRM_ACTION);
-
-        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> answer(DISPLAY_HRM_ACTION)).isInstanceOf(SecurityException.class);
     }
 
     @Test
@@ -274,9 +270,7 @@ class Batch7CharacterizationTest extends CarlosUnitTestBase {
         request.setParameter("id", "99");
         request.setAttribute(RequestDispatcher.INCLUDE_REQUEST_URI, "/carlos/oscarMDS/Page");
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", "r", null)).thenReturn(false);
-        Action action = instantiateMappedAction(STRUTS_DOCUMENT_XML, DISPLAY_HRM_ACTION);
-
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(answer(DISPLAY_HRM_ACTION)).isEqualTo(PageSupport.NONE);
     }
 
     @Test
@@ -288,20 +282,16 @@ class Batch7CharacterizationTest extends CarlosUnitTestBase {
         link.setDemographicNo(4242);
         when(hrmDocumentToDemographicDao.findByHrmDocumentId(99)).thenReturn(List.of(link));
         when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 4242)).thenReturn(false);
-        Action action = instantiateMappedAction(STRUTS_DOCUMENT_XML, DISPLAY_HRM_ACTION);
-
-        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> answer(DISPLAY_HRM_ACTION)).isInstanceOf(SecurityException.class);
     }
 
     @Test
     void shouldReturn405_whenModifyCalledWithGet() throws Exception {
         request.setMethod("GET");
         request.setParameter("method", "signOff");
-        Action action = instantiateMappedAction(STRUTS_DOCUMENT_XML, MODIFY_HRM_ACTION);
+        String result = answer(MODIFY_HRM_ACTION);
 
-        String result = action.execute();
-
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         verifyNoInteractions(securityInfoManager);
     }
@@ -311,9 +301,7 @@ class Batch7CharacterizationTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.setParameter("method", "signOff");
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", "w", null)).thenReturn(false);
-        Action action = instantiateMappedAction(STRUTS_DOCUMENT_XML, MODIFY_HRM_ACTION);
-
-        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> answer(MODIFY_HRM_ACTION)).isInstanceOf(SecurityException.class);
     }
 
     @Test
@@ -321,11 +309,9 @@ class Batch7CharacterizationTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.setParameter("method", "notARealOperation");
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", "w", null)).thenReturn(true);
-        Action action = instantiateMappedAction(STRUTS_DOCUMENT_XML, MODIFY_HRM_ACTION);
+        String result = answer(MODIFY_HRM_ACTION);
 
-        String result = action.execute();
-
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(response.getContentType()).startsWith("application/json");
         JsonNode body = JSON.readTree(response.getContentAsString());
@@ -344,11 +330,9 @@ class Batch7CharacterizationTest extends CarlosUnitTestBase {
         request.setParameter("method", "signOff");
         request.setParameter("reportId", "77");
         request.setParameter("signedOff", "2");
-        Action invalidFlagAction = instantiateMappedAction(STRUTS_DOCUMENT_XML, MODIFY_HRM_ACTION);
+        String invalidFlagResult = answer(MODIFY_HRM_ACTION);
 
-        String invalidFlagResult = invalidFlagAction.execute();
-
-        assertThat(invalidFlagResult).isEqualTo(ActionSupport.NONE);
+        assertThat(invalidFlagResult).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         JsonNode invalidFlagBody = JSON.readTree(response.getContentAsString());
         assertThat(invalidFlagBody.get("success").asBoolean()).isFalse();
@@ -365,14 +349,12 @@ class Batch7CharacterizationTest extends CarlosUnitTestBase {
         request.setParameter("reportId", new String[] {"77", "78"});
         request.setParameter("signedOff", "1");
         response = new MockHttpServletResponse();
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-        Action multiIdAction = instantiateMappedAction(STRUTS_DOCUMENT_XML, MODIFY_HRM_ACTION);
+        String multiIdResult = answer(MODIFY_HRM_ACTION);
 
-        String multiIdResult = multiIdAction.execute();
-
-        assertThat(multiIdResult).isEqualTo(ActionSupport.NONE);
+        assertThat(multiIdResult).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         JsonNode multiIdBody = JSON.readTree(response.getContentAsString());
         assertThat(multiIdBody.get("success").asBoolean()).isFalse();
@@ -388,11 +370,9 @@ class Batch7CharacterizationTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", "w", null)).thenReturn(true);
         when(hrmDocumentToDemographicDao.findByHrmDocumentId(77)).thenReturn(List.of());
         when(hrmDocumentDao.findForUpdate(77)).thenReturn(new HRMDocument());
-        Action action = instantiateMappedAction(STRUTS_DOCUMENT_XML, MODIFY_HRM_ACTION);
+        String result = answer(MODIFY_HRM_ACTION);
 
-        String result = action.execute();
-
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         JsonNode body = JSON.readTree(response.getContentAsString());
         assertThat(body.get("success").asBoolean()).isFalse();
         assertThat(body.get("message").asText())
@@ -409,11 +389,9 @@ class Batch7CharacterizationTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", "w", null)).thenReturn(true);
         when(hrmDocumentToDemographicDao.findByHrmDocumentId(77)).thenReturn(List.of());
         when(hrmDocumentDao.findForUpdate(77)).thenReturn(new HRMDocument());
-        Action action = instantiateMappedAction(STRUTS_DOCUMENT_XML, MODIFY_HRM_ACTION);
+        String result = answer(MODIFY_HRM_ACTION);
 
-        String result = action.execute();
-
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         JsonNode body = JSON.readTree(response.getContentAsString());
         assertThat(body.get("success").asBoolean()).isFalse();
@@ -437,11 +415,9 @@ class Batch7CharacterizationTest extends CarlosUnitTestBase {
         link.setDemographicNo(4242);
         when(hrmDocumentToDemographicDao.findByHrmDocumentId(99)).thenReturn(List.of(link));
         when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 4242)).thenReturn(false);
-        Action action = instantiateMappedAction(STRUTS_DOCUMENT_XML, MODIFY_HRM_ACTION);
+        String result = answer(MODIFY_HRM_ACTION);
 
-        String result = action.execute();
-
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(403);
         JsonNode body = JSON.readTree(response.getContentAsString());
         assertThat(body.get("success").asBoolean()).isFalse();
@@ -457,11 +433,9 @@ class Batch7CharacterizationTest extends CarlosUnitTestBase {
         request.setParameter("commentId", "501");
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", "w", null)).thenReturn(true);
         when(hrmDocumentCommentDao.find(501)).thenReturn(null);
-        Action action = instantiateMappedAction(STRUTS_DOCUMENT_XML, MODIFY_HRM_ACTION);
+        String result = answer(MODIFY_HRM_ACTION);
 
-        String result = action.execute();
-
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         JsonNode body = JSON.readTree(response.getContentAsString());
         assertThat(body.get("success").asBoolean()).isFalse();
         verify(hrmDocumentCommentDao, never()).merge(any());
@@ -478,17 +452,12 @@ class Batch7CharacterizationTest extends CarlosUnitTestBase {
         when(hrmDocumentToDemographicDao.findByHrmDocumentId(888)).thenReturn(List.of());
         when(hrmDocumentDao.find(888)).thenReturn(null);
         when(hrmDocumentDao.findForUpdate(888)).thenReturn(null);
-        Action action = instantiateMappedAction(STRUTS_DOCUMENT_XML, MODIFY_HRM_ACTION);
+        String result = answer(MODIFY_HRM_ACTION);
 
-        String result = action.execute();
-
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         JsonNode body = JSON.readTree(response.getContentAsString());
         assertThat(body.get("success").asBoolean()).isFalse();
         verify(hrmDocumentDao, never()).merge(any());
     }
 
-    private Action instantiateMappedAction(String strutsXml, String actionName) throws Exception {
-        return (Action) StrutsActionDispatchTestHarness.instantiateAction(strutsXml, actionName);
-    }
 }

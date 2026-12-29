@@ -33,19 +33,24 @@ package io.github.carlos_emr.carlos.providers.pageUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import io.github.carlos_emr.carlos.providers.data.ProviderColourUpdater;
 
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 import java.util.regex.Pattern;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Struts 2 action for updating a healthcare provider's display colour preference.
@@ -65,13 +70,14 @@ import java.util.regex.Pattern;
  *
  * @since 2001-11-01
  */
-public class ProEditColour2Action extends ActionSupport {
+@PageController
+public class ProEditColour2Action extends PageSupport {
     /** A CSS hex colour as the picker writes it ({@code #RRGGBB}), its short form, or empty to clear. */
     static final Pattern COLOUR = Pattern.compile("(?:#[0-9A-Fa-f]{3}|#[0-9A-Fa-f]{6})?");
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
 
     /**
@@ -99,6 +105,10 @@ public class ProEditColour2Action extends ActionSupport {
      * @throws Exception if colour update encounters an error
      */
     // IMPROPER_UNICODE: case-insensitive comparison of the literal HTTP method name, not user-identity folding.
+    @RequestMapping(path = "/setProviderColour", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/provider/providerColourPicker.jsp")
+    @Outcome(name = "error", view = "/WEB-INF/jsp/provider/providerColourErr.jsp")
+    @Outcome(name = "eject", view = "/WEB-INF/jsp/login/index.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE",
             justification = "case-insensitive comparison of the literal HTTP method name, not user-identity folding")
     public String execute()
@@ -147,6 +157,7 @@ public class ProEditColour2Action extends ActionSupport {
      * This property is automatically populated by Struts 2 from the
      * "colour" form parameter. Typically a hexadecimal colour code.
      */
+    @FormField
     private String colour;
 
     /**
@@ -166,7 +177,6 @@ public class ProEditColour2Action extends ActionSupport {
      *
      * @param colour String colour code to set
      */
-    @StrutsParameter
     public void setColour(String colour) {
         this.colour = colour;
     }

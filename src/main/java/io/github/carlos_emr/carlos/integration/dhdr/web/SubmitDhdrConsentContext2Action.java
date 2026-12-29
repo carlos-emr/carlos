@@ -22,6 +22,9 @@
  */
 package io.github.carlos_emr.carlos.integration.dhdr.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.integration.dhdr.assembler.DhdrConsentStepViewModelAssembler;
 import io.github.carlos_emr.carlos.integration.dhdr.command.DhdrConsentContextCommand;
 import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrAvailability;
@@ -42,8 +45,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 import java.io.IOException;
 import java.util.List;
@@ -67,7 +70,8 @@ import java.util.ResourceBundle;
  *
  * @since 2026-12-08
  */
-public class SubmitDhdrConsentContext2Action extends ActionSupport {
+@PageController
+public class SubmitDhdrConsentContext2Action extends PageSupport {
 
     private static final long serialVersionUID = 1L;
     private static final Logger LOGGER = LogManager.getLogger(SubmitDhdrConsentContext2Action.class);
@@ -101,10 +105,10 @@ public class SubmitDhdrConsentContext2Action extends ActionSupport {
         this.assembler = assembler;
     }
 
-    @Override
+    @RequestMapping(path = "/dhdr/consentContext", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         RxRequestedPatientAccess.require(securityInfoManager, loggedInInfo, request, "_rx", "r");
         if (!"POST".equals(request.getMethod())) {

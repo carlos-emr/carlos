@@ -38,6 +38,9 @@ import java.util.List;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
@@ -57,9 +60,8 @@ import io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext;
 import io.github.carlos_emr.carlos.log.LogAction;
 
 import org.openpdf.text.DocumentException;
-
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
@@ -80,9 +82,10 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * @see io.github.carlos_emr.carlos.casemgmt.service.CaseManagementPrintPdf
  * @since 2011-08-16
  */
-public class EChartPrint2Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+@PageController
+public class EChartPrint2Action extends PageSupport {
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
 
     CaseManagementNoteDAO caseManagementNoteDao = (CaseManagementNoteDAO) SpringUtils.getBean(CaseManagementNoteDAO.class);
@@ -100,6 +103,7 @@ public class EChartPrint2Action extends ActionSupport {
      * @return String always {@code null} (response written directly to output stream)
      * @throws Exception if PDF generation fails
      */
+    @RequestMapping(path = "/OscarChartPrint", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws Exception {
         // Default action is to print
         return print();

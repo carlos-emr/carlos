@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.eform.actions;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
 import io.github.carlos_emr.carlos.eform.EFormLoader;
 import io.github.carlos_emr.carlos.eform.EFormUtil;
@@ -34,7 +36,6 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import jakarta.servlet.http.HttpSession;
 
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.*;
 import org.mockito.*;
 import jakarta.servlet.http.HttpServletRequest;
@@ -66,7 +67,7 @@ import static org.mockito.Mockito.*;
 @Tag("security")
 class AddEForm2ActionExecuteEformLinkTest extends CarlosUnitTestBase {
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private MockedStatic<EFormUtil> eFormUtilMock;
     private MockedStatic<EFormLoader> eFormLoaderMock;
@@ -102,9 +103,9 @@ class AddEForm2ActionExecuteEformLinkTest extends CarlosUnitTestBase {
         registerMock(EmailManager.class, mockEmailManager);
 
         // Mock static contexts
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(mockResponse);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -402,7 +403,7 @@ class AddEForm2ActionExecuteEformLinkTest extends CarlosUnitTestBase {
         doThrow(new IllegalArgumentException("ambiguous lab source"))
                 .when(mockDocumentAttachmentManager).attachToEForm(any(),
                         eq(io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType.LAB), any(), any(), any(), any());
-        assertThat(new AddEForm2Action().execute()).isEqualTo(org.apache.struts2.ActionSupport.ERROR);
+        assertThat(new AddEForm2Action().execute()).isEqualTo(PageSupport.ERROR);
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         var transactions = io.github.carlos_emr.carlos.utility.SpringUtils.getBean(org.springframework.transaction.PlatformTransactionManager.class);
         verify(transactions, atLeastOnce()).rollback(any());
@@ -420,7 +421,7 @@ class AddEForm2ActionExecuteEformLinkTest extends CarlosUnitTestBase {
                 .when(mockDocumentAttachmentManager).attachToEForm(any(),
                         eq(io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType.DOC), any(), any(), any(), any());
 
-        assertThat(new AddEForm2Action().execute()).isEqualTo(org.apache.struts2.ActionSupport.ERROR);
+        assertThat(new AddEForm2Action().execute()).isEqualTo(PageSupport.ERROR);
 
         assertThat(mockResponse.getStatus()).isEqualTo(403);
         var transactions = SpringUtils.getBean(org.springframework.transaction.PlatformTransactionManager.class);

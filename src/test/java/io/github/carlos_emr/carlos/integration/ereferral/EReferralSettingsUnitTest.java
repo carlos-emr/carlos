@@ -4,6 +4,8 @@
  */
 package io.github.carlos_emr.carlos.integration.ereferral;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
@@ -64,9 +66,6 @@ import java.util.Properties;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import javax.crypto.spec.SecretKeySpec;
-import org.apache.struts2.ActionContext;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -609,7 +608,7 @@ class EReferralSettingsUnitTest {
                 new EReferralPartnerCredentialService(vaultDao, envelope, clock)), "GET", "/admin/ereferral/viewSettings");
     }
 
-    private String run(ActionSupport action, String method, String path, String... parameter) throws Exception {
+    private String run(PageSupport action, String method, String path, String... parameter) throws Exception {
         request = new MockHttpServletRequest(method, path);
         if (parameter.length == 2) {
             request.setParameter(parameter[0], parameter[1]);
@@ -618,13 +617,13 @@ class EReferralSettingsUnitTest {
         LoggedInInfo administrator = new LoggedInInfo();
         administrator.setLoggedInProvider(new Provider("999998"));
         request.getSession(true).setAttribute(administrator.LOGGED_IN_INFO_KEY, administrator);
-        ActionContext.of().bind();
+        PageRequests.clear();
         try {
-            ServletActionContext.setRequest(request);
-            ServletActionContext.setResponse(response);
-            return action.execute();
+            PageRequests.request(request);
+            PageRequests.response(response);
+            return PageRequests.call(action, "execute");
         } finally {
-            ActionContext.clear();
+            PageRequests.clear();
         }
     }
 

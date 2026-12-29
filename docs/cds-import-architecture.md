@@ -6,7 +6,7 @@ This document maps the import implementation to CARLOS's [Ontario billing archit
 
 ```mermaid
 flowchart TD
-    Browser[Authenticated browser] --> Actions[Prototype Struts actions]
+    Browser[Authenticated browser] --> Actions[Page classes, one object per request]
     Command[Verified carlos-ctl command] --> Cli[CLI adapter and delegated actor]
     Actions --> Application[Submission and import application services]
     Cli --> Application

@@ -33,6 +33,7 @@ import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManagerImpl;
 import io.github.carlos_emr.carlos.PMmodule.utility.ProgramAccessCache;
 import io.github.carlos_emr.carlos.PMmodule.utility.RoleCache;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
 import io.github.carlos_emr.carlos.casemgmt.dao.RoleProgramAccessDAO;
@@ -50,7 +51,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -85,7 +85,7 @@ class RxWriteToEncounterFacilityPolicyUnitTest extends CarlosUnitTestBase {
     private MockedStatic<RoleCache> roles;
     private MockedStatic<ProgramAccessCache> access;
     private MockedStatic<CarlosProperties> properties;
-    private MockedStatic<ServletActionContext> servlet;
+    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> loggedIn;
 
     @BeforeEach
@@ -162,9 +162,9 @@ class RxWriteToEncounterFacilityPolicyUnitTest extends CarlosUnitTestBase {
         original.setUpdate_date(new Date(0));
         when(noteDao.getUnsignedRawNoteInfoMapByDemographic(PATIENT)).thenReturn(List.of(rawNote()));
         when(noteDao.getNote(77L)).thenReturn(original);
-        servlet = mockStatic(ServletActionContext.class);
-        servlet.when(ServletActionContext::getRequest).thenReturn(request);
-        servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        servlet = mockStatic(CurrentRequest.class);
+        servlet.when(CurrentRequest::getRequest).thenReturn(request);
+        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         loggedIn = mockStatic(LoggedInInfo.class);
         loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(login);
     }

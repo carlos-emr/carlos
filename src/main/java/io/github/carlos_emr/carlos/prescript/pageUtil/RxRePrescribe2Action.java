@@ -30,6 +30,11 @@
 
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsMedicationCompatibilityException;
 import io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter.ConflictingInstructionsException;
@@ -46,6 +51,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.model.DigitalSignature;
 import io.github.carlos_emr.carlos.commn.model.Drug;
@@ -64,20 +71,48 @@ import io.github.carlos_emr.carlos.prescript.data.UniqueMedicationList;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData.Prescription;
 import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
-public final class RxRePrescribe2Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+@PageController
+public final class RxRePrescribe2Action extends PageSupport {
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private static final String PRIVILEGE_READ = "r";
     private static final String PRIVILEGE_WRITE = "w";
 
     private static final Logger logger = MiscUtils.getLogger();
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+
+    @RequestMapping(path = "/carlosrx/rePrescribe", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/carlosrx/SearchDrug.jsp")
+    @Outcome(name = "reprint", view = "/WEB-INF/jsp/carlosrx/ViewScript2.jsp")
+    public String rePrescribe() throws IOException {
+        return execute();
+    }
+
+    @RequestMapping(path = "/carlosrx/rePrescribe2", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/carlosrx/SearchDrug.jsp")
+    @Outcome(name = "repcbLongTerm", view = "/WEB-INF/jsp/carlosrx/prescribe.jsp")
+    @Outcome(name = "represcribe", view = "/WEB-INF/jsp/carlosrx/prescribe.jsp")
+    public String rePrescribe2() throws IOException {
+        return execute();
+    }
+
+    @RequestMapping(path = "/rx/rePrescribe", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/rx/SearchDrug3.jsp")
+    @Outcome(name = "reprint", view = "/WEB-INF/jsp/rx/ViewScript2.jsp")
+    public String rxRePrescribe() throws IOException {
+        return execute();
+    }
+
+    @RequestMapping(path = "/rx/rePrescribe2", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/rx/SearchDrug3.jsp")
+    @Outcome(name = "repcbLongTerm", view = "/WEB-INF/jsp/rx/prescribe.jsp")
+    @Outcome(name = "represcribe", view = "/WEB-INF/jsp/rx/prescribe.jsp")
+    public String rxRePrescribe2() throws IOException {
+        return execute();
+    }
 
     /**
      * Dispatches on {@code method}: reprints update the named patient's print audit trail, while
@@ -382,6 +417,8 @@ public final class RxRePrescribe2Action extends ActionSupport {
  * - digitalSignatureId: Integer ID of the digital signature (optional, can be null)
  * - scriptId: String ID of the prescription script (required)
  */
+@RequestMapping(path = {"/carlosrx/saveDigitalSignature", "/rx/saveDigitalSignature"},
+        method = {RequestMethod.GET, RequestMethod.POST})
 public String saveDigitalSignature() throws IOException {
     if (!"POST".equals(request.getMethod())) {
         response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -507,6 +544,18 @@ public String saveDigitalSignature() throws IOException {
     response.setHeader("X-Carlos-Signature-Write", "written");
     return NONE;
 }
+
+    @RequestMapping(path = "/carlosrx/prescribing", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/carlosrx/SearchDrug.jsp")
+    public String prescribing() throws IOException {
+        return viewPrescribing();
+    }
+
+    @RequestMapping(path = "/rx/prescribing", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/rx/SearchDrug3.jsp")
+    public String rxPrescribing() throws IOException {
+        return viewPrescribing();
+    }
 
     /** Render the authorised patient's prescribing workspace without replacing its draft. */
     public String viewPrescribing() throws IOException {
@@ -1014,13 +1063,13 @@ public String saveDigitalSignature() throws IOException {
         }
     }
 
+    @FormField
     private String drugList = null;
 
     public String getDrugList() {
         return this.drugList;
     }
 
-    @StrutsParameter
     public void setDrugList(String RHS) {
         this.drugList = RHS;
     }

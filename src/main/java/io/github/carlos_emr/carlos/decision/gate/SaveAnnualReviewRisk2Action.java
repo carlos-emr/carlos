@@ -10,11 +10,17 @@
 package io.github.carlos_emr.carlos.decision.gate;
 
 import java.io.IOException;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 import io.github.carlos_emr.carlos.decision.AnnualReviewConfig;
 
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
 /** POST endpoint for the shared annual review risk document. */
+@PageController
 public final class SaveAnnualReviewRisk2Action extends AnnualReviewEditor2Action {
     /** Creates a save action with the shared privilege service. */
     public SaveAnnualReviewRisk2Action(SecurityInfoManager security) {
@@ -22,6 +28,10 @@ public final class SaveAnnualReviewRisk2Action extends AnnualReviewEditor2Action
     }
 
     /** Accepts an authorized POST for the annual review risk document. */
+    @RequestMapping(path = "/decision/annualreview/SaveAnnualReviewRisk",
+            method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(redirect = "/decision/annualreview/riskedit")
+    @Outcome(name = "input", view = "/WEB-INF/jsp/decision/annualreview/riskedit.jsp")
     @Override
     public String execute() throws IOException {
         return save(AnnualReviewConfig.RISK);

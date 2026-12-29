@@ -50,11 +50,15 @@ import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import org.openpdf.text.DocumentException;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.EChartDao;
 import io.github.carlos_emr.carlos.commn.model.CdsLegacyProjectionException;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -109,7 +113,8 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  * @see MsgPdfAttachmentResolver
  * @see MsgSessionBean
  */
-public class MsgAttachPDF2Action extends ActionSupport {
+@PageController
+public class MsgAttachPDF2Action extends PageSupport {
 
     /** Renders an application route inside the current request and returns its HTML. */
     @FunctionalInterface
@@ -157,8 +162,8 @@ public class MsgAttachPDF2Action extends ActionSupport {
     static final String PDFS_TOO_LARGE = "The chosen chart documents are too large to send in one message."
             + " Attach fewer of them to each message.";
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private final SecurityInfoManager securityInfoManager;
     private final DemographicManager demographicManager;
@@ -209,7 +214,8 @@ public class MsgAttachPDF2Action extends ActionSupport {
      * @throws SecurityException if the user lacks {@code _msg} write, access to the patient, or
      *         read on an item's security object
      */
-    @Override
+    @RequestMapping(path = "/messenger/Doc2PDF", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/messenger/selfCloseAndRefreshOpener.jsp")
     public String execute() throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_msg", "w", null)) {
@@ -620,9 +626,12 @@ public class MsgAttachPDF2Action extends ActionSupport {
     }
 
     private String demographicNoParam;
+    @FormField
     private String attachmentKey;
     private String[] items;
+    @FormField
     private String previewItem;
+    @FormField
     private boolean isPreview = false;
 
     public String getDemographic_no() {
@@ -630,8 +639,7 @@ public class MsgAttachPDF2Action extends ActionSupport {
     }
 
     /** @param demographicNo the patient whose chart items are rendered */
-    @StrutsParameter
-    public void setDemographic_no(String demographicNo) {
+    public void setDemographic_no(@FormField String demographicNo) {
         this.demographicNoParam = demographicNo;
     }
 
@@ -640,7 +648,6 @@ public class MsgAttachPDF2Action extends ActionSupport {
     }
 
     /** @param attachmentKey the key of the compose window the PDFs are attached to */
-    @StrutsParameter
     public void setAttachmentKey(String attachmentKey) {
         this.attachmentKey = attachmentKey;
     }
@@ -650,8 +657,7 @@ public class MsgAttachPDF2Action extends ActionSupport {
     }
 
     /** @param items keys of the ticked items ({@link Item#key()}) to attach */
-    @StrutsParameter
-    public void setItem(String[] items) {
+    public void setItem(@FormField String[] items) {
         this.items = items == null ? null : items.clone();
     }
 
@@ -660,7 +666,6 @@ public class MsgAttachPDF2Action extends ActionSupport {
     }
 
     /** @param previewItem key of the single item to preview */
-    @StrutsParameter
     public void setPreviewItem(String previewItem) {
         this.previewItem = previewItem;
     }
@@ -670,7 +675,6 @@ public class MsgAttachPDF2Action extends ActionSupport {
     }
 
     /** @param preview {@code true} to stream one item back instead of attaching */
-    @StrutsParameter
     public void setIsPreview(boolean preview) {
         isPreview = preview;
     }

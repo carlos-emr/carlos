@@ -13,7 +13,7 @@ This page is the agreement between the parts of the engine. Java lives in `io.gi
 | `operation` | Facts, reads, lookups, writes, links |
 | `report` | PDF overlay, document sheets, plots |
 | `history`, `availability` | One history service for every caller, handler states, administration report |
-| `web` | Struts actions, page assembler, commands |
+| `web` | Page classes, page assembler, commands |
 
 No class, resource, test fixture name in production code, or setting may contain a form identity. `FormEngineArchitectureUnitTest` checks this against the installed qualification packages.
 
@@ -304,7 +304,7 @@ A record whose package is missing is listed with a warning. Its answers cannot b
 
 ## HTTP
 
-All routes are extensionless Struts actions in `struts-form.xml`. Reads need `_form` r and `_demographic` r for the patient, saves `_form` w, plus the package's own restrictions. A package with another [`right`](README.md) has that one in the place of `_form`.
+All routes are extensionless page addresses, declared on the classes of `form/engine/web`. Reads need `_form` r and `_demographic` r for the patient, saves `_form` w, plus the package's own restrictions. A package with another [`right`](README.md) has that one in the place of `_form`.
 
 | Route | Method | Purpose |
 |---|---|---|

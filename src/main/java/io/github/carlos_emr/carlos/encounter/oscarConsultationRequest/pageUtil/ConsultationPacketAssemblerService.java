@@ -24,6 +24,7 @@
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
 import io.github.carlos_emr.carlos.commn.model.ConsultationRequest;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
@@ -71,7 +72,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ActionSupport;
 import org.openpdf.text.DocumentException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -248,7 +248,7 @@ public class ConsultationPacketAssemblerService {
 
             if (response.isCommitted()) {
                 logger.warn("Consultation print response was already committed before PDF streaming");
-                return ActionSupport.NONE;
+                return PageSupport.NONE;
             }
 
             response.setContentType("application/pdf");
@@ -257,21 +257,21 @@ public class ConsultationPacketAssemblerService {
             OutputStream out = response.getOutputStream();
             combinedPdf.writeTo(out);
             out.flush();
-            return ActionSupport.NONE;
+            return PageSupport.NONE;
         } catch (SecurityException se) {
             throw se;
         } catch (IOException | PDFGenerationException | RuntimeException e) {
             logger.error("Consultation print packet assembly failed ({})", e.getClass().getSimpleName());
             if (response.isCommitted()) {
                 logger.error("Cannot forward to consultation print error page because response is already committed");
-                return ActionSupport.NONE;
+                return PageSupport.NONE;
             }
             request.setAttribute("printError", Boolean.TRUE);
             String unsupportedImage = UnsupportedImageFormatException.describe(e, request);
             if (unsupportedImage != null) {
                 request.setAttribute("errorMessage", unsupportedImage);
             }
-            return ActionSupport.ERROR;
+            return PageSupport.ERROR;
         } finally {
             closeStreamsSafely(openedStreams);
             cleanupTempFilesSafely(tempFilesToDelete);
@@ -314,10 +314,10 @@ public class ConsultationPacketAssemblerService {
         logger.warn("{}", logMessage);
         if (response.isCommitted()) {
             logger.error("Consultation print response already committed during validation failure");
-            return ActionSupport.NONE;
+            return PageSupport.NONE;
         }
         request.setAttribute("printError", Boolean.TRUE);
-        return ActionSupport.ERROR;
+        return PageSupport.ERROR;
     }
 
     private <T> List<T> retainOwnedWithAuditCount(

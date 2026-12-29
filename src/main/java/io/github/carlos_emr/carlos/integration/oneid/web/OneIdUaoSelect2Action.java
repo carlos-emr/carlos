@@ -22,7 +22,9 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
-import io.github.carlos_emr.carlos.PMmodule.web.utils.UserRoleUtils;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdPrivileges;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdRegistrationProfile;
@@ -43,11 +45,13 @@ import io.github.carlos_emr.carlos.utility.SafeEncode;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * {@code GET|POST /oneId/uaoSelect} — Read-only {@code GET} UAO picker and CSRF-protected
@@ -72,6 +76,7 @@ import java.util.Optional;
  *
  * @since 2026-12-05
  */
+@PageController
 public final class OneIdUaoSelect2Action extends OneIdActionSupport {
 
     private static final long serialVersionUID = 1L;
@@ -86,6 +91,7 @@ public final class OneIdUaoSelect2Action extends OneIdActionSupport {
     private final transient OneIdAuthorizationFlowService authFlowService;
     private final transient PrimarySessionCompletionService completionService;
 
+    @FormField
     private String selectedUaoUpi;
 
     /**
@@ -116,12 +122,12 @@ public final class OneIdUaoSelect2Action extends OneIdActionSupport {
         this.completionService = completionService;
     }
 
-    @StrutsParameter
     public void setSelectedUaoUpi(String selectedUaoUpi) {
         this.selectedUaoUpi = selectedUaoUpi;
     }
 
-    @Override
+    @RequestMapping(path = "/oneId/uaoSelect", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/provider/oneIdUaoSelect.jsp")
     public String execute() throws Exception {
         HttpServletRequest req = request();
         HttpServletResponse resp = response();
@@ -266,9 +272,6 @@ public final class OneIdUaoSelect2Action extends OneIdActionSupport {
                 return NONE;
             }
             if (outcome.status() == OneIdDirectLoginService.OutcomeStatus.COMPLETED) {
-                if (UserRoleUtils.hasRole(req, "Patient Intake")) {
-                    return "patientIntake";
-                }
                 PrimarySessionCompletionOutcome done = outcome.sessionOutcome();
                 String where = done != null && done.getLandingTarget() != null ? done.getLandingTarget() : "provider";
                 if ("provider".equals(where)) {

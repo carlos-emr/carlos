@@ -4,6 +4,7 @@ package io.github.carlos_emr.carlos.dashboard.admin;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import jakarta.servlet.http.HttpServletResponse;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.managers.DashboardManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.data.ConfiguredReportQuery;
@@ -32,7 +33,7 @@ class ExportResults2ActionUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(user, "_demographic", SecurityInfoManager.READ, null)).thenReturn(true);
         when(dashboard.exportDrilldownQueryResultsToCSV(user, 4174)).thenReturn(csv);
         ExportResults2Action action;
-        try (var servlet = mockStatic(org.apache.struts2.ServletActionContext.class)) {
+        try (var servlet = mockStatic(CurrentRequest.class)) {
             action = new ExportResults2Action();
         }
         var request = new MockHttpServletRequest();

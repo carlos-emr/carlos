@@ -32,6 +32,10 @@ package io.github.carlos_emr.carlos.commn.web;
 
 import org.apache.logging.log4j.Logger;
 import org.apache.commons.lang3.StringUtils;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
 import io.github.carlos_emr.carlos.utility.xml.tree.XmlFormat;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetCustomizationDao;
@@ -56,10 +60,10 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.Recommendati
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.TargetColour;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.TargetCondition;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import java.util.*;
 import java.util.Optional;
 import jakarta.servlet.http.HttpServletRequest;
@@ -69,9 +73,10 @@ import org.owasp.encoder.Encode;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 
-public class FlowSheetCustom2Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+@PageController
+public class FlowSheetCustom2Action extends PageSupport {
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private static final Logger logger = MiscUtils.getLogger();
 
@@ -257,6 +262,13 @@ public class FlowSheetCustom2Action extends ActionSupport {
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @RequestMapping(path = "/encounter/oscarMeasurements/adminFlowsheet/FlowSheetCustomAction",
+            method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/encounter/oscarMeasurements/adminFlowsheet/EditFlowsheet.jsp")
+    @Outcome(name = "error",
+            view = "/WEB-INF/jsp/encounter/oscarMeasurements/adminFlowsheet/EditFlowsheet.jsp", onFailure = true)
+    @Outcome(name = "newflowsheet", view = "/WEB-INF/jsp/encounter/oscarMeasurements/adminFlowsheet/NewFlowsheet.jsp")
+    @Outcome(name = "submissionRefused", view = "/WEB-INF/jsp/common/formSubmissionRefused.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public String execute() throws Exception {
         if (!"POST".equalsIgnoreCase(request.getMethod())) {

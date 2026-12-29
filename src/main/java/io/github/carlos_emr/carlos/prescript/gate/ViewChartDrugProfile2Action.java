@@ -14,12 +14,16 @@ package io.github.carlos_emr.carlos.prescript.gate;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * View gate for {@code rx/chartDrugProfile.jsp} (formerly reachable at
@@ -29,7 +33,8 @@ import org.apache.struts2.ServletActionContext;
  *
  * @since 2026-04-13
  */
-public final class ViewChartDrugProfile2Action extends ActionSupport {
+@PageController
+public final class ViewChartDrugProfile2Action extends PageSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
 
@@ -49,9 +54,20 @@ public final class ViewChartDrugProfile2Action extends ActionSupport {
         this.securityInfoManager = securityInfoManager;
     }
 
-    @Override
+    @RequestMapping(path = "/carlosrx/ViewChartDrugProfile", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/carlosrx/chartDrugProfile.jsp")
+    public String viewChartDrugProfile() throws Exception {
+        return execute();
+    }
+
+    @RequestMapping(path = "/rx/ViewChartDrugProfile", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/rx/chartDrugProfile.jsp")
+    public String rxViewChartDrugProfile() throws Exception {
+        return execute();
+    }
+
     public String execute() throws Exception {
-        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletRequest request = CurrentRequest.getRequest();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "r", null)) {

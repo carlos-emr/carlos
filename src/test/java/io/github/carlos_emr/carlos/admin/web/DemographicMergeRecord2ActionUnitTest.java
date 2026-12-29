@@ -2,13 +2,13 @@
 package io.github.carlos_emr.carlos.admin.web;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.demographic.data.DemographicMergeSearch;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Tag;
@@ -42,10 +42,10 @@ class DemographicMergeRecord2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     private String execute() throws Exception {
-        try (var servlet = mockStatic(ServletActionContext.class);
+        try (var servlet = mockStatic(CurrentRequest.class);
              var loggedIn = mockStatic(LoggedInInfo.class); var config = mockStatic(CarlosProperties.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(info);
             config.when(CarlosProperties::getInstance).thenReturn(properties);
             return new DemographicMergeRecord2Action().execute();
@@ -54,7 +54,7 @@ class DemographicMergeRecord2ActionUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldKeepInitialViewEmpty_withoutSearchParameters() throws Exception {
-        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute()).isEqualTo(PageSupport.SUCCESS);
         verifyNoInteractions(dao);
         assertThat(request.getAttribute("mergeSearchResults")).isEqualTo(List.of());
     }
@@ -73,7 +73,7 @@ class DemographicMergeRecord2ActionUnitTest extends CarlosUnitTestBase {
     void shouldReturnBadRequest_forUnsupportedSearchOptions(String name, String value) throws Exception {
         request.setParameter("keyword", "synthetic");
         request.setParameter(name, value);
-        assertThat(execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(response.getErrorMessage()).doesNotContain("synthetic", value);
         verifyNoInteractions(dao);
@@ -82,7 +82,7 @@ class DemographicMergeRecord2ActionUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldSearchAllClinicPatients_afterCaisiDomainRestrictionRetired() throws Exception {
         request.setParameter("keyword", "synthetic");
-        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute()).isEqualTo(PageSupport.SUCCESS);
         verify(dao).searchForMerge(new DemographicMergeSearch("search_name", "synthetic", "last_name", 0, 10, false),
                 "999998", true);
     }

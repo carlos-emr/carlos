@@ -41,6 +41,9 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.service.PdfRecordPrinter;
 import io.github.carlos_emr.carlos.managers.BillingONManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -56,11 +59,13 @@ import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 /**
  * @author mweston4
  */
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 
-public class BillingInvoice2Action extends ActionSupport {
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
+@PageController
+public class BillingInvoice2Action extends PageSupport {
     /**
      * Most invoices one list print renders (#7154 F6). Each one is rendered, staged in
      * {@code INVOICE_DIR} and merged in memory, so an unbounded selection could tie the server up
@@ -68,11 +73,12 @@ public class BillingInvoice2Action extends ActionSupport {
      */
     public static final int MAX_INVOICES_PER_LIST_PRINT = 100;
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
+    @RequestMapping(path = "/BillingInvoice", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws Exception {
         String method = request.getParameter("method");
         if ("getPrintPDF".equals(method)) {

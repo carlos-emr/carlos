@@ -18,6 +18,8 @@ import java.util.TreeMap;
 
 import io.github.carlos_emr.carlos.app.mvc.InvalidPageException;
 
+import org.springframework.core.BridgeMethodResolver;
+
 /**
  * The closed list of request parameters one controller class takes, read from its
  * {@link FormField} marks.
@@ -100,7 +102,7 @@ public final class FormShape {
                 || !FormValues.supports(setter.getParameterTypes()[0])) {
             throw mistake(setter.getName(), "is not a public setter for text, a yes/no value or a number");
         }
-        addPlain(setter);
+        addPlain(callable(setter));
     }
 
     /** One value of the controller itself. The first letter of the name may have either case. */
@@ -120,13 +122,10 @@ public final class FormShape {
         if (!type.getName().startsWith(OWN_CODE) || type.isInterface() || type.isEnum() || type.isArray()) {
             throw mistake(root, "a request cannot fill in a " + type.getSimpleName());
         }
-        if (setters.isEmpty() && !Modifier.isFinal(field.getModifiers())) {
-            throw mistake(root, "needs a public setter, or to be final and never null");
-        }
         Holder holder = new Holder(getter(root), setters.isEmpty() ? null : setters.get(0), constructor(root, type));
         for (Method setter : type.getMethods()) {
             if (setter.getName().startsWith("set") && setter.getName().length() > "set".length()
-                    && setter.getParameterCount() == 1 && !setter.isBridge()
+                    && setter.getParameterCount() == 1 && isWritten(setter)
                     && !Modifier.isStatic(setter.getModifiers())
                     && FormValues.supports(setter.getParameterTypes()[0])) {
                 add(root + "." + lowerFirst(setter.getName().substring("set".length())), new Slot(holder, setter));
@@ -146,12 +145,22 @@ public final class FormShape {
 
     private Method getter(String property) {
         for (Method method : controller.getMethods()) {
-            if (method.getParameterCount() == 0 && !method.isBridge()
+            if (method.getParameterCount() == 0 && isWritten(method)
                     && method.getName().equalsIgnoreCase("get" + property)) {
                 return method;
             }
         }
         throw mistake(property, "needs a public getter");
+    }
+
+    /**
+     * Whether somebody wrote this method. The compiler repeats the public methods of a package-private
+     * base class in each public subclass; such a copy counts, because it is the only one that can be
+     * called from here. A copy with another type, made for a generic base class, does not count.
+     */
+    private static boolean isWritten(Method method) {
+        return !method.isBridge() || BridgeMethodResolver.isVisibilityBridgeMethodPair(method,
+                BridgeMethodResolver.findBridgedMethod(method));
     }
 
     private Constructor<?> constructor(String property, Class<?> type) {
@@ -163,12 +172,21 @@ public final class FormShape {
         }
     }
 
+    /** The version of a public method that can be called although its class is package-private. */
+    private Method callable(Method method) {
+        try {
+            return controller.getMethod(method.getName(), method.getParameterTypes());
+        } catch (NoSuchMethodException impossible) {
+            throw new IllegalStateException(impossible);
+        }
+    }
+
     private static List<Method> setters(Class<?> type, String property) {
         String expected = "set" + property;
         List<Method> setters = new ArrayList<>();
         for (Method method : type.getMethods()) {
             // Only the first letter of the property may differ: setGn and setGN are two properties.
-            if (method.getParameterCount() == 1 && !method.isBridge() && method.getName().startsWith("set")
+            if (method.getParameterCount() == 1 && isWritten(method) && method.getName().startsWith("set")
                     && method.getName().length() == expected.length()
                     && lowerFirst(method.getName().substring("set".length())).equals(lowerFirst(property))) {
                 setters.add(method);
@@ -206,15 +224,18 @@ public final class FormShape {
      * A field that holds a form object.
      *
      * @param getter      reads the form object
-     * @param setter      stores a new form object; {@code null} if the controller always has one
+     * @param setter      stores a new form object; {@code null} if the controller starts with one
      * @param constructor creates a new form object
      */
     record Holder(Method getter, Method setter, Constructor<?> constructor) {
 
         Object formObject(Object controller) throws IllegalAccessException, InvocationTargetException {
             Object existing = getter.invoke(controller);
-            if (existing != null || setter == null) {
+            if (existing != null) {
                 return existing;
+            }
+            if (setter == null) {
+                throw new IllegalStateException(getter + " gave no form object, and there is no setter for a new one");
             }
             try {
                 Object created = constructor.newInstance();

@@ -12,6 +12,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { after, before, test } = require('node:test');
 const { launchTestChromium } = require('./lib/test-chromium');
+const { pageRoute } = require('./lib/page-routes');
 
 const web = path.join(__dirname, '../src/main/webapp');
 const scripts = {
@@ -404,6 +405,5 @@ test('the addressee search says so when the user may not search for consultants'
 });
 
 test('the addressee search asks for a route that exists', () => {
-  const routes = fs.readFileSync(path.join(web, 'WEB-INF/classes/struts-eform.xml'), 'utf8');
-  assert.match(routes, /<action name="eform\/searchLetterAddressee" class="[\w.]+\.LetterAddresseeSearch2Action"\/>/);
+  assert.match(pageRoute('/eform/searchLetterAddressee').controller, /\.LetterAddresseeSearch2Action$/);
 });

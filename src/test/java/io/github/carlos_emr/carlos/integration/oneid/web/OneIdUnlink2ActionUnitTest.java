@@ -23,13 +23,13 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLogoutService;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLogoutService.UnlinkOutcome;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -121,7 +121,7 @@ class OneIdUnlink2ActionUnitTest {
 
             String result = action(scenario).execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             verify(scenario.securityInfoManager).hasPrivilege(scenario.loggedInInfo, USE, "r", null);
             verify(scenario.securityInfoManager, never()).hasPrivilege(any(LoggedInInfo.class), anyString(), eq("w"), isNull());
         }
@@ -137,7 +137,7 @@ class OneIdUnlink2ActionUnitTest {
 
             String result = action(scenario).execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             assertThat(scenario.response.getHeader("Allow")).isEqualTo("POST");
             assertThat(scenario.response.getHeader("Cache-Control")).contains("no-store");
@@ -171,7 +171,7 @@ class OneIdUnlink2ActionUnitTest {
             String result = new OneIdUnlink2Action(OneIdActionScenario.notOntario(), scenario.securityInfoManager, logoutService)
                     .execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
             assertThat(scenario.response.getHeader("Cache-Control")).contains("no-store");
             verifyNoInteractions(logoutService);
@@ -253,7 +253,7 @@ class OneIdUnlink2ActionUnitTest {
 
             String result = action(scenario).execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_SEE_OTHER);
             assertThat(scenario.response.getHeader("Location")).isEqualTo("/carlos/provider/oneIdAccount?unlinked=1");
         }

@@ -4,14 +4,14 @@ package io.github.carlos_emr.carlos.commn.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
 import io.github.carlos_emr.carlos.commn.dao.QueryPage;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import java.util.List;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -67,9 +67,9 @@ class BillingreferralEdit2ActionUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.setParameter("id", id);
         request.setParameter("checked", "true");
-        try (var servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        try (var servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             new BillingreferralEdit2Action().modifyBatch();
         }
         assertThat(response.getStatus()).isEqualTo("7".equals(id) ? 404 : 400);
@@ -86,7 +86,7 @@ class BillingreferralEdit2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("clear", "true");
         var response = new MockHttpServletResponse();
 
-        assertThat(modifyLabels(request, response)).isEqualTo(ActionSupport.NONE);
+        assertThat(modifyLabels(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         assertThat(request.getSession(false)).isNull();
@@ -135,9 +135,9 @@ class BillingreferralEdit2ActionUnitTest extends CarlosUnitTestBase {
 
     private String modifyLabels(MockHttpServletRequest request, MockHttpServletResponse response)
             throws java.io.IOException {
-        try (var servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        try (var servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             return new BillingreferralEdit2Action().modifyBatch();
         }
     }
@@ -158,9 +158,9 @@ class BillingreferralEdit2ActionUnitTest extends CarlosUnitTestBase {
             request.setParameter("id", id);
             request.setParameter("checked", Boolean.toString(checked));
         }
-        try (var servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        try (var servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             new BillingreferralEdit2Action().modifyBatch();
         }
         assertThat(response.getStatus()).isEqualTo(status);
@@ -184,9 +184,9 @@ class BillingreferralEdit2ActionUnitTest extends CarlosUnitTestBase {
                 .thenReturn(new QueryPage<>(List.of(), 0, 0, 15));
         var request = new MockHttpServletRequest();
         request.addParameter("nameQuery", input);
-        try (var servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+        try (var servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
             assertThat(new BillingreferralEdit2Action().advancedSearch()).isEqualTo("list");
         }
         verify(dao).findDirectoryPage(expected, null, null, null, null, true, 0);
@@ -201,9 +201,9 @@ class BillingreferralEdit2ActionUnitTest extends CarlosUnitTestBase {
                 .thenReturn(new QueryPage<>(List.of(), 0, 0, 15));
         var request = new MockHttpServletRequest();
         request.addParameter("nameQuery", input);
-        try (var servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+        try (var servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
             assertThat(new BillingreferralEdit2Action().advancedSearch()).isEqualTo("list");
         }
         verify(dao).findDirectoryPage(null, input, "", null, null, false, 0);
@@ -221,7 +221,7 @@ class BillingreferralEdit2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = run(request, response, method);
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(dao);
     }
@@ -283,9 +283,9 @@ class BillingreferralEdit2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     private String run(MockHttpServletRequest request, MockHttpServletResponse response, String method, String... search) {
-        try (var servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        try (var servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             var action = new BillingreferralEdit2Action();
             if (search.length > 0) action.setSearch(search[0]);
             return switch (method) {

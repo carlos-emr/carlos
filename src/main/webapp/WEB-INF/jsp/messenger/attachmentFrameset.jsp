@@ -85,7 +85,7 @@ String attachmentKeyQuery = MsgAttachmentStaging.isKey(attachmentKey)
 </head>
 <body>
         <% if ( demographic_no != null ) { %>
-    <%-- Main frame: the chooser via the gated Struts action; Preview streams the PDF into it. --%>
+    <%-- Main frame: the chooser via its gated address; Preview streams the PDF into it. --%>
     <fmt:message key="messenger.ViewMessage.msgAttachments" var="attachmentsTitle"/>
     <iframe name="main" title="${carlos:forHtmlAttribute(attachmentsTitle)}"
             src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/messenger/PreviewPDF?demographic_no=<%= SafeEncode.forUriComponent(demographic_no) %><%= SafeEncode.forHtmlAttribute(attachmentKeyQuery) %>"></iframe>

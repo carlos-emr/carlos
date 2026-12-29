@@ -2,6 +2,7 @@
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
 import io.github.carlos_emr.carlos.commn.dao.*;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DemographicMerged;
 import io.github.carlos_emr.carlos.commn.model.OscarLog;
@@ -20,7 +21,6 @@ import jakarta.persistence.PersistenceContext;
 import java.util.Date;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.sql.DataSource;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -141,13 +141,13 @@ class DemographicWebUnmergeIntegrationTest {
         request.setMethod("POST"); request.setParameter("mergeAction", "unmerge");
         request.setParameter("provider_no", requestProvider); request.setParameter("records", ids);
         try (var beans = mockStatic(SpringUtils.class);
-             var servlet = mockStatic(ServletActionContext.class);
+             var servlet = mockStatic(CurrentRequest.class);
              var session = mockStatic(LoggedInInfo.class);
              MockedStatic<LogAction> log = mockStatic(LogAction.class, CALLS_REAL_METHODS)) {
             beans.when(() -> SpringUtils.getBean(DemographicMergedDao.class)).thenReturn(merges);
             beans.when(() -> SpringUtils.getBean(SecObjPrivilegeDao.class)).thenReturn(privileges);
             beans.when(() -> SpringUtils.getBean(RecycleBinDao.class)).thenReturn(selectedRecycle);
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
             session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(actor);
             // Keep the legacy best-effort executor out of this isolated database. Strict audit
             // calls remain real and must join the transaction that owns the data change.

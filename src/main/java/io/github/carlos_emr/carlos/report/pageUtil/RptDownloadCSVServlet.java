@@ -69,11 +69,11 @@ import org.apache.commons.csv.CSVPrinter;
 
 /**
  * CSV download of a configured form report, and of the legacy demographic/antenatal report
- * ({@code demoReport}), at {@code /report/reportDownload}.
+ * ({@code demoReport}).
  *
  * <p>The report filter page posts to {@code report/ViewReportResult}, whose JSP forwards the
- * "Report in CSV" submission here by servlet name. The servlet is also mapped directly, so it
- * enforces the same access rule itself: {@code _report} or {@code _admin.reporting} read, as
+ * "Report in CSV" submission here by servlet name. The servlet has no address of its own, and it
+ * still enforces the same access rule itself: {@code _report} or {@code _admin.reporting} read, as
  * {@code reportResult.jsp} requires (#5831).</p>
  *
  * <p>Both branches build their WHERE clause from the stored filter definitions of the report

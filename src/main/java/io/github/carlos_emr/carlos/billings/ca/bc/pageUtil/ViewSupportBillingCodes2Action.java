@@ -14,12 +14,16 @@ package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * View gate for {@code billing/CA/BC/support/billingcodes.jsp}. Enforces
@@ -29,7 +33,8 @@ import org.apache.struts2.ServletActionContext;
  *
  * @since 2026-04-13
  */
-public final class ViewSupportBillingCodes2Action extends ActionSupport {
+@PageController
+public final class ViewSupportBillingCodes2Action extends PageSupport {
 
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
@@ -42,9 +47,10 @@ public final class ViewSupportBillingCodes2Action extends ActionSupport {
      * @throws Exception if the underlying Struts framework signals an error
      * @since 2026-04-13
      */
-    @Override
+    @RequestMapping(path = "/billing/CA/BC/support/BillingCodes", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/support/billingcodes.jsp")
     public String execute() throws Exception {
-        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletRequest request = CurrentRequest.getRequest();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)) {
@@ -55,7 +61,7 @@ public final class ViewSupportBillingCodes2Action extends ActionSupport {
         String field = request.getParameter("field");
         if (form == null || field == null || !form.matches("[A-Za-z_][A-Za-z0-9_]*")
                 || !field.matches("[A-Za-z_][A-Za-z0-9_]*")) {
-            ServletActionContext.getResponse().sendError(jakarta.servlet.http.HttpServletResponse.SC_BAD_REQUEST,
+            CurrentRequest.getResponse().sendError(jakarta.servlet.http.HttpServletResponse.SC_BAD_REQUEST,
                     "A valid opener form and field are required.");
             return NONE;
         }

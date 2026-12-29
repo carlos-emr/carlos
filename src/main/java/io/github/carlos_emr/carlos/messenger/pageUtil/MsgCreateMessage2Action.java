@@ -30,6 +30,12 @@
 
 package io.github.carlos_emr.carlos.messenger.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.messenger.data.ContactIdentifier;
 import io.github.carlos_emr.carlos.messenger.data.MsgMessageData;
 import io.github.carlos_emr.carlos.commn.model.MessageTbl;
@@ -51,11 +57,10 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 
@@ -99,9 +104,10 @@ import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
  * @see MsgSessionBean
  * @see MsgMessageData
  */
-public class MsgCreateMessage2Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+@PageController
+public class MsgCreateMessage2Action extends PageSupport {
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
 
     private final transient SecurityInfoManager securityInfoManager;
@@ -145,6 +151,10 @@ public class MsgCreateMessage2Action extends ActionSupport {
      * @throws ServletException if there's a servlet processing error
      * @throws SecurityException if user lacks message write permissions
      */
+    @RequestMapping(path = "/messenger/CreateMessage", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/messenger/SentMessage.jsp")
+    @Outcome(name = "error", view = "/WEB-INF/jsp/messenger/CreateMessage.jsp")
+    @Outcome(name = "submissionRefused", view = "/WEB-INF/jsp/common/formSubmissionRefused.jsp")
     public String execute()
             throws IOException, ServletException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -626,10 +636,15 @@ public class MsgCreateMessage2Action extends ActionSupport {
         return ticked;
     }
 
+    @FormField
     private String[] provider = new String[0];
+    @FormField
     private String message;
+    @FormField
     private String subject;
+    @FormField
     private String demographic_no;
+    @FormField
     private String attachmentKey;
 
     /** @return the key of the compose window this message was written in */
@@ -638,7 +653,6 @@ public class MsgCreateMessage2Action extends ActionSupport {
     }
 
     /** @param attachmentKey the key of the compose window this message was written in */
-    @StrutsParameter
     public void setAttachmentKey(String attachmentKey) {
         this.attachmentKey = attachmentKey;
     }
@@ -649,7 +663,6 @@ public class MsgCreateMessage2Action extends ActionSupport {
     }
 
     /** @param provider String[] array of recipient provider numbers */
-    @StrutsParameter
     public void setProvider(String[] provider) {
         this.provider = provider;
     }
@@ -660,7 +673,6 @@ public class MsgCreateMessage2Action extends ActionSupport {
     }
 
     /** @param message String the message body content */
-    @StrutsParameter
     public void setMessage(String message) {
         this.message = message;
     }
@@ -671,18 +683,17 @@ public class MsgCreateMessage2Action extends ActionSupport {
     }
 
     /** @param subject String the message subject line */
-    @StrutsParameter
     public void setSubject(String subject) {
         this.subject = subject;
     }
 
     /** @return String the demographic number to associate with this message, or null */
+    @PageAttribute
     public String getDemographic_no() {
         return demographic_no;
     }
 
     /** @param demographic_no String the demographic number to associate with this message */
-    @StrutsParameter
     public void setDemographic_no(String demographic_no) {
         this.demographic_no = demographic_no;
     }

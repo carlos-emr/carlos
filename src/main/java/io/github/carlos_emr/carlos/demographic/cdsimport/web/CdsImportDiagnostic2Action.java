@@ -21,29 +21,31 @@
  */
 package io.github.carlos_emr.carlos.demographic.cdsimport.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportService;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsUploadException;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
-import org.springframework.beans.factory.config.ConfigurableBeanFactory;
-import org.springframework.context.annotation.Scope;
-import org.springframework.stereotype.Component;
-
 import java.util.Map;
 import java.util.Set;
 
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
 /** Authorized bounded technical evidence by run/diagnostic identity; never a caller-selected file. */
-@Component("cdsImportDiagnostic2Action")
-@Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
-public class CdsImportDiagnostic2Action extends ActionSupport {
+@PageController
+public class CdsImportDiagnostic2Action extends PageSupport {
     private final transient SecurityInfoManager securityInfoManager;
     private final transient CdsWebService web;
     private final transient CdsImportService imports;
+    @FormField
     private String runId;
+    @FormField
     private long diagnosticId;
 
     public CdsImportDiagnostic2Action(CdsWebService web, CdsImportService imports, SecurityInfoManager securityInfoManager) {
@@ -52,10 +54,11 @@ public class CdsImportDiagnostic2Action extends ActionSupport {
         this.imports = imports;
     }
 
-    @Override
+    @RequestMapping(path = "/form/cdsImportDiagnostic", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "input", status = 400)
     public String execute() throws Exception {
-        var request = ServletActionContext.getRequest();
-        var response = ServletActionContext.getResponse();
+        var request = CurrentRequest.getRequest();
+        var response = CurrentRequest.getResponse();
         if (!Set.of("GET", "HEAD").contains(request.getMethod())) {
             response.setHeader("Allow", "GET, HEAD");
             response.sendError(405);
@@ -93,12 +96,10 @@ public class CdsImportDiagnostic2Action extends ActionSupport {
         return NONE;
     }
 
-    @StrutsParameter
     public void setRunId(String value) {
         runId = value;
     }
 
-    @StrutsParameter
     public void setDiagnosticId(long value) {
         diagnosticId = value;
     }

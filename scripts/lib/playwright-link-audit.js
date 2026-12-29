@@ -82,7 +82,7 @@ function bodyFingerprint(previous) {
   return current === previous ? null : current;
 }
 
-const ERROR_PAGE_RE = /CARLOS has encountered an unexpected error|HTTP Status 5\d\d|Exception Report|There is no Action mapped|Whitelabel Error Page/i;
+const ERROR_PAGE_RE = /CARLOS has encountered an unexpected error|HTTP Status 5\d\d|Exception Report|Whitelabel Error Page/i;
 
 /** One browser-side identity reader for both cataloguing and pre-click checks. */
 function anchorIdentities(elements) {

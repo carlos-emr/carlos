@@ -565,7 +565,7 @@ function restoreSecurityRows() {
 const BODY_FAILURE_PATTERNS = [
   /CARLOS Error/i,
   /\[Unknown Signature Type Requested\]/i,
-  /org\.apache\.(jasper|struts2?)\..*Exception/,
+  /org\.(apache\.jasper|springframework)\..*Exception/,
   /jakarta\.servlet\.ServletException/,
   /java\.lang\.NullPointerException/,
 ];

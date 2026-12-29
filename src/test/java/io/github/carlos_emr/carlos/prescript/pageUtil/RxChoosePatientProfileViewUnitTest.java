@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.AllergyDao;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
@@ -18,7 +19,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -56,7 +56,7 @@ class RxChoosePatientProfileViewUnitTest extends CarlosUnitTestBase {
 
     private final UserPropertyDAO properties = mock(UserPropertyDAO.class);
     private MockHttpServletRequest request;
-    private MockedStatic<ServletActionContext> servletActionContext;
+    private MockedStatic<CurrentRequest> servletActionContext;
     private MockedStatic<LoggedInInfo> sessions;
     private MockedStatic<RxPatientData> patients;
 
@@ -83,9 +83,9 @@ class RxChoosePatientProfileViewUnitTest extends CarlosUnitTestBase {
         when(context.getBean(UserPropertyDAO.class)).thenReturn(properties);
         request.getSession().getServletContext().setAttribute(
                 WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE, context);
-        servletActionContext = mockStatic(ServletActionContext.class);
-        servletActionContext.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContext.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+        servletActionContext = mockStatic(CurrentRequest.class);
+        servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContext.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
         LoggedInInfo clinician = mock(LoggedInInfo.class);
         when(clinician.getLoggedInProviderNo()).thenReturn(PROVIDER);
         sessions = mockStatic(LoggedInInfo.class);

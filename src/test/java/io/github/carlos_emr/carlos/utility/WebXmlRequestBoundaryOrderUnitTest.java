@@ -34,9 +34,9 @@ import io.github.carlos_emr.carlos.utility.WebXmlFilterMappings.Mapping;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Pins where web.xml maps the request-boundary filters (issue #5305). Struts executes an action
- * without calling the rest of the chain, so DbConnectionFilter and UserActivityFilter only cover
- * actions when they are mapped before {@code struts2-prepare}/{@code struts2-execute}.
+ * Pins where web.xml maps the request-boundary filters (issue #5305). DbConnectionFilter closes
+ * what the filters behind it leave open, and UserActivityFilter records only what LoginFilter let through,
+ * so both depend on their place.
  *
  * <p>RequestBoundaryFilterOrderIntegrationTest runs this same order in a real Tomcat.</p>
  */
@@ -81,31 +81,18 @@ class WebXmlRequestBoundaryOrderUnitTest {
                 .allSatisfy(m -> assertThat(OUTSIDE_CLEANUP_BOUNDARY).contains(m.filterName()));
         assertThat(db)
                 .isLessThan(WebXmlFilterMappings.indexOf(mappings, "LoginFilter"))
-                .isLessThan(WebXmlFilterMappings.indexOf(mappings, "RootEntryRedirectFilter"))
-                .isLessThan(WebXmlFilterMappings.indexOf(mappings, "struts2-prepare"))
-                .isLessThan(WebXmlFilterMappings.indexOf(mappings, "struts2-execute"));
+                .isLessThan(WebXmlFilterMappings.indexOf(mappings, "RootEntryRedirectFilter"));
     }
 
     @Test
-    @DisplayName("should map UserActivityFilter once, after LoginFilter and before Struts")
-    void shouldMapUserActivityFilter_betweenLoginFilterAndStruts() {
+    @DisplayName("should map UserActivityFilter once, after LoginFilter")
+    void shouldMapUserActivityFilter_afterLoginFilter() {
         List<Mapping> activity = WebXmlFilterMappings.mappingsFor(mappings, "UserActivityFilter");
         int index = WebXmlFilterMappings.indexOf(mappings, "UserActivityFilter");
 
         assertThat(activity).hasSize(1);
         assertThat(activity.get(0).urlPatterns()).containsExactly("/*");
         assertThat(activity.get(0).effectiveDispatchers()).containsExactly("REQUEST");
-        assertThat(index)
-                .isGreaterThan(WebXmlFilterMappings.indexOf(mappings, "LoginFilter"))
-                .isLessThan(WebXmlFilterMappings.indexOf(mappings, "struts2-prepare"))
-                .isLessThan(WebXmlFilterMappings.indexOf(mappings, "struts2-execute"));
-    }
-
-    @Test
-    @DisplayName("should keep Struts prepare ahead of execute")
-    void shouldKeepStrutsPrepare_beforeExecute() {
-        assertThat(WebXmlFilterMappings.indexOf(mappings, "struts2-prepare"))
-                .isGreaterThan(-1)
-                .isLessThan(WebXmlFilterMappings.indexOf(mappings, "struts2-execute"));
+        assertThat(WebXmlFilterMappings.indexOf(mappings, "LoginFilter")).isNotNegative().isLessThan(index);
     }
 }

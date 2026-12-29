@@ -14,11 +14,11 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.Properties;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -54,12 +54,12 @@ class Frm2ActionStartOfPregnancyUnitTest extends CarlosUnitTestBase {
         when(formRecord.getGraph(eq(actor), eq(1), eq(7))).thenReturn(new Properties());
         when(formRecord.findActionValue(submit)).thenReturn(submit);
         when(formRecord.createActionURL(submit, submit, "1", submit.equals("graph") ? "7" : "8")).thenReturn(submit);
-        try (var servlet = mockStatic(ServletActionContext.class);
+        try (var servlet = mockStatic(CurrentRequest.class);
              var login = mockStatic(LoggedInInfo.class);
              var factory = mockConstruction(FrmRecordFactory.class,
                      (created, context) -> when(created.factory(form)).thenReturn(formRecord))) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(actor);
             new Frm2Action().execute();
             assertThat(factory.constructed()).hasSize(1);

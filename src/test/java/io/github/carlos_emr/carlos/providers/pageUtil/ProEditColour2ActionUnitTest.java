@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.providers.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
 import io.github.carlos_emr.carlos.commn.model.Property;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -36,8 +38,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -96,11 +96,11 @@ class ProEditColour2ActionUnitTest {
         PropertyDao properties = mock(PropertyDao.class);
         when(properties.findByNameAndProvider(any(String.class), eq(PROVIDER_NO))).thenReturn(List.of());
 
-        try (MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class);
+        try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class);
              MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class);
              MockedStatic<LoggedInInfo> login = mockStatic(LoggedInInfo.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             spring.when(() -> SpringUtils.getBean(any(Class.class))).thenAnswer(call -> {
                 Class<?> type = call.getArgument(0);
                 if (type.equals(SecurityInfoManager.class)) {
@@ -129,7 +129,7 @@ class ProEditColour2ActionUnitTest {
     void shouldRefuseSave_whenSentByGetOrHead(String method) throws Exception {
         Run run = run(method, "#FF0000", true);
 
-        assertThat(run.result()).isEqualTo(ActionSupport.NONE);
+        assertThat(run.result()).isEqualTo(PageSupport.NONE);
         assertThat(run.response().getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(run.response().getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(run.properties(), run.security());
@@ -140,7 +140,7 @@ class ProEditColour2ActionUnitTest {
     void shouldRefuseOtherMethods_withAllowedMethods() throws Exception {
         Run run = run("PUT", "#FF0000", true);
 
-        assertThat(run.result()).isEqualTo(ActionSupport.NONE);
+        assertThat(run.result()).isEqualTo(PageSupport.NONE);
         assertThat(run.response().getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(run.response().getHeader("Allow")).isEqualTo("GET, HEAD, POST");
         verifyNoInteractions(run.properties());
@@ -151,7 +151,7 @@ class ProEditColour2ActionUnitTest {
     void shouldRenderEditor_whenGetCarriesNoValue() throws Exception {
         Run run = run("GET", null, false);
 
-        assertThat(run.result()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(run.result()).isEqualTo(PageSupport.SUCCESS);
         assertThat(run.request().getAttribute("status")).isNull();
         verifyNoInteractions(run.properties());
     }
@@ -162,7 +162,7 @@ class ProEditColour2ActionUnitTest {
     void shouldRefusePostedValue_whenMalformed(String value) throws Exception {
         Run run = run("POST", value, true);
 
-        assertThat(run.result()).isEqualTo(ActionSupport.ERROR);
+        assertThat(run.result()).isEqualTo(PageSupport.ERROR);
         assertThat(run.request().getAttribute("status")).isNull();
         verifyNoInteractions(run.properties());
     }
@@ -192,7 +192,7 @@ class ProEditColour2ActionUnitTest {
     void shouldSaveValue_whenPostedValueIsWellFormed(String value) throws Exception {
         Run run = run("POST", value, true);
 
-        assertThat(run.result()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(run.result()).isEqualTo(PageSupport.SUCCESS);
         assertThat(run.request().getAttribute("status")).isEqualTo("complete");
         verify(run.properties()).saveEntity(any(Property.class));
     }

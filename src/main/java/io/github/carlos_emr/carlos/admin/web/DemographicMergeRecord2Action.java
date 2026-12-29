@@ -24,6 +24,10 @@ package io.github.carlos_emr.carlos.admin.web;
 import java.io.IOException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.demographic.data.DemographicMergeSearch;
 
@@ -31,8 +35,8 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Security gate for the Demographic Merge Record admin page.
@@ -43,7 +47,8 @@ import org.apache.struts2.ServletActionContext;
  *
  * @since 2026-04-05
  */
-public class DemographicMergeRecord2Action extends ActionSupport {
+@PageController
+public class DemographicMergeRecord2Action extends PageSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
 
@@ -68,9 +73,10 @@ public class DemographicMergeRecord2Action extends ActionSupport {
         this.demographicDao = demographicDao;
     }
 
-    @Override
+    @RequestMapping(path = "/admin/DemographicMergeRecord", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/admin/demographicmergerecord.jsp")
     public String execute() throws IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletRequest request = CurrentRequest.getRequest();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "w", null)) {
@@ -84,7 +90,7 @@ public class DemographicMergeRecord2Action extends ActionSupport {
                     integerParameter(request, "limit2", 10),
                     "demographic_search_merged".equals(request.getParameter("dboperation")));
         } catch (IllegalArgumentException invalidOptions) {
-            ServletActionContext.getResponse().sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid patient search options");
+            CurrentRequest.getResponse().sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid patient search options");
             return NONE;
         }
         request.setAttribute("mergeSearch", search);

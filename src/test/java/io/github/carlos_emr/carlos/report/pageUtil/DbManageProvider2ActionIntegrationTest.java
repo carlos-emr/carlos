@@ -12,6 +12,7 @@
  */
 package io.github.carlos_emr.carlos.report.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ReportProviderDao;
 import io.github.carlos_emr.carlos.commn.model.ReportProvider;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
@@ -19,7 +20,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import java.util.List;
 
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -66,7 +66,7 @@ class DbManageProvider2ActionIntegrationTest extends CarlosWebTestBase {
         // but _admin write must still admit them.
         allowPrivilege("_admin", "w");
 
-        assertThat(executeAction(new DbManageProvider2Action())).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(executeAction(new DbManageProvider2Action())).isEqualTo(PageSupport.SUCCESS);
 
         ArgumentCaptor<ReportProvider> saved = ArgumentCaptor.forClass(ReportProvider.class);
         verify(mockReportProviderDao).persist(saved.capture());
@@ -79,7 +79,7 @@ class DbManageProvider2ActionIntegrationTest extends CarlosWebTestBase {
     void shouldSaveProviders_whenAdminReportingWriteGranted() throws Exception {
         allowPrivilege("_admin.reporting", "w");
 
-        assertThat(executeAction(new DbManageProvider2Action())).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(executeAction(new DbManageProvider2Action())).isEqualTo(PageSupport.SUCCESS);
 
         verify(mockReportProviderDao).persist(any(ReportProvider.class));
     }

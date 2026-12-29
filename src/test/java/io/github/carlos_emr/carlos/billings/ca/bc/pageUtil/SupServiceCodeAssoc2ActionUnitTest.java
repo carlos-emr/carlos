@@ -2,12 +2,12 @@
 // Copyright (c) 2026 CARLOS Contributors
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.SupServiceCodeAssocDAO;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.List;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -26,7 +26,7 @@ class SupServiceCodeAssoc2ActionUnitTest extends CarlosUnitTestBase {
     private MockHttpServletResponse response;
     private SupServiceCodeAssocDAO dao;
     private SecurityInfoManager security;
-    private MockedStatic<ServletActionContext> servlet;
+    private MockedStatic<CurrentRequest> servlet;
     private MockedConstruction<BillingAssociationPersistence> persistence;
     private SupServiceCodeAssoc2Action action;
     private LoggedInInfo info;
@@ -41,15 +41,15 @@ class SupServiceCodeAssoc2ActionUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(info, "_admin.billing,_admin", "w", null)).thenReturn(true);
         dao = createAndRegisterMock(SupServiceCodeAssocDAO.class);
         when(dao.getServiceCodeAssociationsPage(0)).thenReturn(new io.github.carlos_emr.carlos.commn.dao.QueryPage<>(List.of(), 0, 0, 50));
-        servlet = mockStatic(ServletActionContext.class);
-        servlet.when(ServletActionContext::getRequest).thenReturn(request);
-        servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        servlet = mockStatic(CurrentRequest.class);
+        servlet.when(CurrentRequest::getRequest).thenReturn(request);
+        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         persistence = mockConstruction(BillingAssociationPersistence.class, (mock, context) -> {
             when(mock.serviceCodeExists("00100")).thenReturn(true);
             when(mock.serviceCodeExists("11000")).thenReturn(true);
         });
         bundleText = null;
-        // Struts formats every bundle text with MessageFormat; the default-value overload passes it no arguments.
+        // getText formats every bundle text with MessageFormat; the default-value overload passes it no arguments.
         action = new SupServiceCodeAssoc2Action() {
             @Override public String getText(String key) { return text(key, new Object[0]); }
             @Override public String getText(String key, String defaultValue) { return text(key, new Object[0]); }

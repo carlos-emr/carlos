@@ -26,6 +26,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.billings.ca.on.BillingPaymentLedger;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimItemDto;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnThirdPartyPaymentsViewModel;
@@ -53,7 +54,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingPaymentDeletionService;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingPaymentSaveService;
 import jakarta.servlet.http.HttpServletRequest;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -90,7 +90,7 @@ import static org.mockito.Mockito.when;
 @Tag("billing")
 class BillingOnPayments2ActionUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private SecurityInfoManager mockSecurityInfoManager;
     private LoggedInInfo mockLoggedInInfo;
@@ -112,10 +112,10 @@ class BillingOnPayments2ActionUnitTest extends CarlosUnitTestBase {
         registerMock(BillingPaymentSaveService.class, mock(BillingPaymentSaveService.class));
         registerMock(BillingPaymentDeletionService.class, mock(BillingPaymentDeletionService.class));
         registerMock(PlatformTransactionManager.class, transactions);
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest)
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest)
                 .thenReturn(new MockHttpServletRequest());
-        servletActionContextMock.when(ServletActionContext::getResponse)
+        servletActionContextMock.when(CurrentRequest::getResponse)
                 .thenReturn(new MockHttpServletResponse());
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
@@ -199,8 +199,8 @@ class BillingOnPayments2ActionUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest request = new MockHttpServletRequest();
         // No billingNo parameter set.
         MockHttpServletResponse response = new MockHttpServletResponse();
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
         String result = new BillingOnPayments2Action().listPayments();
 
@@ -217,8 +217,8 @@ class BillingOnPayments2ActionUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setParameter("billingNo", "999999");
         MockHttpServletResponse response = new MockHttpServletResponse();
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
         // Default mocks return null for ch1Dao.find — exactly the scenario.
         String result = new BillingOnPayments2Action().listPayments();
@@ -359,8 +359,8 @@ class BillingOnPayments2ActionUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.setParameter("billingNo", "42");
         MockHttpServletResponse response = new MockHttpServletResponse();
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         BillingONCHeader1Dao headers = mock(BillingONCHeader1Dao.class);
         BillingONCHeader1 header = new BillingONCHeader1();
         header.setTotal(new BigDecimal("100"));
@@ -476,8 +476,8 @@ class BillingOnPayments2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("paymentDate", "2026-04-29");
 
         MockHttpServletResponse response = new MockHttpServletResponse();
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
         new BillingOnPayments2Action().savePayment();
 
@@ -494,8 +494,8 @@ class BillingOnPayments2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("id", "1");
 
         MockHttpServletResponse response = new MockHttpServletResponse();
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
         String result = new BillingOnPayments2Action().deletePayment();
 
@@ -513,8 +513,8 @@ class BillingOnPayments2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("id", "7");
         request.setParameter("billingNo", "42");
         MockHttpServletResponse response = new MockHttpServletResponse();
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         BillingPaymentDeletionService deletion = mock(BillingPaymentDeletionService.class);
         doThrow(new BillingValidationException("The amount of this payment cannot be confirmed from its stored records"))
                 .when(deletion).deletePayment(7);
@@ -545,8 +545,8 @@ class BillingOnPayments2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("id", "101");
         request.setParameter("billingNo", "42");
         MockHttpServletResponse response = new MockHttpServletResponse();
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         BillingONCHeader1 header = new BillingONCHeader1();
         header.setTotal(new BigDecimal("100.00"));
         header.setPaid(new BigDecimal("50.00"));
@@ -589,8 +589,8 @@ class BillingOnPayments2ActionUnitTest extends CarlosUnitTestBase {
 
     private MockHttpServletResponse executeSavePayment(MockHttpServletRequest request) throws Exception {
         MockHttpServletResponse response = new MockHttpServletResponse();
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
         // Stub the item lookup so the savePayment loop reaches the parse step.
         BillingONItemDao itemDao = mock(BillingONItemDao.class);
@@ -635,8 +635,8 @@ class BillingOnPayments2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("paymentDate", "2026-04-29");
 
         MockHttpServletResponse response = new MockHttpServletResponse();
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
         new BillingOnPayments2Action().savePayment();
 
@@ -654,8 +654,8 @@ class BillingOnPayments2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("paymentDate", "2026-04-29");
 
         MockHttpServletResponse response = new MockHttpServletResponse();
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
         new BillingOnPayments2Action().savePayment();
 
@@ -679,8 +679,8 @@ class BillingOnPayments2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("discount0", "0.00");
 
         MockHttpServletResponse response = new MockHttpServletResponse();
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
         new BillingOnPayments2Action().savePayment();
 
@@ -740,8 +740,8 @@ class BillingOnPayments2ActionUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest request = savePaymentRequestWithItem("10.00", "0.00");
         request.setParameter("paymentType", "007");
         request.setParameter("status", io.github.carlos_emr.carlos.commn.model.BillingONCHeader1.OPEN);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
 
         BillingONItemDao itemDao = mock(BillingONItemDao.class);
         when(itemDao.find(11)).thenReturn(new BillingONItem());
@@ -769,9 +769,9 @@ class BillingOnPayments2ActionUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldWriteJsonRejection_whenBillingHeaderMissingDuringSave() throws Exception {
         MockHttpServletRequest request = savePaymentRequestWithItem("10.00", "0.00");
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
         MockHttpServletResponse response = new MockHttpServletResponse();
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
         BillingONItemDao itemDao = mock(BillingONItemDao.class);
         when(itemDao.find(11)).thenReturn(new BillingONItem());
@@ -798,8 +798,8 @@ class BillingOnPayments2ActionUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setMethod("POST");
         request.setParameter("billPaymentId", "not-an-int");
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
 
         String result = new BillingOnPayments2Action().viewPayment_ext();
 
@@ -832,8 +832,8 @@ class BillingOnPayments2ActionUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setMethod("POST");
         request.setParameter("billPaymentId", "9999");
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
 
         BillingONPaymentDao paymentDao = mock(BillingONPaymentDao.class);
         when(paymentDao.find(9999)).thenReturn(null);
@@ -910,7 +910,7 @@ class BillingOnPayments2ActionUnitTest extends CarlosUnitTestBase {
         var request = new MockHttpServletRequest();
         request.setMethod("GET");
         request.setParameter("billPaymentId", String.valueOf(paymentId));
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
         return request;
     }
 
@@ -958,8 +958,8 @@ class BillingOnPayments2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("id", "101");
         request.setParameter("billingNo", "42");
         MockHttpServletResponse response = new MockHttpServletResponse();
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         BillingONCHeader1 header = new BillingONCHeader1();
         header.setTotal(new BigDecimal("100.00"));
         header.setPaid(new BigDecimal("50.00"));
@@ -1003,8 +1003,8 @@ class BillingOnPayments2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("id", "101");
         request.setParameter("billingNo", "42");
         MockHttpServletResponse response = new MockHttpServletResponse();
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         BillingONCHeader1 header = new BillingONCHeader1();
         header.setTotal(new BigDecimal("100.00"));
         header.setPaid(new BigDecimal("50.00"));
@@ -1047,8 +1047,8 @@ class BillingOnPayments2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("id", "9");
         request.setParameter("billingNo", "4242");
         MockHttpServletResponse response = new MockHttpServletResponse();
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         registerMock(BillingPaymentDeletionService.class, deletion);
         BillingONCHeader1Dao headers = mock(BillingONCHeader1Dao.class);
         BillingONCHeader1 header = new BillingONCHeader1();
@@ -1177,8 +1177,8 @@ class BillingOnPayments2ActionUnitTest extends CarlosUnitTestBase {
 
     private MockHttpServletResponse send(MockHttpServletRequest request) throws Exception {
         MockHttpServletResponse response = new MockHttpServletResponse();
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         new BillingOnPayments2Action().savePayment();
         return response;
     }
@@ -1314,9 +1314,9 @@ class BillingOnPayments2ActionUnitTest extends CarlosUnitTestBase {
     void shouldIssueATokenForTheInvoice_whenThePaymentsWindowIsRendered() throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setParameter("billingNo", "4242");
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
         MockHttpServletResponse response = new MockHttpServletResponse();
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         BillingONCHeader1Dao headerDao = mock(BillingONCHeader1Dao.class);
         // listPayments looks the invoice up by its boxed number, which is the find(Object) overload.
         when(headerDao.find(Integer.valueOf(4242))).thenReturn(new BillingONCHeader1());

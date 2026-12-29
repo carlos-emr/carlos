@@ -40,6 +40,9 @@ import java.util.ArrayList;
 import java.util.Locale;
 import java.util.Optional;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.eform.EFormContentSecurityPolicy;
 import io.github.carlos_emr.carlos.eform.util.EFormAssetContentType;
 import io.github.carlos_emr.carlos.eform.util.EFormAssetResolver;
@@ -47,9 +50,9 @@ import io.github.carlos_emr.carlos.eform.util.EFormAssetResolver;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.apache.struts2.ActionSupport;
 import org.apache.commons.io.FilenameUtils;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -81,7 +84,8 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  *
  * @since 2026-03-06
  */
-public class DisplayImage2Action extends ActionSupport {
+@PageController
+public class DisplayImage2Action extends PageSupport {
     private static final org.apache.logging.log4j.Logger logger = MiscUtils.getLogger();
     static final String VACCINE_BRANDS_FILE = "vaccine-brands.json";
     /** Immutable WAR path holding the bundled Rich Text Letter editor assets (mirrors EFormAssetDeployer). */
@@ -118,14 +122,18 @@ public class DisplayImage2Action extends ActionSupport {
         // is read. ROOT keeps the comparison locale-independent.
         return fileName != null && fileName.toLowerCase(Locale.ROOT).endsWith(".rtl");
     }
-    private HttpServletRequest request = ServletActionContext.getRequest();
-    private HttpServletResponse response = ServletActionContext.getResponse();
+    private HttpServletRequest request = CurrentRequest.getRequest();
+    private HttpServletResponse response = CurrentRequest.getResponse();
     private final SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
     private record StreamData(InputStream stream, String contentType) {}
 
     public DisplayImage2Action() {
     }
 
+    // Installed eForms and saved eForm data contain the .do address. Add another such address only for
+    // a form that needs it.
+    @RequestMapping(path = {"/eform/displayImage", "/eform/displayImage.do"},
+            method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null) {

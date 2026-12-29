@@ -33,6 +33,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReport;
@@ -50,7 +51,6 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -78,7 +78,7 @@ class HrmBinaryDownload2ActionUnitTest extends CarlosUnitTestBase {
     private OscarLogDao oscarLogDao;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<ServletActionContext> servletCtxMock;
+    private MockedStatic<CurrentRequest> servletCtxMock;
     private LoggedInInfo loggedInInfo;
 
     @BeforeEach
@@ -101,9 +101,9 @@ class HrmBinaryDownload2ActionUnitTest extends CarlosUnitTestBase {
         loggedInInfo.setLoggedInProvider(p);
         request.getSession(true).setAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY", loggedInInfo);
 
-        servletCtxMock = mockStatic(ServletActionContext.class);
-        servletCtxMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletCtxMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletCtxMock = mockStatic(CurrentRequest.class);
+        servletCtxMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletCtxMock.when(CurrentRequest::getResponse).thenReturn(response);
     }
 
     @AfterEach
@@ -268,7 +268,7 @@ class HrmBinaryDownload2ActionUnitTest extends CarlosUnitTestBase {
                 });
             }
         };
-        servletCtxMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletCtxMock.when(CurrentRequest::getResponse).thenReturn(response);
 
         try (MockedStatic<HRMReportParser> parserMock = mockStatic(HRMReportParser.class)) {
             parserMock.when(() -> HRMReportParser.parseReport(any(), eq("fake-73.xml"))).thenReturn(report);
@@ -290,7 +290,7 @@ class HrmBinaryDownload2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(response.getStatus()).isEqualTo(400);
 
         response = new MockHttpServletResponse();
-        servletCtxMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletCtxMock.when(CurrentRequest::getResponse).thenReturn(response);
         request.setParameter("hrmDocumentId", "88");
         request.setParameter("hash", "wronghash");
         when(hrmDocumentToDemographicDao.findByHrmDocumentId(Integer.valueOf(88))).thenReturn(List.of());

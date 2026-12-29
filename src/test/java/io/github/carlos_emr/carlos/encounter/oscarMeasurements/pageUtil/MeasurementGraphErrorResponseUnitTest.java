@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao;
 import io.github.carlos_emr.carlos.commn.model.MeasurementsExt;
@@ -24,7 +25,6 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.IntStream;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -50,7 +50,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 /**
  * The graph action streams an image, so it must own its error response: a renderer failure
  * (service down, renderer busy) answers an HTTP error with no image headers and no HTML body
- * rather than letting Struts replace the image with an error page.
+ * rather than letting an error page replace the image.
  */
 @Tag("unit")
 @Tag("measurement")
@@ -101,11 +101,11 @@ class MeasurementGraphErrorResponseUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(login, "_lab", "r", "101")).thenReturn(false);
         DemographicNameAgeString nameLookup = mock(DemographicNameAgeString.class);
         when(nameLookup.getNameAgeString(login, 101)).thenReturn("Synthetic patient");
-        try (var servlet = mockStatic(ServletActionContext.class);
+        try (var servlet = mockStatic(CurrentRequest.class);
              var names = mockStatic(DemographicNameAgeString.class);
              var images = mockStatic(BrowserChartRenderer.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             names.when(DemographicNameAgeString::getInstance).thenReturn(nameLookup);
             org.assertj.core.api.Assertions.assertThatThrownBy(() -> action().execute()).isInstanceOf(SecurityException.class);
             images.verifyNoInteractions();
@@ -117,11 +117,11 @@ class MeasurementGraphErrorResponseUnitTest extends CarlosUnitTestBase {
     void shouldAnswer503WithoutImageHeaders_whenTheRendererFails() throws Exception {
         DemographicNameAgeString nameLookup = mock(DemographicNameAgeString.class);
         when(nameLookup.getNameAgeString(login, 101)).thenReturn("Synthetic patient");
-        try (var servlet = mockStatic(ServletActionContext.class);
+        try (var servlet = mockStatic(CurrentRequest.class);
              var names = mockStatic(DemographicNameAgeString.class);
              var images = mockStatic(BrowserChartRenderer.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             names.when(DemographicNameAgeString::getInstance).thenReturn(nameLookup);
             images.when(() -> BrowserChartRenderer.write(any(), any(), any(), anyInt(), anyInt(), anyString()))
                     .thenThrow(new io.github.carlos_emr.carlos.eform.util.ChartRenderFailure(
@@ -141,11 +141,11 @@ class MeasurementGraphErrorResponseUnitTest extends CarlosUnitTestBase {
         request.addHeader("Sec-Fetch-Dest", "document");
         DemographicNameAgeString nameLookup = mock(DemographicNameAgeString.class);
         when(nameLookup.getNameAgeString(login, 101)).thenReturn("Synthetic patient");
-        try (var servlet = mockStatic(ServletActionContext.class);
+        try (var servlet = mockStatic(CurrentRequest.class);
              var names = mockStatic(DemographicNameAgeString.class);
              var images = mockStatic(BrowserChartRenderer.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             names.when(DemographicNameAgeString::getInstance).thenReturn(nameLookup);
             images.when(() -> BrowserChartRenderer.write(any(), any(), any(), anyInt(), anyInt(), anyString()))
                     .thenThrow(new io.github.carlos_emr.carlos.eform.util.ChartRenderFailure(
@@ -167,11 +167,11 @@ class MeasurementGraphErrorResponseUnitTest extends CarlosUnitTestBase {
         request.addHeader("Sec-Fetch-Dest", "document");
         DemographicNameAgeString nameLookup = mock(DemographicNameAgeString.class);
         when(nameLookup.getNameAgeString(login, 101)).thenReturn("Synthetic patient");
-        try (var servlet = mockStatic(ServletActionContext.class);
+        try (var servlet = mockStatic(CurrentRequest.class);
              var names = mockStatic(DemographicNameAgeString.class);
              var images = mockStatic(BrowserChartRenderer.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             names.when(DemographicNameAgeString::getInstance).thenReturn(nameLookup);
             images.when(() -> BrowserChartRenderer.write(any(), any(), any(), anyInt(), anyInt(), anyString()))
                     // A stored value the chart cannot read: ChartRenderFailure.status gives 422.
@@ -191,11 +191,11 @@ class MeasurementGraphErrorResponseUnitTest extends CarlosUnitTestBase {
         DemographicNameAgeString nameLookup = mock(DemographicNameAgeString.class);
         when(nameLookup.getNameAgeString(login, 101)).thenReturn("Synthetic patient");
         byte[] png = {(byte) 0x89, 'P', 'N', 'G'};
-        try (var servlet = mockStatic(ServletActionContext.class);
+        try (var servlet = mockStatic(CurrentRequest.class);
              var names = mockStatic(DemographicNameAgeString.class);
              var images = mockStatic(BrowserChartRenderer.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             names.when(DemographicNameAgeString::getInstance).thenReturn(nameLookup);
             images.when(() -> BrowserChartRenderer.write(any(), any(), any(), anyInt(), anyInt(), anyString()))
                     .thenAnswer(invocation -> {
@@ -708,11 +708,11 @@ class MeasurementGraphErrorResponseUnitTest extends CarlosUnitTestBase {
                               AtomicReference<MeasurementChart> rendered) throws Exception {
         DemographicNameAgeString nameLookup = mock(DemographicNameAgeString.class);
         when(nameLookup.getNameAgeString(login, 101)).thenReturn("Synthetic patient");
-        try (var servlet = mockStatic(ServletActionContext.class);
+        try (var servlet = mockStatic(CurrentRequest.class);
              var names = mockStatic(DemographicNameAgeString.class);
              var images = mockStatic(BrowserChartRenderer.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             names.when(DemographicNameAgeString::getInstance).thenReturn(nameLookup);
             images.when(() -> BrowserChartRenderer.write(any(), any(), any(), anyInt(), anyInt(), anyString()))
                     .thenAnswer(invocation -> {

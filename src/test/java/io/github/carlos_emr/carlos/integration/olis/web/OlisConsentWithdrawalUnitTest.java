@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisTransportException;
@@ -21,12 +22,9 @@ import io.github.carlos_emr.carlos.integration.olis.dao.OlisConfigDao;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisConfig;
 import io.github.carlos_emr.carlos.integration.olis.service.OlisHl7GatewayHarness;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
-import org.apache.struts2.ActionContext;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -71,13 +69,13 @@ class OlisConsentWithdrawalUnitTest {
         request.setParameter("decision", "REFUSE");
         request.setParameter("transactionLogId", "77");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(true), login);
-        ActionContext.of(new HashMap<>()).bind();
-        ServletActionContext.setRequest(request);
+        PageRequests.clear();
+        PageRequests.request(request);
     }
 
     @AfterEach
     void tearDown() {
-        ActionContext.clear();
+        PageRequests.clear();
     }
 
     /** The decision may stand at a prompt of the FHIR search; the override over HL7 ends all the same. */
@@ -207,7 +205,7 @@ class OlisConsentWithdrawalUnitTest {
 
     private JsonNode decide() throws Exception {
         response = new MockHttpServletResponse();
-        ServletActionContext.setResponse(response);
+        PageRequests.response(response);
         OlisConfigDao settings = mock(OlisConfigDao.class);
         when(settings.findSingleton()).thenReturn(Optional.of(config));
         new RecordOlisConsentDecision2Action(

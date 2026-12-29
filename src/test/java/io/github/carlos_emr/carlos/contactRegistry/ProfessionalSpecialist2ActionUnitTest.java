@@ -15,12 +15,12 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.managers.ProfessionalSpecialistsManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -111,9 +111,9 @@ class ProfessionalSpecialist2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     private void call(java.util.function.Consumer<ProfessionalSpecialist2Action> method) {
-        try (var context = mockStatic(ServletActionContext.class)) {
-            context.when(ServletActionContext::getRequest).thenReturn(request);
-            context.when(ServletActionContext::getResponse).thenReturn(response);
+        try (var context = mockStatic(CurrentRequest.class)) {
+            context.when(CurrentRequest::getRequest).thenReturn(request);
+            context.when(CurrentRequest::getResponse).thenReturn(response);
             method.accept(new ProfessionalSpecialist2Action());
         }
     }

@@ -36,7 +36,7 @@
       Renders the "compose fax" screen shown before an eForm (and any attachments) is queued for
       faxing. The user reviews the assembled document, sets the recipient/cover-page details, and
       submits the job. Also reached from the document fax flow: FaxAnnotateViewer.jsp navigates
-      the browser (GET) to FaxDocument?faxReady=true, whose Struts action forwards here.
+      the browser (GET) to FaxDocument?faxReady=true, whose action forwards here.
 
     Access control:
       Requires the _fax READ security object. The gate scriptlet redirects to

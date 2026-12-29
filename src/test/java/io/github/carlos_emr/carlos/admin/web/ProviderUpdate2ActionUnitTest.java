@@ -22,9 +22,11 @@
  */
 package io.github.carlos_emr.carlos.admin.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ProviderArchive;
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -35,7 +37,7 @@ import static org.mockito.Mockito.*;
 
 @Tag("unit")
 class ProviderUpdate2ActionUnitTest extends ProviderRecordPhoneFormTestSupport {
-    @Override ActionSupport action() { return new ProviderUpdate2Action(); }
+    @Override PageSupport action() { return new ProviderUpdate2Action(); }
     @Override boolean creating() { return false; }
 
     @ParameterizedTest
@@ -62,7 +64,7 @@ class ProviderUpdate2ActionUnitTest extends ProviderRecordPhoneFormTestSupport {
         existing.setComments(comments);
         request.setParameter("xml_p_fax", "");
         request.setParameter("phone", "604-555-0103");
-        assertThat(submit()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(submit()).isEqualTo(PageSupport.SUCCESS);
         assertThat(existing.getComments()).isEqualTo(comments);
         assertThat(existing.getPhone()).isEqualTo("604-555-0103");
     }
@@ -75,7 +77,7 @@ class ProviderUpdate2ActionUnitTest extends ProviderRecordPhoneFormTestSupport {
         request.setParameter("phone", "legacy desk");
         request.setParameter("workphone", "");
         request.setParameter("xml_p_fax", "legacy fax");
-        assertThat(submit()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(submit()).isEqualTo(PageSupport.SUCCESS);
         verify(existing, never()).setPhone(any());
         verify(existing, never()).setWorkPhone(any());
         verify(existing, never()).setComments(any());
@@ -89,7 +91,7 @@ class ProviderUpdate2ActionUnitTest extends ProviderRecordPhoneFormTestSupport {
         existing.setWorkPhone("+44 1632 960123");
         existing.setComments("<xml_p_cell>+16045550124;ext=1234567890</xml_p_cell><custom>keep</custom>");
         request.setParameter("phone", "");
-        assertThat(submit()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(submit()).isEqualTo(PageSupport.SUCCESS);
         var snapshot = ArgumentCaptor.forClass(ProviderArchive.class);
         verify(history).persist(snapshot.capture());
         assertThat(snapshot.getValue().getPhone()).isEqualTo("604-555-0123 ext. 1234567890");
@@ -102,10 +104,10 @@ class ProviderUpdate2ActionUnitTest extends ProviderRecordPhoneFormTestSupport {
     @Test
     void shouldRunPostSaveHookInSameTransactionAndRollBack_whenDeactivationRevocationFails() throws Exception {
         request.setParameter("phone", "604-555-0123");
-        try (var context = mockStatic(org.apache.struts2.ServletActionContext.class)) {
-            context.when(org.apache.struts2.ServletActionContext::getRequest).thenReturn(request);
-            context.when(org.apache.struts2.ServletActionContext::getResponse).thenReturn(response);
-            assertThat(action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        try (var context = mockStatic(CurrentRequest.class)) {
+            context.when(CurrentRequest::getRequest).thenReturn(request);
+            context.when(CurrentRequest::getResponse).thenReturn(response);
+            assertThat(PageRequests.call(action(), "execute")).isEqualTo(PageSupport.SUCCESS);
             var form = ProviderRecordPhoneForm.check(request, false);
             var activeInHook = new java.util.concurrent.atomic.AtomicBoolean(false);
             org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class, () -> form.save(() -> {

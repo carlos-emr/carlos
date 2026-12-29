@@ -23,6 +23,12 @@
 
 package io.github.carlos_emr.carlos.commn.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.phone.PhoneColumnForm;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -32,14 +38,13 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
@@ -52,11 +57,12 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
  * refuses GET for {@code method=update} and {@code method=save}, and {@link #save()} refuses anything but
  * POST on its own as well.
  */
-public class SitesManage2Action extends ActionSupport {
+@PageController
+public class SitesManage2Action extends PageSupport {
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
 
     private SiteDao siteDao = SpringUtils.getBean(SiteDao.class);
@@ -67,7 +73,10 @@ public class SitesManage2Action extends ActionSupport {
     /** Bundle keys of the labels of the required fields a save found empty; the form names each one. */
     private final List<String> missingFields = new ArrayList<>();
 
-    @Override
+    @RequestMapping(path = "/admin/ManageSites", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "phoneError", view = "/WEB-INF/jsp/common/phoneFormError.jsp")
+    @Outcome(name = "list", view = "/WEB-INF/jsp/admin/sitesAdmin.jsp")
+    @Outcome(name = "details", view = "/WEB-INF/jsp/admin/sitesAdminDetail.jsp")
     public String execute() throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)) {
@@ -188,18 +197,19 @@ public class SitesManage2Action extends ActionSupport {
         return DETAILS;
     }
 
+    @PageAttribute
     public List<String> getMissingFields() {
         return missingFields;
     }
 
+    @FormField
     private Site site;
 
-    @StrutsParameter(depth = 1)
+    @PageAttribute
     public Site getSite() {
         return site;
     }
 
-    @StrutsParameter
     public void setSite(Site site) {
         this.site = site;
     }

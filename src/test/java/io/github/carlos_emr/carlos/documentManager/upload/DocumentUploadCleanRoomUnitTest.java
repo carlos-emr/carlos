@@ -42,6 +42,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.commn.dao.ProviderInboxRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.QueueDao;
 import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
@@ -64,9 +67,6 @@ import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.dispatcher.multipart.UploadedFile;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -105,7 +105,7 @@ class DocumentUploadCleanRoomUnitTest extends CarlosUnitTestBase {
 
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<ServletActionContext> servletContextMock;
+    private MockedStatic<CurrentRequest> servletContextMock;
     private LoggedInInfo loggedInInfo;
     private String prevDocDir;
     private String prevIncomingDir;
@@ -138,9 +138,9 @@ class DocumentUploadCleanRoomUnitTest extends CarlosUnitTestBase {
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
 
-        servletContextMock = mockStatic(ServletActionContext.class);
-        servletContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletContextMock = mockStatic(CurrentRequest.class);
+        servletContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
         prevDocDir = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
         prevIncomingDir = CarlosProperties.getInstance().getProperty("INCOMINGDOCUMENT_DIR");
@@ -182,7 +182,7 @@ class DocumentUploadCleanRoomUnitTest extends CarlosUnitTestBase {
 
         ViewDocumentUploader2Action action = new ViewDocumentUploader2Action(
                 securityInfoManager, providerDao, queueDao, userPropertyDao);
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
         DocumentUploaderViewModel vm =
                 (DocumentUploaderViewModel) request.getAttribute(ViewDocumentUploader2Action.VIEW_MODEL_ATTRIBUTE);
@@ -226,7 +226,7 @@ class DocumentUploadCleanRoomUnitTest extends CarlosUnitTestBase {
 
         ViewDocumentUploader2Action action = new ViewDocumentUploader2Action(
                 securityInfoManager, providerDao, queueDao, userPropertyDao);
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
         DocumentUploaderViewModel vm =
                 (DocumentUploaderViewModel) request.getAttribute(ViewDocumentUploader2Action.VIEW_MODEL_ATTRIBUTE);
@@ -249,7 +249,7 @@ class DocumentUploadCleanRoomUnitTest extends CarlosUnitTestBase {
         when(userPropertyDao.getProp("999998", UserProperty.UPLOAD_DOCUMENT_DESTINATION)).thenReturn(existing);
 
         DocumentIntakeUpload2Action action = new DocumentIntakeUpload2Action();
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(200);
         verify(userPropertyDao, never()).saveProp(any(UserProperty.class));
         verify(userPropertyDao, never()).saveProp(anyString(), anyString(), anyString());
@@ -268,7 +268,7 @@ class DocumentUploadCleanRoomUnitTest extends CarlosUnitTestBase {
         DocumentIntakeUpload2Action action = new DocumentIntakeUpload2Action();
         action.withUploadedFiles(List.of(badUpload));
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         JsonNode root = JSON.readTree(response.getContentAsString());
         assertThat(root.isArray()).isTrue();
         assertThat(root).hasSize(1);
@@ -295,7 +295,7 @@ class DocumentUploadCleanRoomUnitTest extends CarlosUnitTestBase {
             DocumentIntakeUpload2Action action = new DocumentIntakeUpload2Action();
             action.withUploadedFiles(List.of(uploaded));
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(200);
             JsonNode root = JSON.readTree(response.getContentAsString());
             assertThat(root.get(0).get("name").asText()).isEqualTo("lab_scan_1.pdf");
@@ -306,7 +306,7 @@ class DocumentUploadCleanRoomUnitTest extends CarlosUnitTestBase {
 
             // Second identical upload triggers CREATE_NEW collision error.
             response = new MockHttpServletResponse();
-            servletContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+            servletContextMock.when(CurrentRequest::getResponse).thenReturn(response);
             DocumentIntakeUpload2Action dupAction = new DocumentIntakeUpload2Action();
             dupAction.withUploadedFiles(List.of(uploaded));
             dupAction.execute();
@@ -337,7 +337,7 @@ class DocumentUploadCleanRoomUnitTest extends CarlosUnitTestBase {
                     .contains(".pdf");
 
             response = new MockHttpServletResponse();
-            servletContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+            servletContextMock.when(CurrentRequest::getResponse).thenReturn(response);
             DocumentIntakeUpload2Action emptyAction = new DocumentIntakeUpload2Action();
             emptyAction.withUploadedFiles(List.of(mockUploadedFile("filedata", emptyPdf.toFile(), "empty.pdf")));
             emptyAction.execute();

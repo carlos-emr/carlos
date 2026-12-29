@@ -18,8 +18,13 @@ import java.util.Map;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * View gate for {@code provider/tabAlertsRefresh.jsp}, the fragment the schedule polls to
@@ -34,6 +39,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  *
  * @since 2026-04-13
  */
+@PageController
 public final class ViewTabAlertsRefresh2Action extends BaseProviderViewGate2Action {
 
     /** Tab element id to the security object its menu entry is shown under (read right). */
@@ -76,5 +82,11 @@ public final class ViewTabAlertsRefresh2Action extends BaseProviderViewGate2Acti
             throw new SecurityException("missing required sec object (" + securityObject + ")");
         }
         return null;
+    }
+
+    @RequestMapping(path = "/provider/ViewTabAlertsRefresh", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/provider/tabAlertsRefresh.jsp")
+    public String viewTabAlertsRefresh() throws Exception {
+        return execute();
     }
 }

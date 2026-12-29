@@ -32,14 +32,18 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.FavoritesDao;
 import io.github.carlos_emr.carlos.commn.dao.FavoritesPrivilegeDao;
 import io.github.carlos_emr.carlos.commn.model.Favorites;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
-import org.apache.struts2.ActionSupport;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
@@ -47,17 +51,31 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
  *
  * @author toby
  */
-public class CopyFavorites2Action extends ActionSupport {
+@PageController
+public class CopyFavorites2Action extends PageSupport {
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
 
     private static final Logger logger = MiscUtils.getLogger();
     FavoritesPrivilegeDao favoritesPrivilegeDao = SpringUtils.getBean(FavoritesPrivilegeDao.class);
     FavoritesDao favoritesDao = SpringUtils.getBean(FavoritesDao.class);
     
+    @RequestMapping(path = {"/carlosrx/copyFavorite", "/carlosrx/copyFavorite2"},
+            method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/carlosrx/CopyFavorites2.jsp")
+    public String copyFavorite() throws IOException {
+        return execute();
+    }
+
+    @RequestMapping(path = {"/rx/copyFavorite", "/rx/copyFavorite2"}, method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/rx/CopyFavorites2.jsp")
+    public String rxCopyFavorite() throws IOException {
+        return execute();
+    }
+
     public String execute() throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "w", null)) {

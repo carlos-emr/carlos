@@ -31,8 +31,16 @@ package io.github.carlos_emr.carlos.provider.web;
 import java.util.Comparator;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.CtlBillingServiceDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderSiteDao;
 import io.github.carlos_emr.carlos.commn.dao.QueueDao;
@@ -112,14 +120,12 @@ import com.fasterxml.jackson.databind.ObjectMapper;
  *
  * @since 2007-12-21 (Migrated to Struts2 2024-12-06, lab macro methods enhanced 2026-02-17)
  */
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 
 import io.github.carlos_emr.carlos.util.LabelValueBean;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
-public class ProviderProperty2Action extends ActionSupport {
+@PageController
+public class ProviderProperty2Action extends PageSupport {
     private static final Logger logger = MiscUtils.getLogger();
     private static final String TICKLER_DEFAULT = "default";
     private static final String TICKLER_PROVIDER = "provider";
@@ -134,13 +140,48 @@ public class ProviderProperty2Action extends ActionSupport {
      */
     private static final int PROPERTY_VALUE_LENGTH = 4000;
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private ProviderManager2 providerManager2 = SpringUtils.getBean(ProviderManager2.class);
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
     private UserPropertyDAO userPropertyDAO = SpringUtils.getBean(UserPropertyDAO.class);
+
+    @RequestMapping(path = "/setProviderStaleDate", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "phoneError", view = "/WEB-INF/jsp/common/phoneFormError.jsp")
+    @Outcome(view = "/WEB-INF/jsp/provider/setNoteStaleDate.jsp")
+    @Outcome(name = "gen", view = "/WEB-INF/jsp/provider/setGenProperty.jsp")
+    @Outcome(name = "genRxPageSize", view = "/WEB-INF/jsp/provider/setGenRxPageSizeProperty.jsp")
+    @Outcome(name = "genHl7LabResultPrefs", view = "/WEB-INF/jsp/provider/setHl7LabResultPrefs.jsp")
+    @Outcome(name = "genRxDefaultQuantity", view = "/WEB-INF/jsp/provider/setGenRxDefaultQuantityProperty.jsp")
+    @Outcome(name = "genRxProfileView", view = "/WEB-INF/jsp/provider/setGenRxProfileViewProperty.jsp")
+    @Outcome(name = "genDefaultDocQueue", view = "/WEB-INF/jsp/provider/setDocDefaultQueue.jsp")
+    @Outcome(name = "genShowPatientDOB", view = "/WEB-INF/jsp/provider/setShowPatientDOB.jsp")
+    @Outcome(name = "genCppSingleLine", view = "/WEB-INF/jsp/provider/setCppSingleLine.jsp")
+    @Outcome(name = "genAckCommentLab", view = "/WEB-INF/jsp/provider/setLabAckComment.jsp")
+    @Outcome(name = "genLabRecallPrefs", view = "/WEB-INF/jsp/provider/setLabRecallPrefs.jsp")
+    @Outcome(name = "genEncounterWindowSize", view = "/WEB-INF/jsp/provider/setEncounterWindowSize.jsp")
+    @Outcome(name = "genQuickChartSize", view = "/WEB-INF/jsp/provider/setQuickChartSize.jsp")
+    @Outcome(name = "genEDocBrowserInDocumentReport", view = "/WEB-INF/jsp/provider/setEDocBrowserInDocumentReport.jsp")
+    @Outcome(name = "genEDocBrowserInMasterFile", view = "/WEB-INF/jsp/provider/setEDocBrowserInMasterFile.jsp")
+    @Outcome(name = "genPatientNameLength", view = "/WEB-INF/jsp/provider/setPatientNameLength.jsp")
+    @Outcome(name = "genDisplayDocumentAs", view = "/WEB-INF/jsp/provider/setDisplayDocumentAs.jsp")
+    @Outcome(name = "genAppointmentCardPrefs", view = "/WEB-INF/jsp/provider/setAppointmentCardPrefs.jsp")
+    @Outcome(name = "genDashboardPrefs", view = "/WEB-INF/jsp/provider/setDashboardPrefs.jsp")
+    @Outcome(name = "genPreventionPrefs", view = "/WEB-INF/jsp/provider/setPreventionPrefs.jsp")
+    @Outcome(name = "genLabMacroPrefs", view = "/WEB-INF/jsp/provider/setLabMacroPrefs.jsp")
+    public String setProviderStaleDate() {
+        return execute();
+    }
+
+    @RequestMapping(path = "/setTicklerPreferences", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/provider/setTicklerPreferences.jsp")
+    @Outcome(name = "complete", view = "/WEB-INF/jsp/provider/setTicklerPreferences.jsp")
+    @Outcome(name = "error", view = "/WEB-INF/jsp/provider/setTicklerPreferences.jsp?error")
+    public String setTicklerPreferences() {
+        return execute();
+    }
 
     /**
      * Dispatches to the appropriate preference method based on the "method" request parameter.
@@ -3018,380 +3059,352 @@ public class ProviderProperty2Action extends ActionSupport {
         methodMap.put("setAllowOthersFileForYouPref", this::setAllowOthersFileForYouPref);
     }
 
+    @FormField
     private UserProperty dateProperty;
+    @FormField
     private UserProperty singleViewProperty;
+    @FormField
     private UserProperty rxPageSizeProperty;
+    @FormField
     private UserProperty existingDefaultDocQueueProperty;
+    @FormField
     private UserProperty newDefaultDocQueueProperty;
+    @FormField
     private UserProperty rxProfileViewProperty;
+    @FormField
     private UserProperty rxShowPatientDOBProperty;
+    @FormField
     private UserProperty rxDefaultQuantityProperty;
+    @FormField
     private UserProperty dateProperty2;
+    @FormField
     private UserProperty cppSingleLineProperty;
+    @FormField
     private UserProperty eDocBrowserInDocumentReportProperty;
+    @FormField
     private UserProperty eDocBrowserInMasterFileProperty;
+    @FormField
     private UserProperty labAckCommentProperty;
+    @FormField
     private UserProperty labRecallDelegate;
+    @FormField
     private UserProperty labRecallMsgSubject;
+    @FormField
     private UserProperty labRecallTicklerAssignee;
+    @FormField
     private UserProperty labRecallTicklerPriority;
+    @FormField
     private UserProperty taskAssigneeSelection;
+    @FormField
     private UserProperty taskAssigneeMRP;
+    @FormField
     private UserProperty encounterWindowWidth;
+    @FormField
     private UserProperty encounterWindowHeight;
+    @FormField
     private UserProperty encounterWindowMaximize;
+    @FormField
     private UserProperty quickChartSize;
+    @FormField
     private UserProperty patientNameLength;
+    @FormField
     private UserProperty displayDocumentAsProperty;
+    @FormField
     private UserProperty hideOldEchartLinkInApptProperty;
+    @FormField
     private UserProperty dashboardShareProperty;
+    @FormField
     private UserProperty appointmentCardName;
+    @FormField
     private UserProperty appointmentCardPhone;
+    @FormField
     private UserProperty appointmentCardFax;
+    @FormField
     private UserProperty preventionSSOWarningProperty;
+    @FormField
     private UserProperty preventionISPAWarningProperty;
+    @FormField
     private UserProperty preventionNonISPAWarningProperty;
+    @FormField
     private UserProperty labMacroJSON;
 
-    @StrutsParameter(depth = 1)
+    @PageAttribute
     public UserProperty getDateProperty() {
         return dateProperty;
     }
 
-    @StrutsParameter
     public void setDateProperty(UserProperty dateProperty) {
         this.dateProperty = dateProperty;
     }
 
-    @StrutsParameter(depth = 1)
+    @PageAttribute
     public UserProperty getSingleViewProperty() {
         return singleViewProperty;
     }
 
-    @StrutsParameter
     public void setSingleViewProperty(UserProperty singleViewProperty) {
         this.singleViewProperty = singleViewProperty;
     }
 
-    @StrutsParameter(depth = 1)
+    @PageAttribute
     public UserProperty getRxPageSizeProperty() {
         return rxPageSizeProperty;
     }
 
-    @StrutsParameter
     public void setRxPageSizeProperty(UserProperty rxPageSizeProperty) {
         this.rxPageSizeProperty = rxPageSizeProperty;
     }
 
-    @StrutsParameter(depth = 1)
     public UserProperty getExistingDefaultDocQueueProperty() {
         return existingDefaultDocQueueProperty;
     }
 
-    @StrutsParameter
     public void setExistingDefaultDocQueueProperty(UserProperty existingDefaultDocQueueProperty) {
         this.existingDefaultDocQueueProperty = existingDefaultDocQueueProperty;
     }
 
-    @StrutsParameter(depth = 1)
     public UserProperty getNewDefaultDocQueueProperty() {
         return newDefaultDocQueueProperty;
     }
 
-    @StrutsParameter
     public void setNewDefaultDocQueueProperty(UserProperty newDefaultDocQueueProperty) {
         this.newDefaultDocQueueProperty = newDefaultDocQueueProperty;
     }
 
-    @StrutsParameter(depth = 1)
+    @PageAttribute
     public UserProperty getRxProfileViewProperty() {
         return rxProfileViewProperty;
     }
 
-    @StrutsParameter
     public void setRxProfileViewProperty(UserProperty rxProfileViewProperty) {
         this.rxProfileViewProperty = rxProfileViewProperty;
     }
 
-    @StrutsParameter(depth = 1)
     public UserProperty getRxShowPatientDOBProperty() {
         return rxShowPatientDOBProperty;
     }
 
-    @StrutsParameter
     public void setRxShowPatientDOBProperty(UserProperty rxShowPatientDOBProperty) {
         this.rxShowPatientDOBProperty = rxShowPatientDOBProperty;
     }
 
 
-    @StrutsParameter(depth = 1)
+    @PageAttribute
     public UserProperty getRxDefaultQuantityProperty() {
         return rxDefaultQuantityProperty;
     }
 
-    @StrutsParameter
     public void setRxDefaultQuantityProperty(UserProperty rxDefaultQuantityProperty) {
         this.rxDefaultQuantityProperty = rxDefaultQuantityProperty;
     }
 
-    @StrutsParameter(depth = 1)
     public UserProperty getDateProperty2() {
         return dateProperty2;
     }
 
-    @StrutsParameter
     public void setDateProperty2(UserProperty dateProperty2) {
         this.dateProperty2 = dateProperty2;
     }
 
-    @StrutsParameter(depth = 1)
     public UserProperty getCppSingleLineProperty() {
         return cppSingleLineProperty;
     }
 
-    @StrutsParameter
     public void setCppSingleLineProperty(UserProperty cppSingleLineProperty) {
         this.cppSingleLineProperty = cppSingleLineProperty;
     }
 
-    @StrutsParameter(depth = 1)
     public UserProperty geteDocBrowserInDocumentReportProperty() {
         return eDocBrowserInDocumentReportProperty;
     }
 
-    @StrutsParameter
     public void seteDocBrowserInDocumentReportProperty(UserProperty eDocBrowserInDocumentReportProperty) {
         this.eDocBrowserInDocumentReportProperty = eDocBrowserInDocumentReportProperty;
     }
 
-    @StrutsParameter(depth = 1)
     public UserProperty geteDocBrowserInMasterFileProperty() {
         return eDocBrowserInMasterFileProperty;
     }
 
-    @StrutsParameter
     public void seteDocBrowserInMasterFileProperty(UserProperty eDocBrowserInMasterFileProperty) {
         this.eDocBrowserInMasterFileProperty = eDocBrowserInMasterFileProperty;
     }
 
-    @StrutsParameter(depth = 1)
     public UserProperty getLabAckCommentProperty() {
         return labAckCommentProperty;
     }
 
-    @StrutsParameter
     public void setLabAckCommentProperty(UserProperty labAckCommentProperty) {
         this.labAckCommentProperty = labAckCommentProperty;
     }
 
-    @StrutsParameter(depth = 1)
     public UserProperty getLabRecallDelegate() {
         return labRecallDelegate;
     }
 
-    @StrutsParameter
     public void setLabRecallDelegate(UserProperty labRecallDelegate) {
         this.labRecallDelegate = labRecallDelegate;
     }
 
-    @StrutsParameter(depth = 1)
     public UserProperty getLabRecallMsgSubject() {
         return labRecallMsgSubject;
     }
 
-    @StrutsParameter
     public void setLabRecallMsgSubject(UserProperty labRecallMsgSubject) {
         this.labRecallMsgSubject = labRecallMsgSubject;
     }
 
-    @StrutsParameter(depth = 1)
     public UserProperty getLabRecallTicklerAssignee() {
         return labRecallTicklerAssignee;
     }
 
-    @StrutsParameter
     public void setLabRecallTicklerAssignee(UserProperty labRecallTicklerAssignee) {
         this.labRecallTicklerAssignee = labRecallTicklerAssignee;
     }
 
-    @StrutsParameter(depth = 1)
     public UserProperty getLabRecallTicklerPriority() {
         return labRecallTicklerPriority;
     }
 
-    @StrutsParameter
     public void setLabRecallTicklerPriority(UserProperty labRecallTicklerPriority) {
         this.labRecallTicklerPriority = labRecallTicklerPriority;
     }
 
-    @StrutsParameter(depth = 1)
     public UserProperty getTaskAssigneeSelection() {
         return taskAssigneeSelection;
     }
 
-    @StrutsParameter
     public void setTaskAssigneeSelection(UserProperty taskAssigneeSelection) {
         this.taskAssigneeSelection = taskAssigneeSelection;
     }
 
-    @StrutsParameter(depth = 1)
     public UserProperty getTaskAssigneeMRP() {
         return taskAssigneeMRP;
     }
 
-    @StrutsParameter
     public void setTaskAssigneeMRP(UserProperty taskAssigneeMRP) {
         this.taskAssigneeMRP = taskAssigneeMRP;
     }
 
-    @StrutsParameter(depth = 1)
     public UserProperty getEncounterWindowWidth() {
         return encounterWindowWidth;
     }
 
-    @StrutsParameter
     public void setEncounterWindowWidth(UserProperty encounterWindowWidth) {
         this.encounterWindowWidth = encounterWindowWidth;
     }
 
-    @StrutsParameter(depth = 1)
     public UserProperty getEncounterWindowHeight() {
         return encounterWindowHeight;
     }
 
-    @StrutsParameter
     public void setEncounterWindowHeight(UserProperty encounterWindowHeight) {
         this.encounterWindowHeight = encounterWindowHeight;
     }
 
-    @StrutsParameter(depth = 1)
+    @PageAttribute
     public UserProperty getEncounterWindowMaximize() {
         return encounterWindowMaximize;
     }
 
-    @StrutsParameter
     public void setEncounterWindowMaximize(UserProperty encounterWindowMaximize) {
         this.encounterWindowMaximize = encounterWindowMaximize;
     }
 
-    @StrutsParameter(depth = 1)
     public UserProperty getQuickChartSize() {
         return quickChartSize;
     }
 
-    @StrutsParameter
     public void setQuickChartSize(UserProperty quickChartSize) {
         this.quickChartSize = quickChartSize;
     }
 
-    @StrutsParameter(depth = 1)
     public UserProperty getPatientNameLength() {
         return patientNameLength;
     }
 
-    @StrutsParameter
     public void setPatientNameLength(UserProperty patientNameLength) {
         this.patientNameLength = patientNameLength;
     }
 
-    @StrutsParameter(depth = 1)
     public UserProperty getDisplayDocumentAsProperty() {
         return displayDocumentAsProperty;
     }
 
-    @StrutsParameter
     public void setDisplayDocumentAsProperty(UserProperty displayDocumentAsProperty) {
         this.displayDocumentAsProperty = displayDocumentAsProperty;
     }
 
 
-    @StrutsParameter(depth = 1)
     public UserProperty getHideOldEchartLinkInApptProperty() {
         return hideOldEchartLinkInApptProperty;
     }
 
-    @StrutsParameter
     public void setHideOldEchartLinkInApptProperty(UserProperty hideOldEchartLinkInApptProperty) {
         this.hideOldEchartLinkInApptProperty = hideOldEchartLinkInApptProperty;
     }
 
-    @StrutsParameter(depth = 1)
     public UserProperty getDashboardShareProperty() {
         return dashboardShareProperty;
     }
 
-    @StrutsParameter
     public void setDashboardShareProperty(UserProperty dashboardShareProperty) {
         this.dashboardShareProperty = dashboardShareProperty;
     }
 
-    @StrutsParameter(depth = 1)
     public UserProperty getAppointmentCardName() {
         return appointmentCardName;
     }
 
-    @StrutsParameter
     public void setAppointmentCardName(UserProperty appointmentCardName) {
         this.appointmentCardName = appointmentCardName;
     }
 
-    @StrutsParameter(depth = 1)
     public UserProperty getAppointmentCardPhone() {
         return appointmentCardPhone;
     }
 
-    @StrutsParameter
     public void setAppointmentCardPhone(UserProperty appointmentCardPhone) {
         this.appointmentCardPhone = appointmentCardPhone;
     }
 
-    @StrutsParameter(depth = 1)
     public UserProperty getAppointmentCardFax() {
         return appointmentCardFax;
     }
 
-    @StrutsParameter
     public void setAppointmentCardFax(UserProperty appointmentCardFax) {
         this.appointmentCardFax = appointmentCardFax;
     }
 
 
-    @StrutsParameter(depth = 1)
     public UserProperty getPreventionSSOWarningProperty() {
         return preventionSSOWarningProperty;
     }
 
-    @StrutsParameter
     public void setPreventionSSOWarningProperty(UserProperty preventionSSOWarningProperty) {
         this.preventionSSOWarningProperty = preventionSSOWarningProperty;
     }
 
-    @StrutsParameter(depth = 1)
     public UserProperty getPreventionISPAWarningProperty() {
         return preventionISPAWarningProperty;
     }
 
-    @StrutsParameter
     public void setPreventionISPAWarningProperty(UserProperty preventionISPAWarningProperty) {
         this.preventionISPAWarningProperty = preventionISPAWarningProperty;
     }
 
-    @StrutsParameter(depth = 1)
     public UserProperty getPreventionNonISPAWarningProperty() {
         return preventionNonISPAWarningProperty;
     }
 
-    @StrutsParameter
     public void setPreventionNonISPAWarningProperty(UserProperty preventionNonISPAWarningProperty) {
         this.preventionNonISPAWarningProperty = preventionNonISPAWarningProperty;
     }
 
-    @StrutsParameter(depth = 1)
     public UserProperty getLabMacroJSON() {
         return labMacroJSON;
     }
 
-    @StrutsParameter
     public void setLabMacroJSON(UserProperty labMacroJSON) {
         this.labMacroJSON = labMacroJSON;
     }

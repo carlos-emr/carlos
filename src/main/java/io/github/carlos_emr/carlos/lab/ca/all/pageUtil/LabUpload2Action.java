@@ -39,13 +39,17 @@
 
 package io.github.carlos_emr.carlos.lab.ca.all.pageUtil;
 
-import org.apache.struts2.ActionSupport;
 import org.apache.commons.codec.binary.Base64;
 import org.apache.commons.io.FileUtils;
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.action.UploadedFilesAware;
-import org.apache.struts2.dispatcher.multipart.UploadedFile;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.upload.UploadReceiver;
+import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.commn.OtherIdManager;
 import io.github.carlos_emr.carlos.commn.dao.OscarKeyDao;
 import io.github.carlos_emr.carlos.commn.dao.PublicKeyDao;
@@ -83,19 +87,23 @@ import java.util.ArrayList;
 import java.util.List;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
-public class LabUpload2Action extends ActionSupport implements UploadedFilesAware {
+@PageController
+public class LabUpload2Action extends PageSupport implements UploadReceiver {
     private static final String REQUEST_ATTRIBUTE_AUDIT = "audit";
     private static final String REQUEST_ATTRIBUTE_OUTCOME = "outcome";
     private static final String OUTCOME_EXCEPTION = "exception";
 
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     protected static Logger logger = MiscUtils.getLogger();
 
-    @Override
+    @RequestMapping(path = "/lab/newLabUpload", method = {RequestMethod.GET, RequestMethod.POST})
+    // Not the page for a finished upload: a refused file was not processed.
+    @Outcome(name = "input", view = "/WEB-INF/jsp/common/uploadRejected.jsp")
+    @Outcome(view = "/WEB-INF/jsp/lab/CA/ALL/uploadComplete.jsp")
     public String execute() {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_lab", "w", null)) {

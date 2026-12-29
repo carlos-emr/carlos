@@ -56,6 +56,7 @@ import jakarta.servlet.http.HttpServletResponseWrapper;
 
 import com.google.common.base.Ascii;
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.PageDispatcherServlet;
 import io.github.carlos_emr.carlos.utility.DeferredContentLength;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.RequestNegotiation;
@@ -161,7 +162,7 @@ public class PrivacyStatementAppendingFilter implements Filter {
         HttpServletRequest httpRequest = (HttpServletRequest) request;
         HttpServletResponse httpResponse = (HttpServletResponse) response;
 
-        if (isExcluded(httpRequest)) {
+        if (isPage(httpRequest) || isExcluded(httpRequest)) {
             chain.doFilter(request, response);
             return;
         }
@@ -435,6 +436,11 @@ public class PrivacyStatementAppendingFilter implements Filter {
             return Collections.enumeration(Collections.list(super.getHeaderNames()).stream()
                     .filter(name -> !isHiddenHeader(name)).toList());
         }
+    }
+
+    /** The statement belongs on files and documents. A page that is meant for printing has its own. */
+    private static boolean isPage(HttpServletRequest request) {
+        return PageDispatcherServlet.NAME.equals(request.getHttpServletMapping().getServletName());
     }
 
     private boolean isExcluded(HttpServletRequest request) {

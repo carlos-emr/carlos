@@ -36,6 +36,8 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -49,8 +51,6 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.List;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -100,11 +100,11 @@ class ApConfigLookup2ActionUnitTest extends CarlosUnitTestBase {
         deniedReq.setParameter("fdid", "501");
         MockHttpServletResponse deniedResp = new MockHttpServletResponse();
 
-        try (MockedStatic<ServletActionContext> struts = mockStatic(ServletActionContext.class)) {
-            struts.when(ServletActionContext::getRequest).thenReturn(deniedReq);
-            struts.when(ServletActionContext::getResponse).thenReturn(deniedResp);
+        try (MockedStatic<CurrentRequest> current = mockStatic(CurrentRequest.class)) {
+            current.when(CurrentRequest::getRequest).thenReturn(deniedReq);
+            current.when(CurrentRequest::getResponse).thenReturn(deniedResp);
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
             assertThat(deniedResp.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
             verify(eFormDataDao, times(1)).find(Integer.valueOf(501));
             verify(lookupService, never()).lookup(any(), any(), any(), any(), any(), any());
@@ -130,11 +130,11 @@ class ApConfigLookup2ActionUnitTest extends CarlosUnitTestBase {
         okReq.setParameter("key", "today");
         MockHttpServletResponse okResp = new MockHttpServletResponse();
 
-        try (MockedStatic<ServletActionContext> struts = mockStatic(ServletActionContext.class)) {
-            struts.when(ServletActionContext::getRequest).thenReturn(okReq);
-            struts.when(ServletActionContext::getResponse).thenReturn(okResp);
+        try (MockedStatic<CurrentRequest> current = mockStatic(CurrentRequest.class)) {
+            current.when(CurrentRequest::getRequest).thenReturn(okReq);
+            current.when(CurrentRequest::getResponse).thenReturn(okResp);
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
             assertThat(action.getLookupViewModel()).isEqualTo(expectedVm);
             assertThat(okReq.getAttribute(ApConfigLookup2Action.VIEW_MODEL_ATTR)).isEqualTo(expectedVm);
             verify(eFormDataDao, times(2)).find(Integer.valueOf(501));
@@ -165,11 +165,11 @@ class ApConfigLookup2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("oscarAPCacheLookupType", "patient");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        try (MockedStatic<ServletActionContext> struts = mockStatic(ServletActionContext.class)) {
-            struts.when(ServletActionContext::getRequest).thenReturn(request);
-            struts.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> current = mockStatic(CurrentRequest.class)) {
+            current.when(CurrentRequest::getRequest).thenReturn(request);
+            current.when(CurrentRequest::getResponse).thenReturn(response);
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
             verify(lookupService).lookup(eq("12"), eq("5"), eq("888888"), eq("42"), eq("patient"), anyList());
             logActionMock.verify(() -> LogAction.addLogSynchronous(
                     any(LoggedInInfo.class), eq(LogConst.READ), eq("eform_apconfig_lookup"), eq("12"), eq("5"), isNull()));
@@ -185,11 +185,11 @@ class ApConfigLookup2ActionUnitTest extends CarlosUnitTestBase {
         zeroFidReq.setParameter("fid", "0");
         MockHttpServletResponse zeroFidResp = new MockHttpServletResponse();
 
-        try (MockedStatic<ServletActionContext> struts = mockStatic(ServletActionContext.class)) {
-            struts.when(ServletActionContext::getRequest).thenReturn(zeroFidReq);
-            struts.when(ServletActionContext::getResponse).thenReturn(zeroFidResp);
+        try (MockedStatic<CurrentRequest> current = mockStatic(CurrentRequest.class)) {
+            current.when(CurrentRequest::getRequest).thenReturn(zeroFidReq);
+            current.when(CurrentRequest::getResponse).thenReturn(zeroFidResp);
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
             assertThat(zeroFidResp.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
             verify(lookupService, never()).lookup(anyString(), any(), any(), any(), any(), any());
         }

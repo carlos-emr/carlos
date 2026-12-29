@@ -22,8 +22,8 @@
 <%--
   Purpose: Surface a BillingFileWriteException (OHIP claim file generation
   failure) as an actionable operator-facing message rather than the generic
-  CARLOS Error 500 page. Triggered by the package-level
-  <global-exception-mappings> in struts-billing.xml.
+  CARLOS Error 500 page. PageServletConfiguration names it as the answer to that
+  exception for every Ontario billing controller.
 
   Two wordings share this page. A BillingFileWriteException or a
   BillingDataLoadException raised during claim-file generation
@@ -51,14 +51,13 @@
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 <%
-    // Resolve the failure defensively — Struts2 ExceptionMappingInterceptor
-    // places the caught exception on the ValueStack and exposes it as the
-    // request attribute "exception". Fall back to the JSP errorPage and the
-    // container error dispatcher attributes for completeness.
+    // Resolve the failure defensively — PageExceptionResolver hands the exception
+    // over as the request attribute "exception". Fall back to the JSP errorPage and
+    // the container error dispatcher attributes for completeness.
     Throwable __bfwe = null;
-    Object __strutsExc = request.getAttribute("exception");
-    if (__strutsExc instanceof Throwable) {
-        __bfwe = (Throwable) __strutsExc;
+    Object __handedOver = request.getAttribute("exception");
+    if (__handedOver instanceof Throwable) {
+        __bfwe = (Throwable) __handedOver;
     }
     if (__bfwe == null) {
         __bfwe = exception;

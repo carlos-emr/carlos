@@ -23,6 +23,8 @@
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRecordService;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRecordService.UnbillOutcome;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
@@ -32,8 +34,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -70,7 +70,7 @@ import static org.mockito.Mockito.when;
 @Tag("billing")
 class BillingDeleteWithBillNo2ActionUnitTest {
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mockitoCloseable;
 
@@ -89,9 +89,9 @@ class BillingDeleteWithBillNo2ActionUnitTest {
         mockResponse = new MockHttpServletResponse();
         mockRequest.setMethod("POST");
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(mockResponse);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -133,7 +133,7 @@ class BillingDeleteWithBillNo2ActionUnitTest {
         BillingDeleteWithBillNo2Action action = new BillingDeleteWithBillNo2Action(
                 mockSecurityInfoManager, mockBillingDao, mockCorrectionPrep);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         verify(mockBillingDao, never()).merge(any());
         verify(mockCorrectionPrep, never()).deleteBilling(any(), any(), any());
@@ -160,7 +160,7 @@ class BillingDeleteWithBillNo2ActionUnitTest {
         mockRequest.setParameter("billNo_old", "42");
         mockRequest.setParameter("billStatus_old", "B");
 
-        assertThat(executeWithNewOnBilling(true)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(executeWithNewOnBilling(true)).isEqualTo(PageSupport.SUCCESS);
         verify(mockCorrectionPrep).unbillClaim(42, "999");
     }
 
@@ -176,7 +176,7 @@ class BillingDeleteWithBillNo2ActionUnitTest {
         BillingDeleteWithBillNo2Action action = new BillingDeleteWithBillNo2Action(
                 mockSecurityInfoManager, mockBillingDao, mockCorrectionPrep);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         verify(mockBillingDao, never()).merge(any());
         verify(mockCorrectionPrep, never()).deleteBilling(any(), any(), any());
     }
@@ -191,7 +191,7 @@ class BillingDeleteWithBillNo2ActionUnitTest {
         mockRequest.setParameter("billNo_old", "");
         mockRequest.setParameter("billStatus_old", "");
 
-        assertThat(executeWithNewOnBilling(false)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(executeWithNewOnBilling(false)).isEqualTo(PageSupport.SUCCESS);
         verify(mockBillingDao, never()).merge(any());
     }
 
@@ -222,7 +222,7 @@ class BillingDeleteWithBillNo2ActionUnitTest {
         mockRequest.setParameter("billNo_old", "");
         mockRequest.setParameter("billStatus_old", "");
 
-        assertThat(executeWithNewOnBilling(false)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(executeWithNewOnBilling(false)).isEqualTo(PageSupport.SUCCESS);
         verify(mockBillingDao, never()).findByAppointmentNo(anyInt());
         verify(mockBillingDao, never()).merge(any());
     }
@@ -255,7 +255,7 @@ class BillingDeleteWithBillNo2ActionUnitTest {
         mockRequest.setParameter("billNo_old", "");
         mockRequest.setParameter("billStatus_old", "");
 
-        assertThat(executeWithNewOnBilling(true)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(executeWithNewOnBilling(true)).isEqualTo(PageSupport.SUCCESS);
         verify(mockBillingDao, never()).findByAppointmentNo(anyInt());
         verify(mockCorrectionPrep, never()).deleteBilling(any(), any(), any());
         verify(mockCorrectionPrep, never()).unbillClaim(anyInt(), any());
@@ -274,7 +274,7 @@ class BillingDeleteWithBillNo2ActionUnitTest {
         mockRequest.setParameter("billNo_old", "");
         mockRequest.setParameter("billStatus_old", "");
 
-        assertThat(executeWithNewOnBilling(true)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(executeWithNewOnBilling(true)).isEqualTo(PageSupport.SUCCESS);
         verify(mockCorrectionPrep, never()).deleteBilling(any(), any(), any());
         verify(mockCorrectionPrep, never()).unbillClaim(anyInt(), any());
     }
@@ -288,7 +288,7 @@ class BillingDeleteWithBillNo2ActionUnitTest {
         mockRequest.setParameter("billNo_old", "42");
         mockRequest.setParameter("billStatus_old", "O");
 
-        assertThat(executeWithNewOnBilling(true)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(executeWithNewOnBilling(true)).isEqualTo(PageSupport.SUCCESS);
         verify(mockCorrectionPrep).unbillClaim(42, "999");
     }
 
@@ -315,7 +315,7 @@ class BillingDeleteWithBillNo2ActionUnitTest {
         mockRequest.setParameter("billNo_old", "42");
         mockRequest.setParameter("billStatus_old", "O");
 
-        assertThat(executeWithNewOnBilling(true)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(executeWithNewOnBilling(true)).isEqualTo(PageSupport.SUCCESS);
         verify(mockCorrectionPrep).unbillClaim(42, "999");
         verify(mockCorrectionPrep, never()).getBillingNoStatusByBillNo(any());
         verify(mockCorrectionPrep, never()).deleteBilling(any(), any(), any());
@@ -330,7 +330,7 @@ class BillingDeleteWithBillNo2ActionUnitTest {
         mockRequest.setParameter("billNo_old", "42");
         mockRequest.setParameter("billStatus_old", "O");
 
-        assertThat(executeWithNewOnBilling(true)).isEqualTo(ActionSupport.ERROR);
+        assertThat(executeWithNewOnBilling(true)).isEqualTo(PageSupport.ERROR);
         verify(mockCorrectionPrep, never()).deleteBilling(any(), any(), any());
     }
 
@@ -342,7 +342,7 @@ class BillingDeleteWithBillNo2ActionUnitTest {
         mockRequest.setParameter("billNo_old", "4x2");
         mockRequest.setParameter("billStatus_old", "O");
 
-        assertThat(executeWithNewOnBilling(true)).isEqualTo(ActionSupport.ERROR);
+        assertThat(executeWithNewOnBilling(true)).isEqualTo(PageSupport.ERROR);
         verify(mockCorrectionPrep, never()).unbillClaim(anyInt(), any());
     }
 
@@ -383,7 +383,7 @@ class BillingDeleteWithBillNo2ActionUnitTest {
         mockRequest.setParameter("billNo_old", "42");
         mockRequest.setParameter("billStatus_old", "O");
 
-        assertThat(executeWithNewOnBilling(false)).isEqualTo(ActionSupport.ERROR);
+        assertThat(executeWithNewOnBilling(false)).isEqualTo(PageSupport.ERROR);
         verify(mockBillingDao, never()).merge(any());
     }
 
@@ -395,7 +395,7 @@ class BillingDeleteWithBillNo2ActionUnitTest {
         mockRequest.setParameter("billNo_old", "4x2");
         mockRequest.setParameter("billStatus_old", "O");
 
-        assertThat(executeWithNewOnBilling(false)).isEqualTo(ActionSupport.ERROR);
+        assertThat(executeWithNewOnBilling(false)).isEqualTo(PageSupport.ERROR);
         verify(mockBillingDao, never()).find(anyInt());
         verify(mockBillingDao, never()).merge(any());
     }

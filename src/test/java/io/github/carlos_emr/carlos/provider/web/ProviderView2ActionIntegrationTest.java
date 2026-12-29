@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.provider.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ViewDao;
 import io.github.carlos_emr.carlos.commn.model.View;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -30,8 +32,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import jakarta.servlet.http.HttpServletRequest;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -77,7 +77,7 @@ class ProviderView2ActionIntegrationTest extends CarlosTestBase {
 
     private SecurityInfoManager securityInfoManager;
     private LoggedInInfo loggedInInfo;
-    private MockedStatic<ServletActionContext> servletActionContext;
+    private MockedStatic<CurrentRequest> servletActionContext;
     private MockedStatic<LoggedInInfo> loggedInInfoStatic;
 
     @BeforeEach
@@ -87,7 +87,7 @@ class ProviderView2ActionIntegrationTest extends CarlosTestBase {
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn(PROVIDER);
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_pref"), eq("w"), isNull())).thenReturn(true);
 
-        servletActionContext = mockStatic(ServletActionContext.class);
+        servletActionContext = mockStatic(CurrentRequest.class);
         loggedInInfoStatic = mockStatic(LoggedInInfo.class);
         loggedInInfoStatic.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -116,14 +116,14 @@ class ProviderView2ActionIntegrationTest extends CarlosTestBase {
         initialRequest.addParameter("assignedTo", "all");
         initialRequest.addParameter("mrpview", "all");
 
-        servletActionContext.when(ServletActionContext::getRequest).thenReturn(initialRequest);
-        servletActionContext.when(ServletActionContext::getResponse).thenReturn(initialResponse);
+        servletActionContext.when(CurrentRequest::getRequest).thenReturn(initialRequest);
+        servletActionContext.when(CurrentRequest::getResponse).thenReturn(initialResponse);
 
         String firstResult = new ProviderView2Action(securityInfoManager, viewDao).execute();
         entityManager.flush();
         entityManager.clear();
 
-        assertThat(firstResult).isEqualTo(ActionSupport.NONE);
+        assertThat(firstResult).isEqualTo(PageSupport.NONE);
         assertThat(initialResponse.getStatus()).isEqualTo(200);
 
         Map<String, View> stored = viewDao.getView(View.TICKLER_VIEW, ROLE, PROVIDER);
@@ -139,14 +139,14 @@ class ProviderView2ActionIntegrationTest extends CarlosTestBase {
         updateRequest.addParameter("ticklerview", "C");
         updateRequest.addParameter("injected", "ignored");
 
-        servletActionContext.when(ServletActionContext::getRequest).thenReturn(updateRequest);
-        servletActionContext.when(ServletActionContext::getResponse).thenReturn(updateResponse);
+        servletActionContext.when(CurrentRequest::getRequest).thenReturn(updateRequest);
+        servletActionContext.when(CurrentRequest::getResponse).thenReturn(updateResponse);
 
         String secondResult = new ProviderView2Action(securityInfoManager, viewDao).execute();
         entityManager.flush();
         entityManager.clear();
 
-        assertThat(secondResult).isEqualTo(ActionSupport.NONE);
+        assertThat(secondResult).isEqualTo(PageSupport.NONE);
         Map<String, View> updated = viewDao.getView(View.TICKLER_VIEW, ROLE, PROVIDER);
         assertThat(updated).containsOnlyKeys("ticklerview", "providerview", "assignedTo", "mrpview");
         assertThat(updated.get("ticklerview").getValue()).isEqualTo("C");
@@ -161,14 +161,14 @@ class ProviderView2ActionIntegrationTest extends CarlosTestBase {
         request.addParameter("view_name", "unknown_view");
         request.addParameter("arbitraryKey", "arbitraryValue");
 
-        servletActionContext.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
 
         String result = new ProviderView2Action(securityInfoManager, viewDao).execute();
         entityManager.flush();
         entityManager.clear();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(viewDao.getView("unknown_view", ROLE, PROVIDER)).isEmpty();
     }

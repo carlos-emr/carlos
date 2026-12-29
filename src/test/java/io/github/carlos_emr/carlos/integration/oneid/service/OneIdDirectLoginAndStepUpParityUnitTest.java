@@ -26,6 +26,7 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.PMmodule.model.SecUserRole;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
@@ -68,7 +69,6 @@ import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import org.apache.commons.codec.binary.Base32;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -420,19 +420,19 @@ class OneIdDirectLoginAndStepUpParityUnitTest extends CarlosUnitTestBase {
         uaoReq.setParameter("selectedUaoUpi", "2.16.840.1:CLINIC-A");
         MockHttpServletResponse uaoResp = new MockHttpServletResponse();
 
-        try (MockedStatic<ServletActionContext> sac = mockStatic(ServletActionContext.class)) {
-            sac.when(ServletActionContext::getRequest).thenReturn(linkReq);
-            sac.when(ServletActionContext::getResponse).thenReturn(linkResp);
+        try (MockedStatic<CurrentRequest> sac = mockStatic(CurrentRequest.class)) {
+            sac.when(CurrentRequest::getRequest).thenReturn(linkReq);
+            sac.when(CurrentRequest::getResponse).thenReturn(linkResp);
             new OneIdLinkConfirm2Action().execute();
             assertThat(linkResp.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
 
-            sac.when(ServletActionContext::getRequest).thenReturn(challengeReq);
-            sac.when(ServletActionContext::getResponse).thenReturn(challengeResp);
+            sac.when(CurrentRequest::getRequest).thenReturn(challengeReq);
+            sac.when(CurrentRequest::getResponse).thenReturn(challengeResp);
             new OneIdDirectChallenge2Action().execute();
             assertThat(challengeResp.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
 
-            sac.when(ServletActionContext::getRequest).thenReturn(uaoReq);
-            sac.when(ServletActionContext::getResponse).thenReturn(uaoResp);
+            sac.when(CurrentRequest::getRequest).thenReturn(uaoReq);
+            sac.when(CurrentRequest::getResponse).thenReturn(uaoResp);
             new OneIdUaoSelect2Action().execute();
             assertThat(uaoResp.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         }

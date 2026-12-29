@@ -43,6 +43,10 @@ import java.util.Map;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanC12Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS00Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanRemittanceLocks;
@@ -70,17 +74,18 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 /**
  * @author jay
  */
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
-public class GenTa2Action extends ActionSupport {
+@PageController
+public class GenTa2Action extends PageSupport {
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
 
     private TeleplanS21Dao s21Dao = SpringUtils.getBean(TeleplanS21Dao.class);
@@ -98,7 +103,9 @@ public class GenTa2Action extends ActionSupport {
     }
 
 
-    @Override
+    @RequestMapping(path = "/billing/CA/BC/ProcessRemittance", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "C12", view = "/WEB-INF/jsp/billing/CA/BC/billStatus.jsp")
+    @Outcome(name = "S21", view = "/WEB-INF/jsp/billing/CA/BC/viewReconcileReports.jsp")
     public String execute() throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin.billing", "w", null)) {

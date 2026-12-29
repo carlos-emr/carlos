@@ -38,91 +38,22 @@ import java.io.IOException;
 
 import jakarta.servlet.ServletOutputStream;
 import jakarta.servlet.http.HttpServlet;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.servlet.http.HttpSession;
 
-import java.util.Set;
 
-import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.ContentDispositionHeader;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import org.apache.logging.log4j.Logger;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 /**
+ * Sends a file of a server directory as a download. The servlets below it decide who may have
+ * which file.
+ *
  * @author Jay Gallagher
  */
-public class GenericDownload extends HttpServlet {
+public abstract class GenericDownload extends HttpServlet {
 
     private static final long serialVersionUID = 1L;
-    private static final Logger log = MiscUtils.getLogger();
-
-    /**
-     * Configured-directory property names this servlet is permitted to serve from. The caller names
-     * the directory via the {@code dir_property} request parameter; allowing an arbitrary property
-     * lets any authenticated request pick which configured directory is trusted (exports, backups,
-     * integration artifacts). No caller in the codebase uses this servlet, so the allowlist is
-     * intentionally empty — add a property key here deliberately, with its use case and an
-     * appropriate privilege, only when a real caller needs it.
-     *
-     * <p>While this set is empty the {@code /Download} mapping (web.xml) is effectively
-     * disabled-by-default and fail-closed: every {@code dir_property} request is rejected and no file
-     * is served, including for admins. This is intentional — the endpoint stays inert until a real
-     * caller and its property key are added here.</p>
-     */
-    private static final Set<String> ALLOWED_DIR_PROPERTIES = Set.of();
-
-    public GenericDownload() {
-    }
-
-    public void doGet(HttpServletRequest req, HttpServletResponse res) throws IOException {
-        try {
-            HttpSession session = req.getSession(false);
-            if (session == null) {
-                res.sendError(HttpServletResponse.SC_FORBIDDEN, "Access Denied");
-                return;
-            }
-
-            CarlosProperties oscarProps = CarlosProperties.getInstance();
-
-            String filename = req.getParameter("filename");
-            String dir_property = req.getParameter("dir_property");
-            String user = (String) session.getAttribute("user");
-
-            // Generic downloads require an administrator and a server-approved directory property.
-            LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(req);
-            SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-            boolean authorized = user != null
-                    && loggedInInfo != null
-                    && dir_property != null
-                    && ALLOWED_DIR_PROPERTIES.contains(dir_property)
-                    && securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null);
-
-            String dir = authorized ? oscarProps.getProperty(dir_property) : null;
-
-            boolean bDo = authorized && filename != null && dir != null;
-            download(bDo, res, dir, filename);
-        } catch (IOException e) {
-            throw e;
-        } catch (SecurityException e) {
-            log.warn("SecurityException in GenericDownload: {}", e.getMessage());
-            if (!res.isCommitted()) {
-                res.sendError(HttpServletResponse.SC_FORBIDDEN, "Access Denied");
-            }
-        } catch (Exception e) {
-            log.error("Unexpected error in GenericDownload", e);
-            if (!res.isCommitted()) {
-                res.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
-                    "An internal error occurred. Please try again or contact your system administrator.");
-            }
-        }
-
-    }
 
     public void download(boolean bDownload, HttpServletResponse res, String dir, String filename)
             throws IOException {

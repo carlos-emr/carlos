@@ -23,6 +23,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mockStatic;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.commn.printing.PrivacyStatementAppendingFilter;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -34,7 +35,6 @@ import java.util.Properties;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
-import javax.xml.parsers.DocumentBuilderFactory;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -43,7 +43,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockFilterConfig;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.w3c.dom.Element;
 
 /** The pages, their pinned files, the routes and the texts of the engine as they are delivered. */
 @Tag("unit")
@@ -168,17 +167,13 @@ class NativeFormViewsUnitTest {
     }
 
     @Test
-    void shouldRouteEveryAddress_toItsOwnAction() throws Exception {
-        var factory = DocumentBuilderFactory.newInstance();
-        factory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
-        var actions = factory.newDocumentBuilder().parse(WEBAPP.resolve("WEB-INF/classes/struts-form.xml").toFile()).getElementsByTagName("action");
+    void shouldRouteEveryAddress_toItsOwnAction() {
         var found = new TreeSet<String>();
-        for (int i = 0; i < actions.getLength(); i++) {
-            Element action = (Element) actions.item(i);
-            if (action.getAttribute("class").startsWith("io.github.carlos_emr.carlos.form.engine.web.")) {
-                Class<?> type = Class.forName(action.getAttribute("class"));
+        for (PageRoutes.Route route : PageRoutes.all()) {
+            if (route.controller().startsWith("io.github.carlos_emr.carlos.form.engine.web.")) {
+                Class<?> type = route.controllerType();
                 assertThat(type.getConstructors()).as(type.getName()).hasSize(1);
-                found.add(action.getAttribute("name") + ' ' + type.getSimpleName());
+                found.add(route.address().substring(1) + ' ' + type.getSimpleName());
             }
         }
 
@@ -188,9 +183,9 @@ class NativeFormViewsUnitTest {
                 "form/nativeSave NativeFormSave2Action", "form/nativeWindow NativeFormWindow2Action");
     }
 
-    /** The router must run after login and LoggedInUserFilter so audit sees LoggedInInfo, and before Struts executes an old page. */
+    /** The router must run after login and LoggedInUserFilter so audit sees LoggedInInfo, and for every address, before an old page can answer. */
     @Test
-    void shouldAskTheRouter_behindTheLoginAndBeforeStruts() throws Exception {
+    void shouldAskTheRouter_behindTheLoginForEveryAddress() throws Exception {
         String web = Files.readString(WEBAPP.resolve("WEB-INF/web.xml"));
         String mappings = web.substring(web.indexOf("<filter-mapping>"));
 
@@ -198,13 +193,12 @@ class NativeFormViewsUnitTest {
 
         assertThat(order.indexOf("LoginFilter")).isNotNegative();
         assertThat(order.indexOf("LoggedInUserFilter")).isGreaterThan(order.indexOf("LoginFilter"));
-        assertThat(order.indexOf("nativeFormAddresses"))
-                .isGreaterThan(order.indexOf("LoggedInUserFilter"))
-                .isLessThan(order.indexOf("struts2-execute"));
+        assertThat(order.indexOf("nativeFormAddresses")).isGreaterThan(order.indexOf("LoggedInUserFilter"));
         assertThat(order).filteredOn("nativeFormAddresses"::equals).hasSize(1);
+        assertThat(mappings).containsPattern("<filter-name>nativeFormAddresses</filter-name>\\s*<url-pattern>/\\*</url-pattern>");
     }
 
-    /** The filter follows Struts today and sees no page of the engine. If it is ever moved, the paper must still say it once. */
+    /** The filter leaves the pages of the page servlet alone. Should it ever see one of the engine, the paper must still say it once. */
     @ParameterizedTest
     @CsvSource({"/form/native, form.jsp", "/form/nativeHistory, history.jsp"})
     void shouldLeaveTheStatementToThePage_whereverTheFilterStands(String address, String view) throws Exception {

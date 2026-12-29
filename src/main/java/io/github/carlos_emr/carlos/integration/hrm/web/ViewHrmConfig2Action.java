@@ -24,6 +24,10 @@ package io.github.carlos_emr.carlos.integration.hrm.web;
 
 import static io.github.carlos_emr.carlos.integration.hrm.web.HrmAdminConfigViewModel.ALERTS_PER_PAGE;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.integration.hrm.crypto.HrmCredentialVaultService;
 import io.github.carlos_emr.carlos.integration.hrm.crypto.HrmVaultStatus;
 import io.github.carlos_emr.carlos.integration.hrm.dao.HrmAlertEventDao;
@@ -45,8 +49,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Struts 7 read-only action serving {@code GET admin/ViewHrmConfig}.
@@ -57,7 +61,8 @@ import org.apache.struts2.ServletActionContext;
  *
  * @since 2026-12-20
  */
-public class ViewHrmConfig2Action extends ActionSupport {
+@PageController
+public class ViewHrmConfig2Action extends PageSupport {
 
     private static final long serialVersionUID = 1L;
     private static final Logger logger = MiscUtils.getLogger();
@@ -107,10 +112,11 @@ public class ViewHrmConfig2Action extends ActionSupport {
         this.alertEventDao = alertEventDao;
     }
 
-    @Override
+    @RequestMapping(path = "/admin/ViewHrmConfig", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/hospitalReportManager/adminHrmConfig.jsp")
     public String execute() throws IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
 
         if (!HrmAdminSupport.requireGet(request, response)) {
             return NONE;

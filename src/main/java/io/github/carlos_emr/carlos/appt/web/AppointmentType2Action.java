@@ -27,6 +27,12 @@
 
 package io.github.carlos_emr.carlos.appt.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
@@ -41,13 +47,13 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Backs the Appointment Types list and editor reached from
@@ -78,7 +84,8 @@ import java.util.List;
  *
  * @since 2024-11-20
  */
-public class AppointmentType2Action extends ActionSupport {
+@PageController
+public class AppointmentType2Action extends PageSupport {
     private static final String EDIT = "edit";
     private static final String SAVE = "save";
     private static final String DELETE = "del";
@@ -115,10 +122,13 @@ public class AppointmentType2Action extends ActionSupport {
     }
     private List<Site> activeSites;
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
-    @Override
+    @RequestMapping(path = "/appointment/appointmentTypeAction", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/appointment/appointmentTypeList.jsp")
+    @Outcome(name = "failure", view = "/WEB-INF/jsp/appointment/appointmentTypeList.jsp")
+    @Outcome(name = "redirect", redirect = "/appointment/appointmentTypeAction")
     public String execute() throws IOException, ServletException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin.schedule", "w", null)
@@ -407,73 +417,80 @@ public class AppointmentType2Action extends ActionSupport {
         return IsPropertiesOn.isMultisitesEnable();
     }
 
+    @FormField
     private Integer id;
+    @FormField
     private String name;
+    @FormField
     private String notes;
+    @FormField
     private String reason;
+    @FormField
     private String location;
+    @FormField
     private String resources;
+    @FormField
     private String duration;
 
+    @PageAttribute
     public Integer getId() {
         return id;
     }
 
-    @StrutsParameter
     public void setId(Integer id) {
         this.id = id;
     }
 
+    @PageAttribute
     public String getName() {
         return name;
     }
 
-    @StrutsParameter
     public void setName(String name) {
         this.name = name;
     }
 
+    @PageAttribute
     public String getNotes() {
         return notes;
     }
 
-    @StrutsParameter
     public void setNotes(String notes) {
         this.notes = notes;
     }
 
+    @PageAttribute
     public String getReason() {
         return reason;
     }
 
-    @StrutsParameter
     public void setReason(String reason) {
         this.reason = reason;
     }
 
+    @PageAttribute
     public String getLocation() {
         return location;
     }
 
-    @StrutsParameter
     public void setLocation(String location) {
         this.location = location;
     }
 
+    @PageAttribute
     public String getResources() {
         return resources;
     }
 
-    @StrutsParameter
     public void setResources(String resources) {
         this.resources = resources;
     }
 
+    @PageAttribute
     public String getDuration() {
         return duration;
     }
 
-    @StrutsParameter
     public void setDuration(String duration) {
         this.duration = duration;
     }

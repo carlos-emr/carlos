@@ -37,6 +37,11 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.carlosrx.RxProfileUpdate;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
@@ -46,8 +51,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 
 /**
  * Hides or shows one prescription in the encounter's CPP medication list ({@code rx/hideCpp}).
@@ -60,9 +63,10 @@ import org.apache.struts2.ServletActionContext;
  *
  * @since 2011-06-20
  */
-public class RxHideCpp2Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+@PageController
+public class RxHideCpp2Action extends PageSupport {
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
 
     private static final Logger logger = MiscUtils.getLogger();
@@ -70,7 +74,7 @@ public class RxHideCpp2Action extends ActionSupport {
     private DrugDao drugDao = (DrugDao) SpringUtils.getBean(DrugDao.class);
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
-    @Override
+    @RequestMapping(path = {"/carlosrx/hideCpp", "/rx/hideCpp"}, method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws IOException {
         return update();
     }

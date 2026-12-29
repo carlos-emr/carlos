@@ -36,6 +36,10 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.SpreadsheetExport;
 import io.github.carlos_emr.carlos.report.reportByTemplate.ReportCsvDownloads;
@@ -49,6 +53,8 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.apache.commons.csv.CSVFormat;
 import org.apache.commons.csv.CSVParser;
 import org.apache.commons.csv.CSVRecord;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -62,8 +68,6 @@ import java.util.regex.Pattern;
  *
  * @author apavel (Paul)
  */
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 
 /**
  * Report by Template's "Export to CSV" and "Export to XLSX": builds the file on the server from the CSV the
@@ -85,14 +89,15 @@ import org.apache.struts2.ServletActionContext;
  * reads them one row at a time, twice (once to check every row, once to write), so an export near the CSV
  * limit holds one row, not the whole table, however many run at once.</p>
  */
-public class GenerateOutFiles2Action extends ActionSupport {
+@PageController
+public class GenerateOutFiles2Action extends PageSupport {
     /** Result naming the "run the report again" page, for a token this session no longer holds. */
     static final String UNAVAILABLE = "unavailable";
     private static final Pattern CANONICAL_DECIMAL = Pattern.compile("-?(?:0|[1-9]\\d*+)(?:\\.\\d++)?");
     private final SecurityInfoManager securityInfoManager;
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     public GenerateOutFiles2Action() {
         this(SpringUtils.getBean(SecurityInfoManager.class));
@@ -109,7 +114,9 @@ public class GenerateOutFiles2Action extends ActionSupport {
      *     {@link #UNAVAILABLE}, with status 410, when this session and provider hold no such result
      * @throws SecurityException when the signed-in provider has neither {@code _admin} nor {@code _report} read
      */
-    @Override
+    @RequestMapping(path = "/oscarReport/reportByTemplate/generateOutFilesAction",
+            method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "unavailable", view = "/WEB-INF/jsp/oscarReport/reportByTemplate/resultUnavailable.jsp")
     public String execute() throws IOException {
 
         // The same privileges as running the report (GenerateReport2Action).

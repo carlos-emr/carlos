@@ -13,8 +13,6 @@
  */
 package io.github.carlos_emr.carlos.demographic.gate;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -23,6 +21,8 @@ import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -34,7 +34,7 @@ import static org.mockito.Mockito.when;
 
 /**
  * The gate in front of the Add a Record form: it opens the form only for a login with demographic write access,
- * and it takes its {@link SecurityInfoManager} from its constructor, as Spring builds the Struts action.
+ * and it takes its {@link SecurityInfoManager} from its constructor, as Spring builds the controller.
  *
  * @since 2026-12-09
  */
@@ -46,13 +46,13 @@ class ViewDemographicAddARecordHtm2ActionUnitTest {
     private final MockHttpServletRequest request = new MockHttpServletRequest();
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
     private final LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
-    private MockedStatic<ServletActionContext> servlet;
+    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> login;
 
     @BeforeEach
     void setUp() {
-        servlet = mockStatic(ServletActionContext.class);
-        servlet.when(ServletActionContext::getRequest).thenReturn(request);
+        servlet = mockStatic(CurrentRequest.class);
+        servlet.when(CurrentRequest::getRequest).thenReturn(request);
         login = mockStatic(LoggedInInfo.class);
         login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(loggedInInfo);
     }
@@ -67,7 +67,7 @@ class ViewDemographicAddARecordHtm2ActionUnitTest {
     void shouldOpenTheForm_withDemographicWriteAccess() throws Exception {
         when(security.hasPrivilege(loggedInInfo, "_demographic", "w", null)).thenReturn(true);
 
-        assertThat(new ViewDemographicAddARecordHtm2Action(security).execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new ViewDemographicAddARecordHtm2Action(security).execute()).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test

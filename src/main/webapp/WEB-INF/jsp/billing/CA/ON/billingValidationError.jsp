@@ -30,8 +30,8 @@
   audit-trail integrity is preserved by the throw site's ERROR log; this
   view is purely user-facing guidance.
 
-  Wired via the package-level <global-exception-mappings> in struts-billing.xml,
-  so it covers ViewBillingOnReview2Action (addToPatientDx with non-numeric
+  PageServletConfiguration names it as the answer to that exception for every Ontario
+  billing controller, so it covers ViewBillingOnReview2Action (addToPatientDx with non-numeric
   demographic_no) and BillingCorrection2Action (unparseable
   xml_appointment_date and unparseable bill admission/billing date) without
   per-action duplication.
@@ -51,20 +51,18 @@
 <fmt:setBundle basename="oscarResources"/>
 <%
     // Resolve the failure defensively — three sources in priority order:
-    //   1. Struts2 ExceptionMappingInterceptor (the documented wiring via
-    //      <global-exception-mappings> in struts-billing.xml) places the
-    //      caught exception on the ValueStack and exposes it as the request
-    //      attribute "exception". This is the path most BillingValidationException
-    //      flows take, so check it first.
+    //   1. PageExceptionResolver hands the exception over as the request attribute
+    //      "exception". This is the path most BillingValidationException flows
+    //      take, so check it first.
     //   2. JSP errorPage forward — page-context "exception" implicit, populated
     //      when one JSP forwards to another via its error-page directive.
     //   3. Container error dispatcher — "jakarta.servlet.error.exception" is
     //      set when reached via <error-page> in web.xml.
     // Cast through instanceof at every step (never assume non-null).
     Throwable __bve = null;
-    Object __strutsExc = request.getAttribute("exception");
-    if (__strutsExc instanceof Throwable) {
-        __bve = (Throwable) __strutsExc;
+    Object __handedOver = request.getAttribute("exception");
+    if (__handedOver instanceof Throwable) {
+        __bve = (Throwable) __handedOver;
     }
     if (__bve == null) {
         __bve = exception;

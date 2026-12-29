@@ -5,6 +5,7 @@
 package io.github.carlos_emr.carlos.app.mvc;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -13,6 +14,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.apache.catalina.connector.ClientAbortException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -32,6 +34,7 @@ import org.springframework.web.context.request.RequestContextHolder;
 
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
+import io.github.carlos_emr.carlos.utility.ClientAbort;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -89,6 +92,11 @@ class PageDispatcherServletUnitTest {
         @Outcome(redirect = "/answer/page?a=1")
         public String redirect() {
             return "success";
+        }
+
+        @RequestMapping("/answer/computed")
+        public String computed(HttpServletRequest request) {
+            return "redirect:" + request.getParameter("to");
         }
 
         @RequestMapping("/answer/status")
@@ -177,6 +185,11 @@ class PageDispatcherServletUnitTest {
         @Outcome(name = "failed", view = "/WEB-INF/jsp/own.jsp", onFailure = true)
         public String ownPage() {
             throw new IllegalStateException(SECRET);
+        }
+
+        @RequestMapping("/fail/browserGone")
+        public String browserGone() {
+            throw new UncheckedIOException(new ClientAbortException());
         }
 
         @RequestMapping("/fail/halfSent")
@@ -299,6 +312,34 @@ class PageDispatcherServletUnitTest {
 
             assertThat(response.getStatus()).isEqualTo(302);
             assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/answer/page?a=1");
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"/answer/page", "/answer/page?a=1&b=%2F%2F+c", "/r\u00e9sum\u00e9"})
+        @DisplayName("should redirect to a computed address without changing it")
+        void shouldRedirect_toComputedAddress(String address) throws Exception {
+            MockHttpServletRequest request = pages.request("GET", "/answer/computed");
+            request.addParameter("to", address);
+
+            MockHttpServletResponse response = pages.send(request);
+
+            assertThat(response.getStatus()).isEqualTo(302);
+            assertThat(response.getRedirectedUrl()).isEqualTo("/carlos" + address);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"//evil.example", "/\\evil.example", "https://evil.example/", "answer/page", "",
+                "/page\r\nSet-Cookie: FAKE=1", "javascript:alert(1)"})
+        @DisplayName("should not redirect anywhere else")
+        void shouldFail_forComputedAddressOutside(String address) throws Exception {
+            MockHttpServletRequest request = pages.request("GET", "/answer/computed");
+            request.addParameter("to", address);
+
+            MockHttpServletResponse response = pages.send(request);
+
+            assertThat(response.getStatus()).isEqualTo(500);
+            assertThat(response.getForwardedUrl()).isEqualTo(ERROR_PAGE);
+            assertThat(response.getHeaderNames()).doesNotContain("Location", "Set-Cookie");
         }
 
         @Test
@@ -584,6 +625,18 @@ class PageDispatcherServletUnitTest {
 
             assertThat(response.getStatus()).isEqualTo(500);
             assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/own.jsp");
+        }
+
+        @Test
+        @DisplayName("should leave with the abort itself, and without an incident, when the browser is gone")
+        void shouldLeaveWithAbort_whenBrowserIsGone() {
+            MockHttpServletRequest request = pages.request("GET", "/fail/browserGone");
+            try (LogCapture log = LogCapture.forLogger(IncidentLog.class)) {
+                assertThatThrownBy(() -> pages.send(request)).matches(ClientAbort::isClientAbort);
+
+                assertThat(log.messages()).isEmpty();
+                assertThat(request.getAttribute(IncidentLog.ATTRIBUTE)).isNull();
+            }
         }
 
         @Test

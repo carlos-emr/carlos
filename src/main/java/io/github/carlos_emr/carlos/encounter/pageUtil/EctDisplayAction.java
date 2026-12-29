@@ -29,12 +29,12 @@
 
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
-import org.apache.struts2.ActionSupport;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ServletActionContext;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
@@ -52,7 +52,6 @@ import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -67,13 +66,13 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  *
  * @author rjonasz
  */
-public class EctDisplayAction extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+public class EctDisplayAction extends PageSupport {
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private static Logger logger = MiscUtils.getLogger();
 
-    private static HashMap<String, String> Actions = null;
+    private static final String PANEL_PAGE = "/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp";
     protected static final String ELLIPSES = "...";
     protected static final int MAX_LEN_TITLE = 48;
     protected static final int CROP_LEN_TITLE = 45;
@@ -121,39 +120,14 @@ public class EctDisplayAction extends ActionSupport {
     public EctDisplayAction(SecurityInfoManager securityInfoManager) {
         super();
         this.securityInfoManager = securityInfoManager;
-        if (Actions == null) {
-            Actions = new HashMap<String, String>();
-            Actions.put("labs", "/encounter/displayLabs");
-            Actions.put("forms", "/encounter/displayForms");
-            Actions.put("msgs", "/encounter/displayMessages");
-            Actions.put("eforms", "/encounter/displayEForms");
-            Actions.put("docs", "/encounter/displayDocuments");
-            Actions.put("measurements", "/encounter/displayMeasurements");
-            Actions.put("tickler", "/encounter/displayTickler");
-            Actions.put("Dx", "/encounter/displayDisease");
-            Actions.put("preventions", "/encounter/displayPrevention");
-            Actions.put("consultation", "/encounter/displayConsultation");
-            Actions.put("allergies", "/encounter/displayAllergy");
-            Actions.put("unresolvedIssues", "/encounter/displayIssues");
-            Actions.put("resolvedIssues", "/encounter/displayIssues");
-            Actions.put("Rx", "/encounter/displayRx");
-            Actions.put("success", "/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp");
-            Actions.put("error", "/WEB-INF/jsp/encounter/LeftNavBarError.jsp");
-            Actions.put("HRM", "/encounter/displayHRM");
-
-            if (logger.isDebugEnabled()) {
-                logger.debug("Instantiated encounter display actions: " + Actions);
-            }
-        }
     }
 
-    
     private static final ObjectMapper objectMapper = new ObjectMapper();
 
     /**
      * Loads a navbar module with one login identity for patient authorization and provider context.
      *
-     * @return String the Struts result, or {@link #NONE} when the response was written directly
+     * @return String the outcome, or {@link #NONE} when the response was written directly or stays empty
      * @throws IOException if writing the response fails
      * @throws ServletException if including the navbar view fails
      */
@@ -161,8 +135,9 @@ public class EctDisplayAction extends ActionSupport {
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public String execute() throws IOException, ServletException {
         String cmd = getCmd();
-        String navName = buildNavName(cmd);
-        request.setAttribute("navbarName", navName);
+        request.setAttribute("navbarName", cmd);
+        // The page asks for write access to the module's own security object, named after this.
+        request.setAttribute("cmd", cmd);
 
         boolean isJsonRequest = isJsonRequest();
         request.setAttribute("isJsonRequest", isJsonRequest);
@@ -178,16 +153,23 @@ public class EctDisplayAction extends ActionSupport {
             return NONE;
         }
 
-        String params = resolveCommandParams();
-        String forward = handleDisplayCommand(bean, cmd, params, isJsonRequest, login);
-
-        logUnexpectedForward(forward, navName, cmd, params);
-        return finalizeForward(forward);
-    }
-
-    private String buildNavName(String cmd) {
-        String navName = (String) request.getAttribute("navbarName");
-        return navName == null ? cmd : navName + "+" + cmd;
+        String outcome = loadModule(bean, cmd, isJsonRequest, login);
+        if (ERROR.equals(outcome)) {
+            logger.error("The chart module {} could not be loaded", LogSafe.sanitize(cmd));
+        }
+        // Use include() for XHR requests only. The container closes the response at the end of a
+        // forward, which truncated AJAX responses at the 8KB buffer boundary on Tomcat 11;
+        // include() leaves the stream open. Other requests get the page by a FORWARD dispatch, on
+        // which CsrfGuardScriptInjectionFilter runs.
+        // RequestNegotiation.isAjax, not an exact header match: CSRFGuard's client script
+        // appends its own marker to X-Requested-With, so a jQuery $.ajax call arrives as
+        // "XMLHttpRequest, OWASP CSRFGuard Project" and an equals check would take the
+        // forward path that truncates the very response this branch exists to protect.
+        if (SUCCESS.equals(outcome) && RequestNegotiation.isAjax(request)) {
+            request.getRequestDispatcher(PANEL_PAGE).include(request, response);
+            return NONE;
+        }
+        return outcome;
     }
 
     private boolean isJsonRequest() {
@@ -396,27 +378,13 @@ public class EctDisplayAction extends ActionSupport {
         request.setAttribute("EctSessionBean", bean);
     }
 
-    private String resolveCommandParams() {
-        String params = (String) request.getAttribute("cmd");
-        if (params == null) {
-            params = request.getParameter("cmd");
-        }
-        request.setAttribute("cmd", params);
-        return params;
-    }
-
     /** Checks the module's roles before loading its data and selecting its HTML or JSON response. */
-    private String handleDisplayCommand(EctSessionBean bean, String cmd, String params, boolean isJsonRequest,
-                                        LoggedInInfo login) throws IOException {
-        String forward = "error";
-        if (params == null || params.indexOf(cmd) <= -1) {
-            return forward;
-        }
-
-        NavBarDisplayDAO dao = resolveDisplayDao(cmd);
+    private String loadModule(EctSessionBean bean, String cmd, boolean isJsonRequest, LoggedInInfo login)
+            throws IOException {
+        NavBarDisplayDAO dao = createDisplayDao(cmd);
         String roleNames = resolveRoleNames(login);
         if (!hasReadAccessForDisplayCommand(login, cmd, bean.demographicNo)) {
-            return null;
+            return NONE;
         }
         // Module loaders must use the same identity even if logout invalidates the session
         // while the appointment or module data is being read. Never put it back in the session.
@@ -424,7 +392,7 @@ public class EctDisplayAction extends ActionSupport {
         moduleRoleNames = roleNames;
         try {
             if (!getInfo(bean, request, dao)) {
-                return isLeftOutWhenUnused() ? null : forward;
+                return isLeftOutWhenUnused() ? NONE : ERROR;
             }
         } finally {
             moduleLogin = null;
@@ -432,9 +400,18 @@ public class EctDisplayAction extends ActionSupport {
         }
 
         request.setAttribute("DAO", dao);
-        String result = resolveForward(cmd, params, dao, isJsonRequest);
+        if (isJsonRequest) {
+            writeJson(dao);
+            return NONE;
+        }
         boolean unused = isLeftOutWhenUnused() && dao.numItems() == 0 && dao.getLeftPopup() == null;
-        return unused && "success".equals(result) ? null : result;
+        return unused ? NONE : SUCCESS;
+    }
+
+    private void writeJson(NavBarDisplayDAO dao) throws IOException {
+        ObjectNode json = objectMapper.valueToTree(dao.getMap());
+        response.setContentType("application/json;charset=UTF-8");
+        response.getOutputStream().write(json.toString().getBytes(StandardCharsets.UTF_8));
     }
 
     /**
@@ -480,12 +457,8 @@ public class EctDisplayAction extends ActionSupport {
         return value != null && value.matches("[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3})?");
     }
 
-    private NavBarDisplayDAO resolveDisplayDao(String cmd) {
-        NavBarDisplayDAO dao = (NavBarDisplayDAO) request.getAttribute("DAO");
-        if (dao == null) {
-            dao = new NavBarDisplayDAO();
-        }
-
+    private NavBarDisplayDAO createDisplayDao(String cmd) {
+        NavBarDisplayDAO dao = new NavBarDisplayDAO();
         String headingColour = request.getParameter("hC");
         if (validHeadingColour(headingColour)) {
             dao.setHeadingColour(headingColour);
@@ -572,55 +545,6 @@ public class EctDisplayAction extends ActionSupport {
             String encodedValue = value == null ? "" : URLEncoder.encode(value, StandardCharsets.UTF_8);
             joiner.add(encodedKey + "=" + encodedValue);
         }
-    }
-
-    private String resolveForward(String cmd, String params, NavBarDisplayDAO dao, boolean isJsonRequest) throws IOException {
-        String regex = "\\b" + Pattern.quote(cmd) + "\\b";
-        String remainingCmds = params.replaceAll(regex, "").trim();
-        if (remainingCmds.length() > 0) {
-            return resolveChainedForward(remainingCmds);
-        }
-        if (isJsonRequest) {
-            ObjectNode json = objectMapper.valueToTree(dao.getMap());
-            response.setContentType("application/json;charset=UTF-8");
-            response.getOutputStream().write(json.toString().getBytes(StandardCharsets.UTF_8));
-            return null;
-        }
-        return "success";
-    }
-
-    private String resolveChainedForward(String remainingCmds) {
-        request.setAttribute("cmd", remainingCmds);
-        int pos = remainingCmds.indexOf(' ');
-        String forward = pos > -1 ? remainingCmds.substring(0, pos) : remainingCmds;
-        if (Actions.get(forward) == null) {
-            MiscUtils.getLogger().error("forward not found, returning error");
-            return "error";
-        }
-        return forward;
-    }
-
-    private void logUnexpectedForward(String forward, String navName, String cmd, String params) {
-        if (forward != null && !forward.equals("success")) {
-            MiscUtils.getLogger().error("Forward :{} navName :{} cmd {} params {}", LogSafe.sanitize(forward), LogSafe.sanitize(navName), LogSafe.sanitize(cmd), LogSafe.sanitize(params));
-        }
-    }
-
-    private String finalizeForward(String forward) throws IOException, ServletException {
-        // Use include() for XHR requests only. Struts' forward() closes the output stream
-        // in Tomcat 11, truncating AJAX responses at the 8KB buffer boundary — include()
-        // leaves the stream open. For non-XHR requests, return "success" so Struts performs
-        // a FORWARD dispatch, allowing CsrfGuardScriptInjectionFilter to run on the FORWARD.
-        // RequestNegotiation.isAjax, not an exact header match: CSRFGuard's client script
-        // appends its own marker to X-Requested-With, so a jQuery $.ajax call arrives as
-        // "XMLHttpRequest, OWASP CSRFGuard Project" and an equals check would take the
-        // forward() path that truncates the very response this branch exists to protect.
-        if ("success".equals(forward) && RequestNegotiation.isAjax(request)) {
-            String jspPath = Actions.get("success");
-            request.getRequestDispatcher(jspPath).include(request, response);
-            return NONE;
-        }
-        return forward;
     }
 
     /**

@@ -23,6 +23,10 @@
  */
 package io.github.carlos_emr.carlos.eform.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.eform.ApCacheLookupParameterResolver;
@@ -39,9 +43,9 @@ import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 import java.util.Arrays;
 import java.util.List;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Struts 7 GET/HEAD-only MVC action serving interactive eForm APCache database-tag lookups
@@ -53,7 +57,8 @@ import org.springframework.beans.factory.annotation.Autowired;
  *
  * @since 2026-12-19
  */
-public class ApConfigLookup2Action extends ActionSupport {
+@PageController
+public class ApConfigLookup2Action extends PageSupport {
 
     private static final long serialVersionUID = 1L;
     private static final String ACCESS_DENIED_MESSAGE = "Access denied";
@@ -101,10 +106,11 @@ public class ApConfigLookup2Action extends ActionSupport {
      *         HTTP error response
      * @throws IOException if writing an HTTP error fails
      */
-    @Override
+    @RequestMapping(path = "/eform/efmformapconfig_lookup", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/eform/efmformapconfig_lookup.jsp")
     public String execute() throws IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
 
         String method = request.getMethod();
         if (!"GET".equalsIgnoreCase(method) && !"HEAD".equalsIgnoreCase(method)) {

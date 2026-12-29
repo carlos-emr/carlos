@@ -17,9 +17,14 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import java.util.regex.Pattern;
 
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * View gate for {@code appointment/editappointment}. Extends the shared
@@ -40,6 +45,7 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  * so Struts does not also resolve the {@code success} JSP forward, per the
  * direct-response contract in CLAUDE.md.
  */
+@PageController
 public final class ViewEditAppointmentWrite2Action extends ViewAppointmentWrite2Action {
 
     /** Exactly the shape {@code Integer.parseInt} accepts with no normalisation. */
@@ -94,5 +100,11 @@ public final class ViewEditAppointmentWrite2Action extends ViewAppointmentWrite2
             return NONE;
         }
         return SUCCESS;
+    }
+
+    @RequestMapping(path = "/appointment/editappointment", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/appointment/editappointment.jsp")
+    public String editappointment() throws Exception {
+        return execute();
     }
 }

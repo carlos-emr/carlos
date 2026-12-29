@@ -27,6 +27,8 @@ import java.util.Set;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ReportLettersDao;
 import io.github.carlos_emr.carlos.commn.model.ReportLetters;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -35,8 +37,6 @@ import io.github.carlos_emr.carlos.report.letter.PatientLetterTemplateParser;
 import io.github.carlos_emr.carlos.report.letter.PatientLetterTokenLoader;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -73,7 +73,7 @@ class DownloadPatientLetters2ActionUnitTest extends CarlosUnitTestBase {
             "clinic_name", "clinic_addressLineFull", "clinic_phone", "today",
             "first_last_name", "addressline", "patient_nameF", "next_appt_date", "doctor");
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private SecurityInfoManager securityInfoManager;
     private ReportLettersDao reportLettersDao;
@@ -98,9 +98,9 @@ class DownloadPatientLetters2ActionUnitTest extends CarlosUnitTestBase {
         request.addParameter("reportID", "7");
         response = new MockHttpServletResponse();
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -149,7 +149,7 @@ class DownloadPatientLetters2ActionUnitTest extends CarlosUnitTestBase {
             request.addParameter("reportID", reportId);
         }
 
-        assertThat(new DownloadPatientLetters2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new DownloadPatientLetters2Action().execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         verifyNoInteractions(reportLettersDao);
     }
@@ -158,7 +158,7 @@ class DownloadPatientLetters2ActionUnitTest extends CarlosUnitTestBase {
     void shouldSendNotFound_whenTemplateIdIsUnknown() {
         when(reportLettersDao.find(7)).thenReturn(null);
 
-        assertThat(new DownloadPatientLetters2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new DownloadPatientLetters2Action().execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
     }
 
@@ -169,7 +169,7 @@ class DownloadPatientLetters2ActionUnitTest extends CarlosUnitTestBase {
         row.setReportFile(null);
         when(reportLettersDao.find(7)).thenReturn(row);
 
-        assertThat(new DownloadPatientLetters2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new DownloadPatientLetters2Action().execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
     }
 
@@ -178,7 +178,7 @@ class DownloadPatientLetters2ActionUnitTest extends CarlosUnitTestBase {
         request.removeParameter("reportID");
         request.addParameter("starter", "true");
 
-        assertThat(new DownloadPatientLetters2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new DownloadPatientLetters2Action().execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         assertThat(response.getContentType()).isEqualTo("application/octet-stream");
@@ -201,7 +201,7 @@ class DownloadPatientLetters2ActionUnitTest extends CarlosUnitTestBase {
         legacyRow.setReportFile(jrxml);
         when(reportLettersDao.find(7)).thenReturn(legacyRow);
 
-        assertThat(new DownloadPatientLetters2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new DownloadPatientLetters2Action().execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         assertThat(response.getContentType()).isEqualTo("application/octet-stream");
         assertThat(response.getHeader("Content-Disposition"))
@@ -218,9 +218,9 @@ class DownloadPatientLetters2ActionUnitTest extends CarlosUnitTestBase {
         when(reportLettersDao.find(8)).thenReturn(htmlRow);
         request.setParameter("reportID", "8");
         response = new MockHttpServletResponse();
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-        assertThat(new DownloadPatientLetters2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new DownloadPatientLetters2Action().execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getHeader("Content-Disposition"))
                 .isEqualTo("attachment; filename=\"letter-template-8.html\"");
         assertThat(response.getContentAsByteArray()).isEqualTo(html);
@@ -234,7 +234,7 @@ class DownloadPatientLetters2ActionUnitTest extends CarlosUnitTestBase {
         archived.setReportFile("<!DOCTYPE html><html><body><p>Hello</p></body></html>".getBytes(StandardCharsets.UTF_8));
         when(reportLettersDao.find(7)).thenReturn(archived);
 
-        assertThat(new DownloadPatientLetters2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new DownloadPatientLetters2Action().execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
         assertThat(response.getContentAsByteArray()).isEmpty();
     }
@@ -249,7 +249,7 @@ class DownloadPatientLetters2ActionUnitTest extends CarlosUnitTestBase {
         row.setReportFile(staleHtml);
         when(reportLettersDao.find(7)).thenReturn(row);
 
-        assertThat(new DownloadPatientLetters2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new DownloadPatientLetters2Action().execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         assertThat(response.getHeader("Content-Disposition"))
                 .isEqualTo("attachment; filename=\"letter-template-7.html\"");

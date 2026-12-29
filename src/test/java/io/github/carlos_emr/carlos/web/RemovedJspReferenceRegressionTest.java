@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.web;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -161,19 +162,14 @@ class RemovedJspReferenceRegressionTest {
     @Test
     @DisplayName("Admin routes, UI, permissions, and docs should not expose removed Traceability report")
     void shouldNotExposeTraceabilityReport_fromAdminSurfaces() throws IOException {
-        String strutsAdmin = Files.readString(Path.of("src/main/webapp/WEB-INF/classes/struts-admin.xml"), StandardCharsets.UTF_8);
         String adminJsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/admin/admin.jsp"), StandardCharsets.UTF_8);
         String adminLeftNav = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/administration/leftNav.jspf"), StandardCharsets.UTF_8);
         String oscarData = Files.readString(Path.of("database/mysql/migration/on/V1.0.2__on_data.sql"), StandardCharsets.UTF_8);
         String traceabilityPermissionCleanup = Files.readString(Path.of(
                 "database/mysql/updates/update-2026-05-26-remove-traceability-permission.sql"), StandardCharsets.UTF_8);
 
-        assertThat(strutsAdmin)
-                .doesNotContain("GenerateTraceAction")
-                .doesNotContain("GenerateTraceabilityReportAction")
-                .doesNotContain("ViewTraceReport")
-                .doesNotContain("traceReport.jsp")
-                .doesNotContain("admin.traceability");
+        assertThat(PageRoutes.all()).noneMatch(route -> (route.address() + route.controller() + route.outcomes())
+                .matches("(?i).*(GenerateTrace|TraceReport|traceability).*"));
         assertThat(adminJsp)
                 .doesNotContain("ViewTraceReport")
                 .doesNotContain("admin.traceability")

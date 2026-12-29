@@ -17,12 +17,12 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Base64;
 
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.demographic.gate.ViewDemographicEditDemographicJs2Action;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
@@ -70,7 +70,7 @@ class MasterRecordScriptsUnitTest extends CarlosWebTestBase {
         allowPrivilege("_demographic", "w");
         try (var properties = mockStatic(CarlosProperties.class)) {
             properties.when(CarlosProperties::getInstance).thenReturn(settings);
-            assertThat(new ViewDemographicEditDemographicJs2Action().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(new ViewDemographicEditDemographicJs2Action().execute()).isEqualTo(PageSupport.NONE);
         }
         assertThat(mockResponse.getContentAsByteArray()).containsExactly(bytes);
         assertThat(mockResponse.getContentType()).startsWith("application/javascript");
@@ -81,7 +81,7 @@ class MasterRecordScriptsUnitTest extends CarlosWebTestBase {
     void legacyRouteRetainsItsReadCheckAndResult() throws Exception {
         var action = new ViewDemographicEditDemographicJs2Action();
         allowPrivilege("_demographic", "r");
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         denyPrivilege("_demographic", "r");
         assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
         mockRequest.setParameter("asset", "extension");

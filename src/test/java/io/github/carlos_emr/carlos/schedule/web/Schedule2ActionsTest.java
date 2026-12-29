@@ -12,6 +12,8 @@
  */
 package io.github.carlos_emr.carlos.schedule.web;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequestContext;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateCodeDao;
 import io.github.carlos_emr.carlos.commn.model.ScheduleTemplateCode;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -20,7 +22,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -69,7 +70,7 @@ class Schedule2ActionsTest extends CarlosWebTestBase {
         when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
     }
 
-    private <T extends ActionSupport> T inject(T action) throws Exception {
+    private <T extends PageSupport> T inject(T action) throws Exception {
         java.lang.reflect.Field f = action.getClass().getDeclaredField("securityInfoManager");
         f.setAccessible(true);
         f.set(action, mockSecurityInfoManager);
@@ -99,7 +100,7 @@ class Schedule2ActionsTest extends CarlosWebTestBase {
         void shouldReturnSuccess_whenAllowed() throws Exception {
             allowPrivilege("_admin.schedule", "r");
             assertThat(executeAction(inject(new ScheduleTemplateSetting2Action())))
-                    .isEqualTo(ActionSupport.SUCCESS);
+                    .isEqualTo(PageSupport.SUCCESS);
         }
     }
 
@@ -119,7 +120,7 @@ class Schedule2ActionsTest extends CarlosWebTestBase {
             allowPrivilege("_admin.schedule", "w");
             mockRequest.setMethod("GET");
             assertThat(executeAction(inject(new ScheduleEditTemplate2Action())))
-                    .isEqualTo(ActionSupport.SUCCESS);
+                    .isEqualTo(PageSupport.SUCCESS);
         }
 
         @Test
@@ -128,7 +129,7 @@ class Schedule2ActionsTest extends CarlosWebTestBase {
             mockRequest.setMethod("GET");
             addRequestParameter("dboperation", "Save");
             String result = executeAction(inject(new ScheduleEditTemplate2Action()));
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         }
 
@@ -138,7 +139,7 @@ class Schedule2ActionsTest extends CarlosWebTestBase {
             mockRequest.setMethod("POST");
             addRequestParameter("dboperation", "Delete");
             assertThat(executeAction(inject(new ScheduleEditTemplate2Action())))
-                    .isEqualTo(ActionSupport.SUCCESS);
+                    .isEqualTo(PageSupport.SUCCESS);
         }
 
         /** Only opening the page and its Edit are reads; every other value may write, in whatever language. */
@@ -149,7 +150,7 @@ class Schedule2ActionsTest extends CarlosWebTestBase {
             mockRequest.setMethod(method);
             addRequestParameter("dboperation", operation);
 
-            assertThat(executeAction(inject(new ScheduleEditTemplate2Action()))).isEqualTo(ActionSupport.NONE);
+            assertThat(executeAction(inject(new ScheduleEditTemplate2Action()))).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
         }
@@ -160,7 +161,7 @@ class Schedule2ActionsTest extends CarlosWebTestBase {
             mockRequest.setMethod("GET");
             addRequestParameter("dboperation", "Edit");
             assertThat(executeAction(inject(new ScheduleEditTemplate2Action())))
-                    .isEqualTo(ActionSupport.SUCCESS);
+                    .isEqualTo(PageSupport.SUCCESS);
         }
     }
 
@@ -181,7 +182,7 @@ class Schedule2ActionsTest extends CarlosWebTestBase {
             mockRequest.setMethod("GET");
             addRequestParameter("dboperation", "Delete");
             String result = executeAction(inject(new ScheduleTemplateCodeSetting2Action()));
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         }
 
@@ -191,7 +192,7 @@ class Schedule2ActionsTest extends CarlosWebTestBase {
             mockRequest.setMethod("GET");
             addRequestParameter("dboperation", "Edit");
             assertThat(executeAction(inject(new ScheduleTemplateCodeSetting2Action())))
-                    .isEqualTo(ActionSupport.SUCCESS);
+                    .isEqualTo(PageSupport.SUCCESS);
         }
 
         @Test
@@ -206,7 +207,7 @@ class Schedule2ActionsTest extends CarlosWebTestBase {
             addRequestParameter("color", "#00aaCC");
             addRequestParameter("bookinglimit", "2");
             assertThat(executeAction(inject(new ScheduleTemplateCodeSetting2Action())))
-                    .isEqualTo(ActionSupport.SUCCESS);
+                    .isEqualTo(PageSupport.SUCCESS);
             var saved = ArgumentCaptor.forClass(ScheduleTemplateCode.class);
             verify(dao).persist(saved.capture());
             assertThat(saved.getValue().getCode()).isEqualTo('A');
@@ -223,7 +224,7 @@ class Schedule2ActionsTest extends CarlosWebTestBase {
             mockRequest.setMethod("POST");
             addRequestParameter("dboperation", "Save");
             assertThat(executeAction(inject(new ScheduleTemplateCodeSetting2Action())))
-                    .isEqualTo(ActionSupport.NONE);
+                    .isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
             org.mockito.Mockito.verifyNoInteractions(dao);
         }
@@ -246,7 +247,7 @@ class Schedule2ActionsTest extends CarlosWebTestBase {
             mockRequest.setMethod("GET");
             addRequestParameter("bFirstDisp", "0");
             assertThat(executeAction(inject(new ScheduleHolidaySetting2Action())))
-                    .isEqualTo(ActionSupport.SUCCESS);
+                    .isEqualTo(PageSupport.SUCCESS);
         }
 
         @Test
@@ -256,7 +257,7 @@ class Schedule2ActionsTest extends CarlosWebTestBase {
             mockRequest.setMethod("GET");
             addRequestParameter("dboperation", " Save ");
             String result = executeAction(inject(new ScheduleHolidaySetting2Action()));
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         }
 
@@ -267,7 +268,7 @@ class Schedule2ActionsTest extends CarlosWebTestBase {
             mockRequest.setMethod("GET");
             addRequestParameter("dboperation", "Edit");
             assertThat(executeAction(inject(new ScheduleHolidaySetting2Action())))
-                    .isEqualTo(ActionSupport.SUCCESS);
+                    .isEqualTo(PageSupport.SUCCESS);
         }
 
         @Test
@@ -276,7 +277,7 @@ class Schedule2ActionsTest extends CarlosWebTestBase {
             mockRequest.setMethod("POST");
             addRequestParameter("dboperation", " Save ");
             assertThat(executeAction(inject(new ScheduleHolidaySetting2Action())))
-                    .isEqualTo(ActionSupport.SUCCESS);
+                    .isEqualTo(PageSupport.SUCCESS);
         }
 
         /** Only opening the page and its Edit are reads; every other value may write, in whatever language. */
@@ -287,7 +288,7 @@ class Schedule2ActionsTest extends CarlosWebTestBase {
             mockRequest.setMethod(method);
             addRequestParameter("dboperation", operation);
 
-            assertThat(executeAction(inject(new ScheduleHolidaySetting2Action()))).isEqualTo(ActionSupport.NONE);
+            assertThat(executeAction(inject(new ScheduleHolidaySetting2Action()))).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
         }
@@ -309,7 +310,7 @@ class Schedule2ActionsTest extends CarlosWebTestBase {
             allowPrivilege("_appointment", "w");
             mockRequest.setMethod("GET");
             String result = executeAction(inject(new ScheduleDateSave2Action()));
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         }
 
@@ -362,7 +363,7 @@ class Schedule2ActionsTest extends CarlosWebTestBase {
             cache.put(date, "cached");
             setSessionAttribute("scheduleDateBean", cache);
 
-            assertThat(executeAction(action)).isEqualTo(ActionSupport.NONE);
+            assertThat(executeAction(action)).isEqualTo(PageSupport.NONE);
 
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
             assertThat(mockRequest.getAttribute(io.github.carlos_emr.carlos.utility.RefusalNotice.KEY_ATTRIBUTE))
@@ -379,7 +380,7 @@ class Schedule2ActionsTest extends CarlosWebTestBase {
             mockRequest.addPreferredLocale(java.util.Locale.forLanguageTag(language));
             addRequestParameter("available", "0");
 
-            assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
 
             verify(overrides).replaceOverride(org.mockito.ArgumentMatchers.eq("999998"),
                     org.mockito.ArgumentMatchers.eq(java.sql.Date.valueOf("2031-05-14")),
@@ -393,7 +394,7 @@ class Schedule2ActionsTest extends CarlosWebTestBase {
             ScheduleDateSave2Action action = postedSave("Delete");
             mockRequest.addPreferredLocale(java.util.Locale.forLanguageTag(language));
 
-            assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
 
             verify(overrides).replaceOverride("999998", java.sql.Date.valueOf("2031-05-14"), null);
         }
@@ -404,7 +405,7 @@ class Schedule2ActionsTest extends CarlosWebTestBase {
             ScheduleDateSave2Action action = postedSave("Save", "2032-2-29");
             addRequestParameter("available", "1");
 
-            assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
 
             verify(overrides).replaceOverride(org.mockito.ArgumentMatchers.eq("999998"),
                     org.mockito.ArgumentMatchers.eq(java.sql.Date.valueOf("2032-02-29")), any());
@@ -418,7 +419,7 @@ class Schedule2ActionsTest extends CarlosWebTestBase {
                     overrides);
             ScheduleDateSave2Action action = inject(new ScheduleDateSave2Action());
 
-            assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
             verify(overrides).currentOverride("999998", java.sql.Date.valueOf("2031-05-14"));
         }
 
@@ -432,7 +433,7 @@ class Schedule2ActionsTest extends CarlosWebTestBase {
             cache.put("2031-05-14", "cached");
             setSessionAttribute("scheduleDateBean", cache);
 
-            assertThat(executeAction(action)).isEqualTo(ActionSupport.NONE);
+            assertThat(executeAction(action)).isEqualTo(PageSupport.NONE);
 
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
             assertThat(mockRequest.getAttribute(io.github.carlos_emr.carlos.utility.RefusalNotice.KEY_ATTRIBUTE))
@@ -451,7 +452,7 @@ class Schedule2ActionsTest extends CarlosWebTestBase {
             cache.put("2032-02-29", new io.github.carlos_emr.HScheduleDate("1", "c", "stale", "0800", "FAKE"));
             setSessionAttribute("scheduleDateBean", cache);
 
-            assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
 
             // schedulecreatedate.jsp looks the day up as year-MM-dd.
             var shown = (io.github.carlos_emr.HScheduleDate) cache.get("2032-02-29");
@@ -469,7 +470,7 @@ class Schedule2ActionsTest extends CarlosWebTestBase {
             cache.put("2032-02-29", new io.github.carlos_emr.HScheduleDate("0", "c", "stale", "", "FAKE"));
             setSessionAttribute("scheduleDateBean", cache);
 
-            assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
 
             verify(overrides).replaceOverride(org.mockito.ArgumentMatchers.eq("999998"),
                     org.mockito.ArgumentMatchers.eq(java.sql.Date.valueOf("2032-02-29")),
@@ -495,7 +496,7 @@ class Schedule2ActionsTest extends CarlosWebTestBase {
                 return true;
             });
 
-            assertThat(executeAction(first)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(executeAction(first)).isEqualTo(PageSupport.SUCCESS);
 
             assertThat(committed.get().getReason()).isEqualTo("Second save");
             assertThat(((io.github.carlos_emr.HScheduleDate) cache.get("2031-05-14")).reason).isEqualTo("Second save");
@@ -512,7 +513,7 @@ class Schedule2ActionsTest extends CarlosWebTestBase {
                 return committed.get();
             });
 
-            assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
 
             assertThat(lockHeld).containsExactly(true);
             verify(overrides).currentOverride("999998", java.sql.Date.valueOf("2031-05-14"));
@@ -527,15 +528,9 @@ class Schedule2ActionsTest extends CarlosWebTestBase {
             request.setParameter("Submit", "Save");
             request.setParameter("available", "1");
             request.setParameter("reason", reason);
-            org.apache.struts2.ActionContext outer = org.apache.struts2.ActionContext.getContext();
-            org.apache.struts2.ActionContext.of()
-                    .withServletRequest(request)
-                    .withServletResponse(new org.springframework.mock.web.MockHttpServletResponse())
-                    .bind();
-            try {
-                assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
-            } finally {
-                outer.bind();
+            try (var ignored = PageRequestContext.open(request,
+                    new org.springframework.mock.web.MockHttpServletResponse(), request.getServletContext())) {
+                assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
             }
         }
 
@@ -550,7 +545,7 @@ class Schedule2ActionsTest extends CarlosWebTestBase {
             cache.put("2031-05-14", new io.github.carlos_emr.HScheduleDate("0", "c", "stale", "", "FAKE"));
             setSessionAttribute("scheduleDateBean", cache);
 
-            assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
 
             var replacement = org.mockito.ArgumentCaptor.forClass(io.github.carlos_emr.carlos.commn.model.ScheduleDate.class);
             verify(overrides).replaceOverride(org.mockito.ArgumentMatchers.eq("999998"),
@@ -569,7 +564,7 @@ class Schedule2ActionsTest extends CarlosWebTestBase {
             cache.put("2031-05-14", "cached");
             setSessionAttribute("scheduleDateBean", cache);
 
-            assertThat(executeAction(action)).isEqualTo(ActionSupport.NONE);
+            assertThat(executeAction(action)).isEqualTo(PageSupport.NONE);
 
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
             org.mockito.Mockito.verifyNoInteractions(overrides);
@@ -581,7 +576,7 @@ class Schedule2ActionsTest extends CarlosWebTestBase {
         void shouldRejectUnnamedSubmit_insteadOfDeleting() throws Exception {
             ScheduleDateSave2Action action = postedSave("");
 
-            assertThat(executeAction(action)).isEqualTo(ActionSupport.NONE);
+            assertThat(executeAction(action)).isEqualTo(PageSupport.NONE);
 
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
             org.mockito.Mockito.verifyNoInteractions(overrides);
@@ -610,7 +605,7 @@ class Schedule2ActionsTest extends CarlosWebTestBase {
                 addRequestParameter(parameter, value);
             }
 
-            assertThat(executeAction(action)).isEqualTo(ActionSupport.NONE);
+            assertThat(executeAction(action)).isEqualTo(PageSupport.NONE);
 
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
             assertThat(mockRequest.getAttribute(io.github.carlos_emr.carlos.utility.RefusalNotice.KEY_ATTRIBUTE))
@@ -625,7 +620,7 @@ class Schedule2ActionsTest extends CarlosWebTestBase {
             ScheduleDateSave2Action action = postedSave("Save");
             addRequestParameter("available", value);
 
-            assertThat(executeAction(action)).isEqualTo(ActionSupport.NONE);
+            assertThat(executeAction(action)).isEqualTo(PageSupport.NONE);
 
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
             assertThat(mockRequest.getAttribute(io.github.carlos_emr.carlos.utility.RefusalNotice.KEY_ATTRIBUTE))
@@ -648,7 +643,7 @@ class Schedule2ActionsTest extends CarlosWebTestBase {
                 return call.callRealMethod();
             }).when(session).getAttribute("userlastname");
 
-            assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
 
             assertThat(rule.provider_no).isEqualTo("999997");
             assertThat(committed.get().getProviderNo()).isEqualTo("999998");
@@ -666,7 +661,7 @@ class Schedule2ActionsTest extends CarlosWebTestBase {
             cache.put("2031-05-14", "provider 999997's day");
             setSessionAttribute("scheduleDateBean", cache);
 
-            assertThat(executeAction(action)).isEqualTo(ActionSupport.NONE);
+            assertThat(executeAction(action)).isEqualTo(PageSupport.NONE);
 
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
             assertThat(mockRequest.getAttribute(io.github.carlos_emr.carlos.utility.RefusalNotice.KEY_ATTRIBUTE))
@@ -682,7 +677,7 @@ class Schedule2ActionsTest extends CarlosWebTestBase {
             addRequestParameter("available", "1");
             setSessionAttribute("scheduleDateBeanProvider", "999997");
 
-            assertThat(executeAction(action)).isEqualTo(ActionSupport.NONE);
+            assertThat(executeAction(action)).isEqualTo(PageSupport.NONE);
 
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
             org.mockito.Mockito.verifyNoInteractions(overrides);
@@ -695,7 +690,7 @@ class Schedule2ActionsTest extends CarlosWebTestBase {
             addRequestParameter("available", "1");
             mockSession.removeAttribute("scheduleRscheduleBean");
 
-            assertThat(executeAction(action)).isEqualTo(ActionSupport.NONE);
+            assertThat(executeAction(action)).isEqualTo(PageSupport.NONE);
 
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
             org.mockito.Mockito.verifyNoInteractions(overrides);
@@ -712,7 +707,7 @@ class Schedule2ActionsTest extends CarlosWebTestBase {
             setSessionAttribute("scheduleDateBean", cache);
             when(overrides.currentOverride(any(), any())).thenThrow(new IllegalStateException("synthetic read failure"));
 
-            assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
 
             assertThat(committed.get().getReason()).isEqualTo("Half day");
             assertThat(((io.github.carlos_emr.HScheduleDate) cache.get("2031-05-14")).reason).isEqualTo("before");
@@ -728,7 +723,7 @@ class Schedule2ActionsTest extends CarlosWebTestBase {
             cache.put("2031-05-14", "cached");
             setSessionAttribute("scheduleDateBean", cache);
 
-            assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
 
             var replacement = org.mockito.ArgumentCaptor.forClass(io.github.carlos_emr.carlos.commn.model.ScheduleDate.class);
             verify(overrides).replaceOverride(org.mockito.ArgumentMatchers.eq("999998"),
@@ -748,7 +743,7 @@ class Schedule2ActionsTest extends CarlosWebTestBase {
             cache.put("2031-05-14", "cached");
             setSessionAttribute("scheduleDateBean", cache);
 
-            assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
 
             verify(overrides).replaceOverride(org.mockito.ArgumentMatchers.eq("999998"),
                     org.mockito.ArgumentMatchers.eq(java.sql.Date.valueOf("2031-05-14")),
@@ -790,7 +785,7 @@ class Schedule2ActionsTest extends CarlosWebTestBase {
             mockRequest.setMethod("GET");
             addRequestParameter("bFirstDisp", "1");
             String result = executeAction(inject(new ScheduleCreateDate2Action()));
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         }
 
@@ -801,7 +796,7 @@ class Schedule2ActionsTest extends CarlosWebTestBase {
             mockRequest.setMethod("GET");
             addRequestParameter("bFirstDisp", "0");
             assertThat(executeAction(inject(new ScheduleCreateDate2Action())))
-                    .isEqualTo(ActionSupport.SUCCESS);
+                    .isEqualTo(PageSupport.SUCCESS);
         }
 
         @Test
@@ -810,7 +805,7 @@ class Schedule2ActionsTest extends CarlosWebTestBase {
             allowPrivilege("_admin.schedule", "w");
             mockRequest.setMethod("GET");
             String result = executeAction(inject(new ScheduleCreateDate2Action()));
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         }
 
@@ -821,7 +816,7 @@ class Schedule2ActionsTest extends CarlosWebTestBase {
             mockRequest.setMethod("POST");
             addRequestParameter("bFirstDisp", "1");
             assertThat(executeAction(inject(new ScheduleCreateDate2Action())))
-                    .isEqualTo(ActionSupport.SUCCESS);
+                    .isEqualTo(PageSupport.SUCCESS);
         }
     }
 
@@ -841,7 +836,7 @@ class Schedule2ActionsTest extends CarlosWebTestBase {
             mockRequest.setMethod("GET");
             addRequestParameter("delete", "1");
             String result = executeAction(inject(new ScheduleTemplateApplying2Action()));
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         }
 
@@ -850,7 +845,7 @@ class Schedule2ActionsTest extends CarlosWebTestBase {
             allowPrivilege("_admin.schedule", "w");
             mockRequest.setMethod("GET");
             assertThat(executeAction(inject(new ScheduleTemplateApplying2Action())))
-                    .isEqualTo(ActionSupport.SUCCESS);
+                    .isEqualTo(PageSupport.SUCCESS);
         }
 
         @Test
@@ -859,7 +854,7 @@ class Schedule2ActionsTest extends CarlosWebTestBase {
             mockRequest.setMethod("POST");
             addRequestParameter("delete", "1");
             assertThat(executeAction(inject(new ScheduleTemplateApplying2Action())))
-                    .isEqualTo(ActionSupport.SUCCESS);
+                    .isEqualTo(PageSupport.SUCCESS);
         }
     }
 
@@ -878,7 +873,7 @@ class Schedule2ActionsTest extends CarlosWebTestBase {
         void shouldSucceed_whenAllowed() throws Exception {
             allowPrivilege("_appointment", "r");
             assertThat(executeAction(inject(new ScheduleFlipView2Action())))
-                    .isEqualTo(ActionSupport.SUCCESS);
+                    .isEqualTo(PageSupport.SUCCESS);
         }
     }
 
@@ -899,7 +894,7 @@ class Schedule2ActionsTest extends CarlosWebTestBase {
             denyAll();
             allowPrivilege("_admin.schedule", "w");
             assertThat(executeAction(inject(new ScheduleDisplayTemplate2Action())))
-                    .isEqualTo(ActionSupport.SUCCESS);
+                    .isEqualTo(PageSupport.SUCCESS);
         }
 
         @Test
@@ -907,7 +902,7 @@ class Schedule2ActionsTest extends CarlosWebTestBase {
             denyAll();
             allowPrivilege("_appointment", "r");
             assertThat(executeAction(inject(new ScheduleDisplayTemplate2Action())))
-                    .isEqualTo(ActionSupport.SUCCESS);
+                    .isEqualTo(PageSupport.SUCCESS);
         }
     }
 
@@ -928,7 +923,7 @@ class Schedule2ActionsTest extends CarlosWebTestBase {
             denyAll();
             allowPrivilege("_admin.schedule", "w");
             assertThat(executeAction(inject(new ScheduleDatePopup2Action())))
-                    .isEqualTo(ActionSupport.SUCCESS);
+                    .isEqualTo(PageSupport.SUCCESS);
         }
 
         @Test
@@ -936,7 +931,7 @@ class Schedule2ActionsTest extends CarlosWebTestBase {
             denyAll();
             allowPrivilege("_appointment", "w");
             assertThat(executeAction(inject(new ScheduleDatePopup2Action())))
-                    .isEqualTo(ActionSupport.SUCCESS);
+                    .isEqualTo(PageSupport.SUCCESS);
         }
     }
 
@@ -957,7 +952,7 @@ class Schedule2ActionsTest extends CarlosWebTestBase {
             denyAll();
             allowPrivilege("_admin.schedule", "w");
             assertThat(executeAction(inject(new ScheduleDateFinal2Action())))
-                    .isEqualTo(ActionSupport.SUCCESS);
+                    .isEqualTo(PageSupport.SUCCESS);
         }
 
         @Test
@@ -965,7 +960,7 @@ class Schedule2ActionsTest extends CarlosWebTestBase {
             denyAll();
             allowPrivilege("_appointment", "r");
             assertThat(executeAction(inject(new ScheduleDateFinal2Action())))
-                    .isEqualTo(ActionSupport.SUCCESS);
+                    .isEqualTo(PageSupport.SUCCESS);
         }
     }
 }

@@ -35,10 +35,14 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.entities.Provider;
-import org.apache.struts2.ActionSupport;
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.EForm;
 import io.github.carlos_emr.carlos.commn.model.EncounterForm;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
@@ -60,12 +64,13 @@ import java.io.InputStream;
 import java.util.*;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
-public class UserPreference2Action extends ActionSupport {
+@PageController
+public class UserPreference2Action extends PageSupport {
     private static final String VALUE_ATTRIBUTE_START = "\" value=\"";
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private Logger logger = MiscUtils.getLogger();
     protected UserPropertyDAO userPropertyDao = SpringUtils.getBean(UserPropertyDAO.class);
@@ -93,7 +98,7 @@ public class UserPreference2Action extends ActionSupport {
 
     protected void init() {
         try {
-            InputStream in = ServletActionContext.getServletContext().getResourceAsStream("/WEB-INF/classes/pref.defaults");
+            InputStream in = CurrentRequest.getServletContext().getResourceAsStream("/WEB-INF/classes/pref.defaults");
             Properties p = new Properties();
             p.load(in);
 
@@ -110,7 +115,8 @@ public class UserPreference2Action extends ActionSupport {
         }
     }
 
-    @Override
+    @RequestMapping(path = "/provider/UserPreference", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "form", view = "/WEB-INF/jsp/provider/UserPreferences.jsp")
     public String execute() {
         LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_pref", "w", null)) {

@@ -12,6 +12,7 @@ import java.util.Date;
 import java.util.List;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
@@ -19,7 +20,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.PathL7EmbeddedDocumentMessage;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -42,7 +42,7 @@ class LabServiceDateSourceUnitTest extends io.github.carlos_emr.carlos.test.unit
         other.setDateObj(new Date(1000));
         MessageHandler handler = mock(MessageHandler.class);
         when(handler.getServiceDate()).thenReturn("bad date", "bad date", "2026-08-04");
-        try (var servlet = mockStatic(ServletActionContext.class);
+        try (var servlet = mockStatic(CurrentRequest.class);
              var factory = mockStatic(Factory.class)) {
             var first = new EctDisplayLabAction2();
             var second = new EctDisplayLabAction22Action();

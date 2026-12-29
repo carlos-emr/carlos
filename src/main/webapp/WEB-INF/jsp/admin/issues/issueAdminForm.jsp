@@ -42,7 +42,6 @@
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<%@ taglib uri="/struts-tags" prefix="s" %>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
@@ -63,12 +62,11 @@
     <link rel="stylesheet" href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
 </head>
 <body class="bg-light">
-<s:set var="issueForm" scope="page" value="issueAdmin"/>
 <div class="container py-3" style="max-width: 680px;">
     <div class="d-flex justify-content-between align-items-center mb-3">
         <h4 class="mb-0">
             <c:choose>
-                <c:when test="${not empty issueForm.id}">Edit Issue</c:when>
+                <c:when test="${not empty issueAdmin.id}">Edit Issue</c:when>
                 <c:otherwise>Add Issue</c:otherwise>
             </c:choose>
         </h4>
@@ -94,28 +92,28 @@
         <div class="card-body">
             <form action="${pageContext.request.contextPath}/issueAdmin" method="post">
                 <input type="hidden" name="method" value="save"/>
-                <input type="hidden" name="id" id="id" value="${carlos:forHtmlAttribute(issueForm.id)}"/>
-                <input type="hidden" name="issueAdmin.id" value="${carlos:forHtmlAttribute(issueForm.id)}"/>
+                <input type="hidden" name="id" id="id" value="${carlos:forHtmlAttribute(issueAdmin.id)}"/>
+                <input type="hidden" name="issueAdmin.id" value="${carlos:forHtmlAttribute(issueAdmin.id)}"/>
 
                 <div class="mb-3">
                     <label for="issueAdmin.code" class="form-label fw-semibold"><fmt:message key="issueAdmin.code"/></label>
                     <input type="text" name="issueAdmin.code" id="issueAdmin.code" class="form-control"
-                           value="${carlos:forHtmlAttribute(issueForm.code)}" maxlength="20" required/>
+                           value="${carlos:forHtmlAttribute(issueAdmin.code)}" maxlength="20" required/>
                 </div>
 
                 <div class="mb-3">
                     <label for="issueAdmin.description" class="form-label fw-semibold"><fmt:message key="issueAdmin.description"/></label>
                     <input type="text" name="issueAdmin.description" id="issueAdmin.description" class="form-control"
-                           value="${carlos:forHtmlAttribute(issueForm.description)}" maxlength="255" required/>
+                           value="${carlos:forHtmlAttribute(issueAdmin.description)}" maxlength="255" required/>
                 </div>
 
                 <div class="mb-4">
                     <label for="issueAdmin.role" class="form-label fw-semibold"><fmt:message key="issueAdmin.role"/></label>
                     <select name="issueAdmin.role" id="issueAdmin.role" class="form-select" required>
-                        <option value="" disabled <c:if test="${empty issueForm.role}">selected</c:if>>-- Select Role --</option>
+                        <option value="" disabled <c:if test="${empty issueAdmin.role}">selected</c:if>>-- Select Role --</option>
                         <c:forEach var="caisiRole" items="${caisiRoles}">
                             <option value="${carlos:forHtmlAttribute(caisiRole.name)}"
-                                    <c:if test="${caisiRole.name == issueForm.role}">selected</c:if>>
+                                    <c:if test="${caisiRole.name == issueAdmin.role}">selected</c:if>>
                                 ${carlos:forHtml(caisiRole.name)}
                             </option>
                         </c:forEach>

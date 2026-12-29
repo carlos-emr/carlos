@@ -3,32 +3,23 @@ package io.github.carlos_emr.carlos.integration.mcedt.mailbox;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.carlos_emr.carlos.app.mvc.PageAttributes;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
-import java.io.InputStream;
 import java.math.BigInteger;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.dispatcher.Dispatcher;
-import org.apache.struts2.inject.Container;
-import org.apache.struts2.ognl.ThreadAllowlist;
-import org.apache.struts2.util.ValueStackFactory;
 import org.jsoup.nodes.Document;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.springframework.mock.web.MockServletContext;
 
 /**
- * Renders the automatic MCEDT download page with the real Struts tags. Download2Action reaches it
- * after a failure as well as after a success, so the page must tell "the ministry has nothing new"
- * from "the ministry could not be asked".
+ * Renders the automatic MCEDT download page. Download2Action reaches it after a failure as well as after a
+ * success, so the page must tell "the ministry has nothing new" from "the ministry could not be asked".
  */
 @Tag("integration")
 @Tag("mcedt")
@@ -40,18 +31,10 @@ class AutoDownloadJspIntegrationTest {
     @TempDir
     static Path directory;
     private static JspRenderServer server;
-    private static Dispatcher struts;
 
     @BeforeAll
     static void startServer() throws Exception {
-        struts = new Dispatcher(new MockServletContext(), Map.of("config", "struts-default.xml", "struts.devMode", "false"));
-        struts.init();
-        Dispatcher.clearInstance();
-        try (InputStream tags = ActionSupport.class.getResourceAsStream("/META-INF/struts-tags.tld")) {
-            server = JspRenderServer.builder(directory).jsp(PAGE)
-                    .file("/WEB-INF/struts-tags.tld", new String(tags.readAllBytes(), StandardCharsets.UTF_8))
-                    .start();
-        }
+        server = JspRenderServer.builder(directory).jsp(PAGE).start();
     }
 
     @AfterAll
@@ -59,25 +42,16 @@ class AutoDownloadJspIntegrationTest {
         if (server != null) {
             server.close();
         }
-        if (struts != null) {
-            struts.cleanup();
-        }
-        Dispatcher.clearInstance();
     }
 
-    /** Opens the page as Struts does after the action reported these errors and found these files. */
+    /** Opens the page as after a download that reported these errors and found these files. */
     private static Document page(List<DetailDataCustom> files, String... errors) throws Exception {
         return server.render(PAGE, request -> {
-            ActionSupport action = new ActionSupport();
+            PageSupport download = new PageSupport();
             for (String error : errors) {
-                action.addActionError(error);
+                download.addActionError(error);
             }
-            Container container = struts.getContainer();
-            container.getInstance(ThreadAllowlist.class).allowClassHierarchy(ActionSupport.class);
-            var stack = container.getInstance(ValueStackFactory.class).createValueStack();
-            stack.push(action);
-            stack.getActionContext().withContainer(container).withValueStack(stack).bind();
-            request.setAttribute(ServletActionContext.STRUTS_VALUESTACK_KEY, stack);
+            PageAttributes.publish(download, request);
             request.getSession().setAttribute("resourceID", BigInteger.ZERO);
             request.getSession().setAttribute("resourceList", files);
         }).assertOk().document();

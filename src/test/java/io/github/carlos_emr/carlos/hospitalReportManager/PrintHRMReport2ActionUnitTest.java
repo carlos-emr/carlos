@@ -33,28 +33,22 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import java.io.FileInputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.OutputStream;
-import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import java.util.stream.Stream;
-
-import javax.xml.XMLConstants;
-import javax.xml.parsers.DocumentBuilder;
-import javax.xml.parsers.DocumentBuilderFactory;
-import javax.xml.parsers.ParserConfigurationException;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
@@ -70,8 +64,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PDFGenerationException;
 
 import org.apache.logging.log4j.Level;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -83,11 +75,6 @@ import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.w3c.dom.Document;
-import org.w3c.dom.Element;
-import org.w3c.dom.NodeList;
-import org.xml.sax.InputSource;
-import org.xml.sax.SAXException;
 
 @DisplayName("PrintHRMReport2Action")
 @Tag("unit")
@@ -100,13 +87,8 @@ class PrintHRMReport2ActionUnitTest extends CarlosUnitTestBase {
             '%', 'C', 'A', 'R', 'L', 'O', 'S', ' ', 't', 'e', 's', 't', ' ',
             'H', 'R', 'M', ' ', 'P', 'D', 'F', 0x0A
     };
-    private static final Path STRUTS_DOCUMENT_XML =
-            Path.of("src/main/webapp/WEB-INF/classes/struts-document.xml");
-    private static final String HRM_PRINT_ROUTE = "hospitalReportManager/PrintHRMReport";
-    private static final String HRM_PRINT_ACTION_CLASS =
-            "io.github.carlos_emr.carlos.hospitalReportManager.PrintHRMReport2Action";
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
@@ -140,9 +122,9 @@ class PrintHRMReport2ActionUnitTest extends CarlosUnitTestBase {
             permitPatient(patient);
         }
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -181,7 +163,7 @@ class PrintHRMReport2ActionUnitTest extends CarlosUnitTestBase {
 
             String result = new PrintHRMReport2Action().execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getContentType()).isEqualTo("application/pdf");
             assertThat(response.getHeader("Content-Disposition"))
                     .startsWith("attachment; filename=\"HRMReport_")
@@ -198,14 +180,14 @@ class PrintHRMReport2ActionUnitTest extends CarlosUnitTestBase {
         HttpServletResponse failingResponse = mock(HttpServletResponse.class);
         when(failingResponse.isCommitted()).thenReturn(false);
         doThrow(new IOException("stream unavailable")).when(failingResponse).getOutputStream();
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(failingResponse);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(failingResponse);
 
         String result;
         try (MockedConstruction<HRMPDFCreator> ignored = mockConstruction(HRMPDFCreator.class)) {
             result = new PrintHRMReport2Action().execute();
         }
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         verify(failingResponse).resetBuffer();
         verify(failingResponse).setContentType("text/html;charset=UTF-8");
         verify(failingResponse).sendError(500, "Unable to generate HRM PDF");
@@ -260,7 +242,7 @@ class PrintHRMReport2ActionUnitTest extends CarlosUnitTestBase {
                         return null;
                     });
 
-            assertThat(new PrintHRMReport2Action().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(new PrintHRMReport2Action().execute()).isEqualTo(PageSupport.NONE);
 
             assertThat(creators.constructed()).hasSize(1);
             assertThat(response.getContentAsByteArray()).startsWith(PDF_BYTES);
@@ -318,7 +300,7 @@ class PrintHRMReport2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = new PrintHRMReport2Action().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(response.getErrorMessage()).isEqualTo("Invalid HRM report id");
     }
@@ -328,7 +310,7 @@ class PrintHRMReport2ActionUnitTest extends CarlosUnitTestBase {
     void shouldRejectRequest_whenHrmReportIdIsMissing() throws Exception {
         String result = new PrintHRMReport2Action().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(response.getErrorMessage()).isEqualTo("Missing HRM report id");
         assertThat(response.getContentType()).isNull();
@@ -399,7 +381,7 @@ class PrintHRMReport2ActionUnitTest extends CarlosUnitTestBase {
 
             String result = new PrintHRMReport2Action().execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
         }
 
         try (Stream<Path> files = Files.list(tempDir)) {
@@ -418,7 +400,7 @@ class PrintHRMReport2ActionUnitTest extends CarlosUnitTestBase {
 
             String result = new PrintHRMReport2Action().execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(500);
             assertThat(response.getErrorMessage()).isEqualTo("Unable to generate HRM PDF");
         }
@@ -435,7 +417,7 @@ class PrintHRMReport2ActionUnitTest extends CarlosUnitTestBase {
 
             String result = new PrintHRMReport2Action().execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(500);
             assertThat(response.getErrorMessage()).isEqualTo("Unable to generate HRM PDF");
             concatPdfMock.verifyNoInteractions();
@@ -464,7 +446,7 @@ class PrintHRMReport2ActionUnitTest extends CarlosUnitTestBase {
                 LogCapture capture = LogCapture.forLogger(PrintHRMReport2Action.class)) {
             parser.when(() -> HRMReportParser.parseReport(loggedInInfo, "FAKE-rich-text.xml")).thenReturn(report);
 
-            assertThat(new PrintHRMReport2Action().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(new PrintHRMReport2Action().execute()).isEqualTo(PageSupport.NONE);
 
             assertThat(response.getStatus()).isEqualTo(422);
             assertThat(request.getAttribute("carlosRefusalKey")).isEqualTo("hrm.print.attachmentNotPrintable");
@@ -481,7 +463,7 @@ class PrintHRMReport2ActionUnitTest extends CarlosUnitTestBase {
     void shouldLogCommittedResponse_whenPdfMergeFailsAfterCommit() throws Exception {
         stageSingleHrmReport();
         CommittedMockHttpServletResponse committedResponse = new CommittedMockHttpServletResponse();
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(committedResponse);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(committedResponse);
 
         try (MockedConstruction<HRMPDFCreator> ignored = mockConstruction(HRMPDFCreator.class);
                 MockedStatic<ConcatPDF> concatPdfMock = mockStatic(ConcatPDF.class);
@@ -491,7 +473,7 @@ class PrintHRMReport2ActionUnitTest extends CarlosUnitTestBase {
 
             String result = new PrintHRMReport2Action().execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(capture.events()).anySatisfy(event -> {
                 assertThat(event.getLevel()).isEqualTo(Level.ERROR);
                 assertThat(event.getMessage().getFormattedMessage())
@@ -502,16 +484,12 @@ class PrintHRMReport2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should keep HRM print route without named results")
-    void shouldKeepHrmPrintRoute_withoutNamedResults() throws Exception {
-        Element action = findAction(parse(STRUTS_DOCUMENT_XML), HRM_PRINT_ROUTE)
-                .orElseThrow(() -> new AssertionError(
-                        "struts-document.xml must declare action " + HRM_PRINT_ROUTE));
+    @DisplayName("should show no page at the print address, because every answer is written directly")
+    void shouldShowNoPage_atThePrintAddress() {
+        PageRoutes.Route print = PageRoutes.of("/hospitalReportManager/PrintHRMReport");
 
-        assertThat(action.getAttribute("class")).isEqualTo(HRM_PRINT_ACTION_CLASS);
-        assertThat(action.getElementsByTagName("result").getLength())
-                .as("%s must not map named JSP results for direct PDF responses", HRM_PRINT_ROUTE)
-                .isZero();
+        assertThat(print.controllerType()).isEqualTo(PrintHRMReport2Action.class);
+        assertThat(print.outcomes()).isEmpty();
     }
 
     private HRMDocumentToDemographic hrmMapping(int demographicNo) {
@@ -537,38 +515,6 @@ class PrintHRMReport2ActionUnitTest extends CarlosUnitTestBase {
         request.addParameter("hrmReportId", "101");
         when(hrmDocumentToDemographicDao.findByHrmDocumentId(101)).thenReturn(List.of(hrmMapping(1)));
         when(demographicDao.getDemographicById(1)).thenReturn(demographic("Alpha", "One"));
-    }
-
-    private Optional<Element> findAction(Document document, String actionName) {
-        NodeList actions = document.getElementsByTagName("action");
-        for (int i = 0; i < actions.getLength(); i++) {
-            if (actions.item(i) instanceof Element element && actionName.equals(element.getAttribute("name"))) {
-                return Optional.of(element);
-            }
-        }
-        return Optional.empty();
-    }
-
-    private Document parse(Path configPath) throws ParserConfigurationException, SAXException, IOException {
-        DocumentBuilder db = newHardenedDocumentBuilder();
-        try (InputStream in = new FileInputStream(configPath.toFile())) {
-            return db.parse(in);
-        }
-    }
-
-    private DocumentBuilder newHardenedDocumentBuilder() throws ParserConfigurationException {
-        DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();
-        dbf.setValidating(false);
-        dbf.setNamespaceAware(false);
-        dbf.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
-        dbf.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
-        dbf.setFeature("http://xml.org/sax/features/external-general-entities", false);
-        dbf.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
-        dbf.setXIncludeAware(false);
-        dbf.setExpandEntityReferences(false);
-        DocumentBuilder db = dbf.newDocumentBuilder();
-        db.setEntityResolver((publicId, systemId) -> new InputSource(new StringReader("")));
-        return db;
     }
 
     private static class CommittedMockHttpServletResponse extends MockHttpServletResponse {

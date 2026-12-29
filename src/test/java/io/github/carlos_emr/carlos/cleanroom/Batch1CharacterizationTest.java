@@ -33,6 +33,8 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.admin.gate.ViewClinicNbrManage2Action;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.commn.dao.AbstractDao;
 import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.ClinicNbrDao;
@@ -53,8 +55,6 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Date;
-import java.util.Optional;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
@@ -199,9 +199,9 @@ class Batch1CharacterizationTest extends CarlosUnitTestBase {
             registerMock(ClinicNbrDao.class, clinicNbrDao);
             when(security.hasPrivilege(any(LoggedInInfo.class), eq("_admin"), eq("r"), isNull())).thenReturn(false);
 
-            try (MockedStatic<ServletActionContext> servletMock = mockStatic(ServletActionContext.class);
+            try (MockedStatic<CurrentRequest> servletMock = mockStatic(CurrentRequest.class);
                  MockedStatic<LoggedInInfo> loginMock = mockStatic(LoggedInInfo.class)) {
-                servletMock.when(ServletActionContext::getRequest).thenReturn(request);
+                servletMock.when(CurrentRequest::getRequest).thenReturn(request);
                 loginMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                         .thenReturn(loggedInInfo);
 
@@ -214,21 +214,18 @@ class Batch1CharacterizationTest extends CarlosUnitTestBase {
     }
 
     @Nested
-    @DisplayName("External Tier A Struts action route contracts")
-    class StrutsRouteContracts {
+    @DisplayName("External Tier A page address contracts")
+    class PageRouteContracts {
 
         @Test
-        void shouldResolveOntarioMohStrutsActions_fromStrutsBillingXml() throws Exception {
-            Optional<String> lreportAction = StrutsActionDispatchTestHarness.resolveActionClass(
-                    "struts-billing.xml", "billing/CA/ON/billingLreport");
-            Optional<String> moveMohAction = StrutsActionDispatchTestHarness.resolveActionClass(
-                    "struts-billing.xml", "billing/CA/ON/moveMOHFiles");
-            Optional<String> clinicNbrViewAction = StrutsActionDispatchTestHarness.resolveActionClass(
-                    "struts-admin.xml", "admin/ViewClinicNbrManage");
+        void shouldResolveOntarioMohPages_byAddress() {
+            boolean lreportAction = PageRoutes.has("/billing/CA/ON/billingLreport");
+            boolean moveMohAction = PageRoutes.has("/billing/CA/ON/moveMOHFiles");
+            boolean clinicNbrViewAction = PageRoutes.has("/admin/ViewClinicNbrManage");
 
-            assertThat(lreportAction).isPresent();
-            assertThat(moveMohAction).isPresent();
-            assertThat(clinicNbrViewAction).isPresent();
+            assertThat(lreportAction).isTrue();
+            assertThat(moveMohAction).isTrue();
+            assertThat(clinicNbrViewAction).isTrue();
         }
     }
 

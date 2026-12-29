@@ -25,6 +25,7 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartSessionKeys;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
 import io.github.carlos_emr.carlos.casemgmt.dao.IssueDAO;
@@ -46,7 +47,6 @@ import io.github.carlos_emr.carlos.services.security.RolesManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletResponse;
-import org.apache.struts2.ActionContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -158,8 +158,7 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
         registerMock(ClientImageManager.class, images);
         registerMock(SecurityInfoManager.class, security);
         when(user.getLoggedInProviderNo()).thenReturn("HAR100");
-        var previous = ActionContext.getContext();
-        ActionContext.of().withServletRequest(request).withServletResponse(response).bind();
+        PageRequests.open(request, response);
         try (var eforms = mockStatic(EFormUtil.class); var paperForms = mockStatic(EctFormData.class)) {
             var chart = new CaseManagementView2Action();
             chart.setHideActiveIssue("true");
@@ -177,11 +176,7 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
             ReflectionTestUtils.invokeMethod(chart, "viewCurrentIssuesTab_newCmeNotes", "101", "0");
             eforms.verify(() -> EFormUtil.listPatientEForms(user, EFormUtil.DATE, EFormUtil.CURRENT, "101", null));
         } finally {
-            if (previous == null) {
-                ActionContext.clear();
-            } else {
-                previous.bind();
-            }
+            PageRequests.clear();
         }
     }
 

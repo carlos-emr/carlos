@@ -4,6 +4,8 @@
  */
 package io.github.carlos_emr.carlos.app.contract;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationServiceDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormGroupDao;
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
@@ -22,8 +24,6 @@ import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -75,7 +75,7 @@ class LegacyGetMutationIntegrationTest extends CarlosTestBase {
     private LoggedInInfo loggedInInfo;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<ServletActionContext> servletContextMock;
+    private MockedStatic<CurrentRequest> servletContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
     @BeforeEach
@@ -91,9 +91,9 @@ class LegacyGetMutationIntegrationTest extends CarlosTestBase {
         request.setContextPath("/carlos");
         response = new MockHttpServletResponse();
 
-        servletContextMock = mockStatic(ServletActionContext.class);
-        servletContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletContextMock = mockStatic(CurrentRequest.class);
+        servletContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -119,7 +119,7 @@ class LegacyGetMutationIntegrationTest extends CarlosTestBase {
             AddGroup2Action add = new AddGroup2Action();
             ReflectionTestUtils.setField(add, "securityInfoManager", permissiveSecurity);
             add.setGroupName(groupName);
-            assertThat(add.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(add.execute()).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             hibernateTemplate.flush();
             assertThat(eFormGroupDao.getByGroupName(groupName)).isEmpty();
@@ -130,7 +130,8 @@ class LegacyGetMutationIntegrationTest extends CarlosTestBase {
         AddGroup2Action addPost = new AddGroup2Action();
         ReflectionTestUtils.setField(addPost, "securityInfoManager", permissiveSecurity);
         addPost.setGroupName(groupName);
-        assertThat(addPost.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(addPost.execute())
+                .isEqualTo("redirect:/eform/efmmanageformgroups?group_view=" + groupName);
         hibernateTemplate.flush();
         List<EFormGroup> created = eFormGroupDao.getByGroupName(groupName);
         assertThat(created).hasSize(1);
@@ -139,7 +140,7 @@ class LegacyGetMutationIntegrationTest extends CarlosTestBase {
         request.setParameter("group_name", groupName);
         DeleteGroup2Action delGet = new DeleteGroup2Action();
         ReflectionTestUtils.setField(delGet, "securityInfoManager", permissiveSecurity);
-        assertThat(delGet.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(delGet.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         hibernateTemplate.flush();
         assertThat(eFormGroupDao.getByGroupName(groupName)).hasSize(1);
@@ -147,7 +148,7 @@ class LegacyGetMutationIntegrationTest extends CarlosTestBase {
         request.setMethod("POST");
         DeleteGroup2Action delPost = new DeleteGroup2Action();
         ReflectionTestUtils.setField(delPost, "securityInfoManager", permissiveSecurity);
-        assertThat(delPost.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(delPost.execute()).isEqualTo("redirect:/eform/efmmanageformgroups");
         hibernateTemplate.flush();
         assertThat(eFormGroupDao.getByGroupName(groupName)).isEmpty();
     }
@@ -161,7 +162,7 @@ class LegacyGetMutationIntegrationTest extends CarlosTestBase {
             request.setMethod(verb);
             RBTAddGroup2Action add = new RBTAddGroup2Action();
             ReflectionTestUtils.setField(add, "securityInfoManager", permissiveSecurity);
-            assertThat(add.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(add.execute()).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             hibernateTemplate.flush();
             assertThat(rbtGroupDao.getByGroupName(groupName)).isEmpty();
@@ -171,14 +172,14 @@ class LegacyGetMutationIntegrationTest extends CarlosTestBase {
         request.setMethod("POST");
         RBTAddGroup2Action addPost = new RBTAddGroup2Action();
         ReflectionTestUtils.setField(addPost, "securityInfoManager", permissiveSecurity);
-        assertThat(addPost.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(addPost.execute()).isEqualTo(PageSupport.SUCCESS);
         hibernateTemplate.flush();
         assertThat(rbtGroupDao.getByGroupName(groupName)).hasSize(1);
 
         request.setMethod("GET");
         RBTDeleteGroup2Action delGet = new RBTDeleteGroup2Action();
         ReflectionTestUtils.setField(delGet, "securityInfoManager", permissiveSecurity);
-        assertThat(delGet.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(delGet.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         hibernateTemplate.flush();
         assertThat(rbtGroupDao.getByGroupName(groupName)).hasSize(1);
@@ -186,7 +187,7 @@ class LegacyGetMutationIntegrationTest extends CarlosTestBase {
         request.setMethod("POST");
         RBTDeleteGroup2Action delPost = new RBTDeleteGroup2Action();
         ReflectionTestUtils.setField(delPost, "securityInfoManager", permissiveSecurity);
-        assertThat(delPost.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(delPost.execute()).isEqualTo(PageSupport.SUCCESS);
         hibernateTemplate.flush();
         assertThat(rbtGroupDao.getByGroupName(groupName)).isEmpty();
     }
@@ -206,7 +207,7 @@ class LegacyGetMutationIntegrationTest extends CarlosTestBase {
                 new io.github.carlos_emr.carlos.www.ClinicMessage2Action();
         ReflectionTestUtils.setField(getAction, "securityInfoManager", permissiveSecurity);
         ReflectionTestUtils.setField(getAction, "clinicMessage", draft);
-        assertThat(getAction.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(getAction.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         hibernateTemplate.flush();
         assertThat(systemMessageDao.findAll()).hasSize(baselineCount);
@@ -233,7 +234,7 @@ class LegacyGetMutationIntegrationTest extends CarlosTestBase {
         ReflectionTestUtils.setField(getAction, "securityInfoManager", permissiveSecurity);
         getAction.setConsultRequestEnabled(true);
         getAction.setConsultResponseEnabled(true);
-        assertThat(getAction.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(getAction.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         hibernateTemplate.flush();
         assertThat(propertyDao.findByName(ConsultationManager.CON_REQUEST_ENABLED)).isEmpty();
@@ -243,7 +244,7 @@ class LegacyGetMutationIntegrationTest extends CarlosTestBase {
         ReflectionTestUtils.setField(postAction, "securityInfoManager", permissiveSecurity);
         postAction.setConsultRequestEnabled(true);
         postAction.setConsultResponseEnabled(true);
-        assertThat(postAction.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(postAction.execute()).isEqualTo(PageSupport.SUCCESS);
         hibernateTemplate.flush();
         assertThat(propertyDao.findByName(ConsultationManager.CON_REQUEST_ENABLED))
                 .singleElement()

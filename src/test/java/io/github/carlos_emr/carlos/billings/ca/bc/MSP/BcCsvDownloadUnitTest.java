@@ -19,12 +19,6 @@ import static org.mockito.Mockito.*;
 @Tag("unit")
 @Tag("web")
 class BcCsvDownloadUnitTest extends CarlosWebTestBase {
-    @Override
-    protected void setUpActionContext() {
-        super.setUpActionContext();
-        org.apache.struts2.ActionContext.getContext().withServletContext(getMockRequest().getServletContext()).bind();
-    }
-
     @ParameterizedTest
     @org.junit.jupiter.params.provider.CsvSource({
             "REP_PAYREF,Pri,NaN,NaN,NaN",

@@ -31,6 +31,9 @@ import java.util.Set;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.commn.dao.LogLettersDao;
 import io.github.carlos_emr.carlos.commn.dao.ReportLettersDao;
 import io.github.carlos_emr.carlos.commn.model.ReportLetters;
@@ -45,10 +48,6 @@ import io.github.carlos_emr.carlos.report.letter.PatientLetterTemplateParser;
 import io.github.carlos_emr.carlos.report.letter.PatientLetterTokenLoader;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.dispatcher.multipart.StrutsUploadedFile;
-import org.apache.struts2.dispatcher.multipart.UploadedFile;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -86,7 +85,7 @@ class ManagePatientLetters2ActionUnitTest extends CarlosUnitTestBase {
 
     private static final String MINIMAL_HTML = "<!DOCTYPE html><html><body><p>Hello ${today}</p></body></html>";
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
     private SecurityInfoManager securityInfoManager;
@@ -121,9 +120,9 @@ class ManagePatientLetters2ActionUnitTest extends CarlosUnitTestBase {
         request.addParameter("reportName", "FAKE reminder letter");
         response = new MockHttpServletResponse();
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -149,11 +148,14 @@ class ManagePatientLetters2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     private UploadedFile upload(String inputName, String originalName) {
-        return StrutsUploadedFile.Builder.create(uploadTemp)
-                .withInputName(inputName)
-                .withOriginalName(originalName)
-                .withContentType("text/html")
-                .build();
+        UploadedFile upload = mock(UploadedFile.class);
+        when(upload.isFile()).thenReturn(true);
+        when(upload.getInputName()).thenReturn(inputName);
+        when(upload.getOriginalName()).thenReturn(originalName);
+        when(upload.getContentType()).thenReturn("text/html");
+        when(upload.getContent()).thenReturn(uploadTemp);
+        when(upload.getAbsolutePath()).thenReturn(uploadTemp.getAbsolutePath());
+        return upload;
     }
 
     private static byte[] fixture(String relativePath) throws IOException {
@@ -192,7 +194,7 @@ class ManagePatientLetters2ActionUnitTest extends CarlosUnitTestBase {
         var action = new ManagePatientLetters2Action();
         action.withUploadedFiles(List.of(upload("reportFile", "Clinic Letter.html")));
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         ArgumentCaptor<ReportLetters> saved = ArgumentCaptor.forClass(ReportLetters.class);
         verify(reportLettersDao).persist(saved.capture());
         assertThat(saved.getValue().getFileName()).isEqualTo("Clinic_Letter.html");
@@ -209,7 +211,7 @@ class ManagePatientLetters2ActionUnitTest extends CarlosUnitTestBase {
         var action = new ManagePatientLetters2Action();
         action.withUploadedFiles(List.of(upload("reportFile", "bad-script.html")));
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.INPUT);
+        assertThat(action.execute()).isEqualTo(PageSupport.INPUT);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         assertThat(request.getAttribute("letterUploadFailed")).isEqualTo(Boolean.TRUE);
         List<Problem> problems = (List<Problem>) request.getAttribute("letterUploadProblems");
@@ -227,7 +229,7 @@ class ManagePatientLetters2ActionUnitTest extends CarlosUnitTestBase {
         var action = new ManagePatientLetters2Action();
         action.withUploadedFiles(List.of(upload("reportFile", "letter.html")));
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.INPUT);
+        assertThat(action.execute()).isEqualTo(PageSupport.INPUT);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         assertThat(request.getAttribute("letterUploadFailed")).isEqualTo(Boolean.TRUE);
         List<Problem> problems = (List<Problem>) request.getAttribute("letterUploadProblems");
@@ -243,7 +245,7 @@ class ManagePatientLetters2ActionUnitTest extends CarlosUnitTestBase {
         var action = new ManagePatientLetters2Action();
         action.withUploadedFiles(List.of(upload("reportFile", "letter.html")));
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.INPUT);
+        assertThat(action.execute()).isEqualTo(PageSupport.INPUT);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
         assertThat(request.getAttribute("letterUploadFailed")).isEqualTo(Boolean.TRUE);
         verify(reportLettersDao, never()).persist(any());
@@ -260,7 +262,7 @@ class ManagePatientLetters2ActionUnitTest extends CarlosUnitTestBase {
         var action = new ManagePatientLetters2Action();
         action.withUploadedFiles(List.of(upload("reportFile", "large.html")));
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.INPUT);
+        assertThat(action.execute()).isEqualTo(PageSupport.INPUT);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         assertThat(request.getAttribute("letterUploadFailed")).isEqualTo(Boolean.TRUE);
         List<Problem> problems = (List<Problem>) request.getAttribute("letterUploadProblems");
@@ -274,13 +276,14 @@ class ManagePatientLetters2ActionUnitTest extends CarlosUnitTestBase {
         action.withUploadedFiles(List.of(upload("reportFile", "valid.html")));
         UploadedFile rejected = mock(UploadedFile.class);
         when(rejected.getInputName()).thenReturn("reportFile");
-        when(rejected.getContent()).thenReturn("not a file");
+        // Not a file of the upload directory.
+        when(rejected.getContent()).thenReturn(new File("pom.xml"));
 
         action.withUploadedFiles(List.of(rejected));
 
         assertThat(action.getReportFile()).isNull();
         assertThat(action.getReportFileFileName()).isNull();
-        assertThat(action.execute()).isEqualTo(ActionSupport.INPUT);
+        assertThat(action.execute()).isEqualTo(PageSupport.INPUT);
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(request.getAttribute("letterUploadFailed")).isEqualTo(Boolean.TRUE);
         verifyNoInteractions(reportLettersDao);
@@ -296,7 +299,7 @@ class ManagePatientLetters2ActionUnitTest extends CarlosUnitTestBase {
         }
         var action = new ManagePatientLetters2Action();
         action.withUploadedFiles(List.of(upload("reportFile", "letter.html")));
-        assertThat(action.execute()).isEqualTo(ActionSupport.INPUT);
+        assertThat(action.execute()).isEqualTo(PageSupport.INPUT);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         assertThat(request.getAttribute("letterUploadFailed")).isEqualTo(Boolean.TRUE);
         verifyNoInteractions(reportLettersDao);
@@ -315,7 +318,7 @@ class ManagePatientLetters2ActionUnitTest extends CarlosUnitTestBase {
             var action = new ManagePatientLetters2Action();
             action.withUploadedFiles(List.of(upload("reportFile", "legacy.jrxml")));
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.INPUT);
+            assertThat(action.execute()).isEqualTo(PageSupport.INPUT);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
             assertThat(request.getAttribute("letterUploadFailed")).isEqualTo(Boolean.TRUE);
             List<Problem> problems = (List<Problem>) request.getAttribute("letterUploadProblems");
@@ -339,7 +342,7 @@ class ManagePatientLetters2ActionUnitTest extends CarlosUnitTestBase {
 
             assertThat(action.getReportFile()).isNull();
             assertThat(action.getReportFileFileName()).isNull();
-            assertThat(action.execute()).isEqualTo(ActionSupport.INPUT);
+            assertThat(action.execute()).isEqualTo(PageSupport.INPUT);
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(request.getAttribute("letterUploadFailed")).isEqualTo(Boolean.TRUE);
             verifyNoInteractions(reportLettersDao);
@@ -352,7 +355,7 @@ class ManagePatientLetters2ActionUnitTest extends CarlosUnitTestBase {
             ManagePatientLetters2Action action = new ManagePatientLetters2Action();
             action.withUploadedFiles(List.of(upload("reportFile", "letter.html")));
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             verifyNoInteractions(reportLettersDao);
         }
@@ -364,7 +367,7 @@ class ManagePatientLetters2ActionUnitTest extends CarlosUnitTestBase {
         Files.writeString(uploadTemp.toPath(), "not XML");
         ManagePatientLetters2Action action = new ManagePatientLetters2Action();
         action.withUploadedFiles(List.of(upload("reportFile", "letter.html")));
-        assertThat(action.execute()).isEqualTo(ActionSupport.INPUT);
+        assertThat(action.execute()).isEqualTo(PageSupport.INPUT);
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(request.getAttribute("letterUploadFailed")).isEqualTo(Boolean.TRUE);
         List<Problem> problems = (List<Problem>) request.getAttribute("letterUploadProblems");
@@ -378,7 +381,7 @@ class ManagePatientLetters2ActionUnitTest extends CarlosUnitTestBase {
             request.setParameter("reportName", name);
             ManagePatientLetters2Action action = new ManagePatientLetters2Action();
             action.withUploadedFiles(List.of(upload("reportFile", "letter.html")));
-            assertThat(action.execute()).isEqualTo(ActionSupport.INPUT);
+            assertThat(action.execute()).isEqualTo(PageSupport.INPUT);
             assertThat(response.getStatus()).isEqualTo(400);
         }
         verifyNoInteractions(reportLettersDao);

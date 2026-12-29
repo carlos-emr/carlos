@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.prescript.data;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportedDispenseUnitResolver;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -48,7 +49,6 @@ import java.sql.Date;
 import java.util.stream.Stream;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.text.PDFTextStripper;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -111,13 +111,13 @@ class RxPrescriptionDataImportedRefillsUnitTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
         var clinic = new Clinic(); clinic.setId(1); clinic.setClinicName("Synthetic clinic");
         when(createAndRegisterMock(ClinicDAO.class).getClinic()).thenReturn(clinic);
-        try (var servlet = mockStatic(ServletActionContext.class);
+        try (var servlet = mockStatic(CurrentRequest.class);
                 var prescriptions = mockConstruction(RxPrescriptionData.class, (mock, context) ->
                         when(mock.getUniquePrescriptionsByPatient(11)).thenReturn(new RxPrescriptionData.Prescription[]{medication}));
                 var preferences = mockConstruction(CppPreferencesUIBean.class, (mock, context) -> {
                     when(mock.getEnable()).thenReturn("on");
                 })) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
             var action = spy(new EctDisplayRx2Action()); doReturn("Medications").when(action).getText(anyString());
             var bean = new EctSessionBean(); bean.setDemographicNo("11"); bean.providerNo = "999998";
             var display = new NavBarDisplayDAO(); assertThat(action.getInfo(bean, request, display)).isTrue();

@@ -24,18 +24,21 @@ import java.nio.charset.StandardCharsets;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Server-side proxy for CPSO (College of Physicians and Surgeons of Ontario) physician search.
@@ -49,7 +52,8 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  *
  * @since 2026-03-15
  */
-public class CpsoSearch2Action extends ActionSupport {
+@PageController
+public class CpsoSearch2Action extends PageSupport {
 
     private static final long serialVersionUID = 1L;
 
@@ -71,7 +75,7 @@ public class CpsoSearch2Action extends ActionSupport {
      * Creates a new CPSO search action wired to the current Struts request context.
      */
     public CpsoSearch2Action() {
-        this(ServletActionContext.getRequest(), ServletActionContext.getResponse(),
+        this(CurrentRequest.getRequest(), CurrentRequest.getResponse(),
                 SpringUtils.getBean(SecurityInfoManager.class), CPSO_SEARCH_URL);
     }
 
@@ -91,7 +95,7 @@ public class CpsoSearch2Action extends ActionSupport {
      *
      * @return null (response written directly to output stream)
      */
-    @Override
+    @RequestMapping(path = "/encounter/CpsoSearch", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_admin,_admin.consult", "w", null)) {

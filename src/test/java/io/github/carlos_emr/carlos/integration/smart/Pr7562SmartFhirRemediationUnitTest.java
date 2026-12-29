@@ -50,6 +50,7 @@ import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.admin.service.ProviderPrivilegeService;
 import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
@@ -142,8 +143,6 @@ import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
-import org.apache.struts2.ActionContext;
-import org.apache.struts2.ServletActionContext;
 import org.hibernate.exception.LockAcquisitionException;
 import org.hl7.fhir.r4.model.Bundle;
 import org.hl7.fhir.r4.model.DocumentReference;
@@ -184,8 +183,8 @@ class Pr7562SmartFhirRemediationUnitTest {
     private static final Clock FIXED_CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
 
     @AfterEach
-    void clearStrutsContext() {
-        ActionContext.clear();
+    void clearCurrentRequest() {
+        PageRequests.clear();
     }
 
     @Test
@@ -674,7 +673,7 @@ class Pr7562SmartFhirRemediationUnitTest {
         saveAction.setClientSecret("FAKE-secret-1234567890");
         saveAction.setRedirectUris("https://app.example.test/cb");
         saveAction.setAllowedScopes("patient/Patient.rs");
-        withStruts(saveReq, saveResp, () -> {
+        withCurrentRequest(saveReq, saveResp, () -> {
             saveAction.execute();
             assertThat(saveResp.getStatus()).isEqualTo(303);
             assertThat(disabledClient.getDisplayName()).isEqualTo("FAKE Updated Name");
@@ -682,7 +681,7 @@ class Pr7562SmartFhirRemediationUnitTest {
 
             // Unknown actionMode -> 400.
             MockHttpServletResponse badModeResp = new MockHttpServletResponse();
-            ServletActionContext.setResponse(badModeResp);
+            PageRequests.response(badModeResp);
             SaveSmartClient2Action badMode = new SaveSmartClient2Action(sec, adminSvc);
             badMode.setActionMode("bogus");
             badMode.execute();
@@ -690,7 +689,7 @@ class Pr7562SmartFhirRemediationUnitTest {
 
             // Toggle without enabled -> 400.
             MockHttpServletResponse noEnabledResp = new MockHttpServletResponse();
-            ServletActionContext.setResponse(noEnabledResp);
+            PageRequests.response(noEnabledResp);
             SaveSmartClient2Action noEnabled = new SaveSmartClient2Action(sec, adminSvc);
             noEnabled.setActionMode("toggle");
             noEnabled.setClientId(CLIENT_ID);
@@ -703,13 +702,13 @@ class Pr7562SmartFhirRemediationUnitTest {
         rotReq.setContextPath("/carlos");
         rotReq.getSession(true).setAttribute(admin.LOGGED_IN_INFO_KEY, admin);
         MockHttpServletResponse rotResp = new MockHttpServletResponse();
-        withStruts(rotReq, rotResp, () -> {
+        withCurrentRequest(rotReq, rotResp, () -> {
             RotateSmartSigningKey2Action missingMode = new RotateSmartSigningKey2Action(sec, adminSvc);
             missingMode.execute();
             assertThat(rotResp.getStatus()).isEqualTo(400);
 
             MockHttpServletResponse blankKidResp = new MockHttpServletResponse();
-            ServletActionContext.setResponse(blankKidResp);
+            PageRequests.response(blankKidResp);
             RotateSmartSigningKey2Action blankKid = new RotateSmartSigningKey2Action(sec, adminSvc);
             blankKid.setActionMode("deactivate");
             blankKid.setDeactivateKid("   ");
@@ -723,7 +722,7 @@ class Pr7562SmartFhirRemediationUnitTest {
         cfgReq.setContextPath("/carlos");
         cfgReq.getSession(true).setAttribute(admin.LOGGED_IN_INFO_KEY, admin);
         MockHttpServletResponse cfgResp = new MockHttpServletResponse();
-        withStruts(cfgReq, cfgResp, () -> {
+        withCurrentRequest(cfgReq, cfgResp, () -> {
             SaveSmartConfig2Action cfgAction = new SaveSmartConfig2Action(sec, adminSvc);
             cfgAction.setSmartEnabled(true);
             cfgAction.setFhirBaseUrl(BASE_FHIR_URL);
@@ -732,7 +731,7 @@ class Pr7562SmartFhirRemediationUnitTest {
             assertThat(cfgResp.getHeader("Location")).endsWith("/admin/smart/viewClients?configured=1");
 
             MockHttpServletResponse badCfgResp = new MockHttpServletResponse();
-            ServletActionContext.setResponse(badCfgResp);
+            PageRequests.response(badCfgResp);
             SaveSmartConfig2Action badCfg = new SaveSmartConfig2Action(sec, adminSvc);
             badCfg.setSmartEnabled(true);
             badCfg.setFhirBaseUrl("http://bad.example.test/fhir/r4");
@@ -742,8 +741,8 @@ class Pr7562SmartFhirRemediationUnitTest {
             MockHttpServletRequest getReq = new MockHttpServletRequest("GET", "/carlos/admin/smart/saveConfig");
             getReq.getSession(true).setAttribute(admin.LOGGED_IN_INFO_KEY, admin);
             MockHttpServletResponse getResp = new MockHttpServletResponse();
-            ServletActionContext.setRequest(getReq);
-            ServletActionContext.setResponse(getResp);
+            PageRequests.request(getReq);
+            PageRequests.response(getResp);
             new SaveSmartConfig2Action(sec, adminSvc).execute();
             assertThat(getResp.getStatus()).isEqualTo(405);
         });
@@ -795,7 +794,7 @@ class Pr7562SmartFhirRemediationUnitTest {
         admin.setSession(session);
         session.setAttribute(admin.LOGGED_IN_INFO_KEY, admin);
         MockHttpServletResponse launchResp = new MockHttpServletResponse();
-        withStruts(launchReq, launchResp, () -> {
+        withCurrentRequest(launchReq, launchResp, () -> {
             CreateSmartLaunch2Action launchAction = new CreateSmartLaunch2Action(sec, launchSvc);
             launchAction.setDemographicNo(1001);
             launchAction.setClientId("   ");
@@ -1145,7 +1144,7 @@ class Pr7562SmartFhirRemediationUnitTest {
         when(mockLaunchSvc.createEhrLaunch(any(), eq(1001), isNull(), isNull(), isNull(), isNull(), isNull()))
                 .thenReturn(new SmartEhrLaunchService.IssuedLaunch("FAKE-tok", NOW.plusSeconds(180), "  "))
                 .thenThrow(new SmartProtocolException(404, "not_found", "Disabled"));
-        withStruts(launchReq, new MockHttpServletResponse(), () -> {
+        withCurrentRequest(launchReq, new MockHttpServletResponse(), () -> {
             when(sec.hasPrivilege(admin, SmartPrivileges.DEMOGRAPHIC, "r", "1001")).thenReturn(false);
             CreateSmartLaunch2Action deniedAct = new CreateSmartLaunch2Action(sec, mockLaunchSvc);
             deniedAct.setDemographicNo(1001);
@@ -1153,14 +1152,14 @@ class Pr7562SmartFhirRemediationUnitTest {
 
             when(sec.hasPrivilege(admin, SmartPrivileges.DEMOGRAPHIC, "r", "1001")).thenReturn(true);
             MockHttpServletResponse r503 = new MockHttpServletResponse();
-            ServletActionContext.setResponse(r503);
+            PageRequests.response(r503);
             CreateSmartLaunch2Action blankAct = new CreateSmartLaunch2Action(sec, mockLaunchSvc);
             blankAct.setDemographicNo(1001);
             blankAct.execute();
             assertThat(r503.getStatus()).isEqualTo(503);
 
             MockHttpServletResponse r404 = new MockHttpServletResponse();
-            ServletActionContext.setResponse(r404);
+            PageRequests.response(r404);
             CreateSmartLaunch2Action errAct = new CreateSmartLaunch2Action(sec, mockLaunchSvc);
             errAct.setDemographicNo(1001);
             errAct.execute();
@@ -1171,9 +1170,9 @@ class Pr7562SmartFhirRemediationUnitTest {
         MockHttpServletRequest rotReq = new MockHttpServletRequest("POST", "/carlos/admin/smart/rotateKey");
         rotReq.setContextPath("/carlos");
         rotReq.getSession(true).setAttribute(admin.LOGGED_IN_INFO_KEY, admin);
-        withStruts(rotReq, new MockHttpServletResponse(), () -> {
+        withCurrentRequest(rotReq, new MockHttpServletResponse(), () -> {
             MockHttpServletResponse clashResp = new MockHttpServletResponse();
-            ServletActionContext.setResponse(clashResp);
+            PageRequests.response(clashResp);
             RotateSmartSigningKey2Action clash = new RotateSmartSigningKey2Action(sec, adminSvc);
             clash.setActionMode("rotate");
             clash.setAlgorithm("ES384");
@@ -1182,7 +1181,7 @@ class Pr7562SmartFhirRemediationUnitTest {
             assertThat(clashResp.getStatus()).isEqualTo(400);
 
             MockHttpServletResponse okRotResp = new MockHttpServletResponse();
-            ServletActionContext.setResponse(okRotResp);
+            PageRequests.response(okRotResp);
             RotateSmartSigningKey2Action okRot = new RotateSmartSigningKey2Action(sec, adminSvc);
             okRot.setActionMode("rotate");
             okRot.setAlgorithm("ES384");
@@ -1191,7 +1190,7 @@ class Pr7562SmartFhirRemediationUnitTest {
             assertThat(okRotResp.getHeader("Location")).endsWith("/admin/smart/viewClients?rotated=1");
 
             MockHttpServletResponse badAlgResp = new MockHttpServletResponse();
-            ServletActionContext.setResponse(badAlgResp);
+            PageRequests.response(badAlgResp);
             RotateSmartSigningKey2Action badAlg = new RotateSmartSigningKey2Action(sec, adminSvc);
             badAlg.setActionMode("rotate");
             badAlg.setAlgorithm("HS256");
@@ -1504,15 +1503,15 @@ class Pr7562SmartFhirRemediationUnitTest {
         void run() throws Exception;
     }
 
-    private static void withStruts(
+    private static void withCurrentRequest(
             MockHttpServletRequest req, MockHttpServletResponse resp, ThrowingRunnable body) throws Exception {
-        ActionContext.of().bind();
-        ServletActionContext.setRequest(req);
-        ServletActionContext.setResponse(resp);
+        PageRequests.clear();
+        PageRequests.request(req);
+        PageRequests.response(resp);
         try {
             body.run();
         } finally {
-            ActionContext.clear();
+            PageRequests.clear();
         }
     }
 }

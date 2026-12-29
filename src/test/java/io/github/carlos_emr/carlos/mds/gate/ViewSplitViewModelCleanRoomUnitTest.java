@@ -31,6 +31,8 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
@@ -43,8 +45,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -69,7 +69,7 @@ class ViewSplitViewModelCleanRoomUnitTest extends CarlosUnitTestBase {
     private DocumentDao documentDao;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<ServletActionContext> servletContextMock;
+    private MockedStatic<CurrentRequest> servletContextMock;
     private LoggedInInfo loggedInInfo;
     private String prevDocDir;
 
@@ -93,9 +93,9 @@ class ViewSplitViewModelCleanRoomUnitTest extends CarlosUnitTestBase {
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
 
-        servletContextMock = mockStatic(ServletActionContext.class);
-        servletContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletContextMock = mockStatic(CurrentRequest.class);
+        servletContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
         prevDocDir = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
     }
@@ -143,7 +143,7 @@ class ViewSplitViewModelCleanRoomUnitTest extends CarlosUnitTestBase {
         request.setParameter("demoName", "FAKE, Patient");
 
         ViewSplit2Action action = new ViewSplit2Action(securityInfoManager, documentDao);
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
         SplitViewerViewModel vm = (SplitViewerViewModel) request.getAttribute(ViewSplit2Action.VIEW_MODEL_ATTRIBUTE);
         assertThat(vm).isNotNull();

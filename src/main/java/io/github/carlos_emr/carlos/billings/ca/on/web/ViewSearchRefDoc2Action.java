@@ -28,6 +28,10 @@ import java.util.regex.Pattern;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.SearchRefDocViewModel;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
@@ -36,8 +40,8 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * View gate for billing/CA/ON/searchRefDoc.jsp. Enforces _billing r privilege
@@ -46,7 +50,8 @@ import org.apache.struts2.ServletActionContext;
  *
  * @since 2026-04-13
  */
-public class ViewSearchRefDoc2Action extends ActionSupport {
+@PageController
+public class ViewSearchRefDoc2Action extends PageSupport {
 
     /**
      * Recognised opener-form-field path expressions. Allows dots in element
@@ -63,9 +68,10 @@ public class ViewSearchRefDoc2Action extends ActionSupport {
         this.securityInfoManager = securityInfoManager;
         this.professionalSpecialistDao = professionalSpecialistDao;
     }
-    @Override
+    @RequestMapping(path = "/billing/CA/ON/ViewSearchRefDoc", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/searchRefDoc.jsp")
     public String execute() throws Exception {
-        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletRequest request = CurrentRequest.getRequest();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)) {

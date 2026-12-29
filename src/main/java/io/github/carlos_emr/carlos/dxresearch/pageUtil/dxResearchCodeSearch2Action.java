@@ -37,6 +37,10 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -44,10 +48,11 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.dxresearch.bean.dxCodeSearchBeanHandler;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
-public final class dxResearchCodeSearch2Action extends ActionSupport {
+@PageController
+public final class dxResearchCodeSearch2Action extends PageSupport {
 
     /**
      * Allowlist of valid coding system identifiers accepted as the {@code codeType}
@@ -67,11 +72,14 @@ public final class dxResearchCodeSearch2Action extends ActionSupport {
      */
     private static final Pattern RESEARCH_CODE_PATTERN = Pattern.compile("^[A-Za-z0-9.\\- ]{0,100}$");
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private static SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
+    @RequestMapping(path = "/oscarResearch/oscarDxResearch/dxResearchCodeSearch",
+            method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/oscarResearch/oscarDxResearch/dxResearchCodeSearch.jsp")
     public String execute()
             throws Exception {
 

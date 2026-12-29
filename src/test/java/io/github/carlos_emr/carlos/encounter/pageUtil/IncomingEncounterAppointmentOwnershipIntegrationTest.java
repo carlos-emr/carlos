@@ -23,6 +23,8 @@
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
@@ -41,8 +43,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -196,7 +196,7 @@ class IncomingEncounterAppointmentOwnershipIntegrationTest extends CarlosTestBas
         MockHttpServletResponse response = new MockHttpServletResponse();
         MockHttpServletRequest hostile = request(a, Integer.toString(visit), "FAKE hostile reason",
                 scenario.endsWith("appointmentList"));
-        assertThat(execute(hostile, response)).isEqualTo(ActionSupport.NONE);
+        assertThat(execute(hostile, response)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(hostile.getAttribute("EctSessionBean")).isNull();
@@ -309,7 +309,7 @@ class IncomingEncounterAppointmentOwnershipIntegrationTest extends CarlosTestBas
 
     private String execute(MockHttpServletRequest request, MockHttpServletResponse response) throws Exception {
         try (var spring = mockStatic(SpringUtils.class, CALLS_REAL_METHODS);
-             var servlet = mockStatic(ServletActionContext.class)) {
+             var servlet = mockStatic(CurrentRequest.class)) {
             spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
             spring.when(() -> SpringUtils.getBean(DemographicManager.class)).thenReturn(demographics);
             // The provider has never saved a display setting, so the chart opens in the legacy eChart.
@@ -318,8 +318,8 @@ class IncomingEncounterAppointmentOwnershipIntegrationTest extends CarlosTestBas
                     io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferences.fromStoredValues(java.util.Map.of()));
             spring.when(() -> SpringUtils.getBean(io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver.class))
                     .thenReturn(displayPreferences);
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             return new EctIncomingEncounter2Action().execute();
         }
     }

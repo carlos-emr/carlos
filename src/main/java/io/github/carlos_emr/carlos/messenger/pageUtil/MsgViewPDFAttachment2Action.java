@@ -37,6 +37,11 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.model.MessageTbl;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -44,9 +49,8 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Struts2 action for viewing PDF attachments stored directly in message records.
@@ -81,16 +85,17 @@ import org.apache.struts2.interceptor.parameter.StrutsParameter;
  * @see MsgViewPDF2Action
  * @see MsgViewAttachment2Action
  */
-public class MsgViewPDFAttachment2Action extends ActionSupport {
+@PageController
+public class MsgViewPDFAttachment2Action extends PageSupport {
     /**
      * HTTP request object for setting attributes for the view.
      */
-    HttpServletRequest request = ServletActionContext.getRequest();
+    HttpServletRequest request = CurrentRequest.getRequest();
     
     /**
      * HTTP response object, maintained for consistency but not actively used.
      */
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     /**
      * Security manager for enforcing read permissions on messaging operations.
@@ -139,6 +144,8 @@ public class MsgViewPDFAttachment2Action extends ActionSupport {
      * @throws ServletException if there's a servlet processing error
      * @throws SecurityException if user lacks read permissions for messaging
      */
+    @RequestMapping(path = "/messenger/ViewPDFAttach", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/messenger/ViewPDFAttachment.jsp")
     public String execute() throws IOException, ServletException {
 
         // Verify user has read permission for messages
@@ -165,6 +172,7 @@ public class MsgViewPDFAttachment2Action extends ActionSupport {
     /**
      * The attachment/message ID containing the PDF to retrieve.
      */
+    @FormField
     String attachId;
 
     /**
@@ -184,7 +192,6 @@ public class MsgViewPDFAttachment2Action extends ActionSupport {
      * 
      * @param str String the attachment/message ID
      */
-    @StrutsParameter
     public void setAttachId(String str) {
         this.attachId = str;
     }

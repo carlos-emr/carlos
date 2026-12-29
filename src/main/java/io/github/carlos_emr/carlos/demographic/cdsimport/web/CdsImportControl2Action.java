@@ -21,6 +21,11 @@
  */
 package io.github.carlos_emr.carlos.demographic.cdsimport.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.demographic.cdsimport.command.CdsImportReviewCommand;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportService;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsUploadException;
@@ -30,20 +35,17 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.Map;
 import java.util.Set;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
-import org.springframework.beans.factory.config.ConfigurableBeanFactory;
-import org.springframework.context.annotation.Scope;
-import org.springframework.stereotype.Component;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /** Explicit POST controls and versioned review; a click alone can never clear a clinical blocker. */
-@Component("cdsImportControl2Action")
-@Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
-public class CdsImportControl2Action extends ActionSupport {
+@PageController
+public class CdsImportControl2Action extends PageSupport {
     private final transient SecurityInfoManager securityInfoManager;
     private final transient CdsWebService web;
     private final transient CdsImportService imports;
+    @FormField
     private String operation,
             runId,
             kind,
@@ -52,7 +54,9 @@ public class CdsImportControl2Action extends ActionSupport {
             sourceXPath,
             replacementValue,
             reason;
+    @FormField
     private Long diagnosticId;
+    @FormField
     private long expectedVersion = -1;
 
     public CdsImportControl2Action(
@@ -62,10 +66,11 @@ public class CdsImportControl2Action extends ActionSupport {
         this.imports = imports;
     }
 
-    @Override
+    @RequestMapping(path = "/form/cdsImportControl", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "input", status = 400)
     public String execute() throws Exception {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -124,52 +129,42 @@ public class CdsImportControl2Action extends ActionSupport {
         return NONE;
     }
 
-    @StrutsParameter
     public void setOperation(String value) {
         operation = value;
     }
 
-    @StrutsParameter
     public void setRunId(String value) {
         runId = value;
     }
 
-    @StrutsParameter
     public void setKind(String value) {
         kind = value;
     }
 
-    @StrutsParameter
     public void setDiagnosticId(Long value) {
         diagnosticId = value;
     }
 
-    @StrutsParameter
     public void setPatientKey(String value) {
         patientKey = value;
     }
 
-    @StrutsParameter
     public void setUnitKey(String value) {
         unitKey = value;
     }
 
-    @StrutsParameter
     public void setExpectedVersion(long value) {
         expectedVersion = value;
     }
 
-    @StrutsParameter
     public void setSourceXPath(String value) {
         sourceXPath = value;
     }
 
-    @StrutsParameter
     public void setReplacementValue(String value) {
         replacementValue = value;
     }
 
-    @StrutsParameter
     public void setReason(String value) {
         reason = value;
     }

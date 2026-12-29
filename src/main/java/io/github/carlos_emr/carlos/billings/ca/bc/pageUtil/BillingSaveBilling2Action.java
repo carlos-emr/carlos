@@ -30,6 +30,11 @@
 
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.appt.ApptStatusData;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentArchiveDao;
@@ -72,11 +77,10 @@ import java.util.Map;
 import java.util.MissingResourceException;
 import java.util.ResourceBundle;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
@@ -96,7 +100,8 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * ({@link BcBillStaging#finish}), so Back to its form and Save cannot bill it again either;
  * "Another Bill" keeps it open for the next bill.</p>
  */
-public class BillingSaveBilling2Action extends ActionSupport {
+@PageController
+public class BillingSaveBilling2Action extends PageSupport {
     /** Recorded for a repeat of a save that ended on the saved page. */
     static final String SAVED_RESULT = "saved";
     /** Recorded for a repeat of a save that went on to the next bill of the same patient. */
@@ -128,11 +133,14 @@ public class BillingSaveBilling2Action extends ActionSupport {
     private BillingmasterDAO billingmasterDAO = SpringUtils.getBean(BillingmasterDAO.class);
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @RequestMapping(path = "/billing/CA/BC/SaveBilling", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/billingSaved.jsp")
+    @Outcome(name = "anotherBill", view = "/WEB-INF/jsp/billing/CA/BC/billingBC.jsp")
+    @Outcome(name = "submissionRefused", view = "/WEB-INF/jsp/common/formSubmissionRefused.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    @Override
     public String execute() throws IOException, ServletException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
 
         if (!"POST".equalsIgnoreCase(request.getMethod())) {
             response.setHeader("Allow", "POST");
@@ -993,14 +1001,15 @@ public class BillingSaveBilling2Action extends ActionSupport {
         return bill;
     }
 
+    @FormField
     private String submit;
+    @FormField
     private String[] billingIds;
 
     public String getSubmit() {
         return submit;
     }
 
-    @StrutsParameter
     public void setSubmit(String submit) {
         this.submit = submit;
     }
@@ -1009,7 +1018,6 @@ public class BillingSaveBilling2Action extends ActionSupport {
         return billingIds;
     }
 
-    @StrutsParameter
     public void setBillingIds(String[] billingIds) {
         this.billingIds = billingIds;
     }

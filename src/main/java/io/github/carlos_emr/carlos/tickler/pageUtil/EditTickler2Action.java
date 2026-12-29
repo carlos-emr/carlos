@@ -30,10 +30,12 @@
 
 package io.github.carlos_emr.carlos.tickler.pageUtil;
 
-import org.apache.struts2.ActionSupport;
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.TicklerTextSuggestDao;
 import io.github.carlos_emr.carlos.commn.model.Tickler;
 import io.github.carlos_emr.carlos.commn.model.TicklerComment;
@@ -49,6 +51,8 @@ import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.apache.commons.lang3.time.DateUtils;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -68,9 +72,10 @@ import java.util.Date;
  * ({@link TicklerEditVersion}). A form opened before another user changed the task is refused
  * with HTTP 409 and the {@code staleRefused} result, and nothing is written.</p>
  */
-public class EditTickler2Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+@PageController
+public class EditTickler2Action extends PageSupport {
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private static final Logger logger = MiscUtils.getLogger();
     private static final String CLOSE_RESULT = "close";
@@ -114,7 +119,12 @@ public class EditTickler2Action extends ActionSupport {
      *         selection, {@code staleRefused} for a form another user's change has overtaken, or
      *         {@code failure}/{@code error} on other failures)
      */
-    @Override
+    @RequestMapping(path = "/tickler/EditTickler", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "close", view = "/WEB-INF/jsp/tickler/ticklerEditSuccess.jsp")
+    @Outcome(name = "attachmentsRefused", view = "/WEB-INF/jsp/tickler/ticklerEditAttachmentsRefused.jsp")
+    @Outcome(name = "staleRefused", view = "/WEB-INF/jsp/tickler/ticklerEditStaleRefused.jsp")
+    @Outcome(name = "failure", view = "/WEB-INF/jsp/error/failure.jsp")
+    @Outcome(name = "error", view = "/WEB-INF/jsp/error/errorpage.jsp")
     public String execute() {
         // Both dispatch targets mutate; refuse GET/HEAD (and every other verb) before dispatch so
         // a link or image tag can never update a tickler or its suggested texts.
@@ -475,14 +485,15 @@ public class EditTickler2Action extends ActionSupport {
         return false;
     }
 
+    @FormField
     private String[] activeText;
+    @FormField
     private String[] inactiveText;
 
     public String[] getActiveText() {
         return activeText;
     }
 
-    @StrutsParameter
     public void setActiveText(String[] activeText) {
         this.activeText = activeText;
     }
@@ -491,7 +502,6 @@ public class EditTickler2Action extends ActionSupport {
         return inactiveText;
     }
 
-    @StrutsParameter
     public void setInactiveText(String[] inactiveText) {
         this.inactiveText = inactiveText;
     }

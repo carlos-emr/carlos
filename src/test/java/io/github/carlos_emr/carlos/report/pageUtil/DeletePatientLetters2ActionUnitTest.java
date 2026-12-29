@@ -23,14 +23,14 @@ package io.github.carlos_emr.carlos.report.pageUtil;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.LogLettersDao;
 import io.github.carlos_emr.carlos.commn.dao.ReportLettersDao;
 import io.github.carlos_emr.carlos.commn.model.ReportLetters;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -64,7 +64,7 @@ import static org.mockito.Mockito.when;
 @Tag("report")
 class DeletePatientLetters2ActionUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private SecurityInfoManager securityInfoManager;
     private ReportLettersDao reportLettersDao;
@@ -87,9 +87,9 @@ class DeletePatientLetters2ActionUnitTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest("POST", "/carlos/report/DeleteLetter");
         request.addParameter("reportID", "7");
         response = new MockHttpServletResponse();
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -118,7 +118,7 @@ class DeletePatientLetters2ActionUnitTest extends CarlosUnitTestBase {
         ReportLetters letter = template("0");
         when(reportLettersDao.find(7)).thenReturn(letter);
 
-        assertThat(new DeletePatientLetters2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new DeletePatientLetters2Action().execute()).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(letter.getArchive()).isEqualTo("1");
         verify(reportLettersDao).merge(letter);
@@ -132,7 +132,7 @@ class DeletePatientLetters2ActionUnitTest extends CarlosUnitTestBase {
     void shouldReturn405_whenMethodIsNotPost(String method) {
         request.setMethod(method);
 
-        assertThat(new DeletePatientLetters2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new DeletePatientLetters2Action().execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
@@ -163,7 +163,7 @@ class DeletePatientLetters2ActionUnitTest extends CarlosUnitTestBase {
         request.removeParameter("reportID");
         request.addParameter("reportID", reportId);
 
-        assertThat(new DeletePatientLetters2Action().execute()).isEqualTo(ActionSupport.INPUT);
+        assertThat(new DeletePatientLetters2Action().execute()).isEqualTo(PageSupport.INPUT);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         assertThat(request.getAttribute("letterDeleteFailed")).isEqualTo(Boolean.TRUE);
@@ -175,7 +175,7 @@ class DeletePatientLetters2ActionUnitTest extends CarlosUnitTestBase {
     void shouldShowFailure_whenTemplateIdIsAbsent() {
         request.removeParameter("reportID");
 
-        assertThat(new DeletePatientLetters2Action().execute()).isEqualTo(ActionSupport.INPUT);
+        assertThat(new DeletePatientLetters2Action().execute()).isEqualTo(PageSupport.INPUT);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         assertThat(request.getAttribute("letterDeleteFailed")).isEqualTo(Boolean.TRUE);
@@ -187,7 +187,7 @@ class DeletePatientLetters2ActionUnitTest extends CarlosUnitTestBase {
     void shouldShowFailure_whenTemplateIsUnknown() {
         when(reportLettersDao.find(7)).thenReturn(null);
 
-        assertThat(new DeletePatientLetters2Action().execute()).isEqualTo(ActionSupport.INPUT);
+        assertThat(new DeletePatientLetters2Action().execute()).isEqualTo(PageSupport.INPUT);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
         assertThat(request.getAttribute("letterDeleteFailed")).isEqualTo(Boolean.TRUE);
@@ -201,7 +201,7 @@ class DeletePatientLetters2ActionUnitTest extends CarlosUnitTestBase {
         when(reportLettersDao.find(7)).thenReturn(letter);
         doThrow(new IllegalStateException("FAKE database failure")).when(reportLettersDao).merge(letter);
 
-        assertThat(new DeletePatientLetters2Action().execute()).isEqualTo(ActionSupport.INPUT);
+        assertThat(new DeletePatientLetters2Action().execute()).isEqualTo(PageSupport.INPUT);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         assertThat(request.getAttribute("letterDeleteFailed")).isEqualTo(Boolean.TRUE);

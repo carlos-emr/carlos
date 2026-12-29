@@ -13,8 +13,11 @@
  */
 package io.github.carlos_emr.carlos.eform.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -111,5 +114,18 @@ class EFormViewRoutesTest {
     @Test
     void shouldReturnNullForUnknownRoute() {
         assertThat(EFormViewRoutes.resolve("eform/doesNotExist")).isNull();
+    }
+
+    @Test
+    @DisplayName("every address of the two gates should lead to an existing internal page")
+    void shouldResolveExistingPage_forEveryAddressOfTheGates() {
+        List<PageRoutes.Route> routes = Stream.of(ViewEFormPage2Action.class, ViewVisualEFormEditor2Action.class)
+                .flatMap(gate -> PageRoutes.of(gate).stream()).toList();
+
+        assertThat(routes).hasSizeGreaterThan(20).allSatisfy(address -> {
+            EFormViewRoutes.Route route = EFormViewRoutes.resolve(address.address().substring(1));
+            assertThat(route).as(address.address()).isNotNull();
+            assertThat(Path.of("src/main/webapp" + route.internalView())).isRegularFile();
+        });
     }
 }

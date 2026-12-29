@@ -2,6 +2,8 @@
 package io.github.carlos_emr.carlos.billings.ca.bc.service;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanC12Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanC12;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillActivityDao;
@@ -18,7 +20,6 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import javax.sql.DataSource;
-import org.apache.struts2.ActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -147,8 +148,7 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
         generate.setParameter("providers", "91234");
         LoggedInInfo.setLoggedInInfoIntoSession(generate.getSession(), login);
         var generated = new MockHttpServletResponse();
-        var previous = ActionContext.getContext();
-        ActionContext.of().withServletRequest(generate).withServletResponse(generated).bind();
+        PageRequests.open(generate, generated);
         try {
             var action = new GenerateTeleplanFile2Action();
             ReflectionTestUtils.setField(action, "securityInfoManager", security);
@@ -169,7 +169,7 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
                 request.setParameter("type", type);
                 request.setParameter("filename", (String) batch.get(type.equals("msp") ? "ohipFilename" : "htmlFilename"));
                 var response = new MockHttpServletResponse();
-                ActionContext.of().withServletRequest(request).withServletResponse(response).bind();
+                PageRequests.open(request, response);
 
                 downloads.execute();
 
@@ -177,7 +177,7 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
                 assertThat(response.getContentAsByteArray()).isNotEmpty();
             }
         } finally {
-            if (previous == null) ActionContext.clear(); else previous.bind();
+            PageRequests.clear();
         }
     }
 
@@ -443,8 +443,7 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
         request.getSession().setAttribute("user","BC60"); request.setParameter(operation,"true");
         var login = mock(io.github.carlos_emr.carlos.utility.LoggedInInfo.class);
         io.github.carlos_emr.carlos.utility.LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(),login);
-        var previous=org.apache.struts2.ActionContext.getContext();
-        org.apache.struts2.ActionContext.of().withServletRequest(request).withServletResponse(response).bind();
+        PageRequests.open(request, response);
         try {
             var action=new io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.WCBAction22Action();
             var security = mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
@@ -465,7 +464,7 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
             action.setW_extrafeeitem(extraFee);
             return new WcbPost(org.junit.jupiter.api.Assertions.assertDoesNotThrow(action::execute), request, response);
         } finally {
-            if(previous==null) org.apache.struts2.ActionContext.clear(); else previous.bind();
+            PageRequests.clear();
         }
     }
 
@@ -500,7 +499,7 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
                     VALUES ('wcb', 985560, ?, 'bc-wcb', '1', ?, 'MOUNTED', 60, 'BC60', ?, 0, ?, 'BC60')
                     """, wcbId, manifest, java.util.UUID.randomUUID().toString(), manifest);
             var refused = postWcb("saveandbill", "19951");
-            assertThat(refused.result()).isEqualTo(org.apache.struts2.ActionSupport.NONE);
+            assertThat(refused.result()).isEqualTo(PageSupport.NONE);
             assertThat(refused.response().getStatus()).isEqualTo(409);
             assertThat(refused.request().getAttribute("WCBFormId")).isNull();
             assertThat(refused.request().getAttribute("billingcodes")).isNull();
@@ -581,8 +580,7 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
         worker.setDateOfBirth("02");
         worker.setCity("Victoria");
         when(patients.getDemographic(login, "985560")).thenReturn(worker);
-        var previous = ActionContext.getContext();
-        ActionContext.of().withServletRequest(request).withServletResponse(response).bind();
+        PageRequests.open(request, response);
         try {
             var action = new TeleplanCorrectionActionWCB2Action();
             ReflectionTestUtils.setField(action, "securityInfoManager", security);
@@ -598,7 +596,7 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
             action.execute();
             assertThat(response.getStatus()).isEqualTo(302);
         } finally {
-            if (previous == null) ActionContext.clear(); else previous.bind();
+            PageRequests.clear();
         }
 
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM wcb WHERE id=? AND w_servicedate='2026-11-02' "

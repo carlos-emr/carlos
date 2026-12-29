@@ -120,7 +120,7 @@ async function workflow(s) {
     h.assert(archived() === '1', 'The update did not archive exactly one previous version');
     h.assert(sql.value(`SELECT CONCAT(status,'/',urgency,'/',IFNULL(appointmentDate,'none')) FROM consultationRequestsArchive
       WHERE requestId=${requestId}`) === '1/2/none', 'The archived history does not hold the previous version');
-    // The countdown's self-close is not asserted: the Struts COOP header severs window.opener,
+    // The countdown's self-close is not asserted: the COOP header severs window.opener,
     // so the window falls back to the patient's list instead of closing (reported finding).
     await form.close();
   });

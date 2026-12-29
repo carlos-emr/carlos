@@ -13,9 +13,11 @@ import java.io.IOException;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.decision.AnnualReviewConfig;
 import io.github.carlos_emr.carlos.decision.AntenatalRiskConfigService.InvalidConfigurationException;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -23,8 +25,12 @@ import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
 /** The editor and its separate save action share the same administrator check. */
-public class AnnualReviewEditor2Action extends ActionSupport {
+@PageController
+public class AnnualReviewEditor2Action extends PageSupport {
     private final transient SecurityInfoManager security;
 
     /** Creates an editor using the application privilege service. */
@@ -32,10 +38,21 @@ public class AnnualReviewEditor2Action extends ActionSupport {
         this.security = security;
     }
 
+    @RequestMapping(path = "/decision/annualreview/checklistedit", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/decision/annualreview/checklistedit.jsp")
+    public String checklistedit() throws IOException {
+        return execute();
+    }
+
+    @RequestMapping(path = "/decision/annualreview/riskedit", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/decision/annualreview/riskedit.jsp")
+    public String riskedit() throws IOException {
+        return execute();
+    }
+
     /** Authorizes the editor before rendering either shared document. */
-    @Override
     public String execute() throws IOException {
-        requireAdministrator(ServletActionContext.getRequest());
+        requireAdministrator(CurrentRequest.getRequest());
         return SUCCESS;
     }
 
@@ -53,9 +70,9 @@ public class AnnualReviewEditor2Action extends ActionSupport {
     }
 
     protected final String save(AnnualReviewConfig config) throws IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletRequest request = CurrentRequest.getRequest();
         if (!"POST".equals(request.getMethod())) {
-            HttpServletResponse response = ServletActionContext.getResponse();
+            HttpServletResponse response = CurrentRequest.getResponse();
             response.setHeader("Allow", "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
@@ -64,7 +81,7 @@ public class AnnualReviewEditor2Action extends ActionSupport {
         String xml = request.getParameter("checklist");
         try {
             if (!config.saveIfCurrent(request.getServletContext(), request.getParameter("revision"), xml)) {
-                ServletActionContext.getResponse().setStatus(HttpServletResponse.SC_CONFLICT);
+                CurrentRequest.getResponse().setStatus(HttpServletResponse.SC_CONFLICT);
                 request.setAttribute("annualReviewError", "Configuration changed. Reopen the editor before saving.");
                 request.setAttribute("annualReviewXml", xml == null ? "" : xml);
                 return INPUT;

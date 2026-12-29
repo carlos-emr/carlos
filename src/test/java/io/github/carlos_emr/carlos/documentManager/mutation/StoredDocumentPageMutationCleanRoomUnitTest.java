@@ -40,6 +40,7 @@ import static org.mockito.Mockito.when;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
@@ -74,7 +75,6 @@ import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.encryption.AccessPermission;
 import org.apache.pdfbox.pdmodel.encryption.StandardProtectionPolicy;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -190,9 +190,9 @@ class StoredDocumentPageMutationCleanRoomUnitTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        try (MockedStatic<ServletActionContext> ctx = mockStatic(ServletActionContext.class)) {
-            ctx.when(ServletActionContext::getRequest).thenReturn(request);
-            ctx.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> ctx = mockStatic(CurrentRequest.class)) {
+            ctx.when(CurrentRequest::getRequest).thenReturn(request);
+            ctx.when(CurrentRequest::getResponse).thenReturn(response);
 
             StoredDocumentPageMutation2Action action = new StoredDocumentPageMutation2Action();
             action.execute();

@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.ManageBillingLocationViewModel;
 import io.github.carlos_emr.carlos.commn.dao.ClinicLocationDao;
 import io.github.carlos_emr.carlos.commn.model.ClinicLocation;
@@ -30,8 +32,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -67,7 +67,7 @@ import static org.mockito.Mockito.when;
 @Tag("billing")
 class ManageBillingLocation2ActionUnitTest {
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mockitoCloseable;
 
@@ -85,9 +85,9 @@ class ManageBillingLocation2ActionUnitTest {
         mockResponse = new MockHttpServletResponse();
         mockRequest.setMethod("GET");
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(mockResponse);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -111,7 +111,7 @@ class ManageBillingLocation2ActionUnitTest {
         ManageBillingLocation2Action action = new ManageBillingLocation2Action(
                 mockSecurityInfoManager, mockClinicLocationDao);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         // isInstanceOf catches a future refactor that stashes the wrong-shape
         // viewmodel (e.g., the BillType model instead of Location); a bare
         // isNotNull would let that regression slip through.
@@ -133,7 +133,7 @@ class ManageBillingLocation2ActionUnitTest {
         ManageBillingLocation2Action action = new ManageBillingLocation2Action(
                 mockSecurityInfoManager, mockClinicLocationDao);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         ManageBillingLocationViewModel model =
                 (ManageBillingLocationViewModel) mockRequest.getAttribute("manageLocationModel");
         assertThat(model.getLocations()).hasSize(1);
@@ -155,7 +155,7 @@ class ManageBillingLocation2ActionUnitTest {
         ManageBillingLocation2Action action = new ManageBillingLocation2Action(
                 mockSecurityInfoManager, mockClinicLocationDao);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         verify(mockClinicLocationDao).removeByClinicLocationNo("42");
     }
 
@@ -169,7 +169,7 @@ class ManageBillingLocation2ActionUnitTest {
         ManageBillingLocation2Action action = new ManageBillingLocation2Action(
                 mockSecurityInfoManager, mockClinicLocationDao);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         verify(mockClinicLocationDao, never()).removeByClinicLocationNo(any());
     }

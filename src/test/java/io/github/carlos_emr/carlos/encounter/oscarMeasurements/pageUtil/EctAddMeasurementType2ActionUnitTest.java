@@ -7,13 +7,13 @@ package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 import java.util.List;
 import java.util.Locale;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.MeasurementTypes;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Isolated;
@@ -42,11 +42,11 @@ class EctAddMeasurementType2ActionUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(login, "_admin", "w", null)).thenReturn(true);
         when(dao.findByType("ID")).thenReturn(duplicate ? List.of(new MeasurementType()) : List.of());
         Locale previous = Locale.getDefault();
-        try (var servlet = mockStatic(ServletActionContext.class);
+        try (var servlet = mockStatic(CurrentRequest.class);
              var sessions = mockStatic(LoggedInInfo.class);
              var types = mockStatic(MeasurementTypes.class)) {
             Locale.setDefault(Locale.forLanguageTag("tr-TR"));
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
             sessions.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(login);
             MeasurementTypes measurementTypes = mock(MeasurementTypes.class);
             types.when(MeasurementTypes::getInstance).thenReturn(measurementTypes);
@@ -84,9 +84,9 @@ class EctAddMeasurementType2ActionUnitTest extends CarlosUnitTestBase {
         String code = codeAtLimit + "<";
         String encodedCodeField = "The type " + codeAtLimit + "&lt;";
 
-        try (var servlet = mockStatic(ServletActionContext.class);
+        try (var servlet = mockStatic(CurrentRequest.class);
              var sessions = mockStatic(LoggedInInfo.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
             sessions.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(login);
             var action = spy(new EctAddMeasurementType2Action());
             action.setType(code);

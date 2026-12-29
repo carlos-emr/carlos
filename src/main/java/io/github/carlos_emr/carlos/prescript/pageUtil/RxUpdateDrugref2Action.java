@@ -36,12 +36,15 @@
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.prescript.util.RxDrugRef;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -58,7 +61,8 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
-public class RxUpdateDrugref2Action extends ActionSupport {
+@PageController
+public class RxUpdateDrugref2Action extends PageSupport {
     private static final Logger logger = MiscUtils.getLogger();
 
     /** RFC 8259 JSON content type. Replaces the legacy non-standard {@code text/x-json}. */
@@ -92,8 +96,8 @@ public class RxUpdateDrugref2Action extends ActionSupport {
 
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     
     private static final ObjectMapper objectMapper = new ObjectMapper();
@@ -129,6 +133,8 @@ public class RxUpdateDrugref2Action extends ActionSupport {
         return new RxDrugRef();
     }
 
+    @RequestMapping(path = {"/carlosrx/updateDrugrefDB", "/rx/updateDrugrefDB"},
+            method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String method = request.getParameter("method");

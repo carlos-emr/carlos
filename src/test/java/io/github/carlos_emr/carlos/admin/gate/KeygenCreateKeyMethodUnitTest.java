@@ -11,11 +11,11 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -40,7 +40,7 @@ class KeygenCreateKeyMethodUnitTest extends CarlosUnitTestBase {
     private MockHttpServletResponse response;
     private SecurityInfoManager security;
     private LoggedInInfo user;
-    private MockedStatic<ServletActionContext> servlet;
+    private MockedStatic<CurrentRequest> servlet;
 
     @BeforeEach
     void prepare() {
@@ -51,9 +51,9 @@ class KeygenCreateKeyMethodUnitTest extends CarlosUnitTestBase {
         security = mock(SecurityInfoManager.class);
         registerMock(SecurityInfoManager.class, security);
         when(security.hasPrivilege(user, "_admin", "w", null)).thenReturn(true);
-        servlet = org.mockito.Mockito.mockStatic(ServletActionContext.class);
-        servlet.when(ServletActionContext::getRequest).thenReturn(request);
-        servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        servlet = org.mockito.Mockito.mockStatic(CurrentRequest.class);
+        servlet.when(CurrentRequest::getRequest).thenReturn(request);
+        servlet.when(CurrentRequest::getResponse).thenReturn(response);
     }
 
     @AfterEach
@@ -72,7 +72,7 @@ class KeygenCreateKeyMethodUnitTest extends CarlosUnitTestBase {
 
         assertThat(new ViewKeygenCreateKey2Action().execute())
                 .as("NONE: the key-creating createKey.jsp is never forwarded to")
-                .isEqualTo(ActionSupport.NONE);
+                .isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         assertThat(response.getContentAsByteArray()).as("nothing is streamed").isEmpty();
@@ -87,7 +87,7 @@ class KeygenCreateKeyMethodUnitTest extends CarlosUnitTestBase {
         request.setMethod("GET");
         request.addParameter("name", "");
 
-        assertThat(new ViewKeygenCreateKey2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new ViewKeygenCreateKey2Action().execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
     }
 
@@ -97,7 +97,7 @@ class KeygenCreateKeyMethodUnitTest extends CarlosUnitTestBase {
     void shouldOpenForm_whenNoServiceNameIsSent(String method) throws Exception {
         request.setMethod(method);
 
-        assertThat(new ViewKeygenCreateKey2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new ViewKeygenCreateKey2Action().execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getStatus()).isEqualTo(200);
     }
 
@@ -107,7 +107,7 @@ class KeygenCreateKeyMethodUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.addParameter("name", "probe-post");
 
-        assertThat(new ViewKeygenCreateKey2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new ViewKeygenCreateKey2Action().execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getStatus()).isEqualTo(200);
     }
 

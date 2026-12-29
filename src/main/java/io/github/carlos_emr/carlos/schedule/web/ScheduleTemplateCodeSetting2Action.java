@@ -24,14 +24,19 @@ package io.github.carlos_emr.carlos.schedule.web;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
-import org.apache.struts2.ActionSupport;
 import io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateCodeDao;
 import io.github.carlos_emr.carlos.commn.model.ScheduleTemplateCode;
-import org.apache.struts2.ServletActionContext;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Gate action for the appointment template code settings page.
@@ -40,7 +45,8 @@ import org.apache.struts2.ServletActionContext;
  *
  * @since 2026-04-05
  */
-public final class ScheduleTemplateCodeSetting2Action extends ActionSupport {
+@PageController
+public final class ScheduleTemplateCodeSetting2Action extends PageSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
 
@@ -68,9 +74,10 @@ public final class ScheduleTemplateCodeSetting2Action extends ActionSupport {
      * @throws Exception if writing the 405 response fails
      * @since 2026-04-05
      */
-    @Override
+    @RequestMapping(path = "/schedule/TemplateCodeSetting", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/schedule/scheduletemplatecodesetting.jsp")
     public String execute() throws Exception {
-        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletRequest request = CurrentRequest.getRequest();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin.schedule", "w", null)) {
@@ -79,7 +86,7 @@ public final class ScheduleTemplateCodeSetting2Action extends ActionSupport {
 
         String op = request.getParameter("dboperation");
         if (op == null || op.isBlank() || "Edit".equals(op)) return SUCCESS;
-        var response = ServletActionContext.getResponse();
+        var response = CurrentRequest.getResponse();
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);

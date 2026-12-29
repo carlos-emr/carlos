@@ -39,6 +39,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormShape;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
 import io.github.carlos_emr.carlos.commn.dao.FaxConfigDao;
@@ -61,9 +64,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.List;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.action.NoParameters;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -117,8 +117,9 @@ class ConsultationFaxSubmit2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldImplementNoParameters_toPreventStrutsPropertyBinding() {
-        assertThat(action).isInstanceOf(NoParameters.class);
+    void shouldAcceptNoFormField_toPreventPropertyBinding() {
+        // The service reads and checks the posted values itself.
+        assertThat(FormShape.of(ConsultationFaxSubmit2Action.class).names()).isEmpty();
     }
 
     @Test
@@ -129,9 +130,9 @@ class ConsultationFaxSubmit2ActionUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_con"), eq("r"), isNull()))
                 .thenReturn(true);
 
-        try (MockedStatic<ServletActionContext> struts = mockStatic(ServletActionContext.class)) {
-            struts.when(ServletActionContext::getRequest).thenReturn(req);
-            struts.when(ServletActionContext::getResponse).thenReturn(resp);
+        try (MockedStatic<CurrentRequest> current = mockStatic(CurrentRequest.class)) {
+            current.when(CurrentRequest::getRequest).thenReturn(req);
+            current.when(CurrentRequest::getResponse).thenReturn(resp);
             assertThat(action.execute()).isEqualTo("cancel");
         }
     }
@@ -146,9 +147,9 @@ class ConsultationFaxSubmit2ActionUnitTest extends CarlosUnitTestBase {
         grantAllPrivileges(200);
 
         String prevFax = setConsultFaxEnabled("yes");
-        try (MockedStatic<ServletActionContext> struts = mockStatic(ServletActionContext.class)) {
-            struts.when(ServletActionContext::getRequest).thenReturn(req);
-            struts.when(ServletActionContext::getResponse).thenReturn(resp);
+        try (MockedStatic<CurrentRequest> current = mockStatic(CurrentRequest.class)) {
+            current.when(CurrentRequest::getRequest).thenReturn(req);
+            current.when(CurrentRequest::getResponse).thenReturn(resp);
             assertThatThrownBy(() -> action.execute()).isInstanceOf(SecurityException.class);
         } finally {
             restoreProperty("consultation_fax_enabled", prevFax);
@@ -171,10 +172,10 @@ class ConsultationFaxSubmit2ActionUnitTest extends CarlosUnitTestBase {
         when(faxConfigDao.findAll(null, null)).thenReturn(List.of(activeSrFaxConfig("4165550100")));
 
         String prevFax = setConsultFaxEnabled("yes");
-        try (MockedStatic<ServletActionContext> struts = mockStatic(ServletActionContext.class)) {
-            struts.when(ServletActionContext::getRequest).thenReturn(req);
-            struts.when(ServletActionContext::getResponse).thenReturn(resp);
-            assertThat(action.execute()).isEqualTo(ActionSupport.ERROR);
+        try (MockedStatic<CurrentRequest> current = mockStatic(CurrentRequest.class)) {
+            current.when(CurrentRequest::getRequest).thenReturn(req);
+            current.when(CurrentRequest::getResponse).thenReturn(resp);
+            assertThat(action.execute()).isEqualTo(PageSupport.ERROR);
             assertThat(req.getAttribute("errorMessage")).isNotNull();
             verify(faxManager, never()).persistAndLogConsultationFaxJobs(any(), anyList(), anyInt());
             verify(consultationRequestDao, times(1)).find(Integer.valueOf(10));
@@ -198,10 +199,10 @@ class ConsultationFaxSubmit2ActionUnitTest extends CarlosUnitTestBase {
         when(faxConfigDao.findAll(null, null)).thenReturn(List.of(activeSrFaxConfig("4165550100")));
 
         String prevFax = setConsultFaxEnabled("yes");
-        try (MockedStatic<ServletActionContext> struts = mockStatic(ServletActionContext.class)) {
-            struts.when(ServletActionContext::getRequest).thenReturn(req);
-            struts.when(ServletActionContext::getResponse).thenReturn(resp);
-            assertThat(action.execute()).isEqualTo(ActionSupport.ERROR);
+        try (MockedStatic<CurrentRequest> current = mockStatic(CurrentRequest.class)) {
+            current.when(CurrentRequest::getRequest).thenReturn(req);
+            current.when(CurrentRequest::getResponse).thenReturn(resp);
+            assertThat(action.execute()).isEqualTo(PageSupport.ERROR);
             String msg = String.valueOf(req.getAttribute("errorMessage")).toLowerCase();
             assertThat(msg).contains("could not be sent").contains("not configured");
         } finally {
@@ -227,10 +228,10 @@ class ConsultationFaxSubmit2ActionUnitTest extends CarlosUnitTestBase {
                         new UnsupportedImageFormatException("FAKE old scan", "JPEG 2000")));
 
         String prevFax = setConsultFaxEnabled("yes");
-        try (MockedStatic<ServletActionContext> struts = mockStatic(ServletActionContext.class)) {
-            struts.when(ServletActionContext::getRequest).thenReturn(req);
-            struts.when(ServletActionContext::getResponse).thenReturn(resp);
-            assertThat(action.execute()).isEqualTo(ActionSupport.ERROR);
+        try (MockedStatic<CurrentRequest> current = mockStatic(CurrentRequest.class)) {
+            current.when(CurrentRequest::getRequest).thenReturn(req);
+            current.when(CurrentRequest::getResponse).thenReturn(resp);
+            assertThat(action.execute()).isEqualTo(PageSupport.ERROR);
             assertThat(req.getAttribute("errorMessage")).asString()
                     .contains("\"FAKE old scan\"", "JPEG 2000")
                     .doesNotContain("PRIVATE_RENDER_MESSAGE");
@@ -271,10 +272,10 @@ class ConsultationFaxSubmit2ActionUnitTest extends CarlosUnitTestBase {
         String prevFax = setConsultFaxEnabled("yes");
         String prevDocDir = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
         CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", docDir.toString());
-        try (MockedStatic<ServletActionContext> struts = mockStatic(ServletActionContext.class);
+        try (MockedStatic<CurrentRequest> current = mockStatic(CurrentRequest.class);
                 MockedStatic<EDocUtil> edocMock = mockStatic(EDocUtil.class)) {
-            struts.when(ServletActionContext::getRequest).thenReturn(req);
-            struts.when(ServletActionContext::getResponse).thenReturn(resp);
+            current.when(CurrentRequest::getRequest).thenReturn(req);
+            current.when(CurrentRequest::getResponse).thenReturn(resp);
             edocMock.when(() -> EDocUtil.getPDFPageCount(promotedPdf.toString())).thenReturn(2);
 
             assertThat(action.execute()).isEqualTo("faxUncertain");
@@ -322,13 +323,13 @@ class ConsultationFaxSubmit2ActionUnitTest extends CarlosUnitTestBase {
         String prevFax = setConsultFaxEnabled("yes");
         String prevDocDir = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
         CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", docDir.toString());
-        try (MockedStatic<ServletActionContext> struts = mockStatic(ServletActionContext.class);
+        try (MockedStatic<CurrentRequest> current = mockStatic(CurrentRequest.class);
                 MockedStatic<EDocUtil> edocMock = mockStatic(EDocUtil.class)) {
-            struts.when(ServletActionContext::getRequest).thenReturn(req);
-            struts.when(ServletActionContext::getResponse).thenReturn(resp);
+            current.when(CurrentRequest::getRequest).thenReturn(req);
+            current.when(CurrentRequest::getResponse).thenReturn(resp);
             edocMock.when(() -> EDocUtil.getPDFPageCount(promotedPdf.toString())).thenReturn(1);
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
             assertThat(req.getAttribute("faxSuccessful")).isEqualTo(Boolean.TRUE);
             assertThat(Files.exists(promotedPdf)).isTrue();
         } finally {
@@ -354,9 +355,9 @@ class ConsultationFaxSubmit2ActionUnitTest extends CarlosUnitTestBase {
         when(faxConfigDao.findAll(null, null)).thenReturn(List.of(activeSrFaxConfig("4165550100")));
 
         String prevFax = setConsultFaxEnabled("yes");
-        try (MockedStatic<ServletActionContext> struts = mockStatic(ServletActionContext.class)) {
-            struts.when(ServletActionContext::getRequest).thenReturn(req);
-            struts.when(ServletActionContext::getResponse).thenReturn(resp);
+        try (MockedStatic<CurrentRequest> current = mockStatic(CurrentRequest.class)) {
+            current.when(CurrentRequest::getRequest).thenReturn(req);
+            current.when(CurrentRequest::getResponse).thenReturn(resp);
 
             assertThat(action.execute()).isEqualTo("preview");
             assertThat(String.valueOf(req.getAttribute("faxCorrection"))).contains("cover page");

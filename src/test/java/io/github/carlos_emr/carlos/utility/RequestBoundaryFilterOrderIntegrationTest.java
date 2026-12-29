@@ -53,10 +53,6 @@ import org.apache.catalina.Context;
 import org.apache.catalina.startup.Tomcat;
 import org.apache.jasper.servlet.JasperInitializer;
 import org.apache.logging.log4j.Level;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.dispatcher.filter.StrutsExecuteFilter;
-import org.apache.struts2.dispatcher.filter.StrutsPrepareFilter;
 import org.apache.tomcat.util.descriptor.web.FilterDef;
 import org.apache.tomcat.util.descriptor.web.FilterMap;
 import org.apache.tomcat.util.scan.StandardJarScanner;
@@ -75,7 +71,15 @@ import org.springframework.beans.factory.BeanFactory;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageDispatcherServlet;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.commn.model.AbstractModel;
 import io.github.carlos_emr.carlos.commn.model.OscarLog;
@@ -101,29 +105,29 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
 /**
- * Runs the production web.xml filter order in a real Tomcat with the real Struts prepare/execute
- * filters, real compiled JSPs, the real {@link DbConnectionFilter} and the real
- * {@link UserActivityFilter} (issue #5305). Every other filter is replaced by a pass-through
- * probe with the same name, URL patterns and dispatchers, which records on its way out whether
- * the request's deliberately unclosed JDBC resources had been released yet.
+ * Runs the production web.xml filter order in a real Tomcat with the real page servlet, real
+ * compiled JSPs, the real {@link DbConnectionFilter} and the real {@link UserActivityFilter}
+ * (issue #5305). Every other filter is replaced by a pass-through probe with the same name, URL
+ * patterns and dispatchers, which records on its way out whether the request's deliberately
+ * unclosed JDBC resources had been released yet.
  *
- * <p>A second context runs the pre-#5305 order (both filters mapped after
- * {@code struts2-execute}) as a control: Struts actions there must still leak and bypass the
- * inactivity policy, which shows these tests detect the defect rather than pass vacuously.</p>
+ * <p>A second context has neither of the two filters, as a control: pages there must leak and
+ * bypass the inactivity policy, which shows these tests detect the defect rather than pass
+ * vacuously.</p>
  */
 @Tag("integration")
 @Tag("filter")
-@DisplayName("Request-boundary filters around real Struts actions, JSP forwards and servlets")
+@DisplayName("Request-boundary filters around real controllers, JSP forwards and servlets")
 @ExtendWith(MockInvocationReleaseExtension.class)
 public class RequestBoundaryFilterOrderIntegrationTest {
 
     private static final String PRODUCTION = "/carlos";
-    private static final String LEGACY = "/legacy";
-    private static final String STRUTS_CONFIG = "struts-default.xml,struts-request-boundary-test.xml";
+    private static final String UNGUARDED = "/unguarded";
     private static final Duration WAIT = Duration.ofSeconds(10);
 
     private static final List<Mapping> PRODUCTION_ORDER = WebXmlFilterMappings.production();
-    private static final List<Mapping> LEGACY_ORDER = legacyOrder(PRODUCTION_ORDER);
+    private static final List<Mapping> UNGUARDED_ORDER = PRODUCTION_ORDER.stream()
+            .filter(mapping -> !List.of("DbConnectionFilter", "UserActivityFilter").contains(mapping.filterName())).toList();
 
     private static Path baseDir;
     private static Tomcat tomcat;
@@ -138,6 +142,7 @@ public class RequestBoundaryFilterOrderIntegrationTest {
         Path docBase = Files.createDirectories(baseDir.resolve("webapp"));
         copyResource("request-boundary-webapp/WEB-INF/jsp/boundary/leak.jsp", docBase);
         copyResource("request-boundary-webapp/WEB-INF/jsp/boundary/leak-then-fail.jsp", docBase);
+        Files.writeString(Files.createDirectories(docBase.resolve("WEB-INF/jsp/error")).resolve("errorpage.jsp"), "failed");
 
         dataSource = new CarlosDataSource();
         dataSource.setDriverClassName("org.h2.Driver");
@@ -165,7 +170,7 @@ public class RequestBoundaryFilterOrderIntegrationTest {
         tomcat.getConnector();
         tomcat.getHost().setAutoDeploy(false);
         addContext(PRODUCTION, docBase, PRODUCTION_ORDER);
-        addContext(LEGACY, docBase, LEGACY_ORDER);
+        addContext(UNGUARDED, docBase, UNGUARDED_ORDER);
         tomcat.start();
         port = tomcat.getConnector().getLocalPort();
     }
@@ -198,8 +203,8 @@ public class RequestBoundaryFilterOrderIntegrationTest {
     class Cleanup {
 
         @Test
-        @DisplayName("should release what a Struts action and its forwarded JSP leave open, once, outside every application filter")
-        void shouldReleaseLeaksOnce_whenStrutsActionForwardsToJsp() throws Exception {
+        @DisplayName("should release what a controller and its page leave open, once, outside every application filter")
+        void shouldReleaseLeaksOnce_whenControllerShowsPage() throws Exception {
             HttpResponse<String> response = get(newClient(), PRODUCTION + "/boundary/forwardToJsp");
 
             assertThat(response.statusCode()).isEqualTo(200);
@@ -210,8 +215,8 @@ public class RequestBoundaryFilterOrderIntegrationTest {
         }
 
         @Test
-        @DisplayName("should release what a failing Struts action leaves open")
-        void shouldReleaseLeaks_whenStrutsActionThrows() throws Exception {
+        @DisplayName("should release what a failing controller leaves open")
+        void shouldReleaseLeaks_whenControllerThrows() throws Exception {
             HttpResponse<String> response = get(newClient(), PRODUCTION + "/boundary/actionFails");
 
             assertThat(response.statusCode()).isEqualTo(500);
@@ -234,8 +239,6 @@ public class RequestBoundaryFilterOrderIntegrationTest {
 
             assertThat(response.statusCode()).isEqualTo(200);
             assertReleasedOnceAtOuterBoundary("/servlet/boundary-leak", 2);
-            assertThat(Probe.exitsFor("REQUEST")).as("servlet requests pass through Struts to the later filters")
-                    .anyMatch(exit -> indexOf(exit.filterName()) > indexOf("struts2-execute"));
         }
 
         @Test
@@ -276,14 +279,14 @@ public class RequestBoundaryFilterOrderIntegrationTest {
         }
 
         @Test
-        @DisplayName("control: the pre-#5305 order leaves a Struts action's leaks open")
-        void shouldLeaveLeaksOpen_whenCleanupIsMappedAfterStrutsExecute() throws Exception {
+        @DisplayName("control: without the cleanup filter the leaks of a controller and its page stay open")
+        void shouldLeaveLeaksOpen_withoutTheCleanupFilter() throws Exception {
             try {
-                HttpResponse<String> response = get(newClient(), LEGACY + "/boundary/forwardToJsp");
+                HttpResponse<String> response = get(newClient(), UNGUARDED + "/boundary/forwardToJsp");
 
                 assertThat(response.statusCode()).isEqualTo(200);
                 awaitOutermostExit();
-                assertThat(Probe.cleanupRuns).as("Struts never reaches a filter mapped after it").isEmpty();
+                assertThat(Probe.cleanupRuns).isEmpty();
                 assertThat(Probe.leaked).hasSize(3).allSatisfy(c -> assertThat(isClosed(c)).isFalse());
                 assertThat(dataSource.getNumActive()).isGreaterThan(0);
             } finally {
@@ -329,7 +332,7 @@ public class RequestBoundaryFilterOrderIntegrationTest {
         }
 
         @Test
-        @DisplayName("should not create a session for an anonymous Struts action or servlet request")
+        @DisplayName("should not create a session for an anonymous page or servlet request")
         void shouldNotCreateSession_whenAnonymousRequestsPassThrough() throws Exception {
             HttpClient client = newClient();
 
@@ -343,8 +346,8 @@ public class RequestBoundaryFilterOrderIntegrationTest {
         }
 
         @Test
-        @DisplayName("should start the timer on the first request, then count only the user's own Struts requests")
-        void shouldRecordActivity_onlyForUserStrutsRequests() throws Exception {
+        @DisplayName("should start the timer on the first request, then count only the user's own requests")
+        void shouldRecordActivity_onlyForUserRequests() throws Exception {
             HttpClient client = newClient();
             assertThat(get(client, PRODUCTION + "/servlet/boundary-session?user=999998").body()).isEqualTo("created");
             long beforeFirst = System.currentTimeMillis();
@@ -365,12 +368,12 @@ public class RequestBoundaryFilterOrderIntegrationTest {
             assertThat(get(client, PRODUCTION + "/provider/ViewTabAlertsRefresh").statusCode())
                     .as("a poll LoginFilter exempts from its timer").isEqualTo(200);
             assertThat(Long.parseLong(readLastActivity(client))).isEqualTo(recorded);
-            assertThat(Probe.actionRuns.get()).isEqualTo(5);
+            assertThat(Probe.controllerRuns.get()).isEqualTo(5);
         }
 
         @Test
-        @DisplayName("should stop an inactive session's Struts action, audit once and let the logout flow through")
-        void shouldRedirectInactiveSession_beforeStrutsActionRuns() throws Exception {
+        @DisplayName("should stop an inactive session's page, audit once and let the logout flow through")
+        void shouldRedirectInactiveSession_beforeControllerRuns() throws Exception {
             HttpClient client = newClient();
             assertThat(get(client, PRODUCTION + "/servlet/boundary-session?user=999998&stale=true").body())
                     .isEqualTo("created");
@@ -383,7 +386,7 @@ public class RequestBoundaryFilterOrderIntegrationTest {
             assertThat(action.headers().firstValue("Location")).hasValueSatisfying(l -> assertThat(l).endsWith(logoutTarget));
             assertThat(heartbeat.statusCode()).isEqualTo(200);
             assertThat(heartbeat.body()).isEqualTo("{\"valid\":false,\"idle\":true}");
-            assertThat(Probe.actionRuns.get()).as("neither request may reach its action").isZero();
+            assertThat(Probe.controllerRuns.get()).as("neither request may reach its controller").isZero();
 
             HttpResponse<String> logoutPage = get(client, PRODUCTION + "/logoutPage?autoLogout=true");
             HttpResponse<String> logout = post(client, PRODUCTION + "/logout");
@@ -406,15 +409,15 @@ public class RequestBoundaryFilterOrderIntegrationTest {
         }
 
         @Test
-        @DisplayName("control: the pre-#5305 order lets an inactive session's Struts action run")
-        void shouldRunAction_whenActivityFilterIsMappedAfterStrutsExecute() throws Exception {
+        @DisplayName("control: without the activity filter an inactive session's page runs")
+        void shouldRunController_withoutTheActivityFilter() throws Exception {
             HttpClient client = newClient();
-            get(client, LEGACY + "/servlet/boundary-session?user=999998&stale=true");
+            get(client, UNGUARDED + "/servlet/boundary-session?user=999998&stale=true");
 
-            HttpResponse<String> action = get(client, LEGACY + "/boundary/activity");
+            HttpResponse<String> action = get(client, UNGUARDED + "/boundary/activity");
 
             assertThat(action.statusCode()).isEqualTo(200);
-            assertThat(Probe.actionRuns.get()).isEqualTo(1);
+            assertThat(Probe.controllerRuns.get()).isEqualTo(1);
         }
 
         private String readLastActivity(HttpClient client) throws Exception {
@@ -433,7 +436,11 @@ public class RequestBoundaryFilterOrderIntegrationTest {
         jarScanner.setScanClassPath(false);
         context.setJarScanner(jarScanner);
         context.addServletContainerInitializer(new JasperInitializer(), null);
+        context.addServletContainerInitializer((_, application) -> PageServletFixture.install(application,
+                PageServletFixture.createContext(application, null, List.of(LeakingController.class, FailingController.class,
+                        TransactionalController.class, ActivityController.class, LogoutController.class))), null);
 
+        addServlet(context, PageDispatcherServlet.NAME, new PageDispatcherServlet(), "/");
         addServlet(context, "boundaryLeak", new LeakingServlet(), "/servlet/boundary-leak");
         addServlet(context, "boundaryFail", new FailingServlet(), "/servlet/boundary-fail");
         addServlet(context, "boundaryForward", new ForwardingServlet(), "/servlet/boundary-forward");
@@ -445,9 +452,6 @@ public class RequestBoundaryFilterOrderIntegrationTest {
                 FilterDef def = new FilterDef();
                 def.setFilterName(mapping.filterName());
                 def.setFilter(filterFor(mapping.filterName()));
-                if ("struts2-prepare".equals(mapping.filterName())) {
-                    def.addInitParameter("config", STRUTS_CONFIG);
-                }
                 context.addFilterDef(def);
                 defined.add(mapping.filterName());
             }
@@ -469,30 +473,15 @@ public class RequestBoundaryFilterOrderIntegrationTest {
         return switch (name) {
             case "DbConnectionFilter" -> new CountingDbConnectionFilter();
             case "UserActivityFilter" -> new UserActivityFilter();
-            case "struts2-prepare" -> new StrutsPrepareFilter();
-            case "struts2-execute" -> new StrutsExecuteFilter();
             default -> new ProbeFilter(name);
         };
-    }
-
-    /** The order before #5305: both filters mapped after struts2-execute, everything else unchanged. */
-    private static List<Mapping> legacyOrder(List<Mapping> production) {
-        List<Mapping> legacy = new ArrayList<>(production);
-        Mapping db = WebXmlFilterMappings.mappingsFor(production, "DbConnectionFilter").get(0);
-        Mapping activity = WebXmlFilterMappings.mappingsFor(production, "UserActivityFilter").get(0);
-        legacy.remove(db);
-        legacy.remove(activity);
-        int execute = WebXmlFilterMappings.indexOf(legacy, "struts2-execute");
-        legacy.add(execute + 1, activity);
-        legacy.add(execute + 2, db);
-        return List.copyOf(legacy);
     }
 
     private static int indexOf(String filterName) {
         return WebXmlFilterMappings.indexOf(PRODUCTION_ORDER, filterName);
     }
 
-    // ---------------------------------------------------------------- probes, actions and servlets
+    // ---------------------------------------------------------------- probes, controllers and servlets
 
     /** A recorded probe exit: which filter, on which dispatch, and whether the leaks were already released. */
     record ProbeExit(String filterName, String dispatcher, boolean released) {
@@ -500,7 +489,7 @@ public class RequestBoundaryFilterOrderIntegrationTest {
 
     /**
      * Shared state between the test thread and the request threads. Public because the test JSPs
-     * and the Struts actions, which the container loads by name, call it.
+     * call it, and the container compiles those by name.
      */
     public static final class Probe {
         static volatile CarlosDataSource dataSource;
@@ -508,7 +497,7 @@ public class RequestBoundaryFilterOrderIntegrationTest {
         static final List<Connection> leaked = new CopyOnWriteArrayList<>();
         static final List<ProbeExit> exits = new CopyOnWriteArrayList<>();
         static final List<String> cleanupRuns = new CopyOnWriteArrayList<>();
-        static final AtomicInteger actionRuns = new AtomicInteger();
+        static final AtomicInteger controllerRuns = new AtomicInteger();
         static final AtomicInteger transactionConnectionOpenAfterInnerRelease = new AtomicInteger();
 
         private Probe() {
@@ -518,7 +507,7 @@ public class RequestBoundaryFilterOrderIntegrationTest {
             leaked.clear();
             exits.clear();
             cleanupRuns.clear();
-            actionRuns.set(0);
+            controllerRuns.set(0);
             transactionConnectionOpenAfterInnerRelease.set(0);
         }
 
@@ -532,7 +521,7 @@ public class RequestBoundaryFilterOrderIntegrationTest {
             }
         }
 
-        /** Called from the test JSPs: leaks a tracked connection after the Struts forward. */
+        /** Called from the test JSPs: leaks a tracked connection after the forward. */
         public static void leakFromJsp() {
             try {
                 leaked.add(dataSource.getConnection());
@@ -590,22 +579,33 @@ public class RequestBoundaryFilterOrderIntegrationTest {
         }
     }
 
-    /** Leaks every legacy resource kind and forwards to a JSP that leaks one more. */
-    public static class LeakingAction extends ActionSupport {
-        @Override
-        public String execute() {
-            Probe.actionRuns.incrementAndGet();
+    /** Leaks every legacy resource kind and shows a page that leaks one more. */
+    @PageController
+    static class LeakingController extends PageSupport {
+
+        @RequestMapping(path = "/boundary/forwardToJsp", method = RequestMethod.GET)
+        @Outcome(view = "/WEB-INF/jsp/boundary/leak.jsp")
+        public String show() {
+            Probe.controllerRuns.incrementAndGet();
             Probe.leakAll();
             return SUCCESS;
+        }
+
+        @RequestMapping(path = "/boundary/jspFails", method = RequestMethod.GET)
+        @Outcome(view = "/WEB-INF/jsp/boundary/leak-then-fail.jsp")
+        public String showFailingPage() {
+            return show();
         }
     }
 
     /** Leaks every legacy resource kind, then fails. */
-    public static class FailingAction extends ActionSupport {
-        @Override
-        public String execute() {
+    @PageController
+    static class FailingController extends PageSupport {
+
+        @RequestMapping(path = "/boundary/actionFails", method = RequestMethod.GET)
+        public String fail() {
             Probe.leakAll();
-            throw new IllegalStateException("synthetic action failure after a leak");
+            throw new IllegalStateException("synthetic failure after a leak");
         }
     }
 
@@ -615,10 +615,12 @@ public class RequestBoundaryFilterOrderIntegrationTest {
      * leaves a second legacy connection registered for the request-end cleanup. After the commit
      * it leaks one connection of each kind, which the request-end cleanup must release.
      */
-    public static class TransactionalAction extends ActionSupport {
-        @Override
-        public String execute() throws IOException {
-            Probe.actionRuns.incrementAndGet();
+    @PageController
+    static class TransactionalController extends PageSupport {
+
+        @RequestMapping(path = "/boundary/transaction", method = RequestMethod.GET)
+        public String save() throws IOException {
+            Probe.controllerRuns.incrementAndGet();
             new TransactionTemplate(Probe.transactionManager).executeWithoutResult(status -> {
                 try {
                     Connection transactional = LegacyJdbcQuery.getConnection();
@@ -636,7 +638,7 @@ public class RequestBoundaryFilterOrderIntegrationTest {
             });
             // The transaction has closed its own connection; leave non-transactional ones open too.
             Probe.leakAll();
-            HttpServletResponse response = ServletActionContext.getResponse();
+            HttpServletResponse response = CurrentRequest.getResponse();
             response.setContentType("text/plain");
             response.getWriter().write("committed");
             return NONE;
@@ -650,27 +652,32 @@ public class RequestBoundaryFilterOrderIntegrationTest {
         }
     }
 
-    /** Stand-in for an ordinary action, the heartbeat and the logout page: counts runs and answers 200. */
-    public static class ActivityAction extends ActionSupport {
-        @Override
-        public String execute() throws IOException {
-            Probe.actionRuns.incrementAndGet();
-            HttpServletResponse response = ServletActionContext.getResponse();
+    /** Stand-in for an ordinary page, the heartbeat and the logout page: counts runs and answers 200. */
+    @PageController
+    static class ActivityController extends PageSupport {
+
+        @RequestMapping(path = {"/boundary/activity", "/provider/ViewTabAlertsRefresh", "/status/SessionHeartbeat",
+                "/logoutPage"}, method = RequestMethod.GET)
+        public String count() throws IOException {
+            Probe.controllerRuns.incrementAndGet();
+            HttpServletResponse response = CurrentRequest.getResponse();
             response.setContentType("text/plain");
-            response.getWriter().write("action-ran");
+            response.getWriter().write("page-ran");
             return NONE;
         }
     }
 
-    /** Stand-in for /logout: invalidates the session, as Logout2Action does. */
-    public static class LogoutAction extends ActionSupport {
-        @Override
-        public String execute() throws IOException {
-            HttpSession session = ServletActionContext.getRequest().getSession(false);
+    /** Stand-in for /logout: invalidates the session, as the real one does. */
+    @PageController
+    static class LogoutController extends PageSupport {
+
+        @RequestMapping(path = "/logout", method = RequestMethod.POST)
+        public String logOut() throws IOException {
+            HttpSession session = CurrentRequest.getRequest().getSession(false);
             if (session != null) {
                 session.invalidate();
             }
-            HttpServletResponse response = ServletActionContext.getResponse();
+            HttpServletResponse response = CurrentRequest.getResponse();
             response.setContentType("text/plain");
             response.getWriter().write("logged-out");
             return NONE;

@@ -42,6 +42,12 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -54,12 +60,11 @@ import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 
-public class ReportStatusUpdate2Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+@PageController
+public class ReportStatusUpdate2Action extends PageSupport {
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
 
     private static Logger logger = MiscUtils.getLogger();
@@ -79,6 +84,9 @@ public class ReportStatusUpdate2Action extends ActionSupport {
      * @throws IOException for response I/O failures
      * @throws SecurityException if the caller lacks lab write access
      */
+    @RequestMapping(path = "/oscarMDS/UpdateStatus", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "failure", view = "/WEB-INF/jsp/error/errorpage.jsp")
+    @Outcome(view = "/WEB-INF/jsp/oscarMDS/Close.jsp")
     public String execute() throws ServletException, IOException {
         if ("addComment".equals(request.getParameter("method"))) {
             return addComment();

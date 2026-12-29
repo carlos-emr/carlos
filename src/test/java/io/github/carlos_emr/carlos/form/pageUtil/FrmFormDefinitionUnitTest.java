@@ -5,6 +5,8 @@ import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Vector;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
@@ -12,8 +14,6 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasureme
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -71,12 +71,12 @@ class FrmFormDefinitionUnitTest extends CarlosUnitTestBase {
         when(forms.findByFormTable("formFixture")).thenReturn(java.util.List.of(registeredForm));
         registerMock(MeasurementDao.class, measurements);
         registerMock(EncounterFormDao.class, forms);
-        try (MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             FrmForm2Action action = new FrmForm2Action();
             action.setValue("formName", "Fixture");
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(500);
             assertThat(response.getErrorMessage()).contains("No measurements were saved").doesNotContain("/form/", "elementAt");
             verifyNoInteractions(measurements);
@@ -91,9 +91,9 @@ class FrmFormDefinitionUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest request = requestFor("<formProp><measurement><type>BP</type>"
                 + "<validationRule><name>Fixture rule</name><regularExp>.*</regularExp></validationRule>"
                 + "</measurement></formProp>");
-        try (MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+        try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
             Vector<EctMeasurementTypesBean> definitions = ReflectionTestUtils.invokeMethod(
                     new FrmForm2Action(), "loadMeasurementTypes", "Fixture");
             assertThat(definitions).hasSize(1);

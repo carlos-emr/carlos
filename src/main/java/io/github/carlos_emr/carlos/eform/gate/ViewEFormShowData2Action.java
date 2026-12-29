@@ -12,6 +12,7 @@
  */
 package io.github.carlos_emr.carlos.eform.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 
 import java.io.IOException;
@@ -20,11 +21,15 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
 /**
  * Gate for the saved eForm renderer.
  *
  * @since 2026-04-15
  */
+@PageController
 public class ViewEFormShowData2Action extends BaseEFormView2Action {
 
     private static final String INTERNAL_VIEW =
@@ -65,5 +70,10 @@ public class ViewEFormShowData2Action extends BaseEFormView2Action {
             return NONE;
         }
         return forwardToInternalView(request, response, INTERNAL_VIEW);
+    }
+
+    @RequestMapping(path = "/eform/efmshowform_data", method = {RequestMethod.GET, RequestMethod.POST})
+    public String efmshowformData() throws ServletException, IOException {
+        return execute();
     }
 }

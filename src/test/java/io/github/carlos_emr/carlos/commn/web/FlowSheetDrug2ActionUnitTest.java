@@ -13,6 +13,7 @@
  */
 package io.github.carlos_emr.carlos.commn.web;
 
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetDrugDao;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetDxDao;
 import io.github.carlos_emr.carlos.commn.model.FlowSheetDrug;
@@ -27,7 +28,6 @@ import java.util.List;
 
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -96,7 +96,7 @@ class FlowSheetDrug2ActionUnitTest extends CarlosWebTestBase {
 
         String result = executeAction(new FlowSheetDrug2Action());
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getRedirectedUrl()).isEqualTo(FLOWSHEET_URL + "?demographic_no=10&template=diab2");
         ArgumentCaptor<FlowSheetDx> saved = ArgumentCaptor.forClass(FlowSheetDx.class);
         verify(dxDao).persist(saved.capture());
@@ -115,7 +115,7 @@ class FlowSheetDrug2ActionUnitTest extends CarlosWebTestBase {
 
         String result = executeAction(new FlowSheetDrug2Action());
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getRedirectedUrl()).isEqualTo(FLOWSHEET_URL + "?demographic_no=10&template=diab2");
         ArgumentCaptor<FlowSheetDrug> saved = ArgumentCaptor.forClass(FlowSheetDrug.class);
         verify(drugDao).persist(saved.capture());
@@ -147,7 +147,7 @@ class FlowSheetDrug2ActionUnitTest extends CarlosWebTestBase {
 
         String result = executeAction(new FlowSheetDrug2Action());
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getRedirectedUrl()).isEqualTo(FLOWSHEET_URL + "?demographic_no=10&template=diab2");
         verify(dxDao, never()).persist(any());
     }
@@ -162,7 +162,7 @@ class FlowSheetDrug2ActionUnitTest extends CarlosWebTestBase {
 
         String result = executeAction(new FlowSheetDrug2Action());
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getRedirectedUrl()).isEqualTo(FLOWSHEET_URL + "?demographic_no=10&template=diab2");
         verify(drugDao, never()).persist(any());
     }
@@ -190,7 +190,7 @@ class FlowSheetDrug2ActionUnitTest extends CarlosWebTestBase {
 
         String result = executeAction(new FlowSheetDrug2Action());
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(drugDao, dxDao);
@@ -217,7 +217,7 @@ class FlowSheetDrug2ActionUnitTest extends CarlosWebTestBase {
 
         String result = executeAction(new FlowSheetDrug2Action());
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         verifyNoInteractions(drugDao, dxDao);
     }

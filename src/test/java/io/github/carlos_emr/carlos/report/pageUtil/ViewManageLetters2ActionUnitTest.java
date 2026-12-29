@@ -24,12 +24,12 @@ package io.github.carlos_emr.carlos.report.pageUtil;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.letter.PatientLetterTemplateAccess;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -57,7 +57,7 @@ import static org.mockito.Mockito.when;
 @Tag("report")
 class ViewManageLetters2ActionUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private SecurityInfoManager securityInfoManager;
     private LoggedInInfo loggedInInfo;
@@ -73,8 +73,8 @@ class ViewManageLetters2ActionUnitTest extends CarlosUnitTestBase {
         registerMock(io.github.carlos_emr.carlos.report.letter.PatientLetterTokenLoader.class, tokenLoader);
 
         request = new MockHttpServletRequest("GET", "/carlos/report/ViewManageLetters");
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -96,7 +96,7 @@ class ViewManageLetters2ActionUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_admin.reporting"), eq("w"), isNull()))
                 .thenReturn(true);
 
-        assertThat(new ViewManageLetters2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new ViewManageLetters2Action().execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("letterTokens")).isEqualTo(java.util.List.of("clinic_name", "today"));
     }
 

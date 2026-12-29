@@ -36,6 +36,14 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.services.IssueAdminManager;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
@@ -47,13 +55,11 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 // use your IDE to handle imports
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 
-public class IssueAdmin2Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+@PageController
+public class IssueAdmin2Action extends PageSupport {
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private static Logger log = MiscUtils.getLogger();
 
@@ -70,6 +76,10 @@ public class IssueAdmin2Action extends ActionSupport {
         }
     }
 
+    @RequestMapping(path = "/issueAdmin", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "list", view = "/WEB-INF/jsp/admin/issues/issueAdminList.jsp")
+    @Outcome(name = "edit", view = "/WEB-INF/jsp/admin/issues/issueAdminForm.jsp")
+    @Outcome(name = "input", status = 400)
     public String execute() {
         String mtd = request.getParameter("method");
         if ("cancel".equals(mtd)) {
@@ -321,14 +331,14 @@ public class IssueAdmin2Action extends ActionSupport {
         }
     }
 
+    @FormField
     private IssueAdminFormDto issueAdmin = new IssueAdminFormDto();
 
-    @StrutsParameter(depth = 1)
+    @PageAttribute
     public IssueAdminFormDto getIssueAdmin() {
         return issueAdmin;
     }
 
-    @StrutsParameter
     public void setIssueAdmin(IssueAdminFormDto issueAdmin) {
         this.issueAdmin = issueAdmin;
     }

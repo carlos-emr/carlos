@@ -369,8 +369,8 @@ test('wrappers installed for one patient follow the context when a later page in
 
 test('a request whose body already names its patient is not tagged again on the URL', () => {
     // SearchDrug3's Save posts the drug form, which carries demographicNo, through CarlosAjax.
-    // Tagging the URL too sent demographicNo twice; Struts bound both values into the action's
-    // int demographicNo, failed the conversion and answered 404 (the save was refused).
+    // Tagging the URL too sent demographicNo twice; two values cannot be bound to
+    // the drug form's single patient number, so the save was refused.
     const seen = [];
     const win = {
         CarlosAjax: {

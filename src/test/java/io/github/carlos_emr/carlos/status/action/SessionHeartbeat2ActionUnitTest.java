@@ -25,8 +25,8 @@ package io.github.carlos_emr.carlos.status.action;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mockStatic;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -49,13 +49,13 @@ class SessionHeartbeat2ActionUnitTest {
 
     private final MockHttpServletRequest request = new MockHttpServletRequest("GET", "/status/SessionHeartbeat");
     private final MockHttpServletResponse response = new MockHttpServletResponse();
-    private MockedStatic<ServletActionContext> servletActionContext;
+    private MockedStatic<CurrentRequest> servletActionContext;
 
     @BeforeEach
     void setUp() {
-        servletActionContext = mockStatic(ServletActionContext.class);
-        servletActionContext.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContext = mockStatic(CurrentRequest.class);
+        servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
     }
 
     @AfterEach
@@ -77,7 +77,7 @@ class SessionHeartbeat2ActionUnitTest {
 
         String result = new SessionHeartbeat2Action().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getContentAsString()).isEqualTo("{\"valid\":true}");
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store, no-cache, must-revalidate");
         assertThat(response.getContentType()).startsWith("application/json");

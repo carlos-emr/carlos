@@ -5,6 +5,10 @@
 package io.github.carlos_emr.carlos.integration.smart.web;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAdminService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -14,9 +18,9 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.Objects;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * {@code POST /admin/smart/setClientEnabled}: switches a registered application on or off
@@ -24,14 +28,17 @@ import org.apache.struts2.interceptor.parameter.StrutsParameter;
  *
  * @since 2026-12-24
  */
-public class SetSmartClientEnabled2Action extends ActionSupport {
+@PageController
+public class SetSmartClientEnabled2Action extends PageSupport {
 
     private static final long serialVersionUID = 1L;
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient SmartAdminService adminService;
 
+    @FormField
     private String clientId;
+    @FormField
     private boolean enabled;
 
     public SetSmartClientEnabled2Action(
@@ -41,20 +48,18 @@ public class SetSmartClientEnabled2Action extends ActionSupport {
         this.adminService = Objects.requireNonNull(adminService, "adminService");
     }
 
-    @StrutsParameter
     public void setClientId(String clientId) {
         this.clientId = clientId;
     }
 
-    @StrutsParameter
     public void setEnabled(boolean enabled) {
         this.enabled = enabled;
     }
 
-    @Override
+    @RequestMapping(path = "/admin/smart/setClientEnabled", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.SMART_ADMIN, "w", null)) {

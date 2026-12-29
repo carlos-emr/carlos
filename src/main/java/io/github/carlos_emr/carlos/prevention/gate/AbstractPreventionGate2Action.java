@@ -15,12 +15,12 @@ package io.github.carlos_emr.carlos.prevention.gate;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
@@ -51,7 +51,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  *
  * @since 2026-04-13
  */
-public abstract class AbstractPreventionGate2Action extends ActionSupport {
+public abstract class AbstractPreventionGate2Action extends PageSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
 
@@ -102,9 +102,8 @@ public abstract class AbstractPreventionGate2Action extends ActionSupport {
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    @Override
     public final String execute() throws Exception {
-        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletRequest request = CurrentRequest.getRequest();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_prevention", privilegeType(), null)) {
@@ -115,7 +114,7 @@ public abstract class AbstractPreventionGate2Action extends ActionSupport {
             String formAction = request.getParameter("formAction");
             if (formAction != null && !formAction.isEmpty()
                     && !"POST".equalsIgnoreCase(request.getMethod())) {
-                HttpServletResponse response = ServletActionContext.getResponse();
+                HttpServletResponse response = CurrentRequest.getResponse();
                 response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
                 return NONE;
             }

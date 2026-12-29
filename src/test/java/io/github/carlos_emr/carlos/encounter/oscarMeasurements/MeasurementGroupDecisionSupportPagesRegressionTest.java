@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctMeasurementGroupDecisionSupport2Action;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -75,14 +77,12 @@ class MeasurementGroupDecisionSupportPagesRegressionTest {
 
     @Test
     @DisplayName("should map the decision support action to the complete page")
-    void shouldMapTheAction_toTheCompletePage() throws Exception {
-        String struts = Files.readString(resolveProjectPath(
-                Path.of("src", "main", "webapp", "WEB-INF", "classes", "struts-encounter.xml")));
+    void shouldMapTheAction_toTheCompletePage() {
+        PageRoutes.Route route = PageRoutes.of("/" + ROUTE);
 
-        assertThat(struts).contains("<action name=\"" + ROUTE + "\" class=\"io.github.carlos_emr.carlos.encounter."
-                + "oscarMeasurements.pageUtil.EctMeasurementGroupDecisionSupport2Action\">\n"
-                + "            <result name=\"success\">/WEB-INF/jsp/encounter/oscarMeasurements/"
-                + "MeasurementGroupDScomplete.jsp</result>");
+        assertThat(route.controllerType()).isEqualTo(EctMeasurementGroupDecisionSupport2Action.class);
+        assertThat(route.page("success"))
+                .isEqualTo("/WEB-INF/jsp/encounter/oscarMeasurements/MeasurementGroupDScomplete.jsp");
     }
 
     private static Path resolveProjectPath(Path relativePath) {

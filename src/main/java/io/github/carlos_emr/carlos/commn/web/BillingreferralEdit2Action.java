@@ -31,6 +31,8 @@ package io.github.carlos_emr.carlos.commn.web;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.IOException;
 import java.util.ArrayList;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.util.WebUtils;
 import java.util.List;
 
@@ -40,6 +42,11 @@ import jakarta.servlet.http.HttpServletResponse;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -50,13 +57,11 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  * @author Toby
  */
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 
-public class BillingreferralEdit2Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+@PageController
+public class BillingreferralEdit2Action extends PageSupport {
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
 
     private ProfessionalSpecialistDao psDao = SpringUtils.getBean(ProfessionalSpecialistDao.class);
@@ -64,7 +69,8 @@ public class BillingreferralEdit2Action extends ActionSupport {
 
     private static final ObjectMapper objectMapper = new ObjectMapper();
 
-    @Override
+    @RequestMapping(path = "/admin/ManageBillingReferral", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "list", view = "/WEB-INF/jsp/admin/billingreferralAdmin.jsp")
     public String execute() throws Exception {
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_billing", "r", null)) {
             throw new SecurityException("missing required sec object (_billing)");
@@ -200,7 +206,7 @@ public class BillingreferralEdit2Action extends ActionSupport {
         int requestedPage;
         try { requestedPage = io.github.carlos_emr.carlos.utility.ServerTablePage.requested(request); }
         catch (IllegalArgumentException invalidPage) {
-            ServletActionContext.getResponse().setStatus(400);
+            CurrentRequest.getResponse().setStatus(400);
             return NONE;
         }
         var page = psDao.findDirectoryPage(referral, last, first, specialty, address, includeHidden, requestedPage);
@@ -227,13 +233,13 @@ public class BillingreferralEdit2Action extends ActionSupport {
         return "list";
     }
 
+    @FormField
     private String search;
 
     public String getSearch() {
         return search;
     }
 
-    @StrutsParameter
     public void setSearch(String search) {
         this.search = search;
     }

@@ -31,6 +31,10 @@
 
 package io.github.carlos_emr.carlos.eform.actions;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 
 import org.apache.logging.log4j.Logger;
@@ -83,15 +87,16 @@ import java.util.regex.Pattern;
 
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.util.WebUtils;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
-public class AddEForm2Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+@PageController
+public class AddEForm2Action extends PageSupport {
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private static final String FORM_ID_PARAMETER = "efmfid";
     private static final String DEMOGRAPHIC_NO_PARAMETER = "efmdemographic_no";
@@ -176,6 +181,14 @@ public class AddEForm2Action extends ActionSupport {
     /** The step in progress. Each step sets it and hands back to FOLLOW_ON, so a later failure is not misnamed. */
     private FollowOnStep followOnStep = FollowOnStep.FOLLOW_ON;
 
+    @RequestMapping(path = "/eform/addEForm", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "renderBusy", view = "/WEB-INF/jsp/eform/EFormRenderCapacity.jsp")
+    @Outcome(name = "faxPreparation", view = "/WEB-INF/jsp/eform/EFormFaxPreparation.jsp")
+    @Outcome(name = "followUpNotice", view = "/WEB-INF/jsp/eform/EFormFollowUpNotice.jsp")
+    @Outcome(name = "close", view = "/WEB-INF/jsp/eform/efmshowform_data.jsp")
+    @Outcome(name = "download", view = "/WEB-INF/jsp/eform/efmshowform_data.jsp")
+    @Outcome(name = "error", view = "/WEB-INF/jsp/eform/efmshowform_data.jsp")
+    @Outcome(name = "missingContent", view = "/WEB-INF/jsp/eform/EFormRenderMissingContent.jsp")
     public String execute() {
 
         String method = request.getMethod();

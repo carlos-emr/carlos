@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.login;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.CarlosCsrfGuardFilter;
 import io.github.carlos_emr.carlos.app.CsrfGuardFixture;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
 import io.github.carlos_emr.carlos.commn.service.AcceptableUseAgreementManager;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportMaintenanceService;
@@ -39,7 +40,6 @@ import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.apache.struts2.ServletActionContext;
 import org.jsoup.nodes.Document;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -173,9 +173,9 @@ class ExpiredOneIdLoginPageIntegrationTest {
         new CarlosCsrfGuardFilter().doFilter(request, response, chain);
 
         assertThat(chain.getRequest()).as("the shipped exemption must reach the action").isNotNull();
-        try (MockedStatic<ServletActionContext> struts = mockStatic(ServletActionContext.class)) {
-            struts.when(ServletActionContext::getRequest).thenReturn((HttpServletRequest) chain.getRequest());
-            struts.when(ServletActionContext::getResponse).thenReturn((HttpServletResponse) chain.getResponse());
+        try (MockedStatic<CurrentRequest> struts = mockStatic(CurrentRequest.class)) {
+            struts.when(CurrentRequest::getRequest).thenReturn((HttpServletRequest) chain.getRequest());
+            struts.when(CurrentRequest::getResponse).thenReturn((HttpServletResponse) chain.getResponse());
             new OneIdLogin2Action().execute();
         }
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_SEE_OTHER);

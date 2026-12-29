@@ -5,6 +5,7 @@ import java.sql.SQLException;
 import java.util.Properties;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.dao.EpisodeDao;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormBCAR2020Dao;
@@ -17,7 +18,6 @@ import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -53,7 +53,7 @@ class FrmBCAR2020LegacySaveUnitTest extends CarlosUnitTestBase {
     private final FormBCAR2020Dao forms = mock(FormBCAR2020Dao.class);
     private final FormBCAR2020DataDao data = mock(FormBCAR2020DataDao.class);
     private final FormBCAR2020TextDao text = mock(FormBCAR2020TextDao.class);
-    private MockedStatic<ServletActionContext> servletContext;
+    private MockedStatic<CurrentRequest> servletContext;
     private MockedStatic<LoggedInInfo> loggedInInfo;
 
     @BeforeEach
@@ -77,9 +77,9 @@ class FrmBCAR2020LegacySaveUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographic_no", "42");
         request.setParameter("form_link", "formbcar2020.jsp");
         request.setParameter(CLINICAL_FIELD, CLINICAL_VALUE);
-        servletContext = mockStatic(ServletActionContext.class);
-        servletContext.when(ServletActionContext::getRequest).thenReturn(request);
-        servletContext.when(ServletActionContext::getResponse).thenReturn(response);
+        servletContext = mockStatic(CurrentRequest.class);
+        servletContext.when(CurrentRequest::getRequest).thenReturn(request);
+        servletContext.when(CurrentRequest::getResponse).thenReturn(response);
         loggedInInfo = mockStatic(LoggedInInfo.class);
         loggedInInfo.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class))).thenReturn(actor);
     }
@@ -122,7 +122,7 @@ class FrmBCAR2020LegacySaveUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @CsvSource({"save,0", "save,7", "update,0", "update,7", "autosaveAjax,0", "autosaveAjax,7",
             "saveFormLetter,0", "saveFormLetter,7"})
-    void shouldNotAcknowledgeOrAuditASave_throughTheGenericFormAction(String operation, String formId) {
+    void shouldNotAcknowledgeOrAuditASave_throughTheGenericFormAction(String operation, String formId) throws Exception {
         request.setParameter("formId", formId);
         request.setParameter("submit", "update".equals(operation) ? "save" : operation);
         if ("update".equals(operation)) request.setParameter("update", "true");

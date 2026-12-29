@@ -24,6 +24,11 @@ package io.github.carlos_emr.carlos.integration.smart.web;
 
 import java.util.Map;
 import java.util.HashMap;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartClientEntryException;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
@@ -38,9 +43,9 @@ import java.io.IOException;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * {@code POST /admin/smart/saveClient}: POST-only admin mutator registering, updating, or
@@ -48,22 +53,33 @@ import org.apache.struts2.interceptor.parameter.StrutsParameter;
  *
  * @since 2026-12-21
  */
-public class SaveSmartClient2Action extends ActionSupport {
+@PageController
+public class SaveSmartClient2Action extends PageSupport {
 
     private static final long serialVersionUID = 1L;
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient SmartAdminService adminService;
 
+    @FormField
     private String clientId;
+    @FormField
     private String displayName;
+    @FormField
     private String authMethod;
+    @FormField
     private String clientSecret;
+    @FormField
     private String jwksUri;
+    @FormField
     private String jwksJson;
+    @FormField
     private String redirectUris;
+    @FormField
     private String allowedScopes;
+    @FormField
     private Boolean enabled;
+    @FormField
     private String actionMode;
 
     public SaveSmartClient2Action(
@@ -73,60 +89,51 @@ public class SaveSmartClient2Action extends ActionSupport {
         this.adminService = Objects.requireNonNull(adminService, "adminService");
     }
 
-    @StrutsParameter
     public void setClientId(String clientId) {
         this.clientId = clientId;
     }
 
-    @StrutsParameter
     public void setDisplayName(String displayName) {
         this.displayName = displayName;
     }
 
-    @StrutsParameter
     public void setAuthMethod(String authMethod) {
         this.authMethod = authMethod;
     }
 
-    @StrutsParameter
     public void setClientSecret(String clientSecret) {
         this.clientSecret = clientSecret;
     }
 
-    @StrutsParameter
     public void setJwksUri(String jwksUri) {
         this.jwksUri = jwksUri;
     }
 
-    @StrutsParameter
     public void setJwksJson(String jwksJson) {
         this.jwksJson = jwksJson;
     }
 
-    @StrutsParameter
     public void setRedirectUris(String redirectUris) {
         this.redirectUris = redirectUris;
     }
 
-    @StrutsParameter
     public void setAllowedScopes(String allowedScopes) {
         this.allowedScopes = allowedScopes;
     }
 
-    @StrutsParameter
     public void setEnabled(Boolean enabled) {
         this.enabled = enabled;
     }
 
-    @StrutsParameter
     public void setActionMode(String actionMode) {
         this.actionMode = actionMode;
     }
 
-    @Override
+    @RequestMapping(path = "/admin/smart/saveClient", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "invalid", view = "/WEB-INF/jsp/integration/smart/adminClients.jsp")
     public String execute() throws IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.SMART_ADMIN, "w", null)) {

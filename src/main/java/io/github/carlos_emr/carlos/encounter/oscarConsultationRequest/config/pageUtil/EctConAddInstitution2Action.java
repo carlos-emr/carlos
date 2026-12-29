@@ -28,6 +28,12 @@
  */
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.phone.PhoneColumnForm;
 import java.io.IOException;
 import java.util.ResourceBundle;
@@ -42,18 +48,21 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
-public class EctConAddInstitution2Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+@PageController
+public class EctConAddInstitution2Action extends PageSupport {
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private InstitutionDao institutionDao = SpringUtils.getBean(InstitutionDao.class);
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
-    @Override
+    @RequestMapping(path = "/encounter/AddInstitution", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "phoneError", view = "/WEB-INF/jsp/common/phoneFormError.jsp")
+    @Outcome(view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/config/AddInstitution.jsp")
+    @Outcome(name = "edited", view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/config/EditInstitutions.jsp")
     public String execute()
             throws ServletException, IOException {
 
@@ -122,53 +131,66 @@ public class EctConAddInstitution2Action extends ActionSupport {
         institution.setAnnotation(this.getAnnotation());
     }
 
+    @FormField
     private String id;
 
+    @FormField
     private String name;
+    @FormField
     private String address;
+    @FormField
     private String city;
+    @FormField
     private String province;
+    @FormField
     private String country;
+    @FormField
     private String postal;
+    @FormField
     private String phone;
+    @FormField
     private String fax;
+    @FormField
     private String website;
+    @FormField
     private String email;
+    @FormField
     int whichType;
+    @FormField
     private String annotation;
 
+    @PageAttribute
     public String getName() {
         return name;
     }
 
-    @StrutsParameter
     public void setName(String name) {
         this.name = name;
     }
 
+    @PageAttribute
     public String getAddress() {
         return address;
     }
 
-    @StrutsParameter
     public void setAddress(String address) {
         this.address = address;
     }
 
+    @PageAttribute
     public String getCity() {
         return city;
     }
 
-    @StrutsParameter
     public void setCity(String city) {
         this.city = city;
     }
 
+    @PageAttribute
     public String getProvince() {
         return province;
     }
 
-    @StrutsParameter
     public void setProvince(String province) {
         this.province = province;
     }
@@ -177,52 +199,51 @@ public class EctConAddInstitution2Action extends ActionSupport {
         return country;
     }
 
-    @StrutsParameter
     public void setCountry(String country) {
         this.country = country;
     }
 
+    @PageAttribute
     public String getPostal() {
         return postal;
     }
 
-    @StrutsParameter
     public void setPostal(String postal) {
         this.postal = postal;
     }
 
+    @PageAttribute
     public String getPhone() {
         return phone;
     }
 
-    @StrutsParameter
     public void setPhone(String phone) {
         this.phone = phone;
     }
 
+    @PageAttribute
     public String getFax() {
         return fax;
     }
 
-    @StrutsParameter
     public void setFax(String fax) {
         this.fax = fax;
     }
 
+    @PageAttribute
     public String getWebsite() {
         return website;
     }
 
-    @StrutsParameter
     public void setWebsite(String website) {
         this.website = website;
     }
 
+    @PageAttribute
     public String getEmail() {
         return email;
     }
 
-    @StrutsParameter
     public void setEmail(String email) {
         this.email = email;
     }
@@ -231,25 +252,24 @@ public class EctConAddInstitution2Action extends ActionSupport {
         return whichType;
     }
 
-    @StrutsParameter
     public void setWhichType(int whichType) {
         this.whichType = whichType;
     }
 
+    @PageAttribute
     public String getId() {
         return id;
     }
 
-    @StrutsParameter
     public void setId(String id) {
         this.id = id;
     }
 
+    @PageAttribute
     public String getAnnotation() {
         return annotation;
     }
 
-    @StrutsParameter
     public void setAnnotation(String annotation) {
         this.annotation = annotation;
     }

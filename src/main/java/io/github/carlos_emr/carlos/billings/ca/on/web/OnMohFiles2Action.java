@@ -23,6 +23,10 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.OnMohFilesViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.service.OnMohFileTransferService;
 import io.github.carlos_emr.carlos.billings.ca.on.service.OnMohFileTransferService.ArchiveOutcome;
@@ -41,12 +45,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.config.ConfigurableBeanFactory;
-import org.springframework.context.annotation.Scope;
-import org.springframework.stereotype.Component;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Struts 7 Pattern-2 prototype action serving {@code billing/CA/ON/moveMOHFiles}.
@@ -56,12 +57,8 @@ import org.springframework.stereotype.Component;
  *
  * @since 2026-12-19
  */
-@Component(OnMohFiles2Action.SPRING_BEAN_NAME)
-@Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
-public class OnMohFiles2Action extends ActionSupport {
-
-    /** Spring prototype bean identifier for Struts dispatch. */
-    public static final String SPRING_BEAN_NAME = "onMohFiles2Action";
+@PageController
+public class OnMohFiles2Action extends PageSupport {
 
     /** Request attribute storing the immutable {@code OnMohFilesViewModel}. */
     public static final String VIEW_MODEL_ATTR = "mohFilesViewModel";
@@ -110,10 +107,11 @@ public class OnMohFiles2Action extends ActionSupport {
      * @throws IOException if writing an HTTP error or file stream fails
      * @throws SecurityException if the viewer lacks {@code _admin.billing} write privilege
      */
-    @Override
+    @RequestMapping(path = "/billing/CA/ON/moveMOHFiles", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/viewMOHFiles.jsp")
     public String execute() throws IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin.billing", "w", null)) {

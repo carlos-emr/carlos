@@ -1,14 +1,14 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 package io.github.carlos_emr.carlos.admin.lookUpLists;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.LookupListItem;
 import io.github.carlos_emr.carlos.managers.LookupListManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.List;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -35,7 +35,7 @@ class LookupListManager2ActionUnitTest extends CarlosUnitTestBase {
     private final LoggedInInfo actor = mock(LoggedInInfo.class);
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<ServletActionContext> servlet;
+    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> login;
     private LookupListManager2Action action;
 
@@ -45,9 +45,9 @@ class LookupListManager2ActionUnitTest extends CarlosUnitTestBase {
         response = new MockHttpServletResponse();
         registerMock(LookupListManager.class, lists);
         registerMock(SecurityInfoManager.class, security);
-        servlet = mockStatic(ServletActionContext.class);
-        servlet.when(ServletActionContext::getRequest).thenReturn(request);
-        servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        servlet = mockStatic(CurrentRequest.class);
+        servlet.when(CurrentRequest::getRequest).thenReturn(request);
+        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         login = mockStatic(LoggedInInfo.class);
         login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(actor);
         when(security.hasPrivilege(actor, "_admin", "w", null)).thenReturn(true);
@@ -64,7 +64,7 @@ class LookupListManager2ActionUnitTest extends CarlosUnitTestBase {
     @CsvSource({"order,GET", "order,HEAD", "add,GET", "add,HEAD", "remove,GET", "remove,HEAD"})
     void shouldRefuseReadMethod_beforeAnyLookupAccess(String method, String httpMethod) {
         populate(method, httpMethod);
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(lists);
@@ -80,7 +80,7 @@ class LookupListManager2ActionUnitTest extends CarlosUnitTestBase {
             case "remove" -> action.remove();
             default -> throw new AssertionError(method);
         };
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         verifyNoInteractions(lists);
     }
@@ -90,7 +90,7 @@ class LookupListManager2ActionUnitTest extends CarlosUnitTestBase {
     void shouldPreserveAuthorizedPostMutations_forEachLookupMutation(String method) {
         populate(method, "POST");
         when(lists.findLookupListItemsByLookupListId(actor, 9)).thenReturn(List.of());
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getStatus()).isEqualTo(200);
         switch (method) {
             case "order" -> verify(lists).updateLookupListItemDisplayOrder(actor, 23, 7);
@@ -112,7 +112,7 @@ class LookupListManager2ActionUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldKeepTheManagementReadAvailable_onGet() {
         populate("manage", "GET");
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getStatus()).isEqualTo(200);
         verify(lists).findAllActiveLookupLists(actor);
         verifyNoMoreInteractions(lists);
@@ -124,7 +124,7 @@ class LookupListManager2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("listName", "practitionerNoType");
         var expected = new io.github.carlos_emr.carlos.commn.model.LookupList();
         when(lists.findLookupListByName(actor, "practitionerNoType")).thenReturn(expected);
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("lookupListSingle")).isSameAs(expected);
         verify(lists).findLookupListByName(actor, "practitionerNoType");
         verifyNoMoreInteractions(lists);

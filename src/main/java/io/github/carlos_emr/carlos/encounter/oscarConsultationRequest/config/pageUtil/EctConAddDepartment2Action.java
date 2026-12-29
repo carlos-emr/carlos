@@ -35,24 +35,32 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.DepartmentDao;
 import io.github.carlos_emr.carlos.commn.model.Department;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
-public class EctConAddDepartment2Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+@PageController
+public class EctConAddDepartment2Action extends PageSupport {
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private DepartmentDao DepartmentDao = SpringUtils.getBean(DepartmentDao.class);
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
-    @Override
+    @RequestMapping(path = "/encounter/AddDepartment", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/config/AddDepartment.jsp")
+    @Outcome(name = "edited", view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/config/EditDepartments.jsp")
     public String execute()
             throws ServletException, IOException {
 
@@ -103,25 +111,38 @@ public class EctConAddDepartment2Action extends ActionSupport {
         Department.setAnnotation(this.getAnnotation());
     }
 
+    @FormField
     private String id;
+    @FormField
     private String name;
+    @FormField
     private String address;
+    @FormField
     private String city;
+    @FormField
     private String province;
+    @FormField
     private String country;
+    @FormField
     private String postal;
+    @FormField
     private String phone;
+    @FormField
     private String fax;
+    @FormField
     private String website;
+    @FormField
     private String email;
+    @FormField
     int whichType;
+    @FormField
     private String annotation;
 
+    @PageAttribute
     public String getName() {
         return name;
     }
 
-    @StrutsParameter
     public void setName(String name) {
         this.name = name;
     }
@@ -130,7 +151,6 @@ public class EctConAddDepartment2Action extends ActionSupport {
         return address;
     }
 
-    @StrutsParameter
     public void setAddress(String address) {
         this.address = address;
     }
@@ -139,7 +159,6 @@ public class EctConAddDepartment2Action extends ActionSupport {
         return city;
     }
 
-    @StrutsParameter
     public void setCity(String city) {
         this.city = city;
     }
@@ -148,7 +167,6 @@ public class EctConAddDepartment2Action extends ActionSupport {
         return province;
     }
 
-    @StrutsParameter
     public void setProvince(String province) {
         this.province = province;
     }
@@ -157,7 +175,6 @@ public class EctConAddDepartment2Action extends ActionSupport {
         return country;
     }
 
-    @StrutsParameter
     public void setCountry(String country) {
         this.country = country;
     }
@@ -166,7 +183,6 @@ public class EctConAddDepartment2Action extends ActionSupport {
         return postal;
     }
 
-    @StrutsParameter
     public void setPostal(String postal) {
         this.postal = postal;
     }
@@ -175,7 +191,6 @@ public class EctConAddDepartment2Action extends ActionSupport {
         return phone;
     }
 
-    @StrutsParameter
     public void setPhone(String phone) {
         this.phone = phone;
     }
@@ -184,7 +199,6 @@ public class EctConAddDepartment2Action extends ActionSupport {
         return fax;
     }
 
-    @StrutsParameter
     public void setFax(String fax) {
         this.fax = fax;
     }
@@ -193,7 +207,6 @@ public class EctConAddDepartment2Action extends ActionSupport {
         return website;
     }
 
-    @StrutsParameter
     public void setWebsite(String website) {
         this.website = website;
     }
@@ -202,7 +215,6 @@ public class EctConAddDepartment2Action extends ActionSupport {
         return email;
     }
 
-    @StrutsParameter
     public void setEmail(String email) {
         this.email = email;
     }
@@ -211,25 +223,24 @@ public class EctConAddDepartment2Action extends ActionSupport {
         return whichType;
     }
 
-    @StrutsParameter
     public void setWhichType(int whichType) {
         this.whichType = whichType;
     }
 
+    @PageAttribute
     public String getId() {
         return id;
     }
 
-    @StrutsParameter
     public void setId(String id) {
         this.id = id;
     }
 
+    @PageAttribute
     public String getAnnotation() {
         return annotation;
     }
 
-    @StrutsParameter
     public void setAnnotation(String annotation) {
         this.annotation = annotation;
     }

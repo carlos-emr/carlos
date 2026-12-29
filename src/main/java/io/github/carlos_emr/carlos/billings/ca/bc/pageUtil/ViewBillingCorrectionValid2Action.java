@@ -17,11 +17,15 @@ import java.util.regex.Pattern;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * View gate for {@code billing/CA/BC/billingCorrectionValid.jsp}. Enforces
@@ -36,7 +40,8 @@ import org.apache.struts2.ServletActionContext;
  *
  * @since 2026-04-13
  */
-public final class ViewBillingCorrectionValid2Action extends ActionSupport {
+@PageController
+public final class ViewBillingCorrectionValid2Action extends PageSupport {
 
     /** Form field and request attribute carrying the invoice's state from the entry page. */
     public static final String ROW_STATE_ATTRIBUTE = "correctionRowState";
@@ -70,11 +75,13 @@ public final class ViewBillingCorrectionValid2Action extends ActionSupport {
      * @throws Exception if the underlying Struts framework signals an error
      * @since 2026-04-13
      */
-    @Override
+    @RequestMapping(path = "/billing/CA/BC/ViewBillingCorrectionValid",
+            method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/billingCorrectionValid.jsp")
     public String execute() throws Exception {
-        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletRequest request = CurrentRequest.getRequest();
         if (!"POST".equals(request.getMethod())) {
-            HttpServletResponse response = ServletActionContext.getResponse();
+            HttpServletResponse response = CurrentRequest.getResponse();
             response.setHeader("Allow", "POST");
             response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;

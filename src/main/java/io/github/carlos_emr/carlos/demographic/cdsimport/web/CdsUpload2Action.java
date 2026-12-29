@@ -21,6 +21,11 @@
  */
 package io.github.carlos_emr.carlos.demographic.cdsimport.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsUploadService;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsUploadException;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -29,22 +34,21 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.Map;
 import java.util.Set;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
-import org.springframework.beans.factory.config.ConfigurableBeanFactory;
-import org.springframework.context.annotation.Scope;
-import org.springframework.stereotype.Component;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /** CSRF-protected POST ingress; raw chunks bypass the multipart replay buffer, not security filters. */
-@Component("cdsUpload2Action")
-@Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
-public class CdsUpload2Action extends ActionSupport {
+@PageController
+public class CdsUpload2Action extends PageSupport {
     private final transient SecurityInfoManager securityInfoManager;
     private final transient CdsWebService web;
     private final transient CdsUploadService uploads;
+    @FormField
     private String operation, uploadId, fileName, sha256;
+    @FormField
     private long expectedBytes, offset;
+    @FormField
     private int bytes;
 
     public CdsUpload2Action(
@@ -54,10 +58,11 @@ public class CdsUpload2Action extends ActionSupport {
         this.uploads = uploads;
     }
 
-    @Override
+    @RequestMapping(path = "/form/cdsUpload", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "input", status = 400)
     public String execute() throws Exception {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -128,37 +133,30 @@ public class CdsUpload2Action extends ActionSupport {
                         "application/octet-stream", type.split(";", 2)[0]);
     }
 
-    @StrutsParameter
     public void setOperation(String value) {
         operation = value;
     }
 
-    @StrutsParameter
     public void setUploadId(String value) {
         uploadId = value;
     }
 
-    @StrutsParameter
     public void setFileName(String value) {
         fileName = value;
     }
 
-    @StrutsParameter
     public void setExpectedBytes(long value) {
         expectedBytes = value;
     }
 
-    @StrutsParameter
     public void setOffset(long value) {
         offset = value;
     }
 
-    @StrutsParameter
     public void setBytes(int value) {
         bytes = value;
     }
 
-    @StrutsParameter
     public void setSha256(String value) {
         sha256 = value;
     }

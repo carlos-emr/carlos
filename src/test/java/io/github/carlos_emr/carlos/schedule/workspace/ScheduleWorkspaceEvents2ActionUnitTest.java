@@ -17,14 +17,14 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.SystemMessage;
 import io.github.carlos_emr.carlos.managers.ClinicMessageManager;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -59,7 +59,7 @@ class ScheduleWorkspaceEvents2ActionUnitTest {
     private ScheduleWorkspaceRequest validated;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<ServletActionContext> context;
+    private MockedStatic<CurrentRequest> context;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -89,9 +89,9 @@ class ScheduleWorkspaceEvents2ActionUnitTest {
             context.close();
         }
         request = next;
-        context = mockStatic(ServletActionContext.class);
-        context.when(ServletActionContext::getRequest).thenReturn(request);
-        context.when(ServletActionContext::getResponse).thenReturn(response);
+        context = mockStatic(CurrentRequest.class);
+        context.when(CurrentRequest::getRequest).thenReturn(request);
+        context.when(CurrentRequest::getResponse).thenReturn(response);
     }
 
     private static ScheduleRangeDto range() {
@@ -125,7 +125,7 @@ class ScheduleWorkspaceEvents2ActionUnitTest {
     void shouldStop_whenValidatorRefuses() throws Exception {
         when(validator.validateRange(any(), any())).thenReturn(Optional.empty());
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
         verifyNoInteractions(rangeComposer);
         assertThat(response.getContentAsByteArray()).isEmpty();
@@ -144,7 +144,7 @@ class ScheduleWorkspaceEvents2ActionUnitTest {
     @Test
     @DisplayName("a GET writes the range as JSON, never cached or sniffed")
     void shouldWriteRangeJson_forGet() throws Exception {
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
         Map<String, Object> body = ScheduleWorkspaceFixtures.json(response);
         assertThat(body).containsEntry("mode", "day").containsEntry("slotMinutes", 15)
@@ -205,7 +205,7 @@ class ScheduleWorkspaceEvents2ActionUnitTest {
     void shouldWriteNoBody_forHead() throws Exception {
         use(ScheduleWorkspaceFixtures.request("HEAD", info));
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getContentAsByteArray()).isEmpty();
         assertThat(response.getContentType()).isEqualTo("application/json;charset=UTF-8");

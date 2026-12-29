@@ -22,6 +22,10 @@
  */
 package io.github.carlos_emr.carlos.integration.dhdr.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.integration.dhdr.assembler.DhdrHistoryViewModelAssembler;
 import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrAvailability;
 import io.github.carlos_emr.carlos.integration.dhdr.service.DhdrAvailabilityResolver;
@@ -37,11 +41,12 @@ import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 
 import java.io.IOException;
 import java.util.Optional;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * {@code GET dhdr/history}: the DHDR page for one patient (plan sections 5.2 and 11.3). The page
@@ -55,7 +60,8 @@ import java.util.Optional;
  *
  * @since 2026-12-08
  */
-public class ViewDhdrHistory2Action extends ActionSupport {
+@PageController
+public class ViewDhdrHistory2Action extends PageSupport {
 
     private static final long serialVersionUID = 1L;
 
@@ -84,10 +90,11 @@ public class ViewDhdrHistory2Action extends ActionSupport {
         this.framePolicyResolver = framePolicyResolver;
     }
 
-    @Override
+    @RequestMapping(path = "/dhdr/history", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/dhdr/history.jsp")
     public String execute() throws IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         RxRequestedPatientAccess.require(securityInfoManager, loggedInInfo, request, "_rx", "r");
         if (!"GET".equals(request.getMethod())) {

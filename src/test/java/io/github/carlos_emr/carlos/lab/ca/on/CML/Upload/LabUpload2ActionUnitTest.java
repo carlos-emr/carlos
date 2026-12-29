@@ -22,6 +22,9 @@
 package io.github.carlos_emr.carlos.lab.ca.on.CML.Upload;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
 import io.github.carlos_emr.carlos.lab.FileUploadCheck;
 import io.github.carlos_emr.carlos.lab.ca.on.CML.ABCDParser;
@@ -39,8 +42,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -105,7 +106,7 @@ class LabUpload2ActionUnitTest extends CarlosUnitTestBase {
             configuration.when(CarlosProperties::getInstance).thenReturn(properties);
             when(properties.getProperty("CML_UPLOAD_KEY")).thenReturn("fixture-key");
 
-            assertThat(execute(null)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(execute(null)).isEqualTo(PageSupport.SUCCESS);
 
             assertThat(request.getAttribute("outcome")).isEqualTo("accessDenied");
         }
@@ -123,7 +124,7 @@ class LabUpload2ActionUnitTest extends CarlosUnitTestBase {
             configuration.when(CarlosProperties::getInstance).thenReturn(properties);
             when(properties.getProperty("CML_UPLOAD_KEY")).thenReturn(blankKey);
 
-            assertThat(execute(uploaded)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(execute(uploaded)).isEqualTo(PageSupport.SUCCESS);
 
             assertThat(request.getAttribute("outcome")).isEqualTo("accessDenied");
             paths.verifyNoInteractions();
@@ -144,7 +145,7 @@ class LabUpload2ActionUnitTest extends CarlosUnitTestBase {
             configuration.when(CarlosProperties::getInstance).thenReturn(properties);
             when(properties.getProperty("CML_UPLOAD_KEY")).thenReturn("fixture-key");
 
-            assertThat(execute(uploaded)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(execute(uploaded)).isEqualTo(PageSupport.SUCCESS);
 
             assertThat(request.getAttribute("outcome")).isEqualTo("accessDenied");
             paths.verifyNoInteractions();
@@ -167,7 +168,7 @@ class LabUpload2ActionUnitTest extends CarlosUnitTestBase {
             paths.when(() -> PathValidationUtils.validateUpload(uploaded.toFile()))
                     .thenThrow(new SecurityException("outside the upload area"));
 
-            assertThat(execute(uploaded)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(execute(uploaded)).isEqualTo(PageSupport.SUCCESS);
 
             assertThat(request.getAttribute("outcome")).isEqualTo("accessDenied");
             checksums.verifyNoInteractions();
@@ -215,7 +216,7 @@ class LabUpload2ActionUnitTest extends CarlosUnitTestBase {
                         return 1;
                     });
 
-            assertThat(execute(uploaded, "original.hl7")).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(execute(uploaded, "original.hl7")).isEqualTo(PageSupport.SUCCESS);
 
             assertThat(request.getAttribute("outcome")).isEqualTo("uploaded");
             assertThat(parsers.constructed()).hasSize(1);
@@ -253,7 +254,7 @@ class LabUpload2ActionUnitTest extends CarlosUnitTestBase {
             checksums.when(() -> FileUploadCheck.isFileRecorded(any(InputStream.class))).thenReturn(false);
             checksums.when(() -> FileUploadCheck.recordFile(anyString(), any(InputStream.class), eq("999998"))).thenReturn(1);
 
-            assertThat(execute(uploaded)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(execute(uploaded)).isEqualTo(PageSupport.SUCCESS);
 
             assertThat(read).hasValue("FAKEH\u00c9BERT 80 \u00b5mol/L");
             assertThat(request.getAttribute("outcome")).isEqualTo("uploaded");
@@ -276,7 +277,7 @@ class LabUpload2ActionUnitTest extends CarlosUnitTestBase {
                         return "MSH|duplicate CML content".equals(new String(stream.readAllBytes(), StandardCharsets.UTF_8));
                     });
 
-            assertThat(execute(uploaded)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(execute(uploaded)).isEqualTo(PageSupport.SUCCESS);
 
             // Before the fix a duplicate left the outcome empty, so the XML client saw <outcome/>.
             assertThat(request.getAttribute("outcome")).isEqualTo("uploadedPreviously");
@@ -302,7 +303,7 @@ class LabUpload2ActionUnitTest extends CarlosUnitTestBase {
             checksums.when(() -> FileUploadCheck.isFileRecorded(any(InputStream.class)))
                     .thenThrow(new IllegalStateException("database unavailable"));
 
-            assertThat(execute(uploaded)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(execute(uploaded)).isEqualTo(PageSupport.SUCCESS);
 
             // Nothing is known about the content, so the client is told to retry, not "exception".
             assertThat(request.getAttribute("outcome")).isEqualTo("databaseNotStarted");
@@ -327,7 +328,7 @@ class LabUpload2ActionUnitTest extends CarlosUnitTestBase {
             checksums.when(() -> FileUploadCheck.isFileRecorded(any(InputStream.class))).thenReturn(false);
             checksums.when(() -> FileUploadCheck.recordFile(anyString(), any(InputStream.class), eq("999998"))).thenReturn(1);
 
-            assertThat(execute(uploaded)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(execute(uploaded)).isEqualTo(PageSupport.SUCCESS);
 
             // The parse runs in the transaction holding the checksum, so its failure takes the
             // checksum with it and a corrected retry is not refused.
@@ -358,7 +359,7 @@ class LabUpload2ActionUnitTest extends CarlosUnitTestBase {
                         return 1;
                     });
 
-            assertThat(execute(uploaded)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(execute(uploaded)).isEqualTo(PageSupport.SUCCESS);
 
             // The checksum was written in the transaction that rolled back, so it went with the
             // partial lab rows and a retry stores the lab; no separate cleanup can fail.
@@ -384,7 +385,7 @@ class LabUpload2ActionUnitTest extends CarlosUnitTestBase {
             stubAuthorizedUpload(paths, configuration, uploaded, documentDir);
             checksums.when(() -> FileUploadCheck.isFileRecorded(any(InputStream.class))).thenReturn(false);
 
-            assertThat(execute(uploaded)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(execute(uploaded)).isEqualTo(PageSupport.SUCCESS);
 
             assertThat(request.getAttribute("outcome")).isEqualTo("exception");
             checksums.verify(() -> FileUploadCheck.recordFile(anyString(), any(InputStream.class), anyString()), never());
@@ -408,7 +409,7 @@ class LabUpload2ActionUnitTest extends CarlosUnitTestBase {
             checksums.when(() -> FileUploadCheck.isFileRecorded(any(InputStream.class))).thenReturn(false);
             checksums.when(() -> FileUploadCheck.recordFile(anyString(), any(InputStream.class), eq("999998"))).thenReturn(1);
 
-            assertThat(execute(uploaded)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(execute(uploaded)).isEqualTo(PageSupport.SUCCESS);
 
             // Checksum and lab rows share the commit, so they stand or fall together and a retry
             // sees a consistent answer either way; there is nothing to clean up afterwards.
@@ -442,12 +443,12 @@ class LabUpload2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     private String execute(Path uploaded, String originalName) {
-        try (MockedStatic<ServletActionContext> context = mockStatic(ServletActionContext.class)) {
-            context.when(ServletActionContext::getRequest).thenReturn(request);
-            context.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> context = mockStatic(CurrentRequest.class)) {
+            context.when(CurrentRequest::getRequest).thenReturn(request);
+            context.when(CurrentRequest::getResponse).thenReturn(response);
             LabUpload2Action action = new LabUpload2Action();
             if (uploaded != null && originalName != null) {
-                var multipart = mock(org.apache.struts2.dispatcher.multipart.UploadedFile.class);
+                var multipart = mock(UploadedFile.class);
                 when(multipart.getContent()).thenReturn(uploaded.toFile());
                 when(multipart.getOriginalName()).thenReturn(originalName);
                 action.withUploadedFiles(List.of(multipart));

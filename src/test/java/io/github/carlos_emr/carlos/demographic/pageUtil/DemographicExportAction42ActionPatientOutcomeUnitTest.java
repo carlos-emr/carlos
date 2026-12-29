@@ -41,7 +41,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
 
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -49,6 +48,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.MockedStatic;
 
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.OscarLog;
 import io.github.carlos_emr.carlos.log.LogAction;
 
@@ -73,7 +73,7 @@ class DemographicExportAction42ActionPatientOutcomeUnitTest extends DemographicE
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         verify(response).setHeader("X-Export-Status", "success");
         Map<String, byte[]> archive = streamedArchive();
         // A chart without an MRP has no provider folder: its file is at the top of the archive.
@@ -95,7 +95,7 @@ class DemographicExportAction42ActionPatientOutcomeUnitTest extends DemographicE
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         Map<String, byte[]> archive = streamedArchive();
         // The loop used to stop at the failure: 103 was dropped with 102 and the archive called a success.
         assertThat(archive).containsKeys(patientXml(101, "FAKE-Ann"), patientXml(103, "FAKE-Cyd"));
@@ -166,7 +166,7 @@ class DemographicExportAction42ActionPatientOutcomeUnitTest extends DemographicE
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         Map<String, byte[]> archive = streamedArchive();
         assertThat(archive).containsKeys(patientXml(101, "FAKE-Ann"), patientXml(103, "FAKE-Cyd"));
         assertThat(archive.keySet()).noneMatch(name -> name.contains("_102_"));
@@ -208,7 +208,7 @@ class DemographicExportAction42ActionPatientOutcomeUnitTest extends DemographicE
         document(102, "21", "lost.pdf", "%PDF-lost".getBytes(StandardCharsets.ISO_8859_1));
         Files.delete(documentDir.resolve("lost.pdf"));
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
         verify(response).setHeader("X-Export-Status", "incomplete");
         verify(response).setHeader("X-Export-Incomplete-Count", "1");
@@ -228,7 +228,7 @@ class DemographicExportAction42ActionPatientOutcomeUnitTest extends DemographicE
         chart(103, "FAKE-Cyd");
         refusedByDirective.add("102");
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
         Map<String, byte[]> archive = streamedArchive();
         assertThat(archive).containsKeys(patientXml(101, "FAKE-Ann"), patientXml(103, "FAKE-Cyd"));
@@ -267,7 +267,7 @@ class DemographicExportAction42ActionPatientOutcomeUnitTest extends DemographicE
         chart(101, "FAKE-Ann");
         chart(102, "FAKE-Bea").setPatientStatus("Contact-only");
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
         Map<String, byte[]> archive = streamedArchive();
         assertThat(archive).containsKey(patientXml(101, "FAKE-Ann"));
@@ -279,7 +279,7 @@ class DemographicExportAction42ActionPatientOutcomeUnitTest extends DemographicE
     }
 
     @Test
-    @DisplayName("should audit a download that breaks off as a failure and still end Struts processing")
+    @DisplayName("should audit a download that breaks off as a failure and still end the request")
     void shouldAuditAStreamFailure_whenTheDownloadBreaksOff() throws Exception {
         chart(101, "FAKE-Ann");
         failStreamAfterBytes = 64;
@@ -287,7 +287,7 @@ class DemographicExportAction42ActionPatientOutcomeUnitTest extends DemographicE
         String result = action.execute();
 
         // Part of the archive is on the wire: no page may follow it.
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         // It used to be audited as outcome=success, as if the operator had the archive.
         assertThat(auditData()).contains("outcome=stream_failed").doesNotContain("outcome=success");
         assertThat(exportDirectoriesLeft()).isEmpty();

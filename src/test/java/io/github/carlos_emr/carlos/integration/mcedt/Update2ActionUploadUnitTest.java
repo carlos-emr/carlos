@@ -6,6 +6,7 @@ package io.github.carlos_emr.carlos.integration.mcedt;
 
 import static io.github.carlos_emr.carlos.integration.mcedt.McedtConstants.SESSION_KEY_UPLOAD_DETAILS;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.InstanceOfAssertFactories.LIST;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -34,9 +35,11 @@ import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.action.UploadedFilesAware;
-import org.apache.struts2.dispatcher.multipart.UploadedFile;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.app.mvc.upload.UploadReceiver;
+import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -48,26 +51,26 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 
 /**
- * MCEDT Update Upload replaces an outbox resource's content with a file the user chooses. Struts 7's
- * {@code actionFileUpload} interceptor hands uploads only to {@link UploadedFilesAware} actions, so the
- * old parameter-bound {@code content} file was always {@code null} and every update failed (#2212).
+ * MCEDT Update Upload replaces an outbox resource's content with a file the user chooses. A page gets the
+ * files of its form only through {@link UploadReceiver}: the old parameter-bound {@code content} file was
+ * always {@code null} and every update failed (#2212).
  */
 @Tag("unit")
 @Tag("mcedt")
 @DisplayName("MCEDT Update Upload file binding")
-class Update2ActionUploadUnitTest {
+class Update2ActionUploadUnitTest extends CarlosUnitTestBase {
 
     private MockHttpServletRequest request;
-    private MockedStatic<ServletActionContext> servlet;
+    private MockedStatic<CurrentRequest> servlet;
     private File upload;
 
     @BeforeEach
     void setUp() throws Exception {
         request = new MockHttpServletRequest();
         request.setMethod("POST");
-        servlet = mockStatic(ServletActionContext.class);
-        servlet.when(ServletActionContext::getRequest).thenReturn(request);
-        servlet.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+        servlet = mockStatic(CurrentRequest.class);
+        servlet.when(CurrentRequest::getRequest).thenReturn(request);
+        servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
         upload = File.createTempFile("mcedt-update", ".txt");
         Files.writeString(upload.toPath(), "SYNTHETIC REPLACEMENT CONTENT", StandardCharsets.UTF_8);
     }
@@ -83,13 +86,55 @@ class Update2ActionUploadUnitTest {
     }
 
     @Test
-    @DisplayName("should receive uploads through UploadedFilesAware")
-    void shouldImplementUploadedFilesAware_forFrameworkUploads() {
-        assertThat(UploadedFilesAware.class).isAssignableFrom(Update2Action.class);
+    @DisplayName("should queue the file of the posted form")
+    void shouldQueueTheFile_ofThePostedForm() throws Exception {
+        try (PageServletFixture pages = new PageServletFixture(Update2Action.class)) {
+            MockHttpServletRequest form = postedForm(pages, "SYNTHETIC POSTED CONTENT");
+
+            assertThat(pages.send(form).getForwardedUrl()).isEqualTo("/WEB-INF/jsp/mcedt/update.jsp");
+
+            assertThat(form.getAttribute("actionErrors")).asInstanceOf(LIST).isEmpty();
+            assertThat(ActionUtils.getUpdateList(form)).singleElement().satisfies(queued -> {
+                assertThat(queued.getResourceID()).isEqualTo(BigInteger.valueOf(42));
+                assertThat(queued.getContent()).asString(StandardCharsets.UTF_8).isEqualTo("SYNTHETIC POSTED CONTENT");
+            });
+        }
     }
 
     @Test
-    @DisplayName("should keep the form's content file from the upload interceptor")
+    @DisplayName("should say on the update page why a file was refused, and queue nothing")
+    void shouldGiveTheReasonOnTheUpdatePage_whenTheFileIsRefused() throws Exception {
+        try (PageServletFixture pages = new PageServletFixture(Update2Action.class)) {
+            MockHttpServletRequest form = postedForm(pages, "");
+
+            MockHttpServletResponse answer = pages.send(form);
+
+            assertThat(answer.getStatus()).isEqualTo(200);
+            assertThat(answer.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/mcedt/update.jsp");
+            assertThat(form.getAttribute("actionErrors")).asInstanceOf(LIST).singleElement().asString()
+                    .contains("FAKE-claims.txt");
+            assertThat(ActionUtils.getUpdateList(form)).isEmpty();
+        }
+    }
+
+    /** What the browser sends for the form of updateUpload.jsp, for a resource that is on the list. */
+    private MockHttpServletRequest postedForm(PageServletFixture pages, String content) {
+        // The page servlet has its own current request.
+        servlet.close();
+        servlet = null;
+        grantEndpointPrivileges(authorizeEndpoint("r", McedtSecurity.PRIVILEGE), "w", McedtSecurity.PRIVILEGE);
+        MockHttpServletRequest form = pages.signedIn("POST", "/mcedt/update");
+        form.setContentType("multipart/form-data; boundary=FAKE");
+        form.setContent(String.join("\r\n", "--FAKE", "Content-Disposition: form-data; name=\"method\"", "",
+                "addUpdateRequest", "--FAKE", "Content-Disposition: form-data; name=\"resourceId\"", "", "42", "--FAKE",
+                "Content-Disposition: form-data; name=\"content\"; filename=\"FAKE-claims.txt\"",
+                "Content-Type: text/plain", "", content, "--FAKE--", "").getBytes(StandardCharsets.UTF_8));
+        form.getSession().setAttribute(SESSION_KEY_UPLOAD_DETAILS, listedResources(42));
+        return form;
+    }
+
+    @Test
+    @DisplayName("should keep the form's content file from the files of the form")
     void shouldBindContent_fromUploadedFiles() throws Exception {
         Update2Action action = new Update2Action();
 

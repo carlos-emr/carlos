@@ -1,6 +1,10 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
@@ -8,9 +12,9 @@ import java.io.IOException;
 import java.util.Arrays;
 import java.util.List;
 import java.util.NoSuchElementException;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.managers.RxFavoriteGroupService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
@@ -18,7 +22,8 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /** Patient-scoped entry point for the authenticated provider's favourite presentation groups. */
-public class RxFavoriteGroups2Action extends ActionSupport {
+@PageController
+public class RxFavoriteGroups2Action extends PageSupport {
     private final SecurityInfoManager security;
     private final RxFavoriteGroupService manager;
     private final org.springframework.transaction.PlatformTransactionManager transactions;
@@ -35,10 +40,23 @@ public class RxFavoriteGroups2Action extends ActionSupport {
         this.transactions = transactions;
     }
 
-    @Override
+    @RequestMapping(path = "/carlosrx/favoriteGroups", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/carlosrx/FavoriteGroups.jsp")
+    @Outcome(name = "submissionRefused", view = "/WEB-INF/jsp/common/formSubmissionRefused.jsp")
+    public String favoriteGroups() throws IOException {
+        return execute();
+    }
+
+    @RequestMapping(path = "/rx/favoriteGroups", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/rx/FavoriteGroups.jsp")
+    @Outcome(name = "submissionRefused", view = "/WEB-INF/jsp/common/formSubmissionRefused.jsp")
+    public String rxFavoriteGroups() throws IOException {
+        return execute();
+    }
+
     public String execute() throws IOException {
-        var request = ServletActionContext.getRequest();
-        var response = ServletActionContext.getResponse();
+        var request = CurrentRequest.getRequest();
+        var response = CurrentRequest.getResponse();
         String command = request.getParameter("command");
         boolean mutation = command != null;
         if (mutation && !"POST".equals(request.getMethod())) {

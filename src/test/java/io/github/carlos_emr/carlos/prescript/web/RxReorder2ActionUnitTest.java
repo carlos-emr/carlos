@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.prescript.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
@@ -31,8 +33,6 @@ import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanResolver;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -75,7 +75,7 @@ class RxReorder2ActionUnitTest extends CarlosUnitTestBase {
 
     private static final int DEMOGRAPHIC_NO = 1001;
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mocks;
 
@@ -113,9 +113,9 @@ class RxReorder2ActionUnitTest extends CarlosUnitTestBase {
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mockLoggedInInfo);
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
         first = drug(77, 1);
         second = drug(78, 2);
@@ -146,7 +146,7 @@ class RxReorder2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = new RxReorder2Action().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(mockDrugDao, mockCaseManagementManager, mockSecurityInfoManager);
@@ -169,7 +169,7 @@ class RxReorder2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = new RxReorder2Action().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(mockDrugDao, mockCaseManagementManager);
         verify(mockSecurityInfoManager, never()).isAllowedAccessToPatientRecord(any(), any());
@@ -192,7 +192,7 @@ class RxReorder2ActionUnitTest extends CarlosUnitTestBase {
     void shouldSwapPositions_whenBothDrugsBelongToPatient() throws Exception {
         String result = new RxReorder2Action().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentAsString().trim()).isEqualTo("ok");
         assertThat(first.getPosition()).isEqualTo(2);
@@ -213,7 +213,7 @@ class RxReorder2ActionUnitTest extends CarlosUnitTestBase {
         draft.getStashList().add(renewal);
         RxSessionBeanResolver.register(request.getSession(), draft);
 
-        assertThat(new RxReorder2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new RxReorder2Action().execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(status);
         assertThat(draft.getStashItem(0)).isSameAs(renewal);
@@ -234,7 +234,7 @@ class RxReorder2ActionUnitTest extends CarlosUnitTestBase {
     @ValueSource(booleans = {true, false})
     void shouldRejectSwaps_acrossMergedChartBoundaries(boolean firstIsLinked) throws Exception {
         (firstIsLinked ? first : second).setDemographicId(DEMOGRAPHIC_NO + 1);
-        assertThat(new RxReorder2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new RxReorder2Action().execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(first.getPosition()).isEqualTo(1);
         assertThat(second.getPosition()).isEqualTo(2);
@@ -245,7 +245,7 @@ class RxReorder2ActionUnitTest extends CarlosUnitTestBase {
     void shouldRejectTwoRows_fromTheSameLinkedChart() throws Exception {
         first.setDemographicId(DEMOGRAPHIC_NO + 1);
         second.setDemographicId(DEMOGRAPHIC_NO + 1);
-        assertThat(new RxReorder2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new RxReorder2Action().execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
         verifyNoInteractions(mockDrugDao);
     }
@@ -255,7 +255,7 @@ class RxReorder2ActionUnitTest extends CarlosUnitTestBase {
     void shouldRejectSwaps_whenPositionsAreMissingOrEqual(Integer from, Integer to) throws Exception {
         first.setPosition(from);
         second.setPosition(to);
-        assertThat(new RxReorder2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new RxReorder2Action().execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
         verifyNoInteractions(mockDrugDao);
     }
@@ -268,7 +268,7 @@ class RxReorder2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = new RxReorder2Action().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(first.getPosition()).isEqualTo(1);
         assertThat(second.getPosition()).isEqualTo(2);
         verify(mockDrugDao, never()).merge(any(Drug.class));

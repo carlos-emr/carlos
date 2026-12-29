@@ -40,6 +40,11 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -51,9 +56,9 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctValidatio
 import io.github.carlos_emr.carlos.messenger.util.MsgStringQuote;
 
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Struts2 action for adding a new measuring instruction to an existing measurement type.
@@ -62,19 +67,24 @@ import org.apache.struts2.interceptor.parameter.StrutsParameter;
  *
  * @since 2004-02-23
  */
-public class EctAddMeasuringInstruction2Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
+@PageController
+public class EctAddMeasuringInstruction2Action extends PageSupport {
+    HttpServletRequest request = CurrentRequest.getRequest();
 
 
     private MeasurementTypeDao dao = SpringUtils.getBean(MeasurementTypeDao.class);
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
+    @RequestMapping(path = "/encounter/oscarMeasurements/AddMeasuringInstruction",
+            method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/encounter/oscarMeasurements/AddMeasuringInstruction.jsp")
+    @Outcome(name = "failure", view = "/WEB-INF/jsp/encounter/oscarMeasurements/AddMeasuringInstruction.jsp")
     public String execute()
             throws ServletException, IOException {
         // Writes only from the form's POST: a link, image tag or prefetch must never change the
         // measurement configuration (issue #3335).
         if (!"POST".equals(request.getMethod())) {
-            HttpServletResponse response = ServletActionContext.getResponse();
+            HttpServletResponse response = CurrentRequest.getResponse();
             response.setHeader("Allow", "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
@@ -163,15 +173,17 @@ public class EctAddMeasuringInstruction2Action extends ActionSupport {
 
     }
 
+    @FormField
     String typeDisplayName;
+    @FormField
     String measuringInstrc;
+    @FormField
     String validation;
 
     public String getTypeDisplayName() {
         return this.typeDisplayName;
     }
 
-    @StrutsParameter
     public void setTypeDisplayName(String typeDisplayName) {
         this.typeDisplayName = typeDisplayName;
     }
@@ -180,7 +192,6 @@ public class EctAddMeasuringInstruction2Action extends ActionSupport {
         return this.measuringInstrc;
     }
 
-    @StrutsParameter
     public void setMeasuringInstrc(String measuringInstrc) {
         this.measuringInstrc = measuringInstrc;
     }
@@ -189,7 +200,6 @@ public class EctAddMeasuringInstruction2Action extends ActionSupport {
         return this.validation;
     }
 
-    @StrutsParameter
     public void setValidation(String validation) {
         this.validation = validation;
     }

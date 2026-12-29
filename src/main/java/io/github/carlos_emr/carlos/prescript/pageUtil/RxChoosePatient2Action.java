@@ -30,6 +30,11 @@
 
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
 
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
@@ -40,9 +45,8 @@ import io.github.carlos_emr.carlos.prescript.util.RxProfileViews;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.context.support.WebApplicationContextUtils;
 
@@ -53,9 +57,10 @@ import java.io.IOException;
 import java.util.HashMap;
 import java.util.List;
 
-public final class RxChoosePatient2Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+@PageController
+public final class RxChoosePatient2Action extends PageSupport {
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
 
     private static UserPropertyDAO userPropertyDAO = SpringUtils.getBean(UserPropertyDAO.class);
@@ -67,6 +72,18 @@ public final class RxChoosePatient2Action extends ActionSupport {
 
     public void p(String s, String s2) {
         MiscUtils.getLogger().debug(s + "=" + s2);
+    }
+
+    @RequestMapping(path = "/carlosrx/prescribe", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/carlosrx/SearchDrug.jsp")
+    public String prescribe() throws IOException, ServletException {
+        return execute();
+    }
+
+    @RequestMapping(path = "/rx/choosePatient", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/rx/SearchDrug3.jsp")
+    public String choosePatient() throws IOException, ServletException {
+        return execute();
     }
 
     /**
@@ -154,6 +171,7 @@ public final class RxChoosePatient2Action extends ActionSupport {
 
     }
 
+    @FormField
     private String providerNo = null;
     private String demographicNo = null;
 
@@ -161,7 +179,6 @@ public final class RxChoosePatient2Action extends ActionSupport {
         return (this.providerNo);
     }
 
-    @StrutsParameter
     public void setProviderNo(String RHS) {
         this.providerNo = RHS;
     }

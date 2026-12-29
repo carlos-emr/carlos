@@ -229,50 +229,50 @@
                         <td>
                             <%
                                 String contextPath = request.getContextPath();
-                                String strutsAction = contextPath + "/messenger/DisplayDemographicMessages?demographic_no=" + SafeEncode.forUriComponent(demographic_no);
+                                String listAddress = contextPath + "/messenger/DisplayDemographicMessages?demographic_no=" + SafeEncode.forUriComponent(demographic_no);
                             %>
 
-                            <form action="<%=strutsAction%>" method="post">
+                            <form action="<%=listAddress%>" method="post">
 
                                 <table border="0" width="80%" cellspacing="1">
                                     <tr>
                                         <th bgcolor="#DDDDFF" width="75">&nbsp;</th>
                                         <th align="left" bgcolor="#DDDDFF">
                                             <% if (moreMessages.equals("true")) {%> <a
-                                                href="<carlos:encode value='<%= strutsAction %>' context="htmlAttribute"/>&amp;orderby=<%= "from".equals(orderby) ? "!from" : "from" %>&amp;moreMessages=true">
+                                                href="<carlos:encode value='<%= listAddress %>' context="htmlAttribute"/>&amp;orderby=<%= "from".equals(orderby) ? "!from" : "from" %>&amp;moreMessages=true">
                                             <fmt:message key="messenger.DisplayMessages.msgFrom"/>
                                         </a> <%} else {%> <a
-                                                href="<carlos:encode value='<%= strutsAction %>' context="htmlAttribute"/>&amp;orderby=<%= "from".equals(orderby) ? "!from" : "from" %>&amp;moreMessages=false">
+                                                href="<carlos:encode value='<%= listAddress %>' context="htmlAttribute"/>&amp;orderby=<%= "from".equals(orderby) ? "!from" : "from" %>&amp;moreMessages=false">
                                             <fmt:message key="messenger.DisplayMessages.msgFrom"/>
                                         </a> <%}%>
                                         </th>
                                         <th align="left" bgcolor="#DDDDFF">
                                             <% if (moreMessages.equals("true")) {%> <a
-                                                href="<carlos:encode value='<%= strutsAction %>' context="htmlAttribute"/>&amp;orderby=<%= "subject".equals(orderby) ? "!subject" : "subject" %>&amp;moreMessages=true">
+                                                href="<carlos:encode value='<%= listAddress %>' context="htmlAttribute"/>&amp;orderby=<%= "subject".equals(orderby) ? "!subject" : "subject" %>&amp;moreMessages=true">
                                             <fmt:message key="messenger.DisplayMessages.msgSubject"/>
                                         </a> <%} else {%> <a
-                                                href="<carlos:encode value='<%= strutsAction %>' context="htmlAttribute"/>&amp;orderby=<%= "subject".equals(orderby) ? "!subject" : "subject" %>&amp;moreMessages=false">
+                                                href="<carlos:encode value='<%= listAddress %>' context="htmlAttribute"/>&amp;orderby=<%= "subject".equals(orderby) ? "!subject" : "subject" %>&amp;moreMessages=false">
                                             <fmt:message key="messenger.DisplayMessages.msgSubject"/>
                                         </a> <%}%>
                                         </th>
                                         <th align="left" bgcolor="#DDDDFF">
                                             <% if (moreMessages.equals("true")) {%> <a
-                                                href="<carlos:encode value='<%= strutsAction %>' context="htmlAttribute"/>&amp;orderby=<%= "date".equals(orderby) ? "!date" : "date" %>&amp;moreMessages=true">
+                                                href="<carlos:encode value='<%= listAddress %>' context="htmlAttribute"/>&amp;orderby=<%= "date".equals(orderby) ? "!date" : "date" %>&amp;moreMessages=true">
                                             <fmt:message key="messenger.DisplayMessages.msgDate"/>
                                         </a> <%} else {%> <a
-                                                href="<carlos:encode value='<%= strutsAction %>' context="htmlAttribute"/>&amp;orderby=<%= "date".equals(orderby) ? "!date" : "date" %>&amp;moreMessages=false">
+                                                href="<carlos:encode value='<%= listAddress %>' context="htmlAttribute"/>&amp;orderby=<%= "date".equals(orderby) ? "!date" : "date" %>&amp;moreMessages=false">
                                             <fmt:message key="messenger.DisplayMessages.msgDate"/>
                                         </a> <%}%>
                                         </th>
                                         <th align="left" bgcolor="#DDDDFF">
                                             <% if (moreMessages.equals("true")) {%>
                                             <a
-                                                    href="<carlos:encode value='<%= strutsAction %>' context="htmlAttribute"/>&amp;orderby=<%= "linked".equals(orderby) ? "!linked" : "linked" %>&amp;moreMessages=true">
+                                                    href="<carlos:encode value='<%= listAddress %>' context="htmlAttribute"/>&amp;orderby=<%= "linked".equals(orderby) ? "!linked" : "linked" %>&amp;moreMessages=true">
                                                 <fmt:message key="messenger.DisplayMessages.msgLinked"/>
                                             </a>
                                             <%} else {%>
                                             <a
-                                                    href="<carlos:encode value='<%= strutsAction %>' context="htmlAttribute"/>&amp;orderby=<%= "linked".equals(orderby) ? "!linked" : "linked" %>&amp;moreMessages=false">
+                                                    href="<carlos:encode value='<%= listAddress %>' context="htmlAttribute"/>&amp;orderby=<%= "linked".equals(orderby) ? "!linked" : "linked" %>&amp;moreMessages=false">
                                                 <fmt:message key="messenger.DisplayMessages.msgLinked"/>
                                             </a>
                                             <%}%>

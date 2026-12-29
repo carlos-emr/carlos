@@ -17,6 +17,7 @@ import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProviderManager;
 import io.github.carlos_emr.carlos.PMmodule.utility.ProgramAccessCache;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.ProviderSiteDao;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -29,7 +30,6 @@ import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalRow;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -138,13 +138,13 @@ class DirectoryPhoneCreationIntegrationTest extends CarlosTestBase {
         var programWrites = mock(ProgramManager.class);
         doAnswer(i -> { programs.saveProgram(i.getArgument(0)); return null; }).when(programWrites).saveProgram(any());
         beans.put(ProgramManager.class, programWrites);
-        try (var spring = mockStatic(SpringUtils.class); var servlet = mockStatic(ServletActionContext.class);
+        try (var spring = mockStatic(SpringUtils.class); var servlet = mockStatic(CurrentRequest.class);
                 var session = mockStatic(LoggedInInfo.class); var audit = mockStatic(LogAction.class);
                 var cache = mockStatic(ProgramAccessCache.class)) {
             spring.when(() -> SpringUtils.getBean(any(Class.class))).thenAnswer(i -> beans.computeIfAbsent(
                     i.getArgument(0, Class.class), k -> mock(k)));
-            servlet.when(ServletActionContext::getRequest).thenReturn(req);
-            servlet.when(ServletActionContext::getResponse).thenReturn(res);
+            servlet.when(CurrentRequest::getRequest).thenReturn(req);
+            servlet.when(CurrentRequest::getResponse).thenReturn(res);
             session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(req)).thenReturn(actor);
             var site = new Site();
             site.setName(name);

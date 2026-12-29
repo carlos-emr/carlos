@@ -2,6 +2,7 @@
 /* Copyright (c) 2026 CARLOS Contributors */
 package io.github.carlos_emr.carlos.documentManager.actions;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
 import io.github.carlos_emr.carlos.commn.model.Document;
@@ -13,7 +14,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Isolated;
@@ -85,7 +85,7 @@ class DmsQueueFilingPersistenceIntegrationTest extends CarlosTestBase {
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), anyString(), anyString(), nullable(String.class))).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
-        try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class); MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class)) {
+        try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class); MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class)) {
             spring.when(() -> SpringUtils.getBean(any(Class.class))).thenAnswer(call -> {
                 Class<?> type = call.getArgument(0);
                 if (type == DocumentDao.class) return documentBean;
@@ -93,7 +93,7 @@ class DmsQueueFilingPersistenceIntegrationTest extends CarlosTestBase {
                 if (type == SecurityInfoManager.class) return security;
                 return applicationContext.getBean(type);
             });
-            servlet.when(ServletActionContext::getRequest).thenReturn(request); servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request); servlet.when(CurrentRequest::getResponse).thenReturn(response);
             new DmsInboxManage2Action().updateDocStatusInQueue(); return response;
         }
     }

@@ -199,7 +199,7 @@ class CdsImportMaintenanceFilterUnitTest {
                     new String[] {
                         "/demographic/demographiccontrol",
                         "/ws/PreventionService",
-                        "/Download",
+                        "/servlet/OscarDownload",
                         "/EFormViewForPdfGenerationServlet",
                         "/provider/providercontrol"
                     }) {

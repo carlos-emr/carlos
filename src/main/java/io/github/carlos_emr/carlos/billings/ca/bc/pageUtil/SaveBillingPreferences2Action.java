@@ -33,6 +33,13 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.commons.lang3.StringUtils;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
 import io.github.carlos_emr.carlos.commn.model.Property;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -45,9 +52,6 @@ import io.github.carlos_emr.carlos.billings.ca.on.web.BillingRequestGuards;
 
 import java.util.List;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 
 /**
  * Struts 2 action for saving British Columbia billing preferences for a provider.
@@ -69,12 +73,13 @@ import org.apache.struts2.interceptor.parameter.StrutsParameter;
  *
  * @since 2006-04-20
  */
+@PageController
 public class SaveBillingPreferences2Action
-        extends ActionSupport {
+        extends PageSupport {
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     /**
      * Saves British Columbia billing preferences for the specified provider.
@@ -96,6 +101,9 @@ public class SaveBillingPreferences2Action
      *
      * @return String "success" to forward to the result page, or {@code NONE} after a 405 for a request that is not a POST
      */
+    @RequestMapping(path = "/billing/CA/BC/saveBillingPreferencesAction",
+            method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(forward = "/billing/CA/BC/viewBillingPreferencesAction")
     public String execute() {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
@@ -228,48 +236,61 @@ public class SaveBillingPreferences2Action
 
     // Core provider and billing identifiers
     /** Provider number for whom preferences are being saved */
+    @FormField
     private String providerNo;
 
     /** Referral number for billing purposes */
+    @FormField
     private String referral;
 
     /** Default payee provider number for this provider's billing */
+    @FormField
     private String payeeProviderNo;
 
     // GST preferences
     /** GST number for billing */
+    @FormField
     private String gstNo;
 
     /** Whether to use the clinic's GST number instead of provider-specific GST */
+    @FormField
     private boolean useClinicGstNo;
 
     // Referral preferences
     /** Whether to automatically populate referral information in billing forms */
+    @FormField
     private boolean autoPopulateRefer;
 
     // Invoice payee display preferences
     /** Custom text to display for payee info when this provider is referenced as a payee on an invoice */
+    @FormField
     private String invoicePayeeInfo;
 
     /** Whether to display clinic information on invoices where this provider is the payee */
+    @FormField
     private boolean invoicePayeeDisplayClinicInfo;
 
     // Default billing form preferences
     /** Default billing form to use for this provider */
+    @FormField
     private String defaultBillingForm;
 
     /** Form code for billing */
+    @FormField
     private String formCode;
 
     /** Description of the billing form */
+    @FormField
     private String description;
 
     // Default billing provider preference
     /** Default billing provider number to use when creating bills */
+    @FormField
     private String defaultBillingProvider;
 
     // Default Teleplan service location preference (BC-specific)
     /** Default Teleplan service location code (visit type) for BC MSP billing */
+    @FormField
     private String defaultServiceLocation;
 
     public String getProviderNo() {
@@ -277,18 +298,15 @@ public class SaveBillingPreferences2Action
         return providerNo;
     }
 
-    @StrutsParameter
     public void setProviderNo(String providerNo) {
 
         this.providerNo = providerNo;
     }
 
-    @StrutsParameter
     public void setReferral(String referral) {
         this.referral = referral;
     }
 
-    @StrutsParameter
     public void setPayeeProviderNo(String payeeProviderNo) {
         this.payeeProviderNo = payeeProviderNo;
     }
@@ -305,7 +323,6 @@ public class SaveBillingPreferences2Action
         return gstNo;
     }
 
-    @StrutsParameter
     public void setGstNo(String gstNo) {
         this.gstNo = gstNo;
     }
@@ -314,7 +331,6 @@ public class SaveBillingPreferences2Action
         return useClinicGstNo;
     }
 
-    @StrutsParameter
     public void setUseClinicGstNo(boolean useClinicGstNo) {
         this.useClinicGstNo = useClinicGstNo;
     }
@@ -323,7 +339,6 @@ public class SaveBillingPreferences2Action
         return invoicePayeeInfo;
     }
 
-    @StrutsParameter
     public void setInvoicePayeeInfo(String invoicePayeeInfo) {
         this.invoicePayeeInfo = invoicePayeeInfo;
     }
@@ -332,7 +347,6 @@ public class SaveBillingPreferences2Action
         return invoicePayeeDisplayClinicInfo;
     }
 
-    @StrutsParameter
     public void setInvoicePayeeDisplayClinicInfo(boolean invoicePayeeDisplayClinicInfo) {
         this.invoicePayeeDisplayClinicInfo = invoicePayeeDisplayClinicInfo;
     }
@@ -341,7 +355,6 @@ public class SaveBillingPreferences2Action
         return defaultBillingForm;
     }
 
-    @StrutsParameter
     public void setDefaultBillingForm(String defaultBillingForm) {
         this.defaultBillingForm = defaultBillingForm;
     }
@@ -350,7 +363,6 @@ public class SaveBillingPreferences2Action
         return formCode;
     }
 
-    @StrutsParameter
     public void setFormCode(String formCode) {
         this.formCode = formCode;
     }
@@ -359,7 +371,6 @@ public class SaveBillingPreferences2Action
         return description;
     }
 
-    @StrutsParameter
     public void setDescription(String description) {
         this.description = description;
     }
@@ -368,7 +379,6 @@ public class SaveBillingPreferences2Action
         return defaultBillingProvider;
     }
 
-    @StrutsParameter
     public void setDefaultBillingProvider(String defaultBillingProvider) {
         this.defaultBillingProvider = defaultBillingProvider;
     }
@@ -377,7 +387,6 @@ public class SaveBillingPreferences2Action
         return defaultServiceLocation;
     }
 
-    @StrutsParameter
     public void setDefaultServiceLocation(String defaultServiceLocation) {
         this.defaultServiceLocation = defaultServiceLocation;
     }
@@ -386,7 +395,6 @@ public class SaveBillingPreferences2Action
         return autoPopulateRefer;
     }
 
-    @StrutsParameter
     public void setAutoPopulateRefer(boolean autoPopulateRefer) {
         this.autoPopulateRefer = autoPopulateRefer;
     }

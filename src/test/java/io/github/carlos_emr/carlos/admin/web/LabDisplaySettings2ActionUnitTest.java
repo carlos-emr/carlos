@@ -35,12 +35,12 @@ import static org.mockito.Mockito.when;
 
 import java.sql.SQLException;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.lab.service.LabPdfPreviewSettings;
 import io.github.carlos_emr.carlos.lab.service.LabPdfPreviewSettingsService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -70,7 +70,7 @@ class LabDisplaySettings2ActionUnitTest {
     private SecurityInfoManager security;
     private LabPdfPreviewSettingsService settingsService;
     private LoggedInInfo loggedInInfo;
-    private MockedStatic<ServletActionContext> servlet;
+    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> login;
 
     @BeforeEach
@@ -82,10 +82,10 @@ class LabDisplaySettings2ActionUnitTest {
         settingsService = mock(LabPdfPreviewSettingsService.class);
         loggedInInfo = mock(LoggedInInfo.class);
         when(settingsService.load()).thenReturn(LabPdfPreviewSettings.DEFAULTS);
-        servlet = mockStatic(ServletActionContext.class);
+        servlet = mockStatic(CurrentRequest.class);
         login = mockStatic(LoggedInInfo.class);
-        servlet.when(ServletActionContext::getRequest).thenReturn(request);
-        servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        servlet.when(CurrentRequest::getRequest).thenReturn(request);
+        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(loggedInInfo);
     }
 

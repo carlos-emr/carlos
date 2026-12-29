@@ -21369,7 +21369,7 @@
       "reason": "retired provider/ViewObar* gate class, mapping and stale provider JSP stay deleted; decision/antenatal editors remain mapped",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/providers/gate/RetiredObarProviderRoutesUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/app/StrutsActionClassReferenceTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/app/mvc/PageRouteTableUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/web/JspJavaScriptEncodingRegressionTest.java"
       ],
       "checks": [
@@ -21384,7 +21384,7 @@
       "reason": "retired provider/ViewObar* gate class, mapping and stale provider JSP stay deleted; decision/antenatal editors remain mapped",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/providers/gate/RetiredObarProviderRoutesUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/app/StrutsActionClassReferenceTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/app/mvc/PageRouteTableUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/web/JspJavaScriptEncodingRegressionTest.java"
       ],
       "checks": [
@@ -22060,7 +22060,7 @@
       "reason": "Pins the new documentManager/removeUnavailableHrm route: the mapped action refuses GET/HEAD with 405 and unauthorised callers with 403, removes only through the service on POST, and in a packaged browser GET gives 405, a tokenless POST 403 and a confirmed POST detaches only the missing HRM relationship (#6135).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/documentManager/actions/RemoveUnavailableHrm2ActionUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/app/StrutsActionClassReferenceTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/app/mvc/PageRouteTableUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/app/contract/MutatorActionGetRejectionContractUnitTest.java",
         "scripts/consultation-unavailable-hrm-playwright-checks.js"
       ],
@@ -22077,7 +22077,7 @@
       "reason": "Pins the new encounter/DetachConsultationHrm route: GET is refused with 405, a POST returns 204 and soft-deletes exactly the unavailable HRM consultdocs links while keeping the unsaved consultation draft, and the GET-rejection contract registers the mapped action with _con write (#6134).",
       "tests": [
         "scripts/consultation-correctness-playwright-checks.js",
-        "src/test/java/io/github/carlos_emr/carlos/app/StrutsActionClassReferenceTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/app/mvc/PageRouteTableUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/app/contract/MutatorActionGetRejectionContractUnitTest.java"
       ],
       "checks": [
@@ -22093,7 +22093,7 @@
       "reason": "provider/ViewObarRiskEdit and ViewObarChecklistEdit mappings are absent from every Struts file while decision/antenatal obar editors stay mapped to existing JSPs",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/providers/gate/RetiredObarProviderRoutesUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/app/StrutsActionClassReferenceTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/app/mvc/PageRouteTableUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -23377,7 +23377,7 @@
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/providers/gate/RetiredObarProviderRoutesUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/web/JspJavaScriptEncodingRegressionTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/app/StrutsActionClassReferenceTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/app/mvc/PageRouteTableUnitTest.java"
       ],
       "checks": [
         "java-all",
@@ -23393,7 +23393,7 @@
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/providers/gate/RetiredObarProviderRoutesUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/web/JspJavaScriptEncodingRegressionTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/app/StrutsActionClassReferenceTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/app/mvc/PageRouteTableUnitTest.java"
       ],
       "checks": [
         "java-all",

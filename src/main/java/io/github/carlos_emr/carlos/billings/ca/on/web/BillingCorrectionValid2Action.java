@@ -21,6 +21,10 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingCorrectionReviewViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.command.BillingCorrectionLineCommand;
 import io.github.carlos_emr.carlos.billings.ca.on.command.BillingCorrectionValidationCommand;
@@ -33,8 +37,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 
 import java.util.ArrayList;
 import java.util.Enumeration;
@@ -43,10 +45,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
 /**
  * Struts boundary for preparing the ON billing correction review.
  */
-public class BillingCorrectionValid2Action extends ActionSupport {
+@PageController
+public class BillingCorrectionValid2Action extends PageSupport {
 
     static final String REVIEW = "review";
 
@@ -62,10 +68,12 @@ public class BillingCorrectionValid2Action extends ActionSupport {
         this.reviewViewModelAssembler = reviewViewModelAssembler;
     }
 
-    @Override
+    @RequestMapping(path = "/billing/CA/ON/BillingCorrectionValid", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "review", view = "/WEB-INF/jsp/billing/CA/ON/billingCorrectionReview.jsp")
+    @Outcome(name = "error", view = "/WEB-INF/jsp/billing/CA/ON/billingCorrectionSubmit.jsp")
     public String execute() {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {

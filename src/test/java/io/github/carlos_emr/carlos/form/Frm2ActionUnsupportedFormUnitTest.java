@@ -22,13 +22,13 @@
  */
 package io.github.carlos_emr.carlos.form;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import jakarta.servlet.http.HttpServletRequest;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -64,7 +64,7 @@ import static org.mockito.Mockito.when;
 @Tag("form")
 class Frm2ActionUnsupportedFormUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mocks;
 
@@ -81,9 +81,9 @@ class Frm2ActionUnsupportedFormUnitTest extends CarlosUnitTestBase {
         mockResponse = new MockHttpServletResponse();
         mockRequest.setMethod("POST");
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(mockResponse);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -103,40 +103,40 @@ class Frm2ActionUnsupportedFormUnitTest extends CarlosUnitTestBase {
 
     @Test
     @DisplayName("should answer 400 when the form class is not on the allow-list")
-    void shouldAnswerBadRequest_whenFormClassNotAllowed() {
+    void shouldAnswerBadRequest_whenFormClassNotAllowed() throws Exception {
         // ECARES lost its record class in #2188; no FrmEcaresRecord exists.
         mockRequest.setParameter("form_class", "Ecares");
         mockRequest.setParameter("demographic_no", "1");
         mockRequest.setParameter("formId", "1");
 
-        assertThat(new Frm2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new Frm2Action().execute()).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(400);
     }
 
     @Test
     @DisplayName("should answer 400 when no form class is supplied at all")
-    void shouldAnswerBadRequest_whenFormClassAbsent() {
+    void shouldAnswerBadRequest_whenFormClassAbsent() throws Exception {
         // factory(null) is refused by the same guard, so this must not become a 500 either.
         mockRequest.setParameter("demographic_no", "1");
 
-        assertThat(new Frm2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new Frm2Action().execute()).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(400);
     }
 
     @Test
     @DisplayName("should answer 400 when the form class is refused and other parameters are malformed")
-    void shouldAnswerBadRequest_whenOtherParametersMalformed() {
+    void shouldAnswerBadRequest_whenOtherParametersMalformed() throws Exception {
         // The class is refused before formId / demographic_no are parsed, so these cannot turn it into a 500.
         mockRequest.setParameter("form_class", "Ecares");
         mockRequest.setParameter("formId", "not-a-number");
 
-        assertThat(new Frm2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new Frm2Action().execute()).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(400);
     }
 
     @Test
     @DisplayName("should forward to failure when an allowed form record cannot be constructed")
-    void shouldForwardFailure_whenRecordConstructionThrows() {
+    void shouldForwardFailure_whenRecordConstructionThrows() throws Exception {
         // FrmBCAR2007Record resolves DemographicExtDao in its constructor; none is registered here.
         mockRequest.setParameter("form_class", "BCAR2007");
         mockRequest.setParameter("demographic_no", "1");
@@ -147,7 +147,7 @@ class Frm2ActionUnsupportedFormUnitTest extends CarlosUnitTestBase {
 
     @Test
     @DisplayName("should not echo the rejected class name into the error message")
-    void shouldNotEchoClassName_inErrorMessage() {
+    void shouldNotEchoClassName_inErrorMessage() throws Exception {
         // The value is caller-controlled and the container renders this message into an error
         // page, so it is logged rather than reflected.
         mockRequest.setParameter("form_class", "<script>alert(1)</script>");

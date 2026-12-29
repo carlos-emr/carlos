@@ -46,8 +46,14 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.commn.dao.IncomingLabRulesDao;
 import io.github.carlos_emr.carlos.commn.model.IncomingLabRules;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -58,18 +64,17 @@ import io.github.carlos_emr.carlos.lab.ForwardingRules;
 /**
  * @author wrighd
  */
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
-public class ForwardingRules2Action extends ActionSupport {
+@PageController
+public class ForwardingRules2Action extends PageSupport {
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
 
     Logger logger = MiscUtils.getLogger();
@@ -79,7 +84,20 @@ public class ForwardingRules2Action extends ActionSupport {
     public ForwardingRules2Action() {
     }
 
-    @Override
+    @RequestMapping(path = "/oscarMDS/ForwardingRules", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "failure", view = "/WEB-INF/jsp/error/errorpage.jsp")
+    @Outcome(view = "/WEB-INF/jsp/oscarMDS/ForwardingRules.jsp")
+    public String forwardingRules() throws ServletException, IOException {
+        return execute();
+    }
+
+    @RequestMapping(path = "/admin/ForwardingRules", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "failure", view = "/WEB-INF/jsp/error/errorpage.jsp")
+    @Outcome(view = "/WEB-INF/jsp/admin/labforwardingrules.jsp")
+    public String adminForwardingRules() throws ServletException, IOException {
+        return execute();
+    }
+
     public String execute() throws ServletException, IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_lab", "w", null)) {

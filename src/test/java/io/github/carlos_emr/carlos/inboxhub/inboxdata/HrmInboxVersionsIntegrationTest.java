@@ -16,6 +16,7 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.InboxCategoryDao;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -45,7 +46,6 @@ import java.sql.Timestamp;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -187,11 +187,11 @@ class HrmInboxVersionsIntegrationTest extends CarlosTestBase {
         List<Integer> listed = new ArrayList<>();
         List<Object> onlyHidden = new ArrayList<>();
         try (var beans = mockStatic(SpringUtils.class, CALLS_REAL_METHODS);
-             var struts = mockStatic(ServletActionContext.class)) {
+             var struts = mockStatic(CurrentRequest.class)) {
             beans.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
             for (int number = 1; number <= 3; number++) {
                 MockHttpServletRequest request = new MockHttpServletRequest();
-                struts.when(ServletActionContext::getRequest).thenReturn(request);
+                struts.when(CurrentRequest::getRequest).thenReturn(request);
                 page(PROVIDER, NEW, number, 2).forEach(row -> listed.add(Integer.valueOf(row.getSegmentID())));
                 onlyHidden.add(request.getAttribute("inboxPageFiltered"));
             }

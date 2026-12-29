@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.providers.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -28,8 +30,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -72,7 +72,7 @@ class ViewTabAlertsRefresh2ActionUnitTest extends CarlosUnitTestBase {
 
     private final SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
     private final LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
@@ -84,9 +84,9 @@ class ViewTabAlertsRefresh2ActionUnitTest extends CarlosUnitTestBase {
         request.setMethod("GET");
         request.getSession(true).setAttribute("user", "999998");
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -118,7 +118,7 @@ class ViewTabAlertsRefresh2ActionUnitTest extends CarlosUnitTestBase {
     void shouldRenderTabCount_whenRoleHoldsTabPrivilege(String tab, String securityObject) throws Exception {
         when(securityInfoManager.hasPrivilege(loggedInInfo, securityObject, "r", null)).thenReturn(true);
 
-        assertThat(refresh(tab)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(refresh(tab)).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
     }
 
@@ -142,7 +142,7 @@ class ViewTabAlertsRefresh2ActionUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"oscar_unknown", "OSCAR_NEW_MSG", "../tabAlertsRefresh"})
     @DisplayName("should answer 400 for a missing or unknown tab id without checking tab privileges")
     void shouldAnswerBadRequest_whenTabIdIsMissingOrUnknown(String tab) throws Exception {
-        assertThat(refresh(tab)).isEqualTo(ActionSupport.NONE);
+        assertThat(refresh(tab)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         verify(securityInfoManager, never()).hasPrivilege(any(LoggedInInfo.class), eq("_msg"), anyString(), isNull());
     }

@@ -26,10 +26,10 @@ import java.util.regex.Pattern;
 
 import java.util.Map;
 
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.service.MyGroupMembershipService;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -114,7 +114,7 @@ class AdminGroupActionsTest extends CarlosWebTestBase {
     @Test
     @DisplayName("should return success when group create privilege is granted")
     void shouldReturnSuccess_whenGroupCreatePrivilegeGranted() throws Exception {
-        assertThat(executeAction(newGroupAction())).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(executeAction(newGroupAction())).isEqualTo(PageSupport.SUCCESS);
 
         verifySecurityCheck(SCHEDULE_GROUP_CREATE_OBJECT, "w");
         // Opening the form is not a delete.
@@ -142,7 +142,7 @@ class AdminGroupActionsTest extends CarlosWebTestBase {
         mockRequest.addParameter("CSRF-TOKEN", "Q1W2-E3R4-T5Y6-U7I8-O9P0-A1S2-D3F4-G5H6");
         when(membershipService.deleteSelectedMembers(same(mockLoggedInInfo), anyMap())).thenReturn(1);
 
-        assertThat(executeAction(newGroupAction())).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(executeAction(newGroupAction())).isEqualTo(PageSupport.SUCCESS);
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<Map<String, String[]>> posted = ArgumentCaptor.forClass(Map.class);
@@ -162,7 +162,7 @@ class AdminGroupActionsTest extends CarlosWebTestBase {
         mockRequest.addParameter("PWa1b2c3d4999998", "PWa1b2c3d4");
         mockRequest.addParameter("submit", "Delete");
 
-        assertThat(executeAction(newGroupAction())).isEqualTo(ActionSupport.NONE);
+        assertThat(executeAction(newGroupAction())).isEqualTo(PageSupport.NONE);
 
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
@@ -220,7 +220,7 @@ class AdminGroupActionsTest extends CarlosWebTestBase {
     void shouldReturnSuccess_whenSavingWithPost() throws Exception {
         mockRequest.setMethod("POST");
 
-        assertThat(executeAction(new AdminSaveMyGroup2Action())).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(executeAction(new AdminSaveMyGroup2Action())).isEqualTo(PageSupport.SUCCESS);
 
         verifySecurityCheck(SCHEDULE_GROUP_CREATE_OBJECT, "w");
     }
@@ -230,7 +230,7 @@ class AdminGroupActionsTest extends CarlosWebTestBase {
     void shouldReturn405_whenSavingWithGet() throws Exception {
         mockRequest.setMethod("GET");
 
-        assertThat(executeAction(new AdminSaveMyGroup2Action())).isEqualTo(ActionSupport.NONE);
+        assertThat(executeAction(new AdminSaveMyGroup2Action())).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
 
         // Security is checked before method validation so unauthorized callers do not learn route behavior.

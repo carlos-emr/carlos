@@ -4,6 +4,7 @@ package io.github.carlos_emr.carlos.documentManager.actions;
 
 import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.commn.model.*;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
@@ -11,7 +12,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Isolated;
@@ -109,7 +109,7 @@ class MetadataDocumentPersistenceIntegrationTest extends CarlosTestBase {
         when(security.hasPrivilege(any(), anyString(), anyString(), nullable(String.class))).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
         try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class);
-             MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class);
+             MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class);
              MockedStatic<LogAction> audit = mockStatic(LogAction.class)) {
             spring.when(() -> SpringUtils.getBean(any(Class.class))).thenAnswer(call -> {
                 Class<?> type = call.getArgument(0);
@@ -118,8 +118,8 @@ class MetadataDocumentPersistenceIntegrationTest extends CarlosTestBase {
                 if (type == SecurityInfoManager.class) return security;
                 return applicationContext.getBean(type);
             });
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             ManageDocument2Action action = new ManageDocument2Action();
             if (ajax) action.documentUpdateAjax(); else action.documentUpdate();
             return response;

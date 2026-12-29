@@ -35,6 +35,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartAuditLogDao;
@@ -47,8 +48,6 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.stream.LongStream;
-import org.apache.struts2.ActionContext;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -86,16 +85,16 @@ class ViewEReferralAuditLog2ActionUnitTest {
         administrator.setLoggedInProvider(provider);
         when(providers.getProviders(any())).thenReturn(List.of(provider));
         request.getSession(true).setAttribute(administrator.LOGGED_IN_INFO_KEY, administrator);
-        ActionContext.of().bind();
-        ServletActionContext.setRequest(request);
-        ServletActionContext.setResponse(response);
+        PageRequests.clear();
+        PageRequests.request(request);
+        PageRequests.response(response);
         log = mockStatic(LogAction.class);
     }
 
     @AfterEach
     void clear() {
         log.close();
-        ActionContext.clear();
+        PageRequests.clear();
     }
 
     @ParameterizedTest

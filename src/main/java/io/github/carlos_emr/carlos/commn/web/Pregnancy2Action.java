@@ -28,16 +28,19 @@
  */
 package io.github.carlos_emr.carlos.commn.web;
 
+import io.github.carlos_emr.carlos.app.mvc.LocalAddress;
 import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.commn.model.*;
 import io.github.carlos_emr.carlos.form.*;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import org.apache.struts2.ActionSupport;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import org.apache.struts2.ServletActionContext;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -72,11 +75,14 @@ import jakarta.persistence.LockModeType;
 import org.springframework.orm.jpa.EntityManagerFactoryUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext;
 
-public class Pregnancy2Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+@PageController
+public class Pregnancy2Action extends PageSupport {
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private EpisodeDao episodeDao = SpringUtils.getBean(EpisodeDao.class);
     private ObjectMapper objectMapper = new ObjectMapper();
@@ -103,7 +109,10 @@ public class Pregnancy2Action extends ActionSupport {
 
     /** Only the episode lifecycle is exposed by the Pregnancy route. Legacy helpers below
      * are deliberately not dispatched: they require separate authorization reviews. */
-    @Override
+    @RequestMapping(path = "/Pregnancy", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "list", view = "/WEB-INF/jsp/pregnancy/list.jsp")
+    @Outcome(name = "form", view = "/WEB-INF/jsp/pregnancy/form.jsp")
+    @Outcome(name = "submissionRefused", view = "/WEB-INF/jsp/common/formSubmissionRefused.jsp")
     public String execute() throws Exception {
         String method = request.getParameter("method");
         if (method == null || "list".equals(method)) return list();
@@ -172,7 +181,7 @@ public class Pregnancy2Action extends ActionSupport {
                 patient.toString(), FormSubmissionGuard.DEFAULT_WAIT_MILLIS);
         switch (attempt.verdict()) {
             case PROCEED, ABSENT -> { }
-            case ALREADY_SAVED -> { return "saved"; }
+            case ALREADY_SAVED -> { return showSaved(); }
             default -> { return FormSubmissionGuard.refuse(request, response, attempt.verdict()); }
         }
         try (FormSubmissionGuard.Claim claim = attempt.claim()) {
@@ -330,11 +339,13 @@ public class Pregnancy2Action extends ActionSupport {
 
     private String finishMutation(Mutation result) throws IOException {
         if (result.status() != 200) return reject(result.status(), result.error());
-        return "saved";
+        return showSaved();
     }
 
-    /** Returns the authorized patient identifier used by the fixed post-save Struts redirect. */
-    public Integer getDemographicNo() { return demographicNo; }
+    /** The pregnancies of the patient this request was authorized for. */
+    private String showSaved() {
+        return REDIRECT + LocalAddress.of("/Pregnancy").with("demographicNo", demographicNo).with("saved", "true");
+    }
 
     private String invalidForm(String message) throws IOException { return reject(400, message); }
     private String postRequired() throws IOException {

@@ -29,6 +29,12 @@
 
 package io.github.carlos_emr.carlos.fax.action;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.fax.core.FaxRecipient;
 import io.github.carlos_emr.carlos.fax.core.FaxCoverForm;
 import io.github.carlos_emr.carlos.fax.provider.FaxProviderException;
@@ -43,13 +49,10 @@ import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.annotation.DocumentPatientLink;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
 
-import org.apache.struts2.ActionSupport;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.commn.model.FaxConfig;
@@ -91,10 +94,13 @@ import java.util.Map;
 import org.apache.commons.io.FilenameUtils;
 import org.apache.pdfbox.Loader;
 import org.springframework.http.ContentDisposition;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
-public class Fax2Action extends ActionSupport {
+@PageController
+public class Fax2Action extends PageSupport {
 
     private static final String ACCESS_DENIED = "Access denied";
     /** Request attribute the error JSPs render; Struts action errors do not reach them on their own. */
@@ -134,8 +140,8 @@ public class Fax2Action extends ActionSupport {
         TransactionType type = TransactionType.valueOf(transactionType.toUpperCase(java.util.Locale.ROOT));
         return new FaxPreviewClaim(type, transactionId, demographicNo, providerNo, cancelled);
     }
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private final ObjectMapper objectMapper = new ObjectMapper();
     private static final Logger logger = MiscUtils.getLogger();
@@ -164,6 +170,13 @@ public class Fax2Action extends ActionSupport {
      * @return the Struts result name for the dispatched operation, or {@link #NONE}
      *         after a direct-response write or a 405 rejection
      */
+    @RequestMapping(path = "/fax/faxAction", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "renderBusy", view = "/WEB-INF/jsp/eform/EFormRenderCapacity.jsp")
+    @Outcome(name = "faxUncertain", view = "/WEB-INF/jsp/fax/FaxSubmissionUncertain.jsp")
+    @Outcome(name = "preview", view = "/WEB-INF/jsp/fax/CoverPage.jsp")
+    @Outcome(name = "error", view = "/WEB-INF/jsp/error/errorpage.jsp")
+    @Outcome(name = "eFormError", view = "/WEB-INF/jsp/fax/EFormFaxError.jsp")
+    @Outcome(name = "eFormMissingContent", view = "/WEB-INF/jsp/fax/EFormMissingContent.jsp")
     public String execute() {
         String method = request.getParameter("method");
         boolean readOnly = "getPreview".equals(method) || "getPageCount".equals(method);
@@ -208,7 +221,6 @@ public class Fax2Action extends ActionSupport {
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_fax", "r", null)) {
             throw new SecurityException("missing required sec object (_fax)");
         }
-        String faxForward = transactionType;
 
         if (faxFilePath != null && !faxFilePath.trim().isEmpty()) {
             String ownedPath = claimFaxPreviewForCancellation(loggedInInfo);
@@ -265,7 +277,9 @@ public class Fax2Action extends ActionSupport {
             return NONE;
         }
 
-        return faxForward;
+        // Only these three kinds of record can be previewed for faxing.
+        sendErrorQuietly(HttpServletResponse.SC_BAD_REQUEST, "Unknown transaction type");
+        return NONE;
     }
 
     /** Revokes the one-time incomplete-render approval and deletes its unclaimed staged PDF. */
@@ -1517,32 +1531,43 @@ public class Fax2Action extends ActionSupport {
         }
     }
 
+    @FormField
     private String faxFilePath;
+    @FormField
     private Integer transactionId;
+    @FormField
     private Integer demographicNo;
+    @FormField
     private String transactionType;
+    @FormField
     private String recipient;
+    @FormField
     private String recipientFaxNumber;
+    @FormField
     private String letterheadFax;
+    @FormField
     private String senderFaxNumber;
+    @FormField
     private String comments;
+    @FormField
     private String coverpage;
+    @FormField
     private String[] copyToRecipients;
 
+    @PageAttribute
     public String getFaxFilePath() {
         return faxFilePath;
     }
 
-    @StrutsParameter
     public void setFaxFilePath(String faxFilePath) {
         this.faxFilePath = faxFilePath;
     }
 
+    @PageAttribute
     public Integer getTransactionId() {
         return transactionId;
     }
 
-    @StrutsParameter
     public void setTransactionId(Integer transactionId) {
         this.transactionId = transactionId;
     }
@@ -1551,16 +1576,15 @@ public class Fax2Action extends ActionSupport {
         return demographicNo;
     }
 
-    @StrutsParameter
     public void setDemographicNo(Integer demographicNo) {
         this.demographicNo = demographicNo;
     }
 
+    @PageAttribute
     public String getTransactionType() {
         return transactionType;
     }
 
-    @StrutsParameter
     public void setTransactionType(String transactionType) {
         this.transactionType = transactionType;
     }
@@ -1569,7 +1593,6 @@ public class Fax2Action extends ActionSupport {
         return recipient;
     }
 
-    @StrutsParameter
     public void setRecipient(String recipient) {
         this.recipient = recipient;
     }
@@ -1578,7 +1601,6 @@ public class Fax2Action extends ActionSupport {
         return recipientFaxNumber;
     }
 
-    @StrutsParameter
     public void setRecipientFaxNumber(String recipientFaxNumber) {
         this.recipientFaxNumber = recipientFaxNumber;
     }
@@ -1587,7 +1609,6 @@ public class Fax2Action extends ActionSupport {
         return letterheadFax;
     }
 
-    @StrutsParameter
     public void setLetterheadFax(String letterheadFax) {
         this.letterheadFax = letterheadFax;
     }
@@ -1596,7 +1617,6 @@ public class Fax2Action extends ActionSupport {
         return senderFaxNumber;
     }
 
-    @StrutsParameter
     public void setSenderFaxNumber(String senderFaxNumber) {
         this.senderFaxNumber = senderFaxNumber;
     }
@@ -1605,7 +1625,6 @@ public class Fax2Action extends ActionSupport {
         return comments;
     }
 
-    @StrutsParameter
     public void setComments(String comments) {
         this.comments = comments;
     }
@@ -1614,7 +1633,6 @@ public class Fax2Action extends ActionSupport {
         return coverpage;
     }
 
-    @StrutsParameter
     public void setCoverpage(String coverpage) {
         this.coverpage = coverpage;
     }
@@ -1623,7 +1641,6 @@ public class Fax2Action extends ActionSupport {
         return copyToRecipients;
     }
 
-    @StrutsParameter
     public void setCopyToRecipients(String[] copyToRecipients) {
         this.copyToRecipients = copyToRecipients;
     }

@@ -24,9 +24,12 @@
 
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.commn.dao.CSSStylesDAO;
 import io.github.carlos_emr.carlos.commn.model.CssStyle;
@@ -38,6 +41,9 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.List;
 
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
 /**
  * Struts action for viewing, creating, editing, and deleting Ontario billing CSS style
  * snippets used by the legacy billing UI.
@@ -46,9 +52,10 @@ import java.util.List;
  * existing JSP, but read and write paths are split by privilege and POST
  * guards so the operational contract remains explicit.</p>
  */
-public class ManageCss2Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+@PageController
+public class ManageCss2Action extends PageSupport {
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private final transient CSSStylesDAO cssStylesDao;
     private final transient SecurityInfoManager securityInfoManager;
@@ -73,6 +80,8 @@ public class ManageCss2Action extends ActionSupport {
     }
 
     /** Dispatch the legacy style-management screen to render, save, or delete flows. */
+    @RequestMapping(path = "/admin/manageCSSStyles", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "init", view = "/WEB-INF/jsp/admin/manageCSSStyles.jsp")
     public String execute() throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null) {
@@ -209,11 +218,16 @@ public class ManageCss2Action extends ActionSupport {
     }
 
     private List<CssStyle> styles;
+    @FormField
     private String styleText = "";
+    @FormField
     private String selectedStyle = "-1";
+    @FormField
     private String editStyle = "-1";
+    @FormField
     private String styleName = "";
 
+    @PageAttribute
     public List<CssStyle> getStyles() {
         return styles;
     }
@@ -222,20 +236,20 @@ public class ManageCss2Action extends ActionSupport {
         this.styles = styles;
     }
 
+    @PageAttribute
     public String getStyleText() {
         return styleText;
     }
 
-    @StrutsParameter
     public void setStyleText(String styleText) {
         this.styleText = styleText;
     }
 
+    @PageAttribute
     public String getSelectedStyle() {
         return selectedStyle;
     }
 
-    @StrutsParameter
     public void setSelectedStyle(String selectedStyle) {
         this.selectedStyle = selectedStyle;
     }
@@ -245,16 +259,15 @@ public class ManageCss2Action extends ActionSupport {
         return editStyle;
     }
 
-    @StrutsParameter
     public void setEditStyle(String editStyle) {
         this.editStyle = editStyle;
     }
 
+    @PageAttribute
     public String getStyleName() {
         return styleName;
     }
 
-    @StrutsParameter
     public void setStyleName(String styleName) {
         this.styleName = styleName;
     }

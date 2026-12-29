@@ -15,6 +15,10 @@ package io.github.carlos_emr.carlos.prescript.gate;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 
@@ -22,8 +26,8 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Authorises the patient who owns the requested medication in either prescribing workspace.
@@ -31,7 +35,8 @@ import org.apache.struts2.ServletActionContext;
  *
  * @since 2026-04-13
  */
-public final class ViewDisplayRxRecord2Action extends ActionSupport {
+@PageController
+public final class ViewDisplayRxRecord2Action extends PageSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
 
@@ -51,9 +56,20 @@ public final class ViewDisplayRxRecord2Action extends ActionSupport {
         this.securityInfoManager = securityInfoManager;
     }
 
-    @Override
+    @RequestMapping(path = "/carlosrx/ViewDisplayRxRecord", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/carlosrx/DisplayRxRecord.jsp")
+    public String viewDisplayRxRecord() throws Exception {
+        return execute();
+    }
+
+    @RequestMapping(path = "/rx/ViewDisplayRxRecord", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/rx/DisplayRxRecord.jsp")
+    public String rxViewDisplayRxRecord() throws Exception {
+        return execute();
+    }
+
     public String execute() throws Exception {
-        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletRequest request = CurrentRequest.getRequest();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "r", null)) {
@@ -65,12 +81,12 @@ public final class ViewDisplayRxRecord2Action extends ActionSupport {
         // A positive database INT can have ten digits. Range-check before narrowing.
         long id = value.matches("[0-9]{1,10}") ? Long.parseLong(value) : 0;
         if (id < 1 || id > Integer.MAX_VALUE) {
-            ServletActionContext.getResponse().sendError(HttpServletResponse.SC_BAD_REQUEST);
+            CurrentRequest.getResponse().sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
         Drug drug = SpringUtils.getBean(DrugDao.class).find((int) id);
         if (drug == null || drug.getDemographicId() == null) {
-            ServletActionContext.getResponse().sendError(HttpServletResponse.SC_NOT_FOUND);
+            CurrentRequest.getResponse().sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;
         }
         RxRequestedPatientAccess.requirePatient(securityInfoManager, loggedInInfo, drug.getDemographicId(), "_rx", "r");

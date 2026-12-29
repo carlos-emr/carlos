@@ -35,13 +35,17 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ViewDao;
 import io.github.carlos_emr.carlos.commn.model.View;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Struts 2 action that persists allowlisted provider workspace view preferences
@@ -53,7 +57,8 @@ import org.apache.struts2.ServletActionContext;
  *
  * @since 2006-04-12
  */
-public class ProviderView2Action extends ActionSupport {
+@PageController
+public class ProviderView2Action extends PageSupport {
 
     private static final Map<String, Set<String>> ALLOWED_VIEW_PARAMETERS = Map.of(
             View.TICKLER_VIEW, Set.of("ticklerview", "providerview", "assignedTo", "mrpview")
@@ -81,7 +86,7 @@ public class ProviderView2Action extends ActionSupport {
      * @throws IOException if writing an HTTP error response fails
      * @throws SecurityException if the caller lacks {@code _pref} write privilege
      */
-    @Override
+    @RequestMapping(path = "/saveWorkView", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws IOException {
         return save();
     }
@@ -95,13 +100,13 @@ public class ProviderView2Action extends ActionSupport {
      * @throws SecurityException if the caller lacks {@code _pref} write privilege
      */
     public String save() throws IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletRequest request = CurrentRequest.getRequest();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_pref", "w", null)) {
             throw new SecurityException("missing required sec object (_pref)");
         }
 
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletResponse response = CurrentRequest.getResponse();
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);

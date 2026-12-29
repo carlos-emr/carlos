@@ -29,6 +29,7 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.PMmodule.utility.ProgramAccessCache;
 import io.github.carlos_emr.carlos.PMmodule.utility.RoleCache;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.encounter.data.EctProgram;
 import io.github.carlos_emr.carlos.encounter.data.EctProgramManager;
@@ -48,7 +49,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.webserv.rest.RecordUxService;
 import io.github.carlos_emr.carlos.casemgmt.web.CaseManagementEntry2Action;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.apache.struts2.ActionContext;
 import io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException;
 import org.springframework.web.context.support.StaticWebApplicationContext;
 import org.springframework.web.context.WebApplicationContext;
@@ -347,9 +347,8 @@ class CaseManagementPrintVisibilityIntegrationTest extends CarlosTestBase {
             request.setParameter("printCPP", "false");
             request.setParameter("printRx", "false");
             MockHttpServletResponse response = new MockHttpServletResponse();
-            ActionContext previous = ActionContext.getContext();
             try {
-                ActionContext.of(new HashMap<>()).withServletRequest(request).withServletResponse(response).bind();
+                PageRequests.open(request, response);
                 // The integration context omits these unrelated editor-constructor dependencies.
                 try (var beans = mockStatic(SpringUtils.class, CALLS_REAL_METHODS)) {
                     beans.when(() -> SpringUtils.getBean(ClientImageManager.class)).thenReturn(mock(ClientImageManager.class));
@@ -363,8 +362,7 @@ class CaseManagementPrintVisibilityIntegrationTest extends CarlosTestBase {
                     try (var clinic = mockConstruction(ClinicData.class)) { action.print(); }
                 }
             } finally {
-                if (previous == null) ActionContext.clear();
-                else previous.bind();
+                PageRequests.clear();
             }
             assertThat(response.getStatus()).isEqualTo(selected ? 403 : 200);
             if (selected) {

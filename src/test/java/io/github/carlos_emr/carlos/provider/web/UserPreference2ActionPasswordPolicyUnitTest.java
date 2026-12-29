@@ -27,6 +27,7 @@ import org.mockito.Mockito;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.springframework.transaction.PlatformTransactionManager;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -41,7 +42,6 @@ import static org.mockito.Mockito.when;
 import java.util.List;
 import java.util.Locale;
 
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -85,7 +85,7 @@ class UserPreference2ActionPasswordPolicyUnitTest extends CarlosUnitTestBase {
     private final io.github.carlos_emr.carlos.security.AccountAccessRevocationService revocationService =
             mock(io.github.carlos_emr.carlos.security.AccountAccessRevocationService.class);
     private final Security stored = new Security();
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
 
@@ -122,9 +122,9 @@ class UserPreference2ActionPasswordPolicyUnitTest extends CarlosUnitTestBase {
         request.setParameter("current_password", CURRENT);
         request.setParameter("pref.colour", "blue");
         response = new MockHttpServletResponse();
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
     }
 
     @AfterEach
@@ -242,7 +242,7 @@ class UserPreference2ActionPasswordPolicyUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldKeepExplicitlyClearedInheritedFaxOnReload() {
         var context = mock(jakarta.servlet.ServletContext.class);
-        servletActionContextMock.when(ServletActionContext::getServletContext).thenReturn(context);
+        servletActionContextMock.when(CurrentRequest::getServletContext).thenReturn(context);
         when(context.getResourceAsStream("/WEB-INF/classes/pref.defaults"))
                 .thenAnswer(invocation -> UserPreference2Action.class.getResourceAsStream("/pref.defaults"));
         request.removeParameter("pref.colour");

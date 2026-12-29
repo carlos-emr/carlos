@@ -24,6 +24,8 @@ package io.github.carlos_emr.carlos.login;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.service.ProviderManager;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ProviderPreferenceDao;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.dao.ServiceRequestTokenDao;
@@ -49,8 +51,6 @@ import io.github.carlos_emr.carlos.util.AlertTimer;
 import io.github.carlos_emr.carlos.webserv.oauth.OAuthAuthorizationSessionState;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.apache.logging.log4j.Level;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -136,7 +136,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         return String.join("", "Unit", label, "2026", "!");
     }
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private AutoCloseable mockitoCloseable;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
@@ -184,9 +184,9 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         request.addParameter("forcedpasswordchange", "true");
         request.getSession(true);
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         clearSignInLockouts();
     }
 
@@ -234,7 +234,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).contains("/loginfailed");
         verify(securityDao, never()).saveEntity(org.mockito.ArgumentMatchers.any());
     }
@@ -268,7 +268,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/forcepasswordreset");
             assertThat(request.getSession(false).getAttribute(Login2Action.LOGIN_CREDENTIALS_TOKEN_ATTR))
                     .isInstanceOf(String.class);
@@ -314,7 +314,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getRedirectedUrl()).contains("/loginfailed");
             assertThat(decodedRedirect()).contains("errorCode=login.errorResetStaging");
             assertThat(request.getSession(false).getAttribute(Login2Action.LOGIN_CREDENTIALS_TOKEN_ATTR)).isNull();
@@ -337,7 +337,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).contains("/loginfailed");
         assertThat(decodedRedirect()).contains("errorCode=login.errorUnableToProcess");
         verify(securityManager, never()).matchesPassword(anyString(), anyString());
@@ -353,7 +353,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).contains("/loginfailed");
         assertThat(decodedRedirect()).contains("errorCode=provider.providerchangepassword.errorSessionExpired");
         assertThat(request.getSession(false).getAttribute(Login2Action.LOGIN_CREDENTIALS_TOKEN_ATTR)).isNull();
@@ -369,7 +369,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/forcepasswordreset");
         assertThat(request.getSession(false).getAttribute(Login2Action.FORCE_PASSWORD_RESET_ERROR_ATTR)).isNotNull();
         assertThat(LoginCredentialCache.getInstance().peek(token)).isNotNull();
@@ -388,13 +388,13 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         String result = null;
         for (int attempt = 0; attempt < 5; attempt++) {
             response = new MockHttpServletResponse();
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
             Login2Action action = newAction(WRONG_OLD_PASSWORD, VALID_PASSWORD, VALID_PASSWORD);
 
             result = action.execute();
         }
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).contains("/loginfailed");
         assertThat(LoginCredentialCache.getInstance().peek(token)).isNull();
         assertThat(request.getSession(false).getAttribute(Login2Action.LOGIN_CREDENTIALS_TOKEN_ATTR)).isNull();
@@ -412,7 +412,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/forcepasswordreset");
         assertThat(request.getSession(false).getAttribute(Login2Action.FORCE_PASSWORD_RESET_ERROR_ATTR))
                 .isEqualTo(Login2Action.message(request,
@@ -433,7 +433,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/forcepasswordreset");
         assertThat(request.getSession(false).getAttribute(Login2Action.FORCE_PASSWORD_RESET_ERROR_ATTR))
                 .isEqualTo(Login2Action.message(request,
@@ -455,7 +455,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/forcepasswordreset");
         assertThat(request.getSession(false).getAttribute(Login2Action.FORCE_PASSWORD_RESET_ERROR_ATTR))
                 .isEqualTo(Login2Action.message(request,
@@ -478,7 +478,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/forcepasswordreset");
         assertThat(request.getSession(false).getAttribute(Login2Action.FORCE_PASSWORD_RESET_ERROR_ATTR))
                 .isEqualTo(Login2Action.message(request, "login.errorResetPersistence"));
@@ -498,7 +498,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/forcepasswordreset");
         assertThat(request.getSession(false).getAttribute(Login2Action.FORCE_PASSWORD_RESET_ERROR_ATTR))
                 .asString()
@@ -519,7 +519,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/forcepasswordreset");
         assertThat(request.getSession(false).getAttribute(Login2Action.FORCE_PASSWORD_RESET_ERROR_ATTR))
                 .asString()
@@ -544,7 +544,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         try {
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getRedirectedUrl()).contains("/loginfailed");
             assertThat(LoginCredentialCache.getInstance().peek(token)).isNull();
             assertThat(request.getSession(false).getAttribute(Login2Action.LOGIN_CREDENTIALS_TOKEN_ATTR)).isNull();
@@ -586,7 +586,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).contains("/loginfailed");
         assertThat(LoginCredentialCache.getInstance().peek(token)).isNull();
         assertThat(request.getSession(false).getAttribute(Login2Action.LOGIN_CREDENTIALS_TOKEN_ATTR)).isNull();
@@ -610,7 +610,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         try (LogCapture capture = LogCapture.forLogger(Login2Action.class)) {
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getRedirectedUrl()).contains("/loginfailed");
             assertThat(decodedRedirect()).contains("errorCode=login.errorResetPersistence");
             assertThat(LoginCredentialCache.getInstance().peek(token)).isNull();
@@ -643,7 +643,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getRedirectedUrl()).contains("/loginfailed");
             verify(credentialCache).consume(token);
             verify(credentialCache).invalidate(token);
@@ -835,7 +835,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         try (MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
             Login2Action action = newAction(null, null, null);
             submitMfaCode(action, "123456");
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
             verify(securityDao, never()).recordMfaAttempt(any(), any());
         }
     }
@@ -959,7 +959,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).contains("/loginfailed");
     }
 
@@ -974,7 +974,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         try (LogCapture capture = LogCapture.forLogger(Login2Action.class)) {
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getRedirectedUrl()).contains("/loginfailed");
             assertPendingMfaCleared();
             assertThat(capture.events()).anySatisfy(event -> {
@@ -994,7 +994,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).contains("/loginfailed");
         assertPendingMfaCleared();
     }
@@ -1011,7 +1011,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).contains("/loginfailed");
         assertPendingMfaCleared();
     }
@@ -1029,7 +1029,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).contains("/loginfailed");
         assertPendingMfaCleared();
         verify(mfaManager, never()).getMfaSecret(security);
@@ -1501,7 +1501,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
             Login2Action action = newAction(null, null, null);
             submitMfaCode(action, "123456");
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
             assertThat(request.getSession(false).getAttribute("user")).isEqualTo("999998");
         }
 
@@ -1559,7 +1559,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getRedirectedUrl()).contains("/provider/providercontrol");
             assertThat(request.getSession(false).getAttribute(Login2Action.PENDING_MFA_AUTH_ATTR)).isNull();
             assertThat(request.getSession(false).getAttribute("user")).isEqualTo("999998");
@@ -1581,7 +1581,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         try (MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
             Login2Action action = newAction(null, null, null);
             submitMfaCode(action, "123456");
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
             assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/oauth2/consent?request=" + first.id());
             assertThat(MobileBrowser.pending(request.getSession(false))).containsExactly(first, other);
         }
@@ -1630,7 +1630,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getRedirectedUrl()).contains("/loginfailed");
             assertThat(decodedRedirect()).contains("errorCode=login.errorUnableToProcess");
             assertThat(totp.constructed()).isEmpty();
@@ -1695,7 +1695,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
     void shouldRedirectToInvalidCredentials_whenExpiredAccountGetsWrongPassword() throws Exception {
         String result = submitLogin(expiredAccount(), WRONG_OLD_PASSWORD, false);
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/index?login=failed");
         assertThat(decodedRedirect()).doesNotContain(Login2Action.message(request, "login.errorAccountExpired"));
         assertThat(decodedRedirect()).doesNotContain("login.errorAccountExpired");
@@ -1726,7 +1726,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
         String result = submitLogin(account, VALID_PASSWORD, false);
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).contains("/loginfailed");
         assertThat(decodedRedirect()).contains("errorCode=login.errorAccountExpired");
         verify(securityManager, never()).validatePassword(any(), same(account));
@@ -1760,7 +1760,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getRedirectedUrl()).contains("/loginfailed");
             assertThat(decodedRedirect()).contains("errorCode=login.errorUnableToProcess");
             assertThat(login.constructed()).hasSize(1);
@@ -1785,7 +1785,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getRedirectedUrl()).contains("/loginfailed");
             assertThat(login.constructed()).hasSize(1);
             verifyNoInteractions(login.constructed().getFirst());
@@ -1827,7 +1827,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         stubSuccessfulProviderLogin();
         when(mfaManager.getMfaSecret(security)).thenReturn("JBSWY3DPEHPK3PXP");
         response = spy(response);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         doThrow(new java.io.IOException("FAKE landing redirect failure")).when(response).sendRedirect(anyString());
 
         try (MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
@@ -1912,7 +1912,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
                 String result = action.execute();
 
-                assertThat(result).isEqualTo(ActionSupport.NONE);
+                assertThat(result).isEqualTo(PageSupport.NONE);
                 alertTimerMock.verify(() -> AlertTimer.getInstance(any(String[].class), eq(120000L)));
             }
         } finally {
@@ -1946,7 +1946,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
                 String result = action.execute();
 
-                assertThat(result).isEqualTo(ActionSupport.NONE);
+                assertThat(result).isEqualTo(PageSupport.NONE);
                 assertThat(response.getRedirectedUrl()).contains("/provider/providercontrol");
                 alertTimerMock.verifyNoInteractions();
                 assertThat(capture.events()).anySatisfy(event -> {
@@ -1987,7 +1987,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
                 String result = action.execute();
 
-                assertThat(result).isEqualTo(ActionSupport.NONE);
+                assertThat(result).isEqualTo(PageSupport.NONE);
                 assertThat(response.getRedirectedUrl()).contains("/provider/providercontrol");
                 alertTimerMock.verifyNoInteractions();
                 assertThat(capture.events()).allSatisfy(event ->
@@ -2024,7 +2024,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
                 String result = action.execute();
 
-                assertThat(result).isEqualTo(ActionSupport.NONE);
+                assertThat(result).isEqualTo(PageSupport.NONE);
                 assertThat(response.getRedirectedUrl()).contains("/provider/providercontrol");
                 alertTimerMock.verifyNoInteractions();
                 assertThat(capture.events()).allSatisfy(event ->
@@ -2061,7 +2061,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
                 String result = action.execute();
 
-                assertThat(result).isEqualTo(ActionSupport.NONE);
+                assertThat(result).isEqualTo(PageSupport.NONE);
                 assertThat(response.getRedirectedUrl()).contains("/provider/providercontrol");
                 alertTimerMock.verifyNoInteractions();
                 assertThat(capture.events()).anySatisfy(event -> {
@@ -2103,7 +2103,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
                 String result = action.execute();
 
-                assertThat(result).isEqualTo(ActionSupport.NONE);
+                assertThat(result).isEqualTo(PageSupport.NONE);
                 assertThat(response.getRedirectedUrl()).contains("/provider/providercontrol");
                 assertThat(capture.events()).anySatisfy(event -> {
                     assertThat(event.getLevel()).isEqualTo(Level.WARN);
@@ -2133,7 +2133,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getRedirectedUrl()).contains("/provider/providercontrol");
             assertPendingMfaCleared();
         }
@@ -2172,7 +2172,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
             action.setPassword(password);
             action.setPin("2026");
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
             assertThat(response.getRedirectedUrl()).contains("/provider/providercontrol");
             assertThat(login.constructed()).hasSize(1);
             assertThat(request.getSession(false).getAttribute("user")).isEqualTo("999998");
@@ -2222,7 +2222,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
                 action.setPin(pin);
             }
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
             assertThat(response.getRedirectedUrl()).contains("/provider/providercontrol");
             assertThat(login.constructed()).hasSize(1);
@@ -2389,7 +2389,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(pendingSession.isInvalid()).isTrue();
             assertThat(request.getSession(false)).isNotSameAs(pendingSession);
             assertThat(request.getSession(false).getAttribute("oauthState")).isNull();
@@ -2450,7 +2450,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
                      })) {
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getRedirectedUrl()).contains("/provider/providercontrol");
             verify(mfaManager).saveMfaSecret(any(), eq(security), eq("JBSWY3DPEHPK3PXP"));
             assertThat(PendingMfaChallengeCache.getInstance().peek(token)).isNull();
@@ -2518,7 +2518,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/forcepasswordreset");
             assertThat(request.getSession(false).getAttribute(Login2Action.LOGIN_CREDENTIALS_TOKEN_ATTR))
                     .isInstanceOf(String.class);
@@ -2561,7 +2561,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/forcepasswordreset");
             assertThat(request.getSession(false).getAttribute(Login2Action.LOGIN_CREDENTIALS_TOKEN_ATTR))
                     .isInstanceOf(String.class);
@@ -2605,7 +2605,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/forcepasswordreset");
             assertThat(request.getSession(false).getAttribute(Login2Action.LOGIN_CREDENTIALS_TOKEN_ATTR))
                     .isInstanceOf(String.class);
@@ -2653,7 +2653,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getRedirectedUrl()).contains("/provider/providercontrol");
             assertThat(request.getSession(false).getAttribute(Login2Action.LOGIN_CREDENTIALS_TOKEN_ATTR)).isNull();
             assertThat(mockedLoginChecks.constructed()).hasSize(1);
@@ -2771,7 +2771,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getRedirectedUrl()).contains("/loginfailed");
             verify(mockedLoginChecks.constructed().get(0)).updateLoginList(request.getRemoteAddr(), USERNAME);
             // The same columns as every other failed sign-in, with a reason that is not a wrong password.
@@ -2801,7 +2801,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getRedirectedUrl()).contains("/loginfailed");
             String shown = busy ? "errorCode=login.errorSignInBusy" : "errorCode=login.errorAccountLocked";
             String notShown = busy ? "errorCode=login.errorAccountLocked" : "errorCode=login.errorSignInBusy";
@@ -2836,7 +2836,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getRedirectedUrl()).contains("/provider/providercontrol");
             assertThat(mockedLoginChecks.constructed()).hasSize(1);
         }
@@ -2873,7 +2873,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getRedirectedUrl()).contains("/provider/providercontrol");
             assertThat(LoginCredentialCache.getInstance().peek(token)).isNull();
             assertThat(request.getSession(false).getAttribute(Login2Action.LOGIN_CREDENTIALS_TOKEN_ATTR)).isNull();
@@ -2920,7 +2920,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getRedirectedUrl()).contains("/loginfailed");
             assertThat(decodedRedirect()).contains("errorCode=login.passwordUpdatedLoginAgain");
             assertThat(cleanupFailingSession.isInvalid()).isTrue();
@@ -3034,7 +3034,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             verify(securityManager, never()).upgradeSavePasswordHash(any(), any());
             verify(mockedLogin.constructed().getFirst()).releaseReservedAttempt();
             logActionMock.verify(() -> LogAction.addLog("999998", "login", "failed", USERNAME,
@@ -3056,7 +3056,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).contains("/loginfailed");
         logActionMock.verify(() -> LogAction.addLog("", LogConst.LOGIN, LogConst.CON_LOGIN, longLoginName,
                 request.getRemoteAddr(), null, "facility_selection_on_login_rejected"));
@@ -3117,7 +3117,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getRedirectedUrl()).contains("loginfailed");
             verify(securityManager, never()).upgradeSavePasswordHash(any(), any(), any());
         }
@@ -3185,7 +3185,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getRedirectedUrl()).contains("loginfailed");
             verify(mockedLogin.constructed().getFirst(), never()).auth(any(), any(), any(), any());
         }
@@ -3300,7 +3300,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
             submitMfaCode(action, "123456");
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getRedirectedUrl()).contains("loginfailed");
             assertThat(mfaUser.getPassword()).isEqualTo("OLD-LEGACY");
             verify(userSessionManager, never()).registerUserSession(any(), any());
@@ -3326,7 +3326,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         pendingMfaTokens.add(t1);
         Login2Action a1 = newAction(null, null, null);
         submitMfaCode(a1, "123456");
-        assertThat(a1.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(a1.execute()).isEqualTo(PageSupport.NONE);
         assertThat(PendingMfaChallengeCache.getInstance().peek(t1)).isNull();
         verify(mfaManager, never()).saveMfaSecret(any(), any(), any());
 
@@ -3337,7 +3337,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         String tMissing = stagePendingMfaChallenge(12345, "999998", STR_AUTH, null);
         Login2Action aMissing = newAction(null, null, null);
         submitMfaCode(aMissing, "123456");
-        assertThat(aMissing.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(aMissing.execute()).isEqualTo(PageSupport.NONE);
         assertThat(PendingMfaChallengeCache.getInstance().peek(tMissing)).isNull();
 
         // 3) Forced password reset turned on during MFA window
@@ -3348,7 +3348,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         String t2 = stagePendingMfaChallenge(12345, "999998", STR_AUTH, null);
         Login2Action a2 = newAction(null, null, null);
         submitMfaCode(a2, "123456");
-        assertThat(a2.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(a2.execute()).isEqualTo(PageSupport.NONE);
         assertThat(PendingMfaChallengeCache.getInstance().peek(t2)).isNull();
 
         // 4) Security rebound to different providerNo
@@ -3359,7 +3359,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         String t3 = stagePendingMfaChallenge(12345, "999998", STR_AUTH, null);
         Login2Action a3 = newAction(null, null, null);
         submitMfaCode(a3, "123456");
-        assertThat(a3.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(a3.execute()).isEqualTo(PageSupport.NONE);
         assertThat(PendingMfaChallengeCache.getInstance().peek(t3)).isNull();
 
         // 5) MFA disabled during challenge window
@@ -3370,7 +3370,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         String t4 = stagePendingMfaChallenge(12345, "999998", STR_AUTH, null);
         Login2Action a4 = newAction(null, null, null);
         submitMfaCode(a4, "123456");
-        assertThat(a4.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(a4.execute()).isEqualTo(PageSupport.NONE);
         assertThat(PendingMfaChallengeCache.getInstance().peek(t4)).isNull();
 
         // 6) Password hash changed during challenge window
@@ -3385,7 +3385,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         pendingMfaTokens.add(t5);
         Login2Action a5 = newAction(null, null, null);
         submitMfaCode(a5, "123456");
-        assertThat(a5.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(a5.execute()).isEqualTo(PageSupport.NONE);
         assertThat(PendingMfaChallengeCache.getInstance().peek(t5)).isNull();
     }
 
@@ -3448,7 +3448,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
             mfaRequest.addHeader("Accept", "text/html");
             mfaRequest.setSession(request.getSession(false));
             request = mfaRequest;
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(mfaRequest);
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mfaRequest);
 
             Login2Action mfaAction = newAction(null, null, null);
             submitMfaCode(mfaAction, "123456");
@@ -3484,7 +3484,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getRedirectedUrl()).contains("loginfailed");
             verify(userSessionManager).unregisterUserSession(eq(12345), any());
         }
@@ -3551,7 +3551,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getRedirectedUrl()).contains("/loginfailed");
             assertThat(decodedRedirect()).contains("errorCode=login.errorUnableToProcess");
             assertThat(login.constructed()).hasSize(1);
@@ -3572,7 +3572,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         Login2Action action = newAction(OLD_PASSWORD, overlongPassword, overlongPassword);
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).endsWith("/forcepasswordreset");
         assertThat(LoginCredentialCache.getInstance().peek(token)).isNotNull();
         assertThat(request.getSession(false).getAttribute(Login2Action.FORCE_PASSWORD_RESET_ERROR_ATTR))
@@ -3594,7 +3594,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         Login2Action action = newAction(OLD_PASSWORD, VALID_PASSWORD, VALID_PASSWORD);
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).endsWith("/forcepasswordreset");
         assertThat(LoginCredentialCache.getInstance().peek(token)).isNotNull();
         assertThat(request.getSession(false).getAttribute(Login2Action.FORCE_PASSWORD_RESET_ERROR_ATTR))
@@ -3631,7 +3631,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         action.setUsername(USERNAME);
         action.setPassword(VALID_PASSWORD);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(decodedRedirect()).contains("errorCode=login.errorUnableToProcess");
     }
 
@@ -3655,7 +3655,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         }
 
         response = new MockHttpServletResponse();
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         try (MockedConstruction<LoginCheckLogin> mockedLoginChecks = mockConstruction(LoginCheckLogin.class,
                 (mock, ctx) -> when(mock.auth(anyString(), anyString(), any(), anyString()))
                         .thenThrow(new IllegalStateException("auth boom")))) {
@@ -3682,12 +3682,12 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
             action.setPassword(VALID_PASSWORD);
             action.setPin("2026");
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
             assertThat(decodedRedirect()).contains("errorCode=login.errorSecurityRecordMissing");
         }
 
         response = new MockHttpServletResponse();
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         Security sec = forcedResetSecurity();
         sec.setForcePasswordReset(Boolean.FALSE);
         when(securityDao.findByUserName(USERNAME)).thenReturn(List.of(sec));
@@ -3732,16 +3732,16 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         // Empty registration secret on MFA submit redirects with session expired errorCode.
         request.removeParameter("ajaxResponse");
         response = new MockHttpServletResponse();
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         stagePendingMfa(sec, STR_AUTH, "");
         Login2Action emptySecretAction = newAction(null, null, null);
         submitMfaCode(emptySecretAction, "123456");
-        assertThat(emptySecretAction.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(emptySecretAction.execute()).isEqualTo(PageSupport.NONE);
         assertThat(decodedRedirect()).contains("errorCode=provider.providerchangepassword.errorSessionExpired");
 
         // Concurrent consume between peek and consume returns null terminalChallenge -> session expired redirect.
         response = new MockHttpServletResponse();
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         stagePendingMfa(sec, STR_AUTH, "JBSWY3DPEHPK3PXP");
         String token = currentPendingMfaToken();
         when(securityDao.recordMfaAttempt(eq(sec), any())).thenAnswer(inv -> {
@@ -3751,7 +3751,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         try (MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
             Login2Action consumedAction = newAction(null, null, null);
             submitMfaCode(consumedAction, "123456");
-            assertThat(consumedAction.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(consumedAction.execute()).isEqualTo(PageSupport.NONE);
             assertThat(decodedRedirect()).contains("errorCode=provider.providerchangepassword.errorSessionExpired");
         }
     }

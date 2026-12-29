@@ -8,13 +8,13 @@ package io.github.carlos_emr.carlos.mds.pageUtil;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.TicklerDao;
 import io.github.carlos_emr.carlos.documentManager.TicklerAttachmentService;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -47,12 +47,12 @@ class LabMutationMethodUnitTest extends CarlosUnitTestBase {
         boolean persistenceFails = operation.equals("comment-persistence");
         if (!persistenceFails) when(response.getWriter()).thenThrow(new java.io.IOException("PRIVATE_RESPONSE_MESSAGE",
                 new IllegalStateException("PRIVATE_RESPONSE_CAUSE")));
-        try (var servlet = mockStatic(ServletActionContext.class);
+        try (var servlet = mockStatic(CurrentRequest.class);
              var session = mockStatic(io.github.carlos_emr.carlos.utility.LoggedInInfo.class);
              var data = mockStatic(io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData.class);
              var logs = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(ReportStatusUpdate2Action.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             session.when(() -> io.github.carlos_emr.carlos.utility.LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(info);
             if (persistenceFails) data.when(() -> io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData.commentOnReviewedReport(
                     169, info, 'F', "PRIVATE_CLINICAL_COMMENT", "HL7"))
@@ -67,7 +67,7 @@ class LabMutationMethodUnitTest extends CarlosUnitTestBase {
                             0, java.util.List.of(169)));
             var action = new ReportStatusUpdate2Action();
             String result = operation.equals("ack-response") ? action.executemain() : action.addComment();
-            assertThat(result).isEqualTo(persistenceFails ? "failure" : ActionSupport.NONE);
+            assertThat(result).isEqualTo(persistenceFails ? "failure" : PageSupport.NONE);
             if (operation.equals("ack-response")) {
                 data.verify(() -> io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData.updateReviewedReportStatus(
                         169, info, 'F', "PRIVATE_CLINICAL_COMMENT", "HL7", false, null));
@@ -99,12 +99,12 @@ class LabMutationMethodUnitTest extends CarlosUnitTestBase {
         createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao.class);
         io.github.carlos_emr.carlos.utility.LoggedInInfo info = mock(io.github.carlos_emr.carlos.utility.LoggedInInfo.class);
         when(info.getLoggedInProviderNo()).thenReturn("999998");
-        try (MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class);
+        try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class);
                 MockedStatic<io.github.carlos_emr.carlos.utility.LoggedInInfo> session = mockStatic(io.github.carlos_emr.carlos.utility.LoggedInInfo.class);
                 MockedStatic<io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData> data = mockStatic(io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData.class);
                 var logs = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(ReportStatusUpdate2Action.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             session.when(() -> io.github.carlos_emr.carlos.utility.LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(info);
             if (failureStage == 2) {
                 logActionMock.when(() -> io.github.carlos_emr.carlos.log.LogAction.addLog("999998",
@@ -119,7 +119,7 @@ class LabMutationMethodUnitTest extends CarlosUnitTestBase {
                         return new io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData.ReportChainUpdate(
                                 2, java.util.List.of(168,169));
                     });
-            assertThat(new ReportStatusUpdate2Action().executemain()).isEqualTo(mutationFails ? "failure" : failureStage == 0 ? ActionSupport.NONE : ActionSupport.SUCCESS);
+            assertThat(new ReportStatusUpdate2Action().executemain()).isEqualTo(mutationFails ? "failure" : failureStage == 0 ? PageSupport.NONE : PageSupport.SUCCESS);
             if (failureStage == 0) {
                 var result = new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsString());
                 assertThat(result.path("clearedCount").asInt()).isEqualTo(2);
@@ -149,11 +149,11 @@ class LabMutationMethodUnitTest extends CarlosUnitTestBase {
         TicklerDao ticklers = createAndRegisterMock(TicklerDao.class);
         TicklerAttachmentService links = createAndRegisterMock(TicklerAttachmentService.class);
         UserPropertyDAO preferences = createAndRegisterMock(UserPropertyDAO.class);
-        try (MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+        try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
             for (int entrypoint = 0; entrypoint < 5; entrypoint++) {
                 var response = new MockHttpServletResponse();
-                servlet.when(ServletActionContext::getResponse).thenReturn(response);
+                servlet.when(CurrentRequest::getResponse).thenReturn(response);
                 request.removeParameter("method");
                 ReportStatusUpdate2Action status = new ReportStatusUpdate2Action();
                 String result = switch (entrypoint) {
@@ -166,7 +166,7 @@ class LabMutationMethodUnitTest extends CarlosUnitTestBase {
                     case 3 -> status.addComment();
                     default -> new ReportMacro2Action().execute();
                 };
-                assertThat(result).as("entrypoint %s result", entrypoint).isEqualTo(ActionSupport.NONE);
+                assertThat(result).as("entrypoint %s result", entrypoint).isEqualTo(PageSupport.NONE);
                 assertThat(response.getStatus()).as("entrypoint %s status", entrypoint).isEqualTo(405);
                 assertThat(response.getHeader("Allow")).as("entrypoint %s Allow", entrypoint).isEqualTo("POST");
                 assertThat(response.getContentAsString()).as("entrypoint %s body", entrypoint).isEmpty();

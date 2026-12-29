@@ -19,12 +19,12 @@
  */
 package io.github.carlos_emr.carlos.form;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.form.util.JasperReportPdfPrint;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -53,17 +53,17 @@ import static org.mockito.Mockito.withSettings;
 @Tag("unit")
 @Tag("form")
 class Frm2ActionJasperPageSelectionUnitTest extends CarlosUnitTestBase {
-    private void print(String action, String edition, List<Integer> expected, String... pages) {
+    private void print(String action, String edition, List<Integer> expected, String... pages) throws Exception {
         print(new MockHttpServletResponse(), action, edition, expected, pages);
     }
 
     private void print(MockHttpServletResponse response, String action, String edition,
-                       List<Integer> expected, String... pages) {
+                       List<Integer> expected, String... pages) throws Exception {
         printRevision(response, action, edition, "7", expected, pages);
     }
 
     private void printRevision(MockHttpServletResponse response, String action, String edition,
-                               String revision, List<Integer> expected, String... pages) {
+                               String revision, List<Integer> expected, String... pages) throws Exception {
         var request = new MockHttpServletRequest("POST", "/form/formname");
         request.setParameter("form_class", edition);
         request.setParameter("demographic_no", "1");
@@ -76,14 +76,14 @@ class Frm2ActionJasperPageSelectionUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(actor, "_form", "r", "1")).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(actor, 1)).thenReturn(true);
         var formRecord = mock(FrmRecord.class, withSettings().extraInterfaces(JasperReportPdfPrint.class));
-        try (var servlet = mockStatic(ServletActionContext.class);
+        try (var servlet = mockStatic(CurrentRequest.class);
              var login = mockStatic(LoggedInInfo.class);
              var factory = mockConstruction(FrmRecordFactory.class,
                      (created, context) -> when(created.factory(edition)).thenReturn(formRecord))) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(actor);
-            assertThat(new Frm2Action().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(new Frm2Action().execute()).isEqualTo(PageSupport.NONE);
             assertThat(factory.constructed()).hasSize(1);
         }
         var printer = (JasperReportPdfPrint) formRecord;
@@ -105,7 +105,7 @@ class Frm2ActionJasperPageSelectionUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @NullAndEmptySource
     @ValueSource(strings = {" ", "unknown", "2147483648"})
-    void shouldRejectMissingOrInvalidRevisionBeforeOpeningThePdf(String revision) {
+    void shouldRejectMissingOrInvalidRevisionBeforeOpeningThePdf(String revision) throws Exception {
         var response = new MockHttpServletResponse();
         printRevision(response, "printAllJasperReport", "Rourke2017", revision, List.of(), "rourke2017printCfgPg1");
         assertThat(response.getContentAsByteArray()).isEmpty();
@@ -113,51 +113,51 @@ class Frm2ActionJasperPageSelectionUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = {"-1", "0"})
-    void shouldKeepExplicitNewRecordPrintIdentifiers(String revision) {
+    void shouldKeepExplicitNewRecordPrintIdentifiers(String revision) throws Exception {
         printRevision(new MockHttpServletResponse(), "printAll", "Rourke2020", revision, List.of(2),
                 "Rourke2020printCfgPg2");
     }
 
     @ParameterizedTest
     @CsvSource({"Rourke2017,rourke2017", "Rourke2020,Rourke2020"})
-    void shouldPreserveBothNativePrintAllConventions(String edition, String prefix) {
+    void shouldPreserveBothNativePrintAllConventions(String edition, String prefix) throws Exception {
         print("printAllJasperReport", edition, List.of(1, 2, 3, 4), prefix + "printCfgPg1", prefix + "printCfgPg2",
                 prefix + "printCfgPg3", prefix + "printCfgPg4");
     }
 
     @ParameterizedTest
     @CsvSource({"Rourke2017,rourke2017", "Rourke2020,Rourke2020", "Rourke2020,rourke2020"})
-    void shouldRenderOnlyRequestedPagesOnceInDocumentOrder(String edition, String prefix) {
+    void shouldRenderOnlyRequestedPagesOnceInDocumentOrder(String edition, String prefix) throws Exception {
         print("printAllJasperReport", edition, List.of(1, 3),
                 prefix + "printCfgPg3", prefix + "printCfgPg1", prefix + "printCfgPg3");
     }
 
     @ParameterizedTest
     @CsvSource({"Rourke2017,rourke2017", "Rourke2020,Rourke2020"})
-    void shouldHonorSinglePageForLegacyPrintAllAction(String edition, String prefix) {
+    void shouldHonorSinglePageForLegacyPrintAllAction(String edition, String prefix) throws Exception {
         print("printAll", edition, List.of(2), prefix + "printCfgPg2");
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"", "other", "Rourke2020printCfgPg0", "Rourke2020printCfgPg5",
             "Rourke2020printCfgPg01", "rourke2017printCfgPg2"})
-    void shouldRejectInvalidOrMixedPageSetsBeforeRendering(String invalid) {
+    void shouldRejectInvalidOrMixedPageSetsBeforeRendering(String invalid) throws Exception {
         print("printAllJasperReport", "Rourke2020", List.of(), "Rourke2020printCfgPg1", invalid);
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"Rourke2017", "Rourke2020"})
-    void shouldRejectMissingSelectionBeforeRendering(String edition) {
+    void shouldRejectMissingSelectionBeforeRendering(String edition) throws Exception {
         print("printAllJasperReport", edition, List.of());
     }
 
     @Test
-    void shouldRejectUnsupportedEditions_evenWhenThePagePrefixMatches() {
+    void shouldRejectUnsupportedEditions_evenWhenThePagePrefixMatches() throws Exception {
         print("printAllJasperReport", "Other", List.of(), "OtherprintCfgPg1");
     }
 
     @Test
-    void shouldStopWithoutRendering_whenSendingTheRejectionFails() {
+    void shouldStopWithoutRendering_whenSendingTheRejectionFails() throws Exception {
         var disconnected = new MockHttpServletResponse() {
             @Override
             public void sendError(int status, String message) throws IOException {

@@ -30,11 +30,13 @@
 
 package io.github.carlos_emr.carlos.form.pageUtil;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.action.UploadedFilesAware;
-import org.apache.struts2.dispatcher.multipart.UploadedFile;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.upload.UploadReceiver;
+import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.eform.EFormExportZip;
 import io.github.carlos_emr.carlos.form.service.FormXmlImportService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -46,6 +48,8 @@ import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.util.JDBCUtil;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 import jakarta.servlet.ServletContext;
 import jakarta.servlet.http.HttpServletRequest;
@@ -61,15 +65,16 @@ import java.util.ResourceBundle;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
-public class FrmXmlUpload2Action extends ActionSupport implements UploadedFilesAware {
+@PageController
+public class FrmXmlUpload2Action extends PageSupport implements UploadReceiver {
     private static final Logger LOGGER = MiscUtils.getLogger();
     private static final String ADMIN_SECURITY_OBJECT = "_admin";
     private static final String ADMIN_EFORM_SECURITY_OBJECT = "_admin.eform";
     private static final String WRITE_PRIVILEGE = "w";
     private static final String EFORM_IMPORT_FAILURE_KEY = "form.xmlUpload.failure";
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
 
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
@@ -79,8 +84,8 @@ public class FrmXmlUpload2Action extends ActionSupport implements UploadedFilesA
      *
      * <p>Rejects non-POST requests with {@link #NONE} and a 405 response. Requires
      * {@code _admin.eform} or {@code _admin} write privilege; unauthorized callers get a
-     * {@link SecurityException}, which the surrounding struts-form.xml mapping routes to
-     * the security error view. A rejected upload (e.g. an invalid filename caught by
+     * {@link SecurityException}, which is answered with
+     * the security error page. A rejected upload (e.g. an invalid filename caught by
      * {@link #withUploadedFiles}) or a failed import returns {@link #ERROR} with the
      * failure reasons published as request attribute {@code actionErrors} for
      * {@code formXmlUpload.jsp} to render. On success the archive has been fully imported
@@ -93,6 +98,10 @@ public class FrmXmlUpload2Action extends ActionSupport implements UploadedFilesA
      * @throws IllegalArgumentException if the uploaded file path fails validation
      * @throws Exception if the legacy entry-by-entry import path fails
      */
+    @RequestMapping(path = "/form/xmlUpload", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "input", view = "/WEB-INF/jsp/form/formXmlUpload.jsp")
+    @Outcome(view = "/WEB-INF/jsp/form/formXmlUploadSuccess.jsp")
+    @Outcome(name = "error", view = "/WEB-INF/jsp/form/formXmlUpload.jsp")
     public String execute()
             throws Exception {
         response.setHeader("Cache-Control", "no-store");
@@ -144,7 +153,7 @@ public class FrmXmlUpload2Action extends ActionSupport implements UploadedFilesA
      * @throws IOException if the upload cannot be copied to the temp file
      */
     private void stageUploadedArchive(File tmpFile) throws IOException {
-        ServletContext servletContext = ServletActionContext.getServletContext();
+        ServletContext servletContext = CurrentRequest.getServletContext();
         File safeDir = (File) servletContext.getAttribute("jakarta.servlet.context.tempdir"); // Use a safe directory
         if (safeDir == null) {
             throw new IllegalStateException("Temporary directory attribute is not set.");
@@ -169,8 +178,8 @@ public class FrmXmlUpload2Action extends ActionSupport implements UploadedFilesA
      *
      * @return the result to return from {@link #execute()} on failure, or {@code null}
      *         to continue on to {@link #SUCCESS}
-     * @throws SecurityException propagated unchanged so struts-form.xml routes it to
-     *         the security error view instead of the retryable upload form
+     * @throws SecurityException propagated unchanged, so it is answered with
+     *         the security error page instead of the retryable upload form
      */
     private String importEFormArchive(File tmpFile) throws IOException {
         List<String> errors;
@@ -218,9 +227,7 @@ public class FrmXmlUpload2Action extends ActionSupport implements UploadedFilesA
     }
 
     /**
-     * Publishes the current Struts action errors onto the request so the plain-JSP
-     * error view ({@code formXmlUpload.jsp}, which has no Struts tag library) can
-     * render them; {@code addActionError()} alone only populates the value stack.
+     * Publishes the current action errors for the error view ({@code formXmlUpload.jsp}).
      *
      * @return {@link #ERROR}
      */

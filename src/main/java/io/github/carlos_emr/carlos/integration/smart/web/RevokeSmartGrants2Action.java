@@ -23,6 +23,12 @@
 package io.github.carlos_emr.carlos.integration.smart.web;
 
 import org.apache.commons.lang3.StringUtils;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.log.LogAction;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -36,9 +42,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.Objects;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 
 /**
  * {@code POST /admin/smart/revokeGrants}: POST-only admin mutator revoking active SMART-on-FHIR
@@ -46,15 +49,19 @@ import org.apache.struts2.interceptor.parameter.StrutsParameter;
  *
  * @since 2026-12-21
  */
-public class RevokeSmartGrants2Action extends ActionSupport {
+@PageController
+public class RevokeSmartGrants2Action extends PageSupport {
 
     private static final long serialVersionUID = 1L;
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient SmartAdminService adminService;
 
+    @FormField
     private String targetProviderNo;
+    @FormField
     private String targetClientId;
+    @FormField
     private String scope;
 
     public RevokeSmartGrants2Action(SecurityInfoManager securityInfoManager, SmartAdminService adminService) {
@@ -62,25 +69,22 @@ public class RevokeSmartGrants2Action extends ActionSupport {
         this.adminService = Objects.requireNonNull(adminService, "adminService");
     }
 
-    @StrutsParameter
     public void setScope(String scope) {
         this.scope = scope;
     }
 
-    @StrutsParameter
     public void setTargetProviderNo(String targetProviderNo) {
         this.targetProviderNo = targetProviderNo;
     }
 
-    @StrutsParameter
     public void setTargetClientId(String targetClientId) {
         this.targetClientId = targetClientId;
     }
 
-    @Override
+    @RequestMapping(path = "/admin/smart/revokeGrants", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.SMART_ADMIN, "w", null)) {

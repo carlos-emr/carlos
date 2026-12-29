@@ -32,6 +32,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsImportMaintenanceFilter;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdBrowserGrantDao;
@@ -633,13 +634,13 @@ class SmartRevocationAndFilterUnitTest {
                 .thenReturn(true);
 
         try {
-            org.apache.struts2.ActionContext.of().bind();
+            PageRequests.clear();
             MockHttpServletRequest bulkReq = new MockHttpServletRequest("POST", "/carlos/admin/smart/revokeGrants");
             bulkReq.setContextPath("/carlos");
             bulkReq.getSession(true).setAttribute(admin.LOGGED_IN_INFO_KEY, admin);
             MockHttpServletResponse bulkRes = new MockHttpServletResponse();
-            org.apache.struts2.ServletActionContext.setRequest(bulkReq);
-            org.apache.struts2.ServletActionContext.setResponse(bulkRes);
+            PageRequests.request(bulkReq);
+            PageRequests.response(bulkRes);
 
             SmartAuditService audit = mock(SmartAuditService.class);
             SmartAdminService service = new SmartAdminService(mock(SmartPlatformConfigDao.class),
@@ -656,7 +657,7 @@ class SmartRevocationAndFilterUnitTest {
                         invalid.setTargetProviderNo(value);
                     }
                     MockHttpServletResponse invalidRes = new MockHttpServletResponse();
-                    org.apache.struts2.ServletActionContext.setResponse(invalidRes);
+                    PageRequests.response(invalidRes);
                     invalid.execute();
                     assertThat(invalidRes.getStatus()).isEqualTo(400);
                 }
@@ -664,7 +665,7 @@ class SmartRevocationAndFilterUnitTest {
             var conflict = new RevokeSmartGrants2Action(sec, service);
             conflict.setTargetProviderNo("999998");
             conflict.setScope("all");
-            org.apache.struts2.ServletActionContext.setResponse(bulkRes);
+            PageRequests.response(bulkRes);
             conflict.execute();
             assertThat(bulkRes.getStatus()).isEqualTo(400);
             for (String field : new String[]{"targetClientId", "targetProviderNo"}) {
@@ -672,7 +673,7 @@ class SmartRevocationAndFilterUnitTest {
                 var ambiguous = new RevokeSmartGrants2Action(sec, service);
                 ambiguous.setScope("all");
                 MockHttpServletResponse rejected = new MockHttpServletResponse();
-                org.apache.struts2.ServletActionContext.setResponse(rejected);
+                PageRequests.response(rejected);
                 ambiguous.execute();
                 assertThat(rejected.getStatus()).isEqualTo(400);
                 bulkReq.removeParameter(field);
@@ -681,7 +682,7 @@ class SmartRevocationAndFilterUnitTest {
             var guarded = new RevokeSmartGrants2Action(sec, service);
             guarded.setScope("all");
             var getResponse = new MockHttpServletResponse();
-            org.apache.struts2.ServletActionContext.setResponse(getResponse);
+            PageRequests.response(getResponse);
             guarded.execute();
             assertThat(getResponse.getStatus()).isEqualTo(405);
             bulkReq.setMethod("POST");
@@ -698,7 +699,7 @@ class SmartRevocationAndFilterUnitTest {
             org.mockito.Mockito.verifyNoInteractions(collab, audit);
 
             bulkRes = new MockHttpServletResponse();
-            org.apache.struts2.ServletActionContext.setResponse(bulkRes);
+            PageRequests.response(bulkRes);
             var bulkAction = new RevokeSmartGrants2Action(sec, service);
             bulkAction.setScope("all");
             bulkAction.execute();
@@ -707,7 +708,7 @@ class SmartRevocationAndFilterUnitTest {
             verify(collab, never()).revokeAllOneIdBacked(any());
 
             MockHttpServletResponse provRes = new MockHttpServletResponse();
-            org.apache.struts2.ServletActionContext.setResponse(provRes);
+            PageRequests.response(provRes);
             var provAction = new RevokeSmartGrants2Action(sec, service);
             provAction.setScope("provider");
             provAction.setTargetProviderNo(" 999998 ");
@@ -717,7 +718,7 @@ class SmartRevocationAndFilterUnitTest {
             verify(audit).recordSuccess(admin.getLoggedInProviderNo(), null, "ADMIN_SMART_REVOKE",
                     "ADMIN", null, null, "999998");
         } finally {
-            org.apache.struts2.ActionContext.clear();
+            PageRequests.clear();
         }
     }
 

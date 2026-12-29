@@ -23,11 +23,11 @@
  */
 package io.github.carlos_emr.carlos.eform.actions;
 
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.eform.EFormUtil;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -77,7 +77,7 @@ class DelEForm2ActionTest extends CarlosWebTestBase {
 
         try (MockedStatic<EFormUtil> eformUtils = mockStatic(EFormUtil.class)) {
             String result = action.execute();
-            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(result).isEqualTo(PageSupport.SUCCESS);
             eformUtils.verify(() -> EFormUtil.delEForm(FID));
         }
     }
@@ -97,7 +97,7 @@ class DelEForm2ActionTest extends CarlosWebTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(jakarta.servlet.http.HttpServletResponse.SC_BAD_REQUEST);
         verifyNoMoreInteractions(mockSecurityInfoManager);
     }
@@ -109,7 +109,7 @@ class DelEForm2ActionTest extends CarlosWebTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(jakarta.servlet.http.HttpServletResponse.SC_BAD_REQUEST);
         verifyNoMoreInteractions(mockSecurityInfoManager);
     }
@@ -121,7 +121,7 @@ class DelEForm2ActionTest extends CarlosWebTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(jakarta.servlet.http.HttpServletResponse.SC_BAD_REQUEST);
         verifyNoMoreInteractions(mockSecurityInfoManager);
     }
@@ -133,7 +133,7 @@ class DelEForm2ActionTest extends CarlosWebTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(jakarta.servlet.http.HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         verifyNoMoreInteractions(mockSecurityInfoManager);
     }
@@ -145,7 +145,7 @@ class DelEForm2ActionTest extends CarlosWebTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(jakarta.servlet.http.HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         verifyNoMoreInteractions(mockSecurityInfoManager);
     }

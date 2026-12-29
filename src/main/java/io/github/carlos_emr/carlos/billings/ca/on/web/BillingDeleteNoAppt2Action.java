@@ -23,6 +23,10 @@
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
 import io.github.carlos_emr.carlos.commn.model.Billing;
 import io.github.carlos_emr.carlos.commn.model.BillingStatus;
@@ -32,9 +36,10 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRecordService;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Struts 2Action for Ontario billing deletion by billing number without appointment
@@ -50,7 +55,8 @@ import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRecor
  *
  * @since 2026-04-08
  */
-public class BillingDeleteNoAppt2Action extends ActionSupport {
+@PageController
+public class BillingDeleteNoAppt2Action extends PageSupport {
 
     /** Struts result name, and the request attribute the cannot-delete JSP tests, for a refused unbill. */
     private static final String CANNOT_DELETE = "cannotDelete";
@@ -66,10 +72,13 @@ public class BillingDeleteNoAppt2Action extends ActionSupport {
         this.billingDao = billingDao;
         this.correctionPrep = correctionPrep;
     }
-    @Override
+    @RequestMapping(path = "/billing/CA/ON/BillingDeleteNoAppt", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/billingDeleteNoAppt.jsp")
+    @Outcome(name = "cannotDelete", view = "/WEB-INF/jsp/billing/CA/ON/billingCannotDelete.jsp")
+    @Outcome(name = "error", view = "/WEB-INF/jsp/billing/CA/ON/billingCannotDelete.jsp")
     public String execute() {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
             throw new SecurityException("missing required sec object (_billing)");

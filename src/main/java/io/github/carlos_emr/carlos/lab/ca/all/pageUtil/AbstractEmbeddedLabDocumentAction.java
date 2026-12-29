@@ -33,6 +33,8 @@ import java.util.regex.Pattern;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
@@ -49,8 +51,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
@@ -85,7 +85,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  *
  * @since 2026-09-30
  */
-public abstract class AbstractEmbeddedLabDocumentAction extends ActionSupport {
+public abstract class AbstractEmbeddedLabDocumentAction extends PageSupport {
 
     /** Audit {@code content} of the read record written for each served document. */
     public static final String AUDIT_CONTENT = "LabEmbeddedDocument";
@@ -133,10 +133,9 @@ public abstract class AbstractEmbeddedLabDocumentAction extends ActionSupport {
     // after parsing as an int, so the header carries digits the server formatted, never request text.
     @SuppressFBWarnings(value = "HRS_REQUEST_PARAMETER_TO_HTTP_HEADER",
             justification = "labNo is parsed to an int and re-formatted before it reaches the Content-Disposition filename")
-    @Override
     public String execute() throws IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         String method = request.getMethod();
         boolean head = "HEAD".equals(method);
         if (!"GET".equals(method) && !head) {

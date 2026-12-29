@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.integration.launch.service.ContextualLaunchService;
 import io.github.carlos_emr.carlos.managers.ConsultationManager;
@@ -33,10 +35,15 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
+import java.io.IOException;
 import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Clean-room encounter left-navigation tile mapped to {@code encounter/displayEconsultation}
@@ -54,6 +61,7 @@ import java.util.List;
  *
  * @since 2026-12-21
  */
+@PageController
 public class EctDisplayEconsult2Action extends EctDisplayAction {
 
     private static final String CMD = "eConsult";
@@ -229,5 +237,12 @@ public class EctDisplayEconsult2Action extends EctDisplayAction {
         } catch (NumberFormatException ignored) {
             return -1;
         }
+    }
+
+    @RequestMapping(path = "/encounter/displayEconsultation", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp")
+    @Outcome(name = "error", view = "/WEB-INF/jsp/encounter/LeftNavBarError.jsp", onFailure = true)
+    public String displayEconsultation() throws IOException, ServletException {
+        return execute();
     }
 }

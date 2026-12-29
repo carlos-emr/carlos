@@ -31,6 +31,10 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.MyDateFormat;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.SiteChoice;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
@@ -42,8 +46,8 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.apache.commons.lang3.StringUtils;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Security gate and data loader for the Log Admin Report page.
@@ -86,7 +90,8 @@ import org.apache.struts2.ServletActionContext;
  *
  * @since 2026-04-05
  */
-public class LogReport2Action extends ActionSupport {
+@PageController
+public class LogReport2Action extends PageSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient ProviderDataDao providerDataDao;
@@ -116,9 +121,10 @@ public class LogReport2Action extends ActionSupport {
         this.oscarLogDao = oscarLogDao;
     }
 
-    @Override
+    @RequestMapping(path = "/admin/LogReport", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/admin/logReport.jsp")
     public String execute() throws Exception {
-        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletRequest request = CurrentRequest.getRequest();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null)
@@ -261,7 +267,7 @@ public class LogReport2Action extends ActionSupport {
 
     private String reportFailed(HttpServletRequest request) {
         request.setAttribute("reportFailed", Boolean.TRUE);
-        ServletActionContext.getResponse().setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+        CurrentRequest.getResponse().setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         return SUCCESS;
     }
 

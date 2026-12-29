@@ -13,6 +13,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.integration.cms.dto.CmsAttempts;
@@ -42,8 +43,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.List;
 import java.util.Optional;
-import org.apache.struts2.ActionContext;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -110,14 +109,14 @@ class OlisConsentDecisionAuditUnitTest {
         LoggedInInfo user = mock(LoggedInInfo.class);
         when(user.getLoggedInProviderNo()).thenReturn("999998");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(true), user);
-        ActionContext.of().bind();
-        ServletActionContext.setRequest(request);
-        ServletActionContext.setResponse(response);
+        PageRequests.clear();
+        PageRequests.request(request);
+        PageRequests.response(response);
     }
 
     @AfterEach
     void tearDown() {
-        ActionContext.clear();
+        PageRequests.clear();
     }
 
     @Test

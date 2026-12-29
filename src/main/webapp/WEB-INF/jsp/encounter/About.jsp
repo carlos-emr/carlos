@@ -29,8 +29,8 @@
 
     Purpose:
     Authenticated "About" dialog reached from the eChart, prescription, fax
-    cover page and messenger toolbars via the extensionless Struts route
-    /encounter/ViewAbout (see struts-clinical.xml -> ViewClinical2Action).
+    cover page and messenger toolbars via the extensionless address
+    /encounter/ViewAbout (ViewClinical2Action).
 
     Content contract:
     - The build stamp lives in a `.build_info` element. Automated browser

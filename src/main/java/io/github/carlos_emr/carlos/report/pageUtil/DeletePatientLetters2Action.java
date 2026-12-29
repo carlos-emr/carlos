@@ -37,6 +37,12 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -47,8 +53,6 @@ import io.github.carlos_emr.carlos.report.data.ManageLetters;
 import io.github.carlos_emr.carlos.report.letter.PatientLetterTemplateAccess;
 import io.github.carlos_emr.carlos.report.letter.PatientLetterTokenLoader;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 
 /**
  * Manage Letters' Delete: archives one letter template, so Manage Letters and Generate Letters stop
@@ -62,16 +66,20 @@ import org.apache.struts2.ServletActionContext;
  *
  * @since 2006-11-06
  */
-public class DeletePatientLetters2Action extends ActionSupport {
+@PageController
+public class DeletePatientLetters2Action extends PageSupport {
     /** A report_letters id: a positive int, no sign or spaces. */
     private static final Pattern TEMPLATE_ID = Pattern.compile("[1-9][0-9]{0,8}");
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private static Logger log = MiscUtils.getLogger();
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
+    @RequestMapping(path = "/report/DeleteLetter", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "input", view = "/WEB-INF/jsp/report/ManageLetters.jsp")
+    @Outcome(view = "/WEB-INF/jsp/report/ManageLetters.jsp")
     public String execute() {
         PatientLetterTemplateAccess.requireManage(
                 securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request));

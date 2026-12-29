@@ -25,13 +25,18 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingShortcutPg2ViewModel;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingShortcutPg2Service;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Struts 2Action gate for the Ontario billing shortcut confirmation page (page 2).
@@ -47,7 +52,8 @@ import io.github.carlos_emr.carlos.billings.ca.on.service.BillingShortcutPg2Serv
  *
  * @since 2003-07-22
  */
-public class BillingShortcutPg2Save2Action extends ActionSupport {
+@PageController
+public class BillingShortcutPg2Save2Action extends PageSupport {
 
     private final SecurityInfoManager securityInfoManager;
 
@@ -58,10 +64,12 @@ public class BillingShortcutPg2Save2Action extends ActionSupport {
         this.securityInfoManager = securityInfoManager;
         this.billingShortcutPg2Service = billingShortcutPg2Service;
     }
-    @Override
+    @RequestMapping(path = "/billing/CA/ON/BillingShortcutPg2Save", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/billingShortcutPg2.jsp")
+    @Outcome(name = "backToEdit", forward = "/billing/CA/ON/billingShortcutPg1View")
     public String execute() {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null) {
             throw new SecurityException("missing session");

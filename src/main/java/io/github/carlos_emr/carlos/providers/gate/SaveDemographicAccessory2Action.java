@@ -12,6 +12,11 @@
  */
 package io.github.carlos_emr.carlos.providers.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
 /**
  * Mutation gate for {@code provider/providersavedemographicaccessory.jsp}. The
  * JSP scriptlet performs {@code demographicAccessoryDao.persist/merge}.
@@ -20,6 +25,7 @@ package io.github.carlos_emr.carlos.providers.gate;
  *
  * @since 2026-04-13
  */
+@PageController
 public final class SaveDemographicAccessory2Action extends BaseProviderViewGate2Action {
 
     @Override
@@ -43,5 +49,11 @@ public final class SaveDemographicAccessory2Action extends BaseProviderViewGate2
     @Override
     protected boolean requirePost() {
         return true;
+    }
+
+    @RequestMapping(path = "/provider/SaveDemographicAccessory", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/provider/providersavedemographicaccessory.jsp")
+    public String saveDemographicAccessory() throws Exception {
+        return execute();
     }
 }

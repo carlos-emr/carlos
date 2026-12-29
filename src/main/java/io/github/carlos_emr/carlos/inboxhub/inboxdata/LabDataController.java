@@ -20,6 +20,7 @@
 package io.github.carlos_emr.carlos.inboxhub.inboxdata;
 
 import org.apache.commons.lang3.time.DateFormatUtils;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.InboxResultsDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.inboxhub.query.InboxhubQuery;
@@ -371,7 +372,7 @@ public class LabDataController {
                     if (id != null && visibility.document(id)) labDocs.add(row);
                 }
             }
-            if (documents.omittedRows() != 0) org.apache.struts2.ServletActionContext.getRequest()
+            if (documents.omittedRows() != 0) CurrentRequest.getRequest()
                     .setAttribute("inboxDocumentsIncomplete", true);
         }
         if (query.getLab() || all) {
@@ -405,7 +406,7 @@ public class LabDataController {
             sourcePageOccupied |= hrmResult.isPageOccupied();
         }
         if (sourcePageOccupied && labDocs.isEmpty()) {
-            org.apache.struts2.ServletActionContext.getRequest().setAttribute("inboxPageFiltered", true);
+            CurrentRequest.getRequest().setAttribute("inboxPageFiltered", true);
         }
         return labDocs;
     }

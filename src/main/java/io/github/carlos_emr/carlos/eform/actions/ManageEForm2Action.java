@@ -31,11 +31,15 @@
 package io.github.carlos_emr.carlos.eform.actions;
 
 import org.springframework.http.ContentDisposition;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.action.UploadedFilesAware;
-import org.apache.struts2.dispatcher.multipart.UploadedFile;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.upload.UploadReceiver;
+import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.eform.EFormLibraryAccess;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -57,14 +61,19 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-public class ManageEForm2Action extends ActionSupport implements UploadedFilesAware {
+@PageController
+public class ManageEForm2Action extends PageSupport implements UploadReceiver {
     private static final String IMPORT_ERRORS = "importErrors";
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
+    @RequestMapping(path = "/eform/manageEForm", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "input", view = "/WEB-INF/jsp/eform/partials/import.jsp")
+    @Outcome(name = "fail", view = "/WEB-INF/jsp/eform/partials/import.jsp")
+    @Outcome(view = "/WEB-INF/jsp/eform/partials/import.jsp")
     public String execute() throws Exception {
         if ("importEForm".equals(request.getParameter("method"))) {
             return importEForm();

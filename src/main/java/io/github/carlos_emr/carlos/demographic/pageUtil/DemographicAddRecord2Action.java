@@ -22,6 +22,10 @@
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.phone.PhoneFormErrors;
 import io.github.carlos_emr.carlos.phone.PhoneFormResult;
 import io.github.carlos_emr.carlos.phone.PhoneFormValidator;
@@ -53,10 +57,10 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 import java.io.IOException;
 import java.text.SimpleDateFormat;
@@ -87,12 +91,13 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  *
  * @since 2026-04-04
  */
-public class DemographicAddRecord2Action extends ActionSupport {
+@PageController
+public class DemographicAddRecord2Action extends PageSupport {
 
     private static final Logger logger = MiscUtils.getLogger();
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private final transient SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
     private final transient DemographicDao demographicDao = SpringUtils.getBean(DemographicDao.class);
@@ -113,7 +118,13 @@ public class DemographicAddRecord2Action extends ActionSupport {
      * @throws SecurityException if the session is missing or the provider lacks
      *                           {@code _demographic} write privilege
      */
-    @Override
+    @RequestMapping(path = "/demographic/DemographicAddRecord", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "phoneError", forward = "/demographic/DemographicAdd")
+    @Outcome(view = "/WEB-INF/jsp/demographic/demographicaddarecord.jsp")
+    @Outcome(name = "duplicate", forward = "/demographic/DemographicAdd")
+    @Outcome(name = "validationError", forward = "/demographic/DemographicAdd")
+    @Outcome(name = "submissionRefused", view = "/WEB-INF/jsp/common/formSubmissionRefused.jsp")
+    @Outcome(name = "methodNotAllowed", status = 405)
     public String execute() throws IOException {
         if (!"POST".equals(request.getMethod())) {
             return "methodNotAllowed";

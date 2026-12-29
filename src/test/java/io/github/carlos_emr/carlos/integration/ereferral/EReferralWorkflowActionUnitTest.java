@@ -31,6 +31,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicationDao;
@@ -54,8 +55,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.io.IOException;
 import java.util.Optional;
-import org.apache.struts2.ActionContext;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -83,9 +82,9 @@ class EReferralWorkflowActionUnitTest {
         staff.setLoggedInProvider(new Provider("999998"));
         request.getSession().setAttribute(staff.LOGGED_IN_INFO_KEY, staff);
         request.setContextPath("/carlos");
-        ActionContext.of().bind();
-        ServletActionContext.setRequest(request);
-        ServletActionContext.setResponse(response);
+        PageRequests.clear();
+        PageRequests.request(request);
+        PageRequests.response(response);
         referral.setFhirServiceRequestId("FAKE-workflow");
         referral.setId(1L);
         referral.setDemographicNo(1001);
@@ -97,7 +96,7 @@ class EReferralWorkflowActionUnitTest {
 
     @AfterEach
     void clearContext() {
-        ActionContext.clear();
+        PageRequests.clear();
     }
 
     @ParameterizedTest

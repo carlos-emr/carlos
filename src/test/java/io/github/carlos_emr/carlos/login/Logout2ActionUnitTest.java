@@ -7,12 +7,13 @@
 package io.github.carlos_emr.carlos.login;
 
 import jakarta.servlet.http.Cookie;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLogoutService;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdStepUpService;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -33,7 +34,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Unit coverage for logout cleanup that is security-sensitive but independent of Struts views.
+ * Unit coverage for logout cleanup that is security-sensitive but independent of the page shown afterwards.
  */
 @Tag("unit")
 @Tag("security")
@@ -41,15 +42,15 @@ import static org.mockito.Mockito.when;
 class Logout2ActionUnitTest extends CarlosUnitTestBase {
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
 
     @BeforeEach
     void setUp() {
         request = new MockHttpServletRequest("GET", "/logout");
         response = new MockHttpServletResponse();
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
     }
 
     @AfterEach
@@ -71,7 +72,7 @@ class Logout2ActionUnitTest extends CarlosUnitTestBase {
         try {
             String result = new Logout2Action().logout();
 
-            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(result).isEqualTo(PageSupport.SUCCESS);
             assertThat(session.isInvalid()).isTrue();
             assertThat(PendingMfaChallengeCache.getInstance().peek(token)).isNull();
         } finally {
@@ -174,7 +175,7 @@ class Logout2ActionUnitTest extends CarlosUnitTestBase {
         session.setAttribute(SessionConstants.LOGGED_IN_SECURITY, sec);
         session.setAttribute("user", "999998");
 
-        assertThat(new Logout2Action().logout()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new Logout2Action().logout()).isEqualTo(PageSupport.SUCCESS);
         org.mockito.Mockito.verifyNoInteractions(smartRevocation);
     }
 
@@ -201,22 +202,18 @@ class Logout2ActionUnitTest extends CarlosUnitTestBase {
                 .thenReturn(new OneIdLogoutService.FullLogoutOutcome(true, null, false, "REVOKED"));
         oneIdSession();
 
-        assertThat(new Logout2Action().logout()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new Logout2Action().logout()).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("oneIdBrokerLogoutDeferred")).isNull();
     }
 
     @Test
     @DisplayName("should keep the request attributes of the ONE ID notice by forwarding to the logout page")
-    void shouldForwardToLogoutPage_forDeferredBrokerLogoutResult() throws Exception {
-        String struts = java.nio.file.Files.readString(
-                java.nio.file.Path.of("src/main/webapp/WEB-INF/classes/struts-login.xml"));
-        String logout = struts.substring(struts.indexOf("<action name=\"logout\""));
-        logout = logout.substring(0, logout.indexOf("</action>"));
+    void shouldForwardToLogoutPage_forDeferredBrokerLogoutResult() {
+        PageRoutes.Route logout = PageRoutes.of("/logout");
 
-        // A result without a type forwards; the redirect of the ordinary logout would drop the attributes.
-        assertThat(logout).contains(
-                "<result name=\"success\" type=\"redirect\">/index</result>",
-                "<result name=\"brokerLogoutDeferred\">/WEB-INF/jsp/login/logout.jsp</result>");
+        // The redirect of the ordinary logout would drop the attributes.
+        assertThat(logout.page("brokerLogoutDeferred")).isEqualTo("/WEB-INF/jsp/login/logout.jsp");
+        assertThat(logout.outcomes()).containsEntry("success", "redirect:/index");
     }
 
     private MockHttpSession oneIdSession() {

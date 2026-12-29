@@ -5,14 +5,14 @@
  */
 package io.github.carlos_emr.carlos.provider.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -33,7 +33,7 @@ import static org.mockito.Mockito.when;
  * Unit tests for the session-toggle action behind {@code Provider/showPersonal}.
  *
  * <p>The action has no Struts result mappings: it flips the {@code showPersonal} session attribute
- * and must terminate processing with {@link ActionSupport#NONE}. Returning a bare {@code null}
+ * and must terminate processing with {@link PageSupport#NONE}. Returning a bare {@code null}
  * (the regression fixed on this branch) lets Struts try to resolve a named result and render HTML
  * into what callers treat as a no-body toggle response. These tests pin the {@code NONE} contract
  * and the toggle semantics.</p>
@@ -46,7 +46,7 @@ class DisplayPersonalInfoAppointment2ActionUnitTest {
     /**
      * Pins the regression directly on {@code toggle()}: a first-time toggle (no prior session
      * attribute) must default {@code showPersonal} to {@code true} and return {@link
-     * ActionSupport#NONE} so Struts renders no result body.
+     * PageSupport#NONE} so Struts renders no result body.
      */
     @Test
     @DisplayName("should return NONE and set showPersonal true when attribute is absent")
@@ -56,14 +56,14 @@ class DisplayPersonalInfoAppointment2ActionUnitTest {
 
             String result = action.toggle();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(request.getSession().getAttribute("showPersonal")).isEqualTo(Boolean.TRUE);
         });
     }
 
     /**
      * Verifies {@code toggle()} flips an existing {@code true} flag to {@code false} and still
-     * returns {@link ActionSupport#NONE}.
+     * returns {@link PageSupport#NONE}.
      */
     @Test
     @DisplayName("should return NONE and flip showPersonal to false when previously true")
@@ -74,14 +74,14 @@ class DisplayPersonalInfoAppointment2ActionUnitTest {
 
             String result = action.toggle();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(request.getSession().getAttribute("showPersonal")).isEqualTo(Boolean.FALSE);
         });
     }
 
     /**
      * Verifies {@code toggle()} flips an existing {@code false} flag back to {@code true} and still
-     * returns {@link ActionSupport#NONE}.
+     * returns {@link PageSupport#NONE}.
      */
     @Test
     @DisplayName("should return NONE and flip showPersonal to true when previously false")
@@ -92,7 +92,7 @@ class DisplayPersonalInfoAppointment2ActionUnitTest {
 
             String result = action.toggle();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(request.getSession().getAttribute("showPersonal")).isEqualTo(Boolean.TRUE);
         });
     }
@@ -116,7 +116,7 @@ class DisplayPersonalInfoAppointment2ActionUnitTest {
     }
 
     /**
-     * Drives {@code body} with {@link ServletActionContext}, {@link SpringUtils}, and
+     * Drives {@code body} with {@link CurrentRequest}, {@link SpringUtils}, and
      * {@link LoggedInInfo} statically mocked so the action's field initializers resolve against the
      * test doubles. The action is constructed inside {@code body} so it picks up these statics.
      *
@@ -129,12 +129,12 @@ class DisplayPersonalInfoAppointment2ActionUnitTest {
         SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
 
-        try (MockedStatic<ServletActionContext> servletContext = mockStatic(ServletActionContext.class);
+        try (MockedStatic<CurrentRequest> servletContext = mockStatic(CurrentRequest.class);
              MockedStatic<SpringUtils> springUtils = mockStatic(SpringUtils.class);
              MockedStatic<LoggedInInfo> loggedInInfoStatic = mockStatic(LoggedInInfo.class)) {
 
-            servletContext.when(ServletActionContext::getRequest).thenReturn(request);
-            servletContext.when(ServletActionContext::getResponse).thenReturn(response);
+            servletContext.when(CurrentRequest::getRequest).thenReturn(request);
+            servletContext.when(CurrentRequest::getResponse).thenReturn(response);
             springUtils.when(() -> SpringUtils.getBean(SecurityInfoManager.class))
                     .thenReturn(securityInfoManager);
             loggedInInfoStatic.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))

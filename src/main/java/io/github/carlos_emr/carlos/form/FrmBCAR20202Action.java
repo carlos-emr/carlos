@@ -29,6 +29,12 @@
 package io.github.carlos_emr.carlos.form;
 
 import org.apache.commons.lang3.StringUtils;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.commn.dao.PrintResourceLogDao;
 import io.github.carlos_emr.carlos.commn.model.PrintResourceLog;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -52,13 +58,12 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
-public class FrmBCAR20202Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+@PageController
+public class FrmBCAR20202Action extends PageSupport {
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private final transient FormBCAR2020Dao bcar2020Dao;
     private final transient BCAR2020FormSaveService formSaveService;
@@ -88,6 +93,9 @@ public class FrmBCAR20202Action extends ActionSupport {
         this.securityInfoManager = securityInfoManager;
     }
 
+    @RequestMapping(path = "/form/BCAR2020", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "pg1", view = "/WEB-INF/jsp/form/formBCAR2020pg1.jsp")
+    @Outcome(name = "exit", view = "/WEB-INF/jsp/encounter/close.jsp")
     public String execute() throws Exception {
         if ("saveAndExit".equals(request.getParameter("method"))) {
             return saveAndExit();

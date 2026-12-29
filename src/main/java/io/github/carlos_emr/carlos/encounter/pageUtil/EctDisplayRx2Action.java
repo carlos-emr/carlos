@@ -32,6 +32,8 @@
 
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.provider.web.CppPreferencesUIBean;
 import io.github.carlos_emr.carlos.carlosrx.RxPageResolver;
@@ -43,11 +45,17 @@ import io.github.carlos_emr.carlos.util.StringUtils;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsTemporalReadService;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
+import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
+@PageController
 public class EctDisplayRx2Action extends EctDisplayAction {
     private String cmd = "Rx";
     private final transient CdsTemporalReadService medicationDates;
@@ -277,5 +285,12 @@ public class EctDisplayRx2Action extends EctDisplayAction {
 
     public String getCmd() {
         return cmd;
+    }
+
+    @RequestMapping(path = "/encounter/displayRx", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp")
+    @Outcome(name = "error", view = "/WEB-INF/jsp/encounter/LeftNavBarError.jsp", onFailure = true)
+    public String displayRx() throws IOException, ServletException {
+        return execute();
     }
 }

@@ -25,6 +25,10 @@ package io.github.carlos_emr.carlos.admin.gate;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.admin.gate.ClinicNbrManageViewModel.ClinicNbrOptionDto;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ClinicNbrDao;
 import io.github.carlos_emr.carlos.commn.model.ClinicNbr;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -36,12 +40,9 @@ import jakarta.servlet.http.HttpSession;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.config.ConfigurableBeanFactory;
-import org.springframework.context.annotation.Scope;
-import org.springframework.stereotype.Component;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Struts 7 Pattern-2 view gate for {@code /WEB-INF/jsp/admin/clinicNbrManage.jsp}.
@@ -51,12 +52,8 @@ import org.springframework.stereotype.Component;
  *
  * @since 2026-12-19
  */
-@Component(ViewClinicNbrManage2Action.SPRING_BEAN_NAME)
-@Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
-public class ViewClinicNbrManage2Action extends ActionSupport {
-
-    /** Spring prototype bean identifier for Struts dispatch. */
-    public static final String SPRING_BEAN_NAME = "viewClinicNbrManage2Action";
+@PageController
+public class ViewClinicNbrManage2Action extends PageSupport {
 
     /** Request attribute name holding the immutable view model. */
     public static final String VIEW_MODEL_ATTR = "clinicNbrManageViewModel";
@@ -99,9 +96,10 @@ public class ViewClinicNbrManage2Action extends ActionSupport {
      * @return String {@link #SUCCESS} when authorized
      * @throws SecurityException if the viewer lacks {@code _admin} read privilege
      */
-    @Override
+    @RequestMapping(path = "/admin/ViewClinicNbrManage", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/admin/clinicNbrManage.jsp")
     public String execute() {
-        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletRequest request = CurrentRequest.getRequest();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null)) {

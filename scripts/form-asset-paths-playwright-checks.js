@@ -84,8 +84,8 @@ const FORMS = [
 // A form asset is anything served out of the form module. A request for one of these that
 // does not return 200 is the #3727 failure: the bare relative path resolved against the page's
 // <base> (the context root), or it was rewritten somewhere that does not exist, or the
-// extension is missing from struts.action.excludePattern so Struts claims the request and 404s
-// it before the container can serve the packaged file. Only same-origin URLs are considered,
+// extension is missing from the file types web.xml gives to the default servlet, so the page servlet
+// answers 404 before the container can serve the packaged file. Only same-origin URLs are considered,
 // so CDN stylesheets the forms have nothing to do with are never policed here.
 const FORM_ASSET = /\/(formScripts\.js|form\/graphics\/|graphics\/|form\/[A-Za-z0-9_-]+\.css)/;
 

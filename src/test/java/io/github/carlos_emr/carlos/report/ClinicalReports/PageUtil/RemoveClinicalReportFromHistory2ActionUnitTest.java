@@ -11,6 +11,8 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.ClinicalReports.ReportEvaluator;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -21,8 +23,6 @@ import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -64,7 +64,7 @@ class RemoveClinicalReportFromHistory2ActionUnitTest extends CarlosUnitTestBase 
         var reports = reports(first, second, third);
         request.setParameter("key", second.getKey());
 
-        assertThat(remove()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(remove()).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(reports).containsExactly(first, second, third);
         assertThat(history()).containsExactly(first, third);
@@ -76,8 +76,8 @@ class RemoveClinicalReportFromHistory2ActionUnitTest extends CarlosUnitTestBase 
         var reports = reports(first, second, third);
         request.setParameter("key", first.getKey());
 
-        assertThat(remove()).isEqualTo(ActionSupport.SUCCESS);
-        assertThat(remove()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(remove()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(remove()).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(reports).containsExactly(first, second, third);
         assertThat(history()).containsExactly(second, third);
@@ -89,7 +89,7 @@ class RemoveClinicalReportFromHistory2ActionUnitTest extends CarlosUnitTestBase 
         reports(first);
         request.setParameter("key", first.getKey());
 
-        assertThat(remove()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(remove()).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(request.getSession().getAttribute("ClinicalReports")).isNull();
     }
@@ -99,11 +99,11 @@ class RemoveClinicalReportFromHistory2ActionUnitTest extends CarlosUnitTestBase 
     void shouldLeaveTheList_whenTheKeyIsNotInIt() {
         var reports = reports(first, second);
         request.setParameter("key", "FAKE-no-such-report");
-        assertThat(remove()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(remove()).isEqualTo(PageSupport.SUCCESS);
 
         request.removeParameter("key");
         request.setParameter("id", "0"); // a page rendered before reports had keys
-        assertThat(remove()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(remove()).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(reports).containsExactly(first, second);
     }
@@ -113,7 +113,7 @@ class RemoveClinicalReportFromHistory2ActionUnitTest extends CarlosUnitTestBase 
     void shouldShowThePage_whenNoReportHasBeenRun() {
         request.setParameter("key", first.getKey());
 
-        assertThat(remove()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(remove()).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(request.getSession().getAttribute("ClinicalReports")).isNull();
     }
@@ -124,7 +124,7 @@ class RemoveClinicalReportFromHistory2ActionUnitTest extends CarlosUnitTestBase 
         reports(first, second);
         request.setParameter("clear", "yes");
 
-        assertThat(remove()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(remove()).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(request.getSession().getAttribute("ClinicalReports")).isNull();
     }
@@ -138,7 +138,7 @@ class RemoveClinicalReportFromHistory2ActionUnitTest extends CarlosUnitTestBase 
         request.setParameter("key", first.getKey());
         request.setParameter("clear", "yes");
 
-        assertThat(remove()).isEqualTo(ActionSupport.NONE);
+        assertThat(remove()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
@@ -152,7 +152,7 @@ class RemoveClinicalReportFromHistory2ActionUnitTest extends CarlosUnitTestBase 
         var reports = reports(first, "FAKE-not-a-report", second);
         request.setParameter("key", first.getKey());
 
-        assertThat(remove()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(remove()).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(reports).containsExactly(first, "FAKE-not-a-report", second);
         assertThat(history()).containsExactly("FAKE-not-a-report", second);
@@ -171,7 +171,7 @@ class RemoveClinicalReportFromHistory2ActionUnitTest extends CarlosUnitTestBase 
             }
         };
 
-        assertThat(remove(unsendable)).isEqualTo(ActionSupport.NONE);
+        assertThat(remove(unsendable)).isEqualTo(PageSupport.NONE);
 
         assertThat(unsendable.getHeader("Allow")).isEqualTo("POST");
         assertThat(reports).containsExactly(first, second);
@@ -209,7 +209,7 @@ class RemoveClinicalReportFromHistory2ActionUnitTest extends CarlosUnitTestBase 
                 appendRequested.countDown();
                 RunClinicalReport2Action.appendToHistory(session, second);
             });
-            assertThat(removed.get(5, TimeUnit.SECONDS)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(removed.get(5, TimeUnit.SECONDS)).isEqualTo(PageSupport.SUCCESS);
             appended.get(5, TimeUnit.SECONDS);
         }
 
@@ -245,9 +245,9 @@ class RemoveClinicalReportFromHistory2ActionUnitTest extends CarlosUnitTestBase 
     private RemoveClinicalReportFromHistory2Action removalAction(MockHttpServletResponse answer) {
         var security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), eq("_report"), eq("r"), isNull())).thenReturn(true);
-        try (var servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(answer);
+        try (var servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(answer);
             return new RemoveClinicalReportFromHistory2Action();
         }
     }

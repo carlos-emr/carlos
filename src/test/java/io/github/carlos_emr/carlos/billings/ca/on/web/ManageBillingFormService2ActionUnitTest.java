@@ -21,6 +21,9 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingFormConfigurationService;
 import io.github.carlos_emr.carlos.commn.model.CtlBillingService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -29,8 +32,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -69,7 +70,7 @@ import static org.mockito.Mockito.when;
 @Tag("billing")
 class ManageBillingFormService2ActionUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
     private SecurityInfoManager securityInfoManager;
@@ -93,17 +94,12 @@ class ManageBillingFormService2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("typeid", "42");
         request.setParameter("type", "Family Medicine");
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-        // ActionContext binding lets ActionSupport.addActionError /
-        // getText work in this unit test — without it the round-7
-        // orderParseFailures path NPEs at the addActionError call.
-        org.apache.struts2.ActionContext.of()
-                .withServletRequest(request)
-                .withServletResponse(response)
-                .bind();
+        // The page's messages are written in the language of its request.
+        PageRequests.open(request, response);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -134,7 +130,7 @@ class ManageBillingFormService2ActionUnitTest extends CarlosUnitTestBase {
         ManageBillingFormService2Action action = new ManageBillingFormService2Action();
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(response.getErrorMessage()).contains("Invalid service order");
         verify(billingFormConfigurationService, never())
@@ -154,7 +150,7 @@ class ManageBillingFormService2ActionUnitTest extends CarlosUnitTestBase {
         ManageBillingFormService2Action action = new ManageBillingFormService2Action();
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(action.getActionErrors()).isEmpty();
         verify(billingFormConfigurationService).replaceServiceCodes(eq("42"), any(List.class));
         assertThat(response.getRedirectedUrl()).contains("ManageBillingform");

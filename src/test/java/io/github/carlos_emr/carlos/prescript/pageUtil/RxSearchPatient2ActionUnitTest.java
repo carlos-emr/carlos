@@ -12,6 +12,8 @@
  */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.AllergyDao;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -20,8 +22,6 @@ import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.prescript.data.RxPatientData;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -52,7 +52,7 @@ import static org.mockito.Mockito.when;
 @Tag("prescript")
 class RxSearchPatient2ActionUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private MockedStatic<RxPatientData> rxPatientDataMock;
     private AutoCloseable mocks;
@@ -84,8 +84,8 @@ class RxSearchPatient2ActionUnitTest extends CarlosUnitTestBase {
         registerMock(PartialDateDao.class, mockPartialDateDao);
         rxPatientDataMock = mockStatic(RxPatientData.class);
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(mockRequest);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -123,7 +123,7 @@ class RxSearchPatient2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(requestAttributes).containsEntry(RxSearchPatient2Action.ATTR_SEARCH_PERFORMED, Boolean.TRUE)
                 .containsEntry(RxSearchPatient2Action.ATTR_SEARCH_SURNAME, "");
         assertThat((RxPatientData.Patient[]) requestAttributes.get(RxSearchPatient2Action.ATTR_SEARCH_RESULTS)).isEmpty();
@@ -152,7 +152,7 @@ class RxSearchPatient2ActionUnitTest extends CarlosUnitTestBase {
         RxPatientData.Patient[] results =
                 (RxPatientData.Patient[]) requestAttributes.get(RxSearchPatient2Action.ATTR_SEARCH_RESULTS);
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(requestAttributes).containsEntry(RxSearchPatient2Action.ATTR_SEARCH_PERFORMED, Boolean.TRUE)
                 .containsEntry(RxSearchPatient2Action.ATTR_SEARCH_SURNAME, "Smith");
         assertThat(results).isSameAs(expected);
@@ -168,14 +168,14 @@ class RxSearchPatient2ActionUnitTest extends CarlosUnitTestBase {
         rxPatientDataMock.when(() -> RxPatientData.PatientSearch(mockLoggedInInfo, "Smith", "")).thenCallRealMethod();
         when(mockRequest.getParameter("surname")).thenReturn("Smith");
         when(mockDemographicManager.searchDemographic(mockLoggedInInfo, "Smith,")).thenReturn(List.of());
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         var replacement = org.mockito.Mockito.mock(DemographicManager.class);
         Demographic patient = new Demographic();
         patient.setDemographicNo(303);
         when(replacement.searchDemographic(mockLoggedInInfo, "Smith,")).thenReturn(List.of(patient));
         registerMock(DemographicManager.class, replacement);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
         RxPatientData.Patient[] results =
                 (RxPatientData.Patient[]) requestAttributes.get(RxSearchPatient2Action.ATTR_SEARCH_RESULTS);
@@ -194,7 +194,7 @@ class RxSearchPatient2ActionUnitTest extends CarlosUnitTestBase {
         RxPatientData.Patient[] results =
                 (RxPatientData.Patient[]) requestAttributes.get(RxSearchPatient2Action.ATTR_SEARCH_RESULTS);
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(requestAttributes).containsEntry(RxSearchPatient2Action.ATTR_SEARCH_PERFORMED, Boolean.TRUE)
                 .containsEntry(RxSearchPatient2Action.ATTR_SEARCH_SURNAME, "NoMatches");
         assertThat(results).isEmpty();

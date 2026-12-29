@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.waitinglist.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
@@ -28,7 +29,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.*;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
@@ -131,7 +131,7 @@ class WLSetupDisplayPatientWaitingList2ActionTest extends CarlosWebTestBase {
 
             String result = executeAction(action);
 
-            assertThat(result).isEqualTo(ActionSupport.ERROR);
+            assertThat(result).isEqualTo(PageSupport.ERROR);
         }
 
         @Test
@@ -141,7 +141,7 @@ class WLSetupDisplayPatientWaitingList2ActionTest extends CarlosWebTestBase {
 
             String result = executeAction(action);
 
-            assertThat(result).isEqualTo(ActionSupport.ERROR);
+            assertThat(result).isEqualTo(PageSupport.ERROR);
         }
 
         @Test
@@ -151,7 +151,7 @@ class WLSetupDisplayPatientWaitingList2ActionTest extends CarlosWebTestBase {
 
             String result = executeAction(action);
 
-            assertThat(result).isEqualTo(ActionSupport.ERROR);
+            assertThat(result).isEqualTo(PageSupport.ERROR);
         }
 
         @Test
@@ -161,7 +161,7 @@ class WLSetupDisplayPatientWaitingList2ActionTest extends CarlosWebTestBase {
 
             String result = executeAction(action);
 
-            assertThat(result).isEqualTo(ActionSupport.ERROR);
+            assertThat(result).isEqualTo(PageSupport.ERROR);
         }
 
         @Test
@@ -171,7 +171,7 @@ class WLSetupDisplayPatientWaitingList2ActionTest extends CarlosWebTestBase {
 
             String result = executeAction(action);
 
-            assertThat(result).isEqualTo(ActionSupport.ERROR);
+            assertThat(result).isEqualTo(PageSupport.ERROR);
         }
 
         @Test
@@ -181,7 +181,7 @@ class WLSetupDisplayPatientWaitingList2ActionTest extends CarlosWebTestBase {
 
             String result = executeAction(action);
 
-            assertThat(result).isEqualTo(ActionSupport.ERROR);
+            assertThat(result).isEqualTo(PageSupport.ERROR);
         }
 
         @Test
@@ -191,7 +191,7 @@ class WLSetupDisplayPatientWaitingList2ActionTest extends CarlosWebTestBase {
 
             String result = executeAction(action);
 
-            assertThat(result).isEqualTo(ActionSupport.ERROR);
+            assertThat(result).isEqualTo(PageSupport.ERROR);
         }
 
         @Test
@@ -201,7 +201,7 @@ class WLSetupDisplayPatientWaitingList2ActionTest extends CarlosWebTestBase {
 
             String result = executeAction(action);
 
-            assertThat(result).isEqualTo(ActionSupport.ERROR);
+            assertThat(result).isEqualTo(PageSupport.ERROR);
         }
     }
 
@@ -227,7 +227,7 @@ class WLSetupDisplayPatientWaitingList2ActionTest extends CarlosWebTestBase {
 
             String result = executeAction(action);
 
-            assertThat(result).isEqualTo(ActionSupport.ERROR);
+            assertThat(result).isEqualTo(PageSupport.ERROR);
         }
     }
 

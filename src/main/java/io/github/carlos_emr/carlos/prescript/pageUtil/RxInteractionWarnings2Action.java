@@ -26,9 +26,12 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -74,7 +77,8 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  *
  * @since 2026-10-15
  */
-public final class RxInteractionWarnings2Action extends ActionSupport {
+@PageController
+public final class RxInteractionWarnings2Action extends PageSupport {
 
     private static final Logger logger = MiscUtils.getLogger();
     private static final ObjectMapper MAPPER = new ObjectMapper();
@@ -131,10 +135,11 @@ public final class RxInteractionWarnings2Action extends ActionSupport {
      * @throws SecurityException when the caller may not read the module or the named patient
      * @throws IOException       if the response cannot be written
      */
-    @Override
+    @RequestMapping(path = {"/carlosrx/interactionWarnings", "/rx/interactionWarnings"},
+            method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "r", null)) {
             throw new SecurityException("missing required sec object (_rx)");

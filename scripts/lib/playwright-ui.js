@@ -13,7 +13,7 @@
 
 /*
  * The JavaScript-path helpers: how a check drives the mechanisms CARLOS actually
- * uses, instead of the Struts action underneath them.
+ * uses, instead of the address underneath them.
  *
  * WHY. Measured on release/2026.08, the webapp's WEB-INF JSPs contain 827
  * popupPage/popup/newWindow openers, 155 files with a window.opener refresh

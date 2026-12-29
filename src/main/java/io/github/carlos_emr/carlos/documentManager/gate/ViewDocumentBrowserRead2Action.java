@@ -24,8 +24,13 @@ package io.github.carlos_emr.carlos.documentManager.gate;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * View gate for {@code documentManager/ViewDocumentBrowser}. Extends the shared
@@ -61,6 +66,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  * {@link #NONE} so Struts does not also resolve the {@code success} JSP
  * forward, per the direct-response contract in CLAUDE.md.
  */
+@PageController
 public final class ViewDocumentBrowserRead2Action extends ViewDocumentRead2Action {
 
     @Override
@@ -74,5 +80,11 @@ public final class ViewDocumentBrowserRead2Action extends ViewDocumentRead2Actio
             return NONE;
         }
         return SUCCESS;
+    }
+
+    @RequestMapping(path = "/documentManager/ViewDocumentBrowser", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/documentManager/documentBrowser.jsp")
+    public String viewDocumentBrowser() throws Exception {
+        return execute();
     }
 }

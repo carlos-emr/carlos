@@ -13,12 +13,12 @@
  */
 package io.github.carlos_emr.carlos.clinical.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -33,8 +33,7 @@ import static org.mockito.Mockito.when;
 /**
  * Privilege and HTTP-method contract tests for the shared
  * {@link ViewClinical2Action}. This single class is the authorization gate for
- * the 129 action mappings in {@code struts-clinical.xml} covering the
- * relocated encounter/casemgmt JSPs. A regression here would either
+ * more than 100 addresses that cover the relocated encounter/casemgmt JSPs. A regression here would either
  * (a) expose every gated JSP to authenticated users without
  * {@code _eChart r}, or (b) accept POST mutations against a JSP that was
  * moved behind a read-only gate.
@@ -72,7 +71,7 @@ class ViewClinical2ActionTest extends CarlosWebTestBase {
     @DisplayName("should return success when _eChart r is granted")
     void shouldAllow_whenEChartReadGranted() throws Exception {
         allowPrivilege("_eChart", "r");
-        assertThat(executeAction(new ViewClinical2Action())).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(executeAction(new ViewClinical2Action())).isEqualTo(PageSupport.SUCCESS);
         verifySecurityCheck("_eChart", "r");
     }
 
@@ -80,7 +79,7 @@ class ViewClinical2ActionTest extends CarlosWebTestBase {
     void shouldOpenCreationForm_forFlowsheetAdministratorWithoutChartAccess() throws Exception {
         allowPrivilege("_admin.flowsheet", "w");
 
-        assertThat(new ViewClinical2Action().newFlowsheet()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new ViewClinical2Action().newFlowsheet()).isEqualTo(PageSupport.SUCCESS);
         assertThatThrownBy(() -> executeAction(new ViewClinical2Action()))
                 .isInstanceOf(SecurityException.class).hasMessageContaining("_eChart");
     }
@@ -88,7 +87,7 @@ class ViewClinical2ActionTest extends CarlosWebTestBase {
     @Test
     void shouldOpenCreationForm_forGeneralAdministrator() throws Exception {
         allowPrivilege("_admin", "w");
-        assertThat(new ViewClinical2Action().newFlowsheet()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new ViewClinical2Action().newFlowsheet()).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
@@ -147,7 +146,7 @@ class ViewClinical2ActionTest extends CarlosWebTestBase {
 
         String result = executeAction(new ViewClinical2Action());
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(mockResponse.getHeader("Allow")).contains("GET");
     }
@@ -160,7 +159,7 @@ class ViewClinical2ActionTest extends CarlosWebTestBase {
 
         String result = executeAction(new ViewClinical2Action());
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
     }
 
@@ -172,7 +171,7 @@ class ViewClinical2ActionTest extends CarlosWebTestBase {
 
         String result = executeAction(new ViewClinical2Action());
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
     }
 
@@ -182,6 +181,6 @@ class ViewClinical2ActionTest extends CarlosWebTestBase {
         allowPrivilege("_eChart", "r");
         mockRequest.setMethod("HEAD");
 
-        assertThat(executeAction(new ViewClinical2Action())).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(executeAction(new ViewClinical2Action())).isEqualTo(PageSupport.SUCCESS);
     }
 }

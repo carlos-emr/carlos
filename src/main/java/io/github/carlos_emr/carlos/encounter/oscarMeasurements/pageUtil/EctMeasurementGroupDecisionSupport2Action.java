@@ -28,13 +28,17 @@ import java.util.function.Supplier;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.MeasurementManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Adds or removes a measurement group's decision support
@@ -47,7 +51,8 @@ import org.apache.struts2.ServletActionContext;
  *
  * @since 2026-10-20
  */
-public class EctMeasurementGroupDecisionSupport2Action extends ActionSupport {
+@PageController
+public class EctMeasurementGroupDecisionSupport2Action extends PageSupport {
 
     private final SecurityInfoManager securityInfoManager;
     private final MeasurementManager measurementManager;
@@ -66,10 +71,12 @@ public class EctMeasurementGroupDecisionSupport2Action extends ActionSupport {
         this.listedFiles = listedFiles;
     }
 
-    @Override
+    @RequestMapping(path = "/encounter/oscarMeasurements/MeasurementGroupDecisionSupport",
+            method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/encounter/oscarMeasurements/MeasurementGroupDScomplete.jsp")
     public String execute() throws IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);

@@ -4,6 +4,8 @@
  */
 package io.github.carlos_emr.carlos.commn.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetCustomizationDao;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetUserCreatedDao;
 import io.github.carlos_emr.carlos.commn.model.FlowSheetCustomization;
@@ -16,8 +18,6 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasureme
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -103,21 +103,21 @@ class FlowSheetCustomTemplateUnitTest extends CarlosUnitTestBase {
         var config = mock(MeasurementTemplateFlowSheetConfig.class);
         when(config.getFlowSheet(eq("Synthetic template"), any(), any())).thenReturn(exists ? mock(MeasurementFlowSheet.class) : null);
         when(config.getItemFromObject(any())).thenReturn(new XmlElement("measurement"));
-        try (var servlet = mockStatic(ServletActionContext.class);
+        try (var servlet = mockStatic(CurrentRequest.class);
              var templates = mockStatic(MeasurementTemplateFlowSheetConfig.class);
              var types = mockConstruction(EctMeasurementTypeBeanHandler.class, (known, context) ->
                      when(known.getMeasurementType("BP")).thenReturn(mock(EctMeasurementTypesBean.class)))) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             templates.when(MeasurementTemplateFlowSheetConfig::getInstance).thenReturn(config);
             String result = new FlowSheetCustom2Action().execute();
             if (exists) {
-                assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+                assertThat(result).isEqualTo(PageSupport.SUCCESS);
                 assertThat(response.getStatus()).isEqualTo(200);
                 verify(dao).persist(argThat((FlowSheetCustomization value) ->
                         "Synthetic template".equals(value.getFlowsheet()) && "999998".equals(value.getProviderNo())));
             } else {
-                assertThat(result).isEqualTo(ActionSupport.NONE);
+                assertThat(result).isEqualTo(PageSupport.NONE);
                 assertThat(response.getStatus()).isEqualTo(404);
                 verifyNoInteractions(dao);
             }

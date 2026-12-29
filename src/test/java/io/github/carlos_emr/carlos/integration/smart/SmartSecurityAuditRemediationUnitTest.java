@@ -49,6 +49,7 @@ import com.nimbusds.jose.jwk.gen.ECKeyGenerator;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
@@ -164,8 +165,6 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
-import org.apache.struts2.ActionContext;
-import org.apache.struts2.ServletActionContext;
 import org.hl7.fhir.r4.model.Appointment;
 import org.hl7.fhir.r4.model.Bundle;
 import org.hl7.fhir.r4.model.Communication;
@@ -993,22 +992,22 @@ class SmartSecurityAuditRemediationUnitTest {
         action.setActionMode("deactivate");
         action.setDeactivateKid("FAKE-compromised-kid");
         try {
-            ActionContext.of().bind();
-            ServletActionContext.setRequest(req);
-            ServletActionContext.setResponse(resp);
+            PageRequests.clear();
+            PageRequests.request(req);
+            PageRequests.response(resp);
             action.execute();
             assertThat(resp.getStatus()).isEqualTo(303);
             assertThat(resp.getHeader("Location")).contains("deactivated=1");
 
             MockHttpServletResponse badResp = new MockHttpServletResponse();
-            ServletActionContext.setResponse(badResp);
+            PageRequests.response(badResp);
             RotateSmartSigningKey2Action badAction = new RotateSmartSigningKey2Action(sec, adminSvc);
             badAction.setActionMode("deactivate");
             badAction.setDeactivateKid("FAKE-unknown-kid");
             badAction.execute();
             assertThat(badResp.getStatus()).isEqualTo(404);
         } finally {
-            ActionContext.clear();
+            PageRequests.clear();
         }
     }
 
@@ -1109,9 +1108,9 @@ class SmartSecurityAuditRemediationUnitTest {
         req.getSession(true).setAttribute(admin.LOGGED_IN_INFO_KEY, admin);
         MockHttpServletResponse resp = new MockHttpServletResponse();
         try {
-            ActionContext.of().bind();
-            ServletActionContext.setRequest(req);
-            ServletActionContext.setResponse(resp);
+            PageRequests.clear();
+            PageRequests.request(req);
+            PageRequests.response(resp);
 
             RevokeSmartGrants2Action revokeAction = new RevokeSmartGrants2Action(sec, adminSvc);
             revokeAction.setScope("client");
@@ -1121,7 +1120,7 @@ class SmartSecurityAuditRemediationUnitTest {
             assertThat(resp.getStatus()).isEqualTo(303);
 
             MockHttpServletResponse toggleResp = new MockHttpServletResponse();
-            ServletActionContext.setResponse(toggleResp);
+            PageRequests.response(toggleResp);
             SaveSmartClient2Action toggleAction = new SaveSmartClient2Action(sec, adminSvc);
             toggleAction.setActionMode("toggle");
             toggleAction.setClientId(CLIENT_ID);
@@ -1132,7 +1131,7 @@ class SmartSecurityAuditRemediationUnitTest {
 
             // The registration form does not submit the separate toggle's enabled field.
             MockHttpServletResponse editResp = new MockHttpServletResponse();
-            ServletActionContext.setResponse(editResp);
+            PageRequests.response(editResp);
             SaveSmartClient2Action editAction = new SaveSmartClient2Action(sec, adminSvc);
             editAction.setClientId(CLIENT_ID);
             editAction.setDisplayName("FAKE Renamed App");
@@ -1146,7 +1145,7 @@ class SmartSecurityAuditRemediationUnitTest {
             assertThat(existingClient.isEnabled()).isFalse();
 
             MockHttpServletResponse shortSecretResp = new MockHttpServletResponse();
-            ServletActionContext.setResponse(shortSecretResp);
+            PageRequests.response(shortSecretResp);
             SaveSmartClient2Action shortSecretAction = new SaveSmartClient2Action(sec, adminSvc);
             shortSecretAction.setClientId("FAKE-short-sec-client");
             shortSecretAction.setDisplayName("FAKE Short");
@@ -1157,7 +1156,7 @@ class SmartSecurityAuditRemediationUnitTest {
             shortSecretAction.execute();
             assertThat(shortSecretResp.getStatus()).isEqualTo(400);
         } finally {
-            ActionContext.clear();
+            PageRequests.clear();
         }
     }
 
@@ -2104,9 +2103,9 @@ class SmartSecurityAuditRemediationUnitTest {
         request.getSession().setAttribute(clinician.LOGGED_IN_INFO_KEY, clinician);
         var response = new MockHttpServletResponse();
         try {
-            ActionContext.of().bind();
-            ServletActionContext.setRequest(request);
-            ServletActionContext.setResponse(response);
+            PageRequests.clear();
+            PageRequests.request(request);
+            PageRequests.response(response);
             if (download) {
                 var action = new EReferralPdfDownload2Action(
                         on, requests, responses, new SdcQuestionnaireService(), composer, sec);
@@ -2120,7 +2119,7 @@ class SmartSecurityAuditRemediationUnitTest {
             }
             return response;
         } finally {
-            ActionContext.clear();
+            PageRequests.clear();
         }
     }
 
@@ -2144,9 +2143,9 @@ class SmartSecurityAuditRemediationUnitTest {
         MockHttpServletResponse getResp = new MockHttpServletResponse();
 
         try {
-            ActionContext.of().bind();
-            ServletActionContext.setRequest(getReq);
-            ServletActionContext.setResponse(getResp);
+            PageRequests.clear();
+            PageRequests.request(getReq);
+            PageRequests.response(getResp);
 
             // L-3: ViewEReferralDetail2Action fails closed with SecurityException when demographicNo <= 0!
             ViewEReferralDetail2Action viewAction = new ViewEReferralDetail2Action(sec, onAvail, reqDao,
@@ -2162,8 +2161,8 @@ class SmartSecurityAuditRemediationUnitTest {
             MockHttpServletRequest postReq = new MockHttpServletRequest("POST", "/carlos/ereferral/downloadPdf");
             postReq.getSession(true).setAttribute(clinician.LOGGED_IN_INFO_KEY, clinician);
             MockHttpServletResponse postResp1 = new MockHttpServletResponse();
-            ServletActionContext.setRequest(postReq);
-            ServletActionContext.setResponse(postResp1);
+            PageRequests.request(postReq);
+            PageRequests.response(postResp1);
 
             EReferralPdfDownload2Action dlAction = new EReferralPdfDownload2Action(
                     onAvail, reqDao, mock(EReferralQuestionnaireResponseDao.class),
@@ -2172,14 +2171,14 @@ class SmartSecurityAuditRemediationUnitTest {
             assertThat(postResp1.getStatus()).isEqualTo(405);
 
             MockHttpServletResponse postResp2 = new MockHttpServletResponse();
-            ServletActionContext.setResponse(postResp2);
+            PageRequests.response(postResp2);
             PrintEReferralPacket2Action printAction = new PrintEReferralPacket2Action(
                     sec, onAvail, reqDao, mock(EReferralQuestionnaireResponseDao.class),
                     new SdcQuestionnaireService(), mock(EReferralPdfComposer.class));
             printAction.execute();
             assertThat(postResp2.getStatus()).isEqualTo(405);
         } finally {
-            ActionContext.clear();
+            PageRequests.clear();
         }
     }
 
@@ -2229,9 +2228,9 @@ class SmartSecurityAuditRemediationUnitTest {
         insecureReq.getSession().setAttribute(staff.LOGGED_IN_INFO_KEY, staff);
 
         try {
-            ActionContext.of().bind();
-            ServletActionContext.setRequest(insecureReq);
-            ServletActionContext.setResponse(new MockHttpServletResponse());
+            PageRequests.clear();
+            PageRequests.request(insecureReq);
+            PageRequests.response(new MockHttpServletResponse());
 
             // Missing global _demographic r throws SecurityException BEFORE HTTPS/MFA 403!
             CreateSmartLaunch2Action action = new CreateSmartLaunch2Action(sec, launchSvc);
@@ -2244,13 +2243,13 @@ class SmartSecurityAuditRemediationUnitTest {
             insecureReq.getSession().setAttribute(
                     io.github.carlos_emr.carlos.mobile.MobileBrowser.class.getName() + ".verifiedLogin", 42);
             MockHttpServletResponse badDemoResp = new MockHttpServletResponse();
-            ServletActionContext.setResponse(badDemoResp);
+            PageRequests.response(badDemoResp);
             CreateSmartLaunch2Action zeroDemoAction = new CreateSmartLaunch2Action(sec, launchSvc);
             zeroDemoAction.setDemographicNo(0);
             zeroDemoAction.execute();
             assertThat(badDemoResp.getStatus()).isEqualTo(400);
         } finally {
-            ActionContext.clear();
+            PageRequests.clear();
         }
 
         // L-6 + MED-6: SmartJtiReplayDao uses atomic INSERT IGNORE (1=fresh, 0=replay) and propagates DB outages.

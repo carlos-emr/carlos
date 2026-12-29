@@ -41,7 +41,7 @@
     - Multisite: location becomes a site picker, otherwise free text. A stored location whose
       site was renamed or deactivated is offered as a selected option so it round-trips
     - Delete is a per-row POST form with a confirmation prompt
-    - Success and error feedback via <s:actionmessage/> and <s:actionerror/>
+    - Success and error feedback from the action
 
     Parameters (set by AppointmentType2Action):
     - locationsList - List<LabelValueBean> of active sites; set only when multisites is on
@@ -60,7 +60,6 @@
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-<%@ taglib prefix="s" uri="/struts-tags" %>
 
 
 <%@ taglib uri="carlos" prefix="carlos" %>
@@ -148,8 +147,8 @@
                     </td>
                 </tr>
             </table>
-            <s:actionerror/>
-            <s:actionmessage/>
+            <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
+            <carlos:messages value="${actionMessages}" cssClass="actionMessage"/>
             <table width="100%" border="0" bgcolor="ivory" cellspacing="1" cellpadding="1">
                 <tr bgcolor="mediumaquamarine">
                     <th align="right"></th>

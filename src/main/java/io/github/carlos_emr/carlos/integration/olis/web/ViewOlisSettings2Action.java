@@ -23,6 +23,10 @@
 package io.github.carlos_emr.carlos.integration.olis.web;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisPrivileges;
 import io.github.carlos_emr.carlos.integration.olis.crypto.OlisCredentialVaultService;
@@ -46,8 +50,8 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * {@code GET admin/olis/settings}: renders the OntarioMD OLIS administration dashboard
@@ -62,7 +66,8 @@ import org.apache.struts2.ServletActionContext;
  *
  * @since 2026-12-20
  */
-public class ViewOlisSettings2Action extends ActionSupport {
+@PageController
+public class ViewOlisSettings2Action extends PageSupport {
 
     private static final long serialVersionUID = 1L;
     private static final int MAX_RECENT_RUNS = 20;
@@ -124,10 +129,11 @@ public class ViewOlisSettings2Action extends ActionSupport {
      * @return String Struts result
      * @throws IOException if writing an HTTP error fails
      */
-    @Override
+    @RequestMapping(path = "/admin/olis/settings", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/admin/olis/settings.jsp")
     public String execute() throws IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, OlisPrivileges.ADMIN_OLIS, "r", null)) {

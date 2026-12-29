@@ -12,12 +12,12 @@
  */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.data.RxDrugData;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -57,7 +57,7 @@ class RxDrugInfo2ActionUnitTest extends CarlosUnitTestBase {
     private LoggedInInfo loggedInInfo;
     private RxDrugData.DrugSearch search;
     private RxDrugData.DrugMonograph monograph;
-    private MockedStatic<ServletActionContext> servletContext;
+    private MockedStatic<CurrentRequest> servletContext;
     private MockedStatic<LoggedInInfo> loginContext;
     private MockedConstruction<RxDrugData> drugData;
     private RxDrugInfo2Action action;
@@ -73,9 +73,9 @@ class RxDrugInfo2ActionUnitTest extends CarlosUnitTestBase {
         loggedInInfo = mock(LoggedInInfo.class);
         registerMock(SecurityInfoManager.class, security);
         when(security.hasPrivilege(loggedInInfo, "_rx", "r", null)).thenReturn(true);
-        servletContext = mockStatic(ServletActionContext.class);
-        servletContext.when(ServletActionContext::getRequest).thenReturn(request);
-        servletContext.when(ServletActionContext::getResponse).thenReturn(response);
+        servletContext = mockStatic(CurrentRequest.class);
+        servletContext.when(CurrentRequest::getRequest).thenReturn(request);
+        servletContext.when(CurrentRequest::getResponse).thenReturn(response);
         loginContext = mockStatic(LoggedInInfo.class);
         loginContext.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(loggedInInfo);
         search = mock(RxDrugData.DrugSearch.class);
@@ -105,7 +105,7 @@ class RxDrugInfo2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     private void assertLocalView() {
-        assertThat(assertDoesNotThrow(action::execute)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(assertDoesNotThrow(action::execute)).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getRedirectedUrl()).isNull();
         assertThat(response.getHeader("Location")).isNull();
     }

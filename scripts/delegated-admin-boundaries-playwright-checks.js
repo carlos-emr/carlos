@@ -157,7 +157,7 @@ function verifySourceContracts() {
     'groupPreferences.jsp must require _admin w privilege',
   );
 
-  // #6649: admin and clinical-program Struts actions bind flat *FormDto types and edit forms submit explicit IDs
+  // #6649: the admin and clinical-program pages bind flat *FormDto types and edit forms submit explicit IDs
   const dtoBindings = [
     [['src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'www', 'ClinicMessage2Action.java'], 'ClinicMessageFormDto'],
     [['src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'www', 'IssueAdmin2Action.java'], 'IssueAdminFormDto'],

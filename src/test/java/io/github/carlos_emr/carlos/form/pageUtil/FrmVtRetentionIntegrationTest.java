@@ -2,6 +2,8 @@
 package io.github.carlos_emr.carlos.form.pageUtil;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
@@ -15,8 +17,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.NativeDaoTestDatabase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -226,10 +226,10 @@ class FrmVtRetentionIntegrationTest {
         request.setParameter("value(formId)", "99");
         request.setParameter("submit", submit);
         List<Map<String, Object>> before = jdbc.queryForList("SELECT * FROM formVTForm ORDER BY ID");
-        try (var servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
-            assertThat(new FrmForm2Action().execute()).isEqualTo(ActionSupport.NONE);
+        try (var servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
+            assertThat(new FrmForm2Action().execute()).isEqualTo(PageSupport.NONE);
         }
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(jdbc.queryForList("SELECT * FROM formVTForm ORDER BY ID")).isEqualTo(before);
@@ -244,11 +244,11 @@ class FrmVtRetentionIntegrationTest {
 
     private void execute(String submit) throws Exception {
         request.setParameter("submit", submit);
-        try (var servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        try (var servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             FrmForm2Action action = new FrmForm2Action();
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
             assertThat(action.getActionErrors()).isEmpty();
         }
         assertThat(response.getStatus()).isEqualTo("exit".equals(submit) ? 200 : 302);

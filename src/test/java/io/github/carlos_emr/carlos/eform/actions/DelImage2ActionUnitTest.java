@@ -5,14 +5,14 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.eform.upload.ImageUpload2Action;
 import org.junit.jupiter.api.Test;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -53,41 +53,41 @@ class DelImage2ActionUnitTest {
                 EFormDao.ImageReferenceStatus.UNUSED);
         when(dao.referencesTemplateImage(name)).thenReturn(true, false);
         try (var spring = mockStatic(SpringUtils.class);
-             var servlet = mockStatic(ServletActionContext.class);
+             var servlet = mockStatic(CurrentRequest.class);
              var config = mockStatic(CarlosProperties.class);
              var folders = mockStatic(ImageUpload2Action.class)) {
             spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
             spring.when(() -> SpringUtils.getBean(EFormDao.class)).thenReturn(dao);
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             config.when(CarlosProperties::getInstance).thenReturn(properties);
             folders.when(ImageUpload2Action::getImageFolder).thenReturn(images.toFile());
             // Reject outside the publication lock when an existing template or filed form references the page.
-            assertThat(new DelImage2Action().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(new DelImage2Action().execute()).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(409);
             assertThat(images.resolve("extractFolder")).doesNotExist();
             assertThat(original).hasContent("reviewed");
             // Reject outside the publication lock when synchronous eform_data verification exceeds the row cap.
             var capResponse = new MockHttpServletResponse();
-            servlet.when(ServletActionContext::getResponse).thenReturn(capResponse);
-            assertThat(new DelImage2Action().execute()).isEqualTo(ActionSupport.NONE);
+            servlet.when(CurrentRequest::getResponse).thenReturn(capResponse);
+            assertThat(new DelImage2Action().execute()).isEqualTo(PageSupport.NONE);
             assertThat(capResponse.getStatus()).isEqualTo(409);
             assertThat(original).hasContent("reviewed");
             // Reject replacement via Image Library upload.
             var action = new ImageUpload2Action();
             action.setImage(upload.toFile());
             action.setImageFileName(name);
-            assertThat(action.execute()).isEqualTo(ActionSupport.ERROR);
+            assertThat(action.execute()).isEqualTo(PageSupport.ERROR);
             assertThat(action.getActionErrors()).anyMatch(error -> error.contains("generated PDF page"));
             // Reject under the publication lock if a concurrent template save committed after the initial scan.
             var concurrentResponse = new MockHttpServletResponse();
-            servlet.when(ServletActionContext::getResponse).thenReturn(concurrentResponse);
-            assertThat(new DelImage2Action().execute()).isEqualTo(ActionSupport.NONE);
+            servlet.when(CurrentRequest::getResponse).thenReturn(concurrentResponse);
+            assertThat(new DelImage2Action().execute()).isEqualTo(PageSupport.NONE);
             assertThat(concurrentResponse.getStatus()).isEqualTo(409);
             assertThat(original).hasContent("reviewed");
             // Delete confirmed orphan once both checks pass.
-            servlet.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
-            assertThat(new DelImage2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+            servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
+            assertThat(new DelImage2Action().execute()).isEqualTo("redirect:/eform/efmimagemanager");
             assertThat(original).doesNotExist();
         }
     }
@@ -100,11 +100,11 @@ class DelImage2ActionUnitTest {
         if (flag != null) request.addParameter("scheduleNav", flag);
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class);
-                MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class)) {
+                MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class)) {
             spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class))
                     .thenReturn(security);
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            String target = new DelImage2Action().getRedirectTarget();
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            String target = new DelImage2Action().redirectTarget();
             assertThat(target).isEqualTo("1".equals(flag)
                     ? "/administration?show=ImageUpload&scheduleNav=1"
                     : "/eform/efmimagemanager");
@@ -126,14 +126,14 @@ class DelImage2ActionUnitTest {
         CarlosProperties properties = mock(CarlosProperties.class);
         when(properties.getEformImageDirectory()).thenReturn(images.toString());
         try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class);
-                MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class);
+                MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class);
                 MockedStatic<CarlosProperties> config = mockStatic(CarlosProperties.class)) {
             spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
             config.when(CarlosProperties::getInstance).thenReturn(properties);
 
-            assertThat(new DelImage2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(new DelImage2Action().execute()).isEqualTo("redirect:/eform/efmimagemanager");
             assertThat(requested).doesNotExist();
             assertThat(other).hasContent("keep");
         }
@@ -147,10 +147,10 @@ class DelImage2ActionUnitTest {
         MockHttpServletResponse response = new MockHttpServletResponse();
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class);
-                MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class)) {
+                MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class)) {
             spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             assertThat(new DelImage2Action().execute()).isEqualTo("none");
             assertThat(response.getStatus()).isEqualTo(405);
             assertThat(response.getHeader("Allow")).isEqualTo("POST");

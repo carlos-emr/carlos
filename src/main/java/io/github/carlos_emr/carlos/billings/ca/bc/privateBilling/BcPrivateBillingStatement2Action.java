@@ -38,16 +38,17 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.beans.factory.config.ConfigurableBeanFactory;
-import org.springframework.context.annotation.Scope;
-import org.springframework.stereotype.Component;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingPreference;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingPreferencesDAO;
 import io.github.carlos_emr.carlos.clinic.ClinicData;
@@ -67,9 +68,8 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  *
  * @since 2026-12-19
  */
-@Component
-@Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
-public class BcPrivateBillingStatement2Action extends ActionSupport {
+@PageController
+public class BcPrivateBillingStatement2Action extends PageSupport {
 
     public static final String RESULT_LIST = "list";
     public static final String RESULT_PREVIEW = "preview";
@@ -115,10 +115,11 @@ public class BcPrivateBillingStatement2Action extends ActionSupport {
      * @return {@link #RESULT_LIST} on success, or {@link ActionSupport#NONE} if refused by the province guard
      * @throws Exception if an I/O or framework error occurs
      */
-    @Override
+    @RequestMapping(path = "/billing/CA/BC/privateBilling/Statements", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "list", view = "/WEB-INF/jsp/billing/CA/BC/privateBilling/viewStatement.jsp")
     public String execute() throws Exception {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         requireBillingReadPrivilege(loggedInInfo);
@@ -167,9 +168,12 @@ public class BcPrivateBillingStatement2Action extends ActionSupport {
      * @return {@link #RESULT_PREVIEW} on success, or {@link ActionSupport#NONE} on validation/province refusal
      * @throws Exception if an I/O or framework error occurs
      */
+    @RequestMapping(path = "/billing/CA/BC/privateBilling/StatementPreview",
+            method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "preview", view = "/WEB-INF/jsp/billing/CA/BC/privateBilling/printPreview.jsp")
     public String preview() throws Exception {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         requireBillingReadPrivilege(loggedInInfo);

@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteLink;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteLinkDAO;
@@ -19,7 +20,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -107,7 +107,7 @@ class RxDiscontinueTransactionIntegrationTest extends CarlosTestBase {
         WebApplicationContext context = mock(WebApplicationContext.class);
         when(context.getBean(CaseManagementManager.class)).thenReturn(notes);
         try (var spring = mockStatic(SpringUtils.class);
-             var servlet = mockStatic(ServletActionContext.class);
+             var servlet = mockStatic(CurrentRequest.class);
              var loggedIn = mockStatic(LoggedInInfo.class);
              var contexts = mockStatic(WebApplicationContextUtils.class);
              var programs = mockConstruction(EctProgram.class, (program, construction) -> when(program.getProgram("999998")).thenReturn("1"));
@@ -118,8 +118,8 @@ class RxDiscontinueTransactionIntegrationTest extends CarlosTestBase {
             spring.when(() -> SpringUtils.getBean(PlatformTransactionManager.class)).thenReturn(transactions);
             spring.when(() -> SpringUtils.getBean(SecRoleDao.class)).thenReturn(roles);
             spring.when(() -> SpringUtils.getBean(CaseManagementNoteLinkDAO.class)).thenReturn(productionLinks);
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(login);
             contexts.when(() -> WebApplicationContextUtils.getRequiredWebApplicationContext(any())).thenReturn(context);
             documents.when(EDocUtil::getDmsDateTimeAsDate).thenAnswer(invocation -> new Date());

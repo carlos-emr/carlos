@@ -36,16 +36,21 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.model.MessageList;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Struts2 action for bulk message operations on the deleted/archived message view.
@@ -73,16 +78,17 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * @see MsgSessionBean
  * @see MsgDisplayMessages2Action
  */
-public class MsgReDisplayMessages2Action extends ActionSupport {
+@PageController
+public class MsgReDisplayMessages2Action extends PageSupport {
     /**
      * HTTP request object for accessing session and parameters.
      */
-    HttpServletRequest request = ServletActionContext.getRequest();
+    HttpServletRequest request = CurrentRequest.getRequest();
     
     /**
      * HTTP response object used for redirect on session timeout.
      */
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     /**
      * Security manager for enforcing write permissions on messaging operations.
@@ -123,8 +129,9 @@ public class MsgReDisplayMessages2Action extends ActionSupport {
      *         bean's provider does not match the logged-in user (defensive check)
      */
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
+    @RequestMapping(path = "/messenger/ReDisplayMessages", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/messenger/DisplayMessages.jsp")
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
-    @Override
     public String execute() throws IOException, ServletException {
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
@@ -177,6 +184,7 @@ public class MsgReDisplayMessages2Action extends ActionSupport {
     /**
      * Array of message IDs selected for the unarchive (restore) operation.
      */
+    @FormField
     String[] messageNo;
 
     /**
@@ -196,7 +204,6 @@ public class MsgReDisplayMessages2Action extends ActionSupport {
      *
      * @param mess String[] array of message IDs selected for processing
      */
-    @StrutsParameter
     public void setMessageNo(String[] mess) {
         this.messageNo = mess;
     }

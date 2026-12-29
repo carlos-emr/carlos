@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.form;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormBCAR2020Dao;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormBCAR2020DataDao;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormBCAR2020TextDao;
@@ -14,7 +15,6 @@ import jakarta.persistence.PersistenceContext;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -214,9 +214,9 @@ class BCAR2020FormSaveTransactionIntegrationTest extends CarlosTestBase {
 
         MockHttpServletRequest request = request();
         MockHttpServletResponse response = new MockHttpServletResponse();
-        try (var servlet = mockStatic(ServletActionContext.class); var login = mockStatic(LoggedInInfo.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        try (var servlet = mockStatic(CurrentRequest.class); var login = mockStatic(LoggedInInfo.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(actor);
             FrmBCAR20202Action action = new FrmBCAR20202Action();
             assertThatThrownBy(action::save).isInstanceOf(IllegalStateException.class);
@@ -257,9 +257,9 @@ class BCAR2020FormSaveTransactionIntegrationTest extends CarlosTestBase {
             return null;
         }).when(observing).batchPersistAtomically(anyList(), eq(50));
         ReflectionTestUtils.setField(target, "bcar2020TextDao", observing);
-        try (var servlet = mockStatic(ServletActionContext.class); var login = mockStatic(LoggedInInfo.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        try (var servlet = mockStatic(CurrentRequest.class); var login = mockStatic(LoggedInInfo.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(actor);
             FrmBCAR20202Action action = new FrmBCAR20202Action();
             assertThat(action.saveAndExit()).isEqualTo("exit");

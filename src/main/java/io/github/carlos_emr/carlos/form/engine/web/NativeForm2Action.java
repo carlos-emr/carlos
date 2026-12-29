@@ -21,6 +21,10 @@ package io.github.carlos_emr.carlos.form.engine.web;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.app.ContainerRequestPath;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.form.engine.availability.FormAccess;
 import io.github.carlos_emr.carlos.form.engine.status.HandlerProblem;
 import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
@@ -50,15 +54,16 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * {@code form/native}: the page of one form of one patient. When the form or record cannot be opened, the answer is a
  * page that explains it, with the matching HTTP status. An address that names only the source of a record opens it with
  * whatever is installed for that source, or explains why nothing is.
  */
-public class NativeForm2Action extends ActionSupport {
+@PageController
+public class NativeForm2Action extends PageSupport {
     private static final Logger LOGGER = MiscUtils.getLogger();
     private static final Set<String> VIEWS = Set.of("edit", "print", "history");
     /**
@@ -90,10 +95,11 @@ public class NativeForm2Action extends ActionSupport {
         this.audit = audit;
     }
 
-    @Override
+    @RequestMapping(path = "/form/native", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/form/engine/form.jsp")
     public String execute() throws IOException, ServletException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         if (!FormRouteAction.reads(request)) {
             JsonReply.allowOnly(response, "GET, HEAD");
             return NONE;

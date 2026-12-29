@@ -12,6 +12,11 @@
  */
 package io.github.carlos_emr.carlos.providers.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
 /**
  * Mutation gate for {@code provider/provideraddstatus.jsp}. The JSP scriptlet
  * performs {@code appointmentDao.merge()}. Enforces POST-only (GET returns 405)
@@ -19,6 +24,7 @@ package io.github.carlos_emr.carlos.providers.gate;
  *
  * @since 2026-04-13
  */
+@PageController
 public final class AddStatus2Action extends BaseProviderViewGate2Action {
 
     @Override
@@ -34,5 +40,11 @@ public final class AddStatus2Action extends BaseProviderViewGate2Action {
     @Override
     protected boolean requirePost() {
         return true;
+    }
+
+    @RequestMapping(path = "/provider/AddStatus", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/provider/provideraddstatus.jsp")
+    public String addStatus() throws Exception {
+        return execute();
     }
 }

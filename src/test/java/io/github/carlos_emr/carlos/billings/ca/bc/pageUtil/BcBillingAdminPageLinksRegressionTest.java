@@ -32,6 +32,8 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -52,7 +54,6 @@ class BcBillingAdminPageLinksRegressionTest {
     private static final Path LEFT_NAV = Path.of("src/main/webapp/WEB-INF/jsp/administration/leftNav.jspf");
     private static final Path ADMIN_JSP = Path.of("src/main/webapp/WEB-INF/jsp/admin/admin.jsp");
     private static final Path BC_JSP_DIR = Path.of("src/main/webapp/WEB-INF/jsp/billing/CA/BC");
-    private static final Path STRUTS_BILLING = Path.of("src/main/webapp/WEB-INF/classes/struts-billing.xml");
 
     private static final List<String> PAGES = List.of("billingCodeAdjust.jsp", "billingPrivateCodeAdjust.jsp",
             "billingAddCode.jsp", "billingAddPrivateCode.jsp", "billingEditCode.jsp", "billingManageReferralDoc.jsp",
@@ -117,13 +118,14 @@ class BcBillingAdminPageLinksRegressionTest {
 
     @Test
     @DisplayName("should send the browser back to a gate, not a writer, after deleting a private code")
-    void shouldRedirectToGate_afterDeletingPrivateCode() throws IOException {
-        String struts = read(STRUTS_BILLING);
-        assertThat(struts).contains("<result name=\"success\" type=\"redirect\">/billing/CA/BC/ViewBillingPrivateCodeAdjust</result>");
-        Matcher redirect = Pattern.compile("type=\"redirect\">([^<]*)</result>").matcher(struts);
-        while (redirect.find()) {
-            assertThat(WRITER_ROUTE.matcher("\"" + redirect.group(1) + "\"").find()).as(redirect.group(1)).isFalse();
-        }
+    void shouldRedirectToGate_afterDeletingPrivateCode() {
+        assertThat(PageRoutes.of("/billing/CA/BC/DeletePrivateCode").outcomes())
+                .containsEntry("success", "redirect:/billing/CA/BC/ViewBillingPrivateCodeAdjust");
+        // The browser follows a redirect with GET, which a writer refuses.
+        assertThat(PageRoutes.all()).flatExtracting(route -> route.outcomes().values())
+                .contains("redirect:/billing/CA/BC/ViewBillingPrivateCodeAdjust")
+                .noneMatch(target -> target.startsWith("redirect:") && WRITER_ROUTE.matcher(target + '"').find());
+        assertThat(WRITER_ROUTE.matcher("redirect:/billing/CA/BC/billingEditCode\"").find()).isTrue();
     }
 
     @Test
@@ -157,15 +159,17 @@ class BcBillingAdminPageLinksRegressionTest {
 
     @Test
     @DisplayName("should map each gate to its page")
-    void shouldMapEachGate_toItsPage() throws IOException {
-        String struts = read(STRUTS_BILLING);
+    void shouldMapEachGate_toItsPage() {
         Map<String, String> gates = Map.of(
                 "ViewBillingCodeAdjust", "billingCodeAdjust", "ViewBillingPrivateCodeAdjust", "billingPrivateCodeAdjust",
                 "ViewBillingAddCode", "billingAddCode", "ViewBillingAddPrivateCode", "billingAddPrivateCode",
                 "ViewBillingEditCode", "billingEditCode", "ViewBillingManageReferralDoc", "billingManageReferralDoc",
                 "ViewBillingAddReferralDoc", "billingAddReferralDoc", "ViewReconcileReports", "viewReconcileReports");
-        gates.forEach((route, page) -> assertThat(struts).as(route).contains(
-                "<action name=\"billing/CA/BC/" + route + "\" class=\"io.github.carlos_emr.carlos.billings.ca.bc.pageUtil."
-                        + route + "2Action\">\n            <result name=\"success\">/WEB-INF/jsp/billing/CA/BC/" + page + ".jsp</result>"));
+        gates.forEach((gate, page) -> {
+            PageRoutes.Route route = PageRoutes.of("/billing/CA/BC/" + gate);
+            assertThat(route.controller())
+                    .isEqualTo("io.github.carlos_emr.carlos.billings.ca.bc.pageUtil." + gate + "2Action");
+            assertThat(route.page("success")).isEqualTo("/WEB-INF/jsp/billing/CA/BC/" + page + ".jsp");
+        });
     }
 }

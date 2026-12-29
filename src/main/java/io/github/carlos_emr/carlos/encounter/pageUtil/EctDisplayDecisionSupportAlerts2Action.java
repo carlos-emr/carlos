@@ -35,16 +35,23 @@
 
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
+import java.io.IOException;
 import java.util.List;
 
+import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.decisionSupport.model.DSConsequence;
 import io.github.carlos_emr.carlos.decisionSupport.model.DSGuideline;
 import io.github.carlos_emr.carlos.decisionSupport.service.DSService;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.context.support.WebApplicationContextUtils;
 
@@ -55,8 +62,8 @@ import io.github.carlos_emr.carlos.utility.SafeEncode;
 /**
  * @author apavel
  */
-import org.apache.struts2.ServletActionContext;
 
+@PageController
 public class EctDisplayDecisionSupportAlerts2Action extends EctDisplayAction {
     private String cmd = "Guidelines";
     private static final Logger logger = MiscUtils.getLogger();
@@ -82,7 +89,7 @@ public class EctDisplayDecisionSupportAlerts2Action extends EctDisplayAction {
 
             String url;
 
-            WebApplicationContext ctx = WebApplicationContextUtils.getRequiredWebApplicationContext(ServletActionContext.getServletContext());
+            WebApplicationContext ctx = WebApplicationContextUtils.getRequiredWebApplicationContext(CurrentRequest.getServletContext());
             DSService dsService = (DSService) ctx.getBean(DSService.class);
 
             List<DSGuideline> dsGuidelines = dsService.getDsGuidelinesByProvider(bean.providerNo);
@@ -132,5 +139,12 @@ public class EctDisplayDecisionSupportAlerts2Action extends EctDisplayAction {
 
     public String getCmd() {
         return cmd;
+    }
+
+    @RequestMapping(path = "/encounter/displayDecisionSupportAlerts", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp")
+    @Outcome(name = "error", view = "/WEB-INF/jsp/encounter/LeftNavBarError.jsp", onFailure = true)
+    public String displayDecisionSupportAlerts() throws IOException, ServletException {
+        return execute();
     }
 }

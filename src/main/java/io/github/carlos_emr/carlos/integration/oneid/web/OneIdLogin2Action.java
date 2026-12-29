@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
+import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdDeploymentTrustRoots;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.crypto.OneIdKeyring;
@@ -37,6 +38,9 @@ import java.net.URI;
 import java.time.Clock;
 import java.util.Locale;
 
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
 /**
  * {@code POST /oneId/login} — Anonymous stateless-CSRF-protected Direct ONE ID Login launch action.
  *
@@ -49,6 +53,7 @@ import java.util.Locale;
  *
  * @since 2026-12-05
  */
+@PageController
 public final class OneIdLogin2Action extends OneIdActionSupport {
 
     private static final long serialVersionUID = 1L;
@@ -85,7 +90,7 @@ public final class OneIdLogin2Action extends OneIdActionSupport {
         this.clock = clock;
     }
 
-    @Override
+    @RequestMapping(path = "/oneId/login", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws Exception {
         HttpServletRequest req = request();
         HttpServletResponse resp = response();

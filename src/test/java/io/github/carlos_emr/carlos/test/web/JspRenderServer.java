@@ -8,12 +8,18 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageDispatcherServlet;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.app.mvc.ShippedServlets;
 import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+import jakarta.servlet.ServletContextEvent;
+import jakarta.servlet.ServletContextListener;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
@@ -22,6 +28,7 @@ import java.io.File;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
+import java.lang.reflect.Method;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URLEncoder;
@@ -53,6 +60,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -68,6 +76,7 @@ import org.jsoup.nodes.Document;
 import org.springframework.beans.factory.BeanFactory;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.web.context.support.GenericWebApplicationContext;
 
 /**
  * Renders real CARLOS JSPs in an embedded Tomcat with Jasper, so a test asserts the markup a page
@@ -103,8 +112,12 @@ import org.springframework.test.util.ReflectionTestUtils;
  * <p>Each render is a real HTTP request from a new client session to a fixture servlet that runs
  * the test's {@link RequestSetup} on the Tomcat request thread (set request and session attributes
  * there), sets UTF-8 request and response encoding as the production {@code ResponseDefaultsFilter}
- * does, and forwards to the page, as a Struts result does. Requests send
+ * does, and forwards to the page, as the outcome of a page controller does. Requests send
  * {@code Accept-Language: en} unless the test sets that header.</p>
+ *
+ * <p>With {@link Builder#controller(Class, Supplier)} the real page servlet runs here as well. A
+ * request that starts with {@link #open(String)} then goes through the controller of that address
+ * to the page it chooses.</p>
  *
  * <p>Usage:</p>
  * <pre>{@code
@@ -155,7 +168,8 @@ import org.springframework.test.util.ReflectionTestUtils;
  *       starting still restore {@link SpringUtils}' factory correctly.</li>
  *   <li>A test-only page given with {@link Builder#file(String, String)} is written as UTF-8, so it
  *       should declare {@code pageEncoding="UTF-8"} if it holds non-ASCII text.</li>
- *   <li>A {@code <jsp:include>} of a Struts route needs a stand-in, given with
+ *   <li>A {@code <jsp:include>} of a page address needs its controller, given with
+ *       {@link Builder#controller(Class, Supplier)}, or a stand-in, given with
  *       {@link Builder#servlet(String, HttpServlet)}.</li>
  * </ul>
  *
@@ -186,6 +200,9 @@ public final class JspRenderServer implements AutoCloseable {
 
     /** The page every CARLOS {@code errorPage} directive names, directly or through taglibs.jsp. */
     static final String ERROR_PAGE = "WEB-INF/jsp/error/errorpage.jsp";
+
+    /** What the page servlet shows when a controller refuses somebody. */
+    private static final String REFUSAL_PAGE = "WEB-INF/jsp/error/securityError.jsp";
 
     /** Request attribute in which the stand-in error page leaves the page's exception for the fixture. */
     static final String FAILURE_ATTRIBUTE = "io.github.carlos_emr.carlos.test.web.JspRenderServer.failure";
@@ -262,6 +279,9 @@ public final class JspRenderServer implements AutoCloseable {
             context.addServletMapping("*.jspf", "jsp");
             Tomcat.addServlet(context, "jsp-render", new RenderServlet());
             context.addServletMapping(RENDER_PATH, "jsp-render");
+            if (!builder.controllers.isEmpty()) {
+                addPageServlet(context, builder.controllers);
+            }
             int stub = 0;
             for (Map.Entry<String, HttpServlet> servlet : builder.servlets.entrySet()) {
                 String name = "jsp-render-stub-" + stub++;
@@ -282,6 +302,38 @@ public final class JspRenderServer implements AutoCloseable {
                 failure.addSuppressed(cleanup);
             }
             throw failure;
+        }
+    }
+
+    /** As in web.xml: the page servlet takes every address that no other servlet has, the file servlet the files. */
+    private static void addPageServlet(Context context, Map<Class<?>, Supplier<?>> controllers) throws IOException {
+        context.addServletContainerInitializer((types, application) ->
+                application.addListener(new PageControllers(controllers)), null);
+        Tomcat.addServlet(context, PageDispatcherServlet.NAME, new PageDispatcherServlet());
+        context.addServletMapping("/", PageDispatcherServlet.NAME);
+        for (String files : ShippedServlets.patterns(ShippedServlets.FILES)) {
+            context.addServletMappingDecoded(files, ShippedServlets.FILES);
+        }
+    }
+
+    /** Starts and stops the context of the page servlet with the web application. */
+    private static final class PageControllers implements ServletContextListener {
+        private final Map<Class<?>, Supplier<?>> controllers;
+        private GenericWebApplicationContext pages;
+
+        private PageControllers(Map<Class<?>, Supplier<?>> controllers) {
+            this.controllers = controllers;
+        }
+
+        @Override
+        public void contextInitialized(ServletContextEvent event) {
+            pages = PageServletFixture.createContext(event.getServletContext(), null, controllers);
+            PageServletFixture.install(event.getServletContext(), pages);
+        }
+
+        @Override
+        public void contextDestroyed(ServletContextEvent event) {
+            pages.close();
         }
     }
 
@@ -346,7 +398,18 @@ public final class JspRenderServer implements AutoCloseable {
      * @return Request the request
      */
     public Request request(String jsp) {
-        return new Request(Objects.requireNonNull(jsp, "jsp"));
+        return new Request(Objects.requireNonNull(jsp, "jsp"), false);
+    }
+
+    /**
+     * Starts describing a request for the address of a page controller given with
+     * {@link Builder#controller(Class, Supplier)}.
+     *
+     * @param address what follows the context path, for example {@code /admin/ProviderUpdate}
+     * @return Request the request
+     */
+    public Request open(String address) {
+        return new Request(Objects.requireNonNull(address, "address"), true);
     }
 
     /**
@@ -441,7 +504,8 @@ public final class JspRenderServer implements AutoCloseable {
      * Copies {@code page} into {@code webapp} with every file it includes by a literal path,
      * transitively. A file given in {@code files} is written from that text instead of copied, so
      * a test can supply its own page or replace an included fragment. An included path with no
-     * file behind it (a Struts route, for instance) is skipped; Jasper reports it if it matters.
+     * file behind it (the address of a controller, for instance) is skipped; Jasper reports it
+     * if it matters.
      *
      * @param source the production web application root
      * @param webapp the fixture web application root
@@ -581,9 +645,9 @@ public final class JspRenderServer implements AutoCloseable {
         if (closed) {
             throw new IllegalStateException("The JspRenderServer is closed");
         }
-        String page = include(request.jsp);
+        String page = request.address ? request.target : "/" + include(request.target);
         String token = UUID.randomUUID().toString();
-        PendingRender render = new PendingRender("/" + page, setup);
+        PendingRender render = new PendingRender(page, setup);
         pending.put(token, render);
         try {
             String form = encode(request.parameters);
@@ -596,7 +660,10 @@ public final class JspRenderServer implements AutoCloseable {
                 http.header("Accept-Language", "en");
             }
             request.headers.forEach(http::header);
-            if (request.post) {
+            if (!request.files.isEmpty()) {
+                http.header("Content-Type", "multipart/form-data; boundary=" + token)
+                        .POST(HttpRequest.BodyPublishers.ofString(request.formWithFiles(token), StandardCharsets.UTF_8));
+            } else if (request.post) {
                 http.header("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
                         .POST(HttpRequest.BodyPublishers.ofString(form, StandardCharsets.UTF_8));
             } else {
@@ -648,6 +715,7 @@ public final class JspRenderServer implements AutoCloseable {
         private final Map<String, String> files = new LinkedHashMap<>();
         private final DefaultListableBeanFactory beans = new DefaultListableBeanFactory();
         private final Map<String, HttpServlet> servlets = new LinkedHashMap<>();
+        private final Map<Class<?>, Supplier<?>> controllers = new LinkedHashMap<>();
 
         private Builder(Path directory) {
             this.directory = Objects.requireNonNull(directory, "directory");
@@ -735,7 +803,43 @@ public final class JspRenderServer implements AutoCloseable {
         }
 
         /**
-         * Maps a test servlet, for example a stand-in for a Struts route that a page includes with
+         * Answers the addresses of a page controller with the real page servlet: checks, form
+         * values, outcomes and error answers are those of the application. The pages that its
+         * outcomes draw are copied like the ones named with {@link #jsp(String...)}.
+         *
+         * @param type the controller
+         * @param controller builds it for every request; the beans of this builder are installed
+         *     and the request is current by then
+         * @param <T> the controller
+         * @return Builder this builder
+         */
+        public <T> Builder controller(Class<T> type, Supplier<? extends T> controller) {
+            Objects.requireNonNull(controller, "controller");
+            controllers.put(type, () -> inTestLoader(controller));
+            for (Method method : type.getMethods()) {
+                for (Outcome outcome : method.getAnnotationsByType(Outcome.class)) {
+                    if (!outcome.view().isEmpty()) {
+                        jsp(resolveReference("", outcome.view()));
+                    }
+                }
+            }
+            return jsp(REFUSAL_PAGE);
+        }
+
+        /** A mock made while a controller is built outlives this server too: see the same step for the set-up. */
+        private static <T> T inTestLoader(Supplier<? extends T> controller) {
+            Thread requestThread = Thread.currentThread();
+            ClassLoader webappLoader = requestThread.getContextClassLoader();
+            try {
+                requestThread.setContextClassLoader(JspRenderServer.class.getClassLoader());
+                return controller.get();
+            } finally {
+                requestThread.setContextClassLoader(webappLoader);
+            }
+        }
+
+        /**
+         * Maps a test servlet, for example a stand-in for a page address that a page includes with
          * {@code <jsp:include page="/some/Route"/>}.
          *
          * @param urlPattern the servlet URL pattern, for example {@code /demographic/ViewSomething}
@@ -765,15 +869,18 @@ public final class JspRenderServer implements AutoCloseable {
         }
     }
 
-    /** A request for one page; {@link #render(RequestSetup)} sends it. */
+    /** A request for one page or address; {@link #render(RequestSetup)} sends it. */
     public final class Request {
-        private final String jsp;
+        private final String target;
+        private final boolean address;
         private final List<Map.Entry<String, String>> parameters = new ArrayList<>();
         private final Map<String, String> headers = new LinkedHashMap<>();
+        private final List<FilePart> files = new ArrayList<>();
         private boolean post;
 
-        private Request(String jsp) {
-            this.jsp = jsp;
+        private Request(String target, boolean address) {
+            this.target = target;
+            this.address = address;
         }
 
         /**
@@ -810,6 +917,35 @@ public final class JspRenderServer implements AutoCloseable {
         public Request post() {
             post = true;
             return this;
+        }
+
+        /**
+         * Chooses a file, which makes this the POST of a form with files as a browser sends it.
+         *
+         * @param field the name of the file input
+         * @param name the name of the file on the user's computer
+         * @param type the content type the browser states for the file
+         * @param content the content, sent as UTF-8
+         * @return Request this request
+         */
+        public Request file(String field, String name, String type, String content) {
+            files.add(new FilePart(field, name, type, content));
+            return post();
+        }
+
+        private String formWithFiles(String boundary) {
+            StringBuilder body = new StringBuilder();
+            for (Map.Entry<String, String> parameter : parameters) {
+                body.append("--").append(boundary).append("\r\nContent-Disposition: form-data; name=\"")
+                        .append(parameter.getKey()).append("\"\r\n\r\n").append(parameter.getValue()).append("\r\n");
+            }
+            for (FilePart file : files) {
+                body.append("--").append(boundary).append("\r\nContent-Disposition: form-data; name=\"")
+                        .append(file.field()).append("\"; filename=\"").append(file.name())
+                        .append("\"\r\nContent-Type: ").append(file.type()).append("\r\n\r\n")
+                        .append(file.content()).append("\r\n");
+            }
+            return body.append("--").append(boundary).append("--\r\n").toString();
         }
 
         /**
@@ -908,6 +1044,9 @@ public final class JspRenderServer implements AutoCloseable {
         }
     }
 
+    private record FilePart(String field, String name, String type, String content) {
+    }
+
     private static final class PendingRender {
         private final String page;
         private final RequestSetup setup;
@@ -921,7 +1060,7 @@ public final class JspRenderServer implements AutoCloseable {
         }
     }
 
-    /** Runs the test's setup on the request thread and forwards to the page, as a Struts result does. */
+    /** Runs the test's setup on the request thread and forwards to the page, as an outcome does. */
     private final class RenderServlet extends HttpServlet {
         @Override
         protected void service(HttpServletRequest request, HttpServletResponse response)
@@ -933,7 +1072,7 @@ public final class JspRenderServer implements AutoCloseable {
                 return;
             }
             try {
-                // What ResponseDefaultsFilter does for every production request before Struts forwards.
+                // What ResponseDefaultsFilter does for every production request before the page servlet.
                 if (request.getCharacterEncoding() == null) {
                     request.setCharacterEncoding(StandardCharsets.UTF_8.name());
                 }

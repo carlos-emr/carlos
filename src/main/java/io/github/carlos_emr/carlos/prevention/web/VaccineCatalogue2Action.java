@@ -1,6 +1,9 @@
 /* Copyright (c) 2026 CARLOS Contributors. Licensed under GPL-3.0-or-later. */
 package io.github.carlos_emr.carlos.prevention.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.CVCImmunization;
 import io.github.carlos_emr.carlos.commn.model.CVCMedication;
 import io.github.carlos_emr.carlos.commn.model.CVCMedicationLotNumber;
@@ -11,8 +14,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -21,8 +22,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
 /** Authenticated lookup of the locally installed vaccine catalogue. */
-public class VaccineCatalogue2Action extends ActionSupport {
+@PageController
+public class VaccineCatalogue2Action extends PageSupport {
     private final transient CanadianVaccineCatalogueManager catalogue;
     private final transient SecurityInfoManager security;
 
@@ -45,10 +50,10 @@ public class VaccineCatalogue2Action extends ActionSupport {
         this.security = security;
     }
 
-    @Override
+    @RequestMapping(path = "/cvc", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         response.setHeader("Cache-Control", "no-store");
         response.setHeader("X-Content-Type-Options", "nosniff");
         LoggedInInfo user = LoggedInInfo.getLoggedInInfoFromSession(request);

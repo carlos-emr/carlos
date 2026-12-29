@@ -30,6 +30,10 @@
 
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyWrite;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
 
@@ -50,14 +54,29 @@ import io.github.carlos_emr.carlos.prescript.data.RxPatientData;
 
 
 import org.apache.commons.lang3.StringUtils;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
-public final class RxDeleteAllergy2Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+@PageController
+public final class RxDeleteAllergy2Action extends PageSupport {
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+
+    @RequestMapping(path = {"/carlosrx/deleteAllergy", "/carlosrx/deleteAllergy2"},
+            method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/carlosrx/ShowAllergies2.jsp")
+    public String deleteAllergy() throws IOException, ServletException {
+        return execute();
+    }
+
+    @RequestMapping(path = {"/rx/deleteAllergy", "/rx/deleteAllergy2"},
+            method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/rx/ShowAllergies2.jsp")
+    public String rxDeleteAllergy() throws IOException, ServletException {
+        return execute();
+    }
 
     /**
      * Changes the allergy list of the patient the request names ({@code demographicNo}); never the

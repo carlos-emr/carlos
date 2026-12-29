@@ -32,6 +32,10 @@ package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.form.engine.availability.FormAccess;
 import io.github.carlos_emr.carlos.form.engine.status.HandlerProblem;
 import io.github.carlos_emr.carlos.form.engine.history.ChartForms;
@@ -48,11 +52,14 @@ import io.github.carlos_emr.carlos.lab.LabRequestReportLink;
 import io.github.carlos_emr.carlos.util.StringUtils;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 
+import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
+import java.io.IOException;
 import java.sql.Timestamp;
 import java.time.format.DateTimeFormatter;
 import java.util.Comparator;
 
+@PageController
 public class EctDisplayForm2Action extends EctDisplayAction {
 
     private static Logger logger = MiscUtils.getLogger();
@@ -181,5 +188,12 @@ public class EctDisplayForm2Action extends EctDisplayAction {
     @Override
     public String getCmd() {
         return cmd;
+    }
+
+    @RequestMapping(path = "/encounter/displayForms", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp")
+    @Outcome(name = "error", view = "/WEB-INF/jsp/encounter/LeftNavBarError.jsp", onFailure = true)
+    public String displayForms() throws IOException, ServletException {
+        return execute();
     }
 }

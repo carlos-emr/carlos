@@ -38,6 +38,13 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.commn.model.EncounterForm;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -45,13 +52,11 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 
-public class FrmSelect2Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+@PageController
+public class FrmSelect2Action extends PageSupport {
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
 
     private static Logger logger = MiscUtils.getLogger();
@@ -71,7 +76,8 @@ public class FrmSelect2Action extends ActionSupport {
      * @throws ServletException if the servlet container rejects the error response
      * @throws IOException if writing the HTTP 405 response fails
      */
-    @Override
+    @RequestMapping(path = "/form/select", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(forward = "/form/setupSelect")
     public String execute() throws ServletException, IOException {
         // Every branch below mutates encounter form display order, and CSRFGuard only
         // validates non-GET methods — so a crafted GET such as
@@ -234,46 +240,46 @@ public class FrmSelect2Action extends ActionSupport {
         }
     }
 
+    @FormField
     private String[] selectedAddTypes;
 
     public String[] getSelectedAddTypes() {
         return selectedAddTypes;
     }
 
-    @StrutsParameter
     public void setSelectedAddTypes(String[] selectedAddTypes) {
         this.selectedAddTypes = selectedAddTypes;
     }
 
+    @FormField
     private String[] selectedDeleteTypes;
 
     public String[] getSelectedDeleteTypes() {
         return selectedDeleteTypes;
     }
 
-    @StrutsParameter
     public void setSelectedDeleteTypes(String[] selectedDeleteTypes) {
         this.selectedDeleteTypes = selectedDeleteTypes;
     }
 
+    @FormField
     private String forward;
 
     public String getForward() {
         return forward;
     }
 
-    @StrutsParameter
     public void setForward(String forward) {
         this.forward = forward;
     }
 
+    @FormField
     private String groupName;
 
     public String getGroupName() {
         return groupName;
     }
 
-    @StrutsParameter
     public void setGroupName(String groupName) {
         this.groupName = groupName;
     }

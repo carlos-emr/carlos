@@ -23,11 +23,15 @@ import java.util.ArrayList;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.apache.struts2.ActionSupport;
-
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.documentManager.inbox.InboxViewModelAssembler;
 import io.github.carlos_emr.carlos.inboxhub.inboxdata.LabDataController;
 import io.github.carlos_emr.carlos.inboxhub.query.InboxhubQuery;
@@ -74,11 +78,13 @@ import io.github.carlos_emr.carlos.mds.data.CategoryData;
  * https://github.com/carlos-emr/carlos
  * CARLOS has no affiliation with OSCAR or McMaster University.
  */
-public class ManageInboxhub2Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+@PageController
+public class ManageInboxhub2Action extends PageSupport {
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
     
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    @FormField
     private InboxhubQuery query = new InboxhubQuery();
 
     private static final Logger logger = MiscUtils.getLogger();
@@ -102,6 +108,11 @@ public class ManageInboxhub2Action extends ActionSupport {
      * @return String Struts2 result name ("success", "displayList", "displayView", or "unauthorized")
      * @throws Exception if an error occurs during method execution
      */
+    @RequestMapping(path = "/web/inboxhub/Inboxhub", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/web/inboxhub/Inboxhub.jsp")
+    @Outcome(name = "displayList", view = "/WEB-INF/jsp/web/inboxhub/InboxhubListMode.jsp")
+    @Outcome(name = "displayView", view = "/WEB-INF/jsp/web/inboxhub/InboxhubViewMode.jsp")
+    @Outcome(name = "unauthorized", view = "/WEB-INF/jsp/error/securityError.jsp")
     public String execute() throws Exception {
         String method = request.getParameter("method");
         if ("displayInboxForm".equals(method)) {
@@ -306,7 +317,7 @@ public class ManageInboxhub2Action extends ActionSupport {
      *
      * @return InboxhubQuery the current query object containing filter and pagination settings
      */
-    @StrutsParameter(depth = 1)
+    @PageAttribute
     public InboxhubQuery getQuery() {
         return query;
     }
@@ -320,7 +331,6 @@ public class ManageInboxhub2Action extends ActionSupport {
      *
      * @param query InboxhubQuery the query object to set with filter and pagination settings
      */
-    @StrutsParameter
     public void setQuery(InboxhubQuery query) {
         this.query = query;
     }

@@ -22,6 +22,8 @@
 package io.github.carlos_emr.carlos.lab.ca.all.pageUtil;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.FileUploadCheckDao;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
@@ -52,8 +54,6 @@ import org.apache.logging.log4j.core.config.xml.XmlConfiguration;
 import org.apache.logging.log4j.core.impl.Log4jLogEvent;
 import org.apache.logging.log4j.message.SimpleMessage;
 import org.apache.logging.log4j.util.SortedArrayStringMap;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -118,7 +118,7 @@ class InsideLabUpload2ActionUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldReturnInput_whenNoFilesUploaded() {
-        assertThat(execute(null)).isEqualTo(ActionSupport.INPUT);
+        assertThat(execute(null)).isEqualTo(PageSupport.INPUT);
     }
 
     @Test
@@ -156,9 +156,9 @@ class InsideLabUpload2ActionUnitTest extends CarlosUnitTestBase {
                 observed.add(reference);
                 throw new IOException("Synthetic upload read failure");
             });
-            assertThat(execute(source)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(execute(source)).isEqualTo(PageSupport.SUCCESS);
             assertThat(ThreadContext.get(key)).isEqualTo("outer");
-            assertThat(execute(source)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(execute(source)).isEqualTo(PageSupport.SUCCESS);
             assertThat(ThreadContext.get(key)).isEqualTo("outer");
         }
         assertThat(observed).hasSize(2).doesNotHaveDuplicates().doesNotContain(clientValue);
@@ -189,7 +189,7 @@ class InsideLabUpload2ActionUnitTest extends CarlosUnitTestBase {
                     .thenReturn(1);
             handlers.when(() -> HandlerClassFactory.getHandler("HL7")).thenReturn(handler);
 
-            assertThat(execute(source)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(execute(source)).isEqualTo(PageSupport.SUCCESS);
 
             Map<?, ?> statuses = (Map<?, ?>) request.getAttribute("filesStatusMap");
             assertThat(statuses.get("source.hl7").toString()).isEqualTo("COMPLETED");
@@ -216,7 +216,7 @@ class InsideLabUpload2ActionUnitTest extends CarlosUnitTestBase {
             when(properties.getProperty("DOCUMENT_DIR")).thenReturn(documentDir.toString());
             duplicateCheck.when(() -> FileUploadCheck.isFileRecorded(any(InputStream.class))).thenReturn(true);
 
-            assertThat(execute(source)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(execute(source)).isEqualTo(PageSupport.SUCCESS);
 
             Map<?, ?> statuses = (Map<?, ?>) request.getAttribute("filesStatusMap");
             assertThat(statuses.get("duplicate.hl7").toString()).isEqualTo("EXISTS");
@@ -242,7 +242,7 @@ class InsideLabUpload2ActionUnitTest extends CarlosUnitTestBase {
                     .thenReturn(1);
             handlers.when(() -> HandlerClassFactory.getHandler("HL7")).thenReturn(handler);
 
-            assertThat(execute(source)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(execute(source)).isEqualTo(PageSupport.SUCCESS);
 
             // A handler that gives up leaves no checksum behind (it rolled back with any partial
             // rows), so the file is not reported "Already uploaded" when it is sent again.
@@ -270,7 +270,7 @@ class InsideLabUpload2ActionUnitTest extends CarlosUnitTestBase {
                     .thenReturn(1);
             handlers.when(() -> HandlerClassFactory.getHandler("HL7")).thenReturn(handler);
 
-            assertThat(execute(source)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(execute(source)).isEqualTo(PageSupport.SUCCESS);
 
             Map<?, ?> statuses = (Map<?, ?>) request.getAttribute("filesStatusMap");
             assertThat(statuses.get("broken.hl7").toString()).isEqualTo("FAILED");
@@ -342,7 +342,7 @@ class InsideLabUpload2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("otherType", typed);
 
         assertThat(uploadAndCollectReaders(documentDir)).as("no reader is asked").isEmpty();
-        assertThat(result).isEqualTo(ActionSupport.INPUT);
+        assertThat(result).isEqualTo(PageSupport.INPUT);
         assertThat(errors).containsExactly("CARLOS does not know the lab type you typed, so no file was uploaded. "
                 + "Select the type from the list, or check its spelling.");
         assertThat(request.getAttribute("filesStatusMap")).isNull();
@@ -414,7 +414,7 @@ class InsideLabUpload2ActionUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<PathValidationUtils> paths = mockStatic(PathValidationUtils.class, CALLS_REAL_METHODS);
              MockedStatic<CarlosProperties> configuration = mockStatic(CarlosProperties.class)) {
             stubSavedUpload(paths, configuration, source, documentDir);
-            assertThat(execute(source)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(execute(source)).isEqualTo(PageSupport.SUCCESS);
         }
         assertThat(((Map<?, ?>) request.getAttribute("filesStatusMap")).get("duplicate.hl7")).hasToString("EXISTS");
         return request.getAttribute("firstUploadNotes");
@@ -436,9 +436,9 @@ class InsideLabUpload2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     private String execute(Path source) {
-        try (MockedStatic<ServletActionContext> context = mockStatic(ServletActionContext.class)) {
-            context.when(ServletActionContext::getRequest).thenReturn(request);
-            context.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> context = mockStatic(CurrentRequest.class)) {
+            context.when(CurrentRequest::getRequest).thenReturn(request);
+            context.when(CurrentRequest::getResponse).thenReturn(response);
             InsideLabUpload2Action action = new InsideLabUpload2Action();
             if (source != null) {
                 action.setImportFiles(List.of(source.toFile()));

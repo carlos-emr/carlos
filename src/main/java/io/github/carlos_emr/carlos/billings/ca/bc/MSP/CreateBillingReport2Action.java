@@ -29,6 +29,10 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.report.export.BcBillingCsv;
 import io.github.carlos_emr.carlos.report.export.BcRemittanceExportDao;
 import java.sql.Connection;
@@ -45,6 +49,8 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.entities.Provider;
 import io.github.carlos_emr.carlos.entities.S21;
 import org.apache.commons.io.IOUtils;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
@@ -69,18 +75,16 @@ import net.sf.jasperreports.engine.query.JRJdbcQueryExecuterFactory;
  * @author Joel Legris
  * @version 1.0
  */
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
-public class CreateBillingReport2Action extends ActionSupport {
+@PageController
+public class CreateBillingReport2Action extends PageSupport {
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private Properties reportCfg = new Properties();
     private OscarDocumentCreator osc = new OscarDocumentCreator();
@@ -111,7 +115,7 @@ public class CreateBillingReport2Action extends ActionSupport {
     /**
      * Performs Report Generation Logic based on the supplied parameters form the submitted form
      */
-    @Override
+    @RequestMapping(path = "/billing/CA/BC/createBillingReportAction", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws IOException {
         LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(login, "_billing", "r", null)) {
@@ -492,24 +496,35 @@ public class CreateBillingReport2Action extends ActionSupport {
         return outputStream;
     }
 
+    @FormField
     private String docFormat;
+    @FormField
     private String selAccount;
+    @FormField
     private String selPayee;
+    @FormField
     private String selProv;
+    @FormField
     private String showICBC;
+    @FormField
     private String showMSP;
+    @FormField
     private String showPRIV;
+    @FormField
     private String showWCB;
+    @FormField
     private String verCode;
+    @FormField
     private String xml_appointment_date;
+    @FormField
     private String xml_vdate;
+    @FormField
     private String repType;
 
     public String getDocFormat() {
         return docFormat;
     }
 
-    @StrutsParameter
     public void setDocFormat(String docFormat) {
         this.docFormat = docFormat;
     }
@@ -518,7 +533,6 @@ public class CreateBillingReport2Action extends ActionSupport {
         return selAccount;
     }
 
-    @StrutsParameter
     public void setSelAccount(String selAccount) {
         this.selAccount = selAccount;
     }
@@ -527,7 +541,6 @@ public class CreateBillingReport2Action extends ActionSupport {
         return selPayee;
     }
 
-    @StrutsParameter
     public void setSelPayee(String selPayee) {
         this.selPayee = selPayee;
     }
@@ -536,7 +549,6 @@ public class CreateBillingReport2Action extends ActionSupport {
         return selProv;
     }
 
-    @StrutsParameter
     public void setSelProv(String selProv) {
         this.selProv = selProv;
     }
@@ -545,7 +557,6 @@ public class CreateBillingReport2Action extends ActionSupport {
         return showICBC;
     }
 
-    @StrutsParameter
     public void setShowICBC(String showICBC) {
         this.showICBC = showICBC;
     }
@@ -554,7 +565,6 @@ public class CreateBillingReport2Action extends ActionSupport {
         return showMSP;
     }
 
-    @StrutsParameter
     public void setShowMSP(String showMSP) {
         this.showMSP = showMSP;
     }
@@ -563,7 +573,6 @@ public class CreateBillingReport2Action extends ActionSupport {
         return showPRIV;
     }
 
-    @StrutsParameter
     public void setShowPRIV(String showPRIV) {
         this.showPRIV = showPRIV;
     }
@@ -572,7 +581,6 @@ public class CreateBillingReport2Action extends ActionSupport {
         return showWCB;
     }
 
-    @StrutsParameter
     public void setShowWCB(String showWCB) {
         this.showWCB = showWCB;
     }
@@ -581,7 +589,6 @@ public class CreateBillingReport2Action extends ActionSupport {
         return verCode;
     }
 
-    @StrutsParameter
     public void setVerCode(String verCode) {
         this.verCode = verCode;
     }
@@ -590,7 +597,6 @@ public class CreateBillingReport2Action extends ActionSupport {
         return xml_appointment_date;
     }
 
-    @StrutsParameter
     public void setXml_appointment_date(String xml_appointment_date) {
         this.xml_appointment_date = xml_appointment_date;
     }
@@ -599,7 +605,6 @@ public class CreateBillingReport2Action extends ActionSupport {
         return xml_vdate;
     }
 
-    @StrutsParameter
     public void setXml_vdate(String xml_vdate) {
         this.xml_vdate = xml_vdate;
     }
@@ -608,7 +613,6 @@ public class CreateBillingReport2Action extends ActionSupport {
         return repType;
     }
 
-    @StrutsParameter
     public void setRepType(String repType) {
         this.repType = repType;
     }

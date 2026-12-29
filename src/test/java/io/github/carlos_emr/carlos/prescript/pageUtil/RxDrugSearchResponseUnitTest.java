@@ -51,7 +51,7 @@ class RxDrugSearchResponseUnitTest extends CarlosWebTestBase {
 
     private void startRequest() {
         mockResponse = new MockHttpServletResponse();
-        setUpActionContext();
+        setUpPageRequest();
         action = new RxSearchDrug2Action();
         ReflectionTestUtils.setField(action, "drugref", catalogue);
     }

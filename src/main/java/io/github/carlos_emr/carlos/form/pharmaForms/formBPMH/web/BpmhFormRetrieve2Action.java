@@ -28,14 +28,16 @@
  */
 package io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.form.StaleFormRevisionException;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard.Claim;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean.BpmhForm2Bean;
 import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.business.BpmhForm2Handler;
@@ -52,10 +54,14 @@ import java.util.Date;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Supplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean.BpmhDrug;
 import io.github.carlos_emr.carlos.commn.exception.PatientDirectiveException;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -64,19 +70,25 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
-public class BpmhFormRetrieve2Action extends ActionSupport {
+@PageController
+public class BpmhFormRetrieve2Action extends PageSupport {
     private static final Logger logger = MiscUtils.getLogger();
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
 
+    private static final Pattern INDEXED_ROW_FIELD = Pattern.compile(
+            "form\\.drugs\\[([0-9]{1,3})]\\.(id|reviewedVersion|instruction|patientReportedUse|reportedMedication)");
     /** The page of the refusal shows the text of this key. */
     private static final String REFUSAL_KEY = "formSubmissionMessageKey";
     private static final String BPMH_PDF_TEMPLATE = "/WEB-INF/classes/oscar/form/prop/bpmh_template_marked.pdf";
     private BpmhForm2Handler bpmhFormHandler;
 
+    @RequestMapping(path = "/formBPMH", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/form/pharmaForms/formBPMH.jsp")
+    @Outcome(name = "submissionRefused", view = "/WEB-INF/jsp/common/formSubmissionRefused.jsp")
     public String execute() {
         try {
             return executeForPatient();
@@ -140,6 +152,10 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
                 || "print".equals(method) && org.apache.commons.lang3.math.NumberUtils.toInt(form.getFormId(), -1) < 0) {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
+        }
+        List<BpmhDrug> earlierRows = indexedRows();
+        if (!earlierRows.isEmpty()) {
+            form.setDrugs(earlierRows);
         }
         if ("0".equals(form.getFormId()) && !readSubmittedRowText()) {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
@@ -214,6 +230,35 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
             logger.error("BPMH error response failed ({})", io.github.carlos_emr.carlos.utility.LogSafe.exceptionTrace(failure));
         }
         return NONE;
+    }
+
+    /**
+     * The medications of a draft page opened before they were sent as aligned lists, which names its fields
+     * {@code form.drugs[0].id} and so on. A row the page skipped is null.
+     */
+    private List<BpmhDrug> indexedRows() {
+        var rows = new ArrayList<BpmhDrug>();
+        for (String name : request.getParameterMap().keySet()) {
+            Matcher field = INDEXED_ROW_FIELD.matcher(name);
+            if (!field.matches()) continue;
+            int index = Integer.parseInt(field.group(1));
+            if (index >= 256) continue;
+            while (rows.size() <= index) rows.add(null);
+            BpmhDrug row = rows.get(index);
+            if (row == null) {
+                row = new BpmhDrug();
+                rows.set(index, row);
+            }
+            String value = request.getParameter(name);
+            switch (field.group(2)) {
+                case "id" -> row.setId(value);
+                case "reviewedVersion" -> row.setReviewedVersion(value);
+                case "instruction" -> row.setInstruction(value);
+                case "patientReportedUse" -> row.setPatientReportedUse(value);
+                default -> row.setReportedMedication(value);
+            }
+        }
+        return rows;
     }
 
     /** Read aligned medication controls. Already-open drafts can still submit the indexed form. */
@@ -626,7 +671,7 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
             justification = "Paths come from the configured directory and the shipped PDF template")
     private PdfResult renderReviewedForm(BpmhForm2Bean reviewed, String[] stage) throws IOException {
         stage[0] = "render";
-        PDFController controller = new PDFController(ServletActionContext.getServletContext().getRealPath(BPMH_PDF_TEMPLATE));
+        PDFController controller = new PDFController(CurrentRequest.getServletContext().getRealPath(BPMH_PDF_TEMPLATE));
         controller.setContinueInstructions(true);
         controller.setOutputPath(CarlosProperties.getInstance().getProperty("DOCUMENT_DIR"));
         Throwable primaryFailure = null;
@@ -655,15 +700,14 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
         }
     }
 
+    @FormField
     private BpmhForm2Bean form;
 
     // Depth 3 accepts indexed row identifiers from drafts opened before the flat row controls were deployed.
-    @StrutsParameter(depth = 3)
     public BpmhForm2Bean getForm() {
         return form;
     }
 
-    @StrutsParameter
     public void setForm(BpmhForm2Bean form) {
         this.form = form;
     }

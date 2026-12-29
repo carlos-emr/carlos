@@ -17,6 +17,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
 import org.mockito.Mockito;
 import org.springframework.transaction.PlatformTransactionManager;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -46,7 +47,6 @@ import io.github.carlos_emr.carlos.schedule.workspace.ScheduleViewRoute;
 import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import jakarta.persistence.PersistenceException;
 import jakarta.servlet.http.HttpServletRequest;
-import org.apache.struts2.ServletActionContext;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.web.context.WebApplicationContext;
@@ -352,9 +352,9 @@ class ProviderPropertyActionFullFormUnitTest {
     }
 
     private void assertOpenPatient(HttpServletRequest open, MockHttpServletResponse response) throws Exception {
-        try (var servlet = mockStatic(ServletActionContext.class); var patients = mockStatic(RxPatientData.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(open);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        try (var servlet = mockStatic(CurrentRequest.class); var patients = mockStatic(RxPatientData.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(open);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             var patient = mock(RxPatientData.Patient.class);
             patients.when(() -> RxPatientData.getPatient(viewer, 2)).thenReturn(patient);
             var action = new RxChoosePatient2Action();

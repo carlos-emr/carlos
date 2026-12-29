@@ -24,6 +24,10 @@ package io.github.carlos_emr.carlos.admin.web;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.Optional;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.chartspace.ChartSpaceLayoutService;
 import io.github.carlos_emr.carlos.chartspace.ChartSpacePreset;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
@@ -34,14 +38,15 @@ import io.github.carlos_emr.carlos.encounter.display.EchartClinicSettingsPersist
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 
 import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.Map;
 import java.util.Set;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Security gate and save of the eChart Display Settings admin page.
@@ -67,7 +72,8 @@ import java.util.Set;
  *
  * @since 2026-09-18
  */
-public class EchartDisplaySettings2Action extends ActionSupport {
+@PageController
+public class EchartDisplaySettings2Action extends PageSupport {
 
     /** Form field carrying the {@link EchartCalculator} name of each ticked calculator box. */
     static final String CALCULATOR_PARAMETER = "calculator";
@@ -100,15 +106,16 @@ public class EchartDisplaySettings2Action extends ActionSupport {
         this.persister = persister;
     }
 
-    @Override
+    @RequestMapping(path = "/admin/EchartDisplaySettings", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/admin/echartDisplaySettings.jsp")
     public String execute() {
-        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletRequest request = CurrentRequest.getRequest();
         String method = request.getMethod();
         boolean saveIntent = "Save".equals(request.getParameter("dboperation"));
         if ((!"GET".equals(method) && !"HEAD".equals(method) && !"POST".equals(method))
                 || (saveIntent && !"POST".equals(method))) {
-            ServletActionContext.getResponse().setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            ServletActionContext.getResponse().setHeader("Allow", saveIntent ? "POST" : "GET, HEAD, POST");
+            CurrentRequest.getResponse().setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            CurrentRequest.getResponse().setHeader("Allow", saveIntent ? "POST" : "GET, HEAD, POST");
             return NONE;
         }
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);

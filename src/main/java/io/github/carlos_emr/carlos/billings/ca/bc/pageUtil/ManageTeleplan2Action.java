@@ -49,6 +49,12 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.commn.dao.DiagnosticCodeDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DiagnosticCode;
@@ -85,11 +91,10 @@ import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 /**
  * @author jay
  */
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
-public class ManageTeleplan2Action extends ActionSupport {
+@PageController
+public class ManageTeleplan2Action extends PageSupport {
     /** Request attribute holding the message the Teleplan page shows when an action fails. */
     private static final String ERROR_MESSAGE = "error";
     /** Request attribute holding the text the Teleplan page shows, line by line, when an action has done its work. */
@@ -125,8 +130,8 @@ public class ManageTeleplan2Action extends ActionSupport {
 
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
 
     private static Logger log = MiscUtils.getLogger();
@@ -163,7 +168,12 @@ public class ManageTeleplan2Action extends ActionSupport {
     public ManageTeleplan2Action() {
     }
 
-    @Override
+    @RequestMapping(path = "/billing/CA/BC/ManageTeleplan", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/teleplan/ManageTeleplan.jsp")
+    @Outcome(name = "codelist", view = "/WEB-INF/jsp/billing/CA/BC/teleplan/ManageBillingCodes.jsp")
+    @Outcome(name = "submission", view = "/WEB-INF/jsp/billing/CA/BC/TeleplanSubmission.jsp")
+    @Outcome(name = "remit", forward = "/billing/CA/BC/ProcessRemittance")
+    @Outcome(name = "checkElig", view = "/WEB-INF/jsp/billing/CA/BC/checkEligibility.jsp")
     public String execute() throws Exception {
         String method = request.getParameter("method");
         boolean writes = method != null && WRITE_METHODS.contains(method);

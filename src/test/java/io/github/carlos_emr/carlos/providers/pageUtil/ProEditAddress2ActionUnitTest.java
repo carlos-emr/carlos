@@ -1,6 +1,8 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.providers.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -12,8 +14,6 @@ import static org.mockito.Mockito.times;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -40,7 +40,7 @@ class ProEditAddress2ActionUnitTest extends CarlosUnitTestBase {
     private final MockHttpServletRequest request = new MockHttpServletRequest();
     private final MockHttpServletResponse response = new MockHttpServletResponse();
     private final LoggedInInfo info = mock(LoggedInInfo.class);
-    private MockedStatic<ServletActionContext> context;
+    private MockedStatic<CurrentRequest> context;
     private SecurityInfoManager security;
     private UserPropertyDAO dao;
 
@@ -49,9 +49,9 @@ class ProEditAddress2ActionUnitTest extends CarlosUnitTestBase {
         security = createAndRegisterMock(SecurityInfoManager.class);
         when(info.getLoggedInProviderNo()).thenReturn(PROVIDER);
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), info);
-        context = mockStatic(ServletActionContext.class);
-        context.when(ServletActionContext::getRequest).thenReturn(request);
-        context.when(ServletActionContext::getResponse).thenReturn(response);
+        context = mockStatic(CurrentRequest.class);
+        context.when(CurrentRequest::getRequest).thenReturn(request);
+        context.when(CurrentRequest::getResponse).thenReturn(response);
         dao = createAndRegisterMock(UserPropertyDAO.class);
         when(security.hasPrivilege(info, "_pref", "w", null)).thenReturn(true);
     }
@@ -67,7 +67,7 @@ class ProEditAddress2ActionUnitTest extends CarlosUnitTestBase {
         request.setMethod(verb);
         request.addParameter(parameter, "");
 
-        assertThat(new ProEditAddress2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new ProEditAddress2Action().execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(dao);
@@ -78,7 +78,7 @@ class ProEditAddress2ActionUnitTest extends CarlosUnitTestBase {
     void shouldRenderCurrentSettings_whenRequestHasNoAddressParameters(String verb) throws Exception {
         request.setMethod(verb);
 
-        assertThat(new ProEditAddress2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new ProEditAddress2Action().execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("status")).isNull();
         verifyNoInteractions(dao);
     }
@@ -87,7 +87,7 @@ class ProEditAddress2ActionUnitTest extends CarlosUnitTestBase {
     void shouldRefuseAddressRequest_forUnsupportedVerb() throws Exception {
         request.setMethod("DELETE");
 
-        assertThat(new ProEditAddress2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new ProEditAddress2Action().execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD, POST");
         verifyNoInteractions(dao);
@@ -119,7 +119,7 @@ class ProEditAddress2ActionUnitTest extends CarlosUnitTestBase {
         action.setProvince("BC");
         action.setPostal("V0V 0V0");
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("status")).isEqualTo("complete");
         ArgumentCaptor<UserProperty> saved = ArgumentCaptor.forClass(UserProperty.class);
         verify(dao, times(4)).saveProp(saved.capture());

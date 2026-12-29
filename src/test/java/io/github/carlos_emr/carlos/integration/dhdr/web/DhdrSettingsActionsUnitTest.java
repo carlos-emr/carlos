@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.integration.dhdr.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.integration.dhdr.assembler.DhdrSettingsViewModelAssembler;
 import io.github.carlos_emr.carlos.integration.dhdr.assembler.DhdrSettingsViewModelAssembler.Outcome;
 import io.github.carlos_emr.carlos.integration.dhdr.command.DhdrSettingsUpdateCommand;
@@ -44,8 +46,6 @@ import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.persistence.OptimisticLockException;
 import org.apache.logging.log4j.Level;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -131,14 +131,14 @@ class DhdrSettingsActionsUnitTest {
     private final DhdrSettingsViewModel model = new DhdrSettingsViewModel(true, null, true, null, List.of(), Map.of(),
             Map.of(), Map.of(), List.of(), List.of(), "DISABLED", "FAKE state", List.of(), "FAKE timeout", false);
 
-    private MockedStatic<ServletActionContext> servlet;
+    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> login;
 
     @BeforeEach
     void setUp() {
-        servlet = mockStatic(ServletActionContext.class);
-        servlet.when(ServletActionContext::getRequest).thenReturn(request);
-        servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        servlet = mockStatic(CurrentRequest.class);
+        servlet.when(CurrentRequest::getRequest).thenReturn(request);
+        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         login = mockStatic(LoggedInInfo.class);
         login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(loggedIn);
         when(loggedIn.getLoggedInProviderNo()).thenReturn(PROVIDER);
@@ -181,7 +181,7 @@ class DhdrSettingsActionsUnitTest {
         void shouldShowStoredSettings_forReader() throws Exception {
             request.setMethod("GET");
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
             assertThat(request.getAttribute("model")).isSameAs(model);
             ArgumentCaptor<ResourceBundle> bundle = ArgumentCaptor.forClass(ResourceBundle.class);
@@ -199,7 +199,7 @@ class DhdrSettingsActionsUnitTest {
             request.setMethod("GET");
             when(security.hasPrivilege(any(), eq(OBJECT), eq("w"), isNull())).thenReturn(false);
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
             verify(assembler).assemble(same(available), eq(false), isNull(), eq(List.of()), isNull(), eq(TIMEOUT),
                     any(ResourceBundle.class));
@@ -212,7 +212,7 @@ class DhdrSettingsActionsUnitTest {
             request.setMethod("GET");
             request.setParameter("outcome", outcome.name());
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
             verify(assembler).assemble(same(available), eq(true), isNull(), eq(List.of()), eq(outcome), eq(TIMEOUT),
                     any(ResourceBundle.class));
@@ -226,7 +226,7 @@ class DhdrSettingsActionsUnitTest {
             request.setMethod("GET");
             request.setParameter("outcome", value);
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
             verify(assembler).assemble(same(available), eq(true), isNull(), eq(List.of()), isNull(), eq(TIMEOUT),
                     any(ResourceBundle.class));
@@ -239,7 +239,7 @@ class DhdrSettingsActionsUnitTest {
             request.setMethod("GET");
             when(availabilityResolver.resolve()).thenReturn(state);
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
             verify(assembler).assemble(same(state), eq(true), isNull(), eq(List.of()), isNull(), eq(TIMEOUT),
                     any(ResourceBundle.class));
@@ -265,7 +265,7 @@ class DhdrSettingsActionsUnitTest {
         void shouldRejectMethod_otherThanGet(String method) throws Exception {
             request.setMethod(method);
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
             assertAnsweredWithoutPage(405);
             assertThat(response.getHeader("Allow")).isEqualTo("GET");
@@ -278,7 +278,7 @@ class DhdrSettingsActionsUnitTest {
             request.setMethod("GET");
             when(availabilityResolver.resolve()).thenReturn(DhdrAvailability.notOntario());
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
             assertAnsweredWithoutPage(404);
             verifyNoInteractions(timeoutResolver, assembler);
@@ -360,7 +360,7 @@ class DhdrSettingsActionsUnitTest {
             posting(form);
             when(persister.save(any(), any())).thenReturn(outcome);
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
             verify(validator).validate(asRead(form), TODAY);
             ArgumentCaptor<DhdrSettingsUpdateCommand> command = ArgumentCaptor.forClass(DhdrSettingsUpdateCommand.class);
@@ -383,7 +383,7 @@ class DhdrSettingsActionsUnitTest {
             form.remove(DhdrSettingsValidator.ENABLED);
             posting(form);
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
             assertThat(request.getAttribute("model")).isSameAs(model);
             verify(assembler).assemble(same(available), eq(true), eq(asRead(form)), eq(List.of(
@@ -405,7 +405,7 @@ class DhdrSettingsActionsUnitTest {
             when(persister.save(any(), any())).thenReturn(DhdrSettingsSaveOutcome.CONFLICT);
             posting(validForm());
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
             verify(availabilityResolver, times(2)).resolve();
             verify(assembler).assemble(same(current), eq(true), isNull(), eq(List.of()), eq(Outcome.CONFLICT),
@@ -424,7 +424,7 @@ class DhdrSettingsActionsUnitTest {
             when(persister.save(any(), any())).thenThrow(stale);
             posting(validForm());
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
             verify(assembler).assemble(same(current), eq(true), isNull(), eq(List.of()), eq(Outcome.CONFLICT),
                     eq(TIMEOUT), any(ResourceBundle.class));
@@ -436,7 +436,7 @@ class DhdrSettingsActionsUnitTest {
             when(persister.save(any(), any())).thenReturn(DhdrSettingsSaveOutcome.NOT_FOUND);
             posting(validForm());
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
             verify(assembler).assemble(eq(DhdrAvailability.schemaNotReady()), eq(true), isNull(), eq(List.of()),
                     eq(Outcome.FAILED), eq(TIMEOUT), any(ResourceBundle.class));
@@ -451,7 +451,7 @@ class DhdrSettingsActionsUnitTest {
             when(persister.save(any(), any())).thenThrow(new IllegalStateException(FAILURE_TEXT));
 
             try (LogCapture capture = LogCapture.forLogger(SaveDhdrSettings2Action.class)) {
-                assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+                assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
                 assertThat(capture.events()).singleElement().extracting(event -> event.getLevel())
                         .isEqualTo(Level.ERROR);
@@ -482,7 +482,7 @@ class DhdrSettingsActionsUnitTest {
             when(availabilityResolver.resolve()).thenReturn(unreadable);
             posting(validForm());
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
             verify(assembler).assemble(same(unreadable), eq(true), isNull(), eq(List.of()), eq(Outcome.FAILED),
                     eq(TIMEOUT), any(ResourceBundle.class));
@@ -511,7 +511,7 @@ class DhdrSettingsActionsUnitTest {
             posting(validForm());
             request.setMethod(method);
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
             assertAnsweredWithoutPage(405);
             assertThat(response.getHeader("Allow")).isEqualTo("POST");
@@ -524,7 +524,7 @@ class DhdrSettingsActionsUnitTest {
             when(availabilityResolver.resolve()).thenReturn(DhdrAvailability.notOntario());
             posting(validForm());
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
             assertAnsweredWithoutPage(404);
             verifyNoInteractions(validator, persister, searchService, timeoutResolver, assembler);

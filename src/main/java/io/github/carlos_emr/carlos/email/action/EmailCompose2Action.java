@@ -30,7 +30,13 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.EmailAttachment;
 import io.github.carlos_emr.carlos.documentManager.PdfPreviewCapabilityService;
 import io.github.carlos_emr.carlos.commn.model.EmailConfig;
@@ -49,8 +55,6 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PDFGenerationException;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 /**
@@ -103,11 +107,12 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
  * @see io.github.carlos_emr.carlos.commn.model.EmailLog.TransactionType
  * @since 2026-01-24
  */
-public class EmailCompose2Action extends ActionSupport {
+@PageController
+public class EmailCompose2Action extends PageSupport {
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private static final Logger logger = MiscUtils.getLogger();
     private DemographicManager demographicManager = SpringUtils.getBean(DemographicManager.class);
@@ -148,6 +153,10 @@ public class EmailCompose2Action extends ActionSupport {
      *         "eFormError" if PDF generation fails
      * @see #prepareComposeEFormMailer()
      */
+    @RequestMapping(path = "/email/emailComposeAction", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "compose", view = "/WEB-INF/jsp/email/emailCompose.jsp")
+    @Outcome(name = "eFormError", view = "/WEB-INF/jsp/email/emailComposeError.jsp")
+    @Outcome(name = "draftExpired", view = "/WEB-INF/jsp/email/emailComposeDraftExpired.jsp")
     public String execute() {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_email", "w", null)) {

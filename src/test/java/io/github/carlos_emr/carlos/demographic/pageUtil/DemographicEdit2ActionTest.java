@@ -26,6 +26,7 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.CountryCodeDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicArchiveDao;
@@ -55,7 +56,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
 import io.github.carlos_emr.carlos.waitinglist.WaitingListAvailabilityService;
 
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.*;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
@@ -289,7 +289,7 @@ class DemographicEdit2ActionTest extends CarlosWebTestBase {
 
             String result = executeAction(action);
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(getMockResponse().getStatus()).isEqualTo(400);
         }
 
@@ -300,7 +300,7 @@ class DemographicEdit2ActionTest extends CarlosWebTestBase {
 
             String result = executeAction(action);
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(getMockResponse().getStatus()).isEqualTo(400);
         }
 
@@ -311,7 +311,7 @@ class DemographicEdit2ActionTest extends CarlosWebTestBase {
 
             String result = executeAction(action);
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(getMockResponse().getStatus()).isEqualTo(400);
         }
 
@@ -322,7 +322,7 @@ class DemographicEdit2ActionTest extends CarlosWebTestBase {
 
             String result = executeAction(action);
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(getMockResponse().getStatus()).isEqualTo(400);
         }
 
@@ -331,7 +331,7 @@ class DemographicEdit2ActionTest extends CarlosWebTestBase {
         void shouldReturnBadRequest_whenDemographicNoIsNonCanonicalAlias() throws Exception {
             for (String candidate : List.of("00123", "+123", " 123", "123 ", "0", "-1", "42,_demographic")) {
                 addRequestParameter("demographic_no", candidate);
-                assertThat(executeAction(action)).as("candidate %s", candidate).isEqualTo(ActionSupport.NONE);
+                assertThat(executeAction(action)).as("candidate %s", candidate).isEqualTo(PageSupport.NONE);
                 assertThat(getMockResponse().getStatus()).as("candidate %s", candidate).isEqualTo(400);
             }
             verify(mockDemographicDao, never()).getDemographic(anyString());
@@ -355,7 +355,7 @@ class DemographicEdit2ActionTest extends CarlosWebTestBase {
 
             String result = executeAction(action);
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(getMockResponse().getStatus()).isEqualTo(404);
             assertThat(getMockResponse().getErrorMessage()).isEqualTo("Patient record not found");
         }
@@ -369,7 +369,7 @@ class DemographicEdit2ActionTest extends CarlosWebTestBase {
 
             String result = executeAction(action);
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(200);
             assertThat(action.getActionErrors()).containsExactly("Patient record not found");
         }
@@ -385,7 +385,7 @@ class DemographicEdit2ActionTest extends CarlosWebTestBase {
 
             String result = executeAction(action);
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(action.getActionErrors()).containsExactly("Patient record not found");
         }
 
@@ -398,7 +398,7 @@ class DemographicEdit2ActionTest extends CarlosWebTestBase {
 
             String result = executeAction(action);
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(action.getActionErrors()).containsExactly("Patient record not found");
         }
     }
@@ -509,7 +509,7 @@ class DemographicEdit2ActionTest extends CarlosWebTestBase {
         void shouldOpenRecordUsingDefaultWindow_whenEncounterPreferenceIsUnavailable() throws Exception {
             when(mockUserPropertyDAO.getProp(TEST_PROVIDER, UserProperty.ENCOUNTER_OPEN_IN_TAB))
                     .thenThrow(new org.springframework.dao.DataRetrievalFailureException("preference unavailable"));
-            assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
             MasterRecordScriptOptions options = (MasterRecordScriptOptions) mockRequest.getAttribute("recordScripts");
             assertThat(options.openEncounterInTab()).isFalse();
         }
@@ -520,7 +520,7 @@ class DemographicEdit2ActionTest extends CarlosWebTestBase {
             UserProperty property = new UserProperty();
             property.setValue(preference);
             when(mockUserPropertyDAO.getProp(TEST_PROVIDER, UserProperty.ENCOUNTER_OPEN_IN_TAB)).thenReturn(property);
-            assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
             MasterRecordScriptOptions options = (MasterRecordScriptOptions) mockRequest.getAttribute("recordScripts");
             assertThat(options.openEncounterInTab()).isEqualTo("yes".equalsIgnoreCase(preference));
         }
@@ -530,7 +530,7 @@ class DemographicEdit2ActionTest extends CarlosWebTestBase {
         void shouldReturnSuccess_whenDemographicExists() throws Exception {
             String result = executeAction(action);
 
-            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(result).isEqualTo(PageSupport.SUCCESS);
         }
 
         @Test
@@ -540,7 +540,7 @@ class DemographicEdit2ActionTest extends CarlosWebTestBase {
             when(pages.assemble(eq(mockLoggedInInfo), eq(testDemographic), any(), eq("1985-06-15"), anyBoolean(), any()))
                     .thenThrow(new MasterRecordViewModelAssembler.UnresolvedChartException());
             action = new DemographicEdit2Action(mockSecurityInfoManager, pages);
-            assertThat(executeAction(action)).isEqualTo(ActionSupport.NONE);
+            assertThat(executeAction(action)).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(409);
             assertThat(mockRequest.getAttribute("masterRecord")).isNull();
         }
@@ -746,7 +746,7 @@ class DemographicEdit2ActionTest extends CarlosWebTestBase {
 
             String result = executeAction(action);
 
-            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(result).isEqualTo(PageSupport.SUCCESS);
             assertThat(mockRequest.getAttribute("currentProgram")).isEqualTo("");
         }
 

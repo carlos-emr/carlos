@@ -32,11 +32,11 @@ import java.util.Date;
 import java.util.List;
 
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ActionContext;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.security.crypto.encrypt.BytesEncryptor;
 import org.springframework.security.crypto.encrypt.Encryptors;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.PageRequestContext;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.DashboardDao;
 import io.github.carlos_emr.carlos.commn.dao.IndicatorTemplateDao;
@@ -436,11 +436,10 @@ public class DashboardManagerImpl implements DashboardManager {
 
         if (dashboardId > 0) {
             dashboardEntity = dashboardDao.find(dashboardId);
-            List<IndicatorTemplate> indicatorTemplates = getIndicatorTemplatesByDashboardId(loggedInInfo, dashboardId);
-            dashboardEntity.setIndicators(indicatorTemplates);
         }
 
         if (dashboardEntity != null) {
+            dashboardEntity.setIndicators(getIndicatorTemplatesByDashboardId(loggedInInfo, dashboardId));
             // Add the indicators and panels.
             dashboardBeanFactory = new DashboardBeanFactory(loggedInInfo, dashboardEntity);
         }
@@ -850,8 +849,8 @@ public class DashboardManagerImpl implements DashboardManager {
     }
 
     private static HttpServletRequest dashboardRequest() {
-        ActionContext context = ActionContext.getContext();
-        return context == null ? null : context.getServletRequest();
+        PageRequestContext page = PageRequestContext.current();
+        return page == null ? null : page.request();
     }
 
 }

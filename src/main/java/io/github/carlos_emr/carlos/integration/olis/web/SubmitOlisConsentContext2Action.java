@@ -22,6 +22,9 @@
  */
 package io.github.carlos_emr.carlos.integration.olis.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.integration.cms.dto.CmsCallScope;
@@ -63,9 +66,9 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * {@code POST olis/consentContext}: records the clinician's decision to override, resolves the active
@@ -77,7 +80,8 @@ import org.springframework.beans.factory.annotation.Qualifier;
  *
  * @since 2026-12-20
  */
-public class SubmitOlisConsentContext2Action extends ActionSupport {
+@PageController
+public class SubmitOlisConsentContext2Action extends PageSupport {
 
     private static final long serialVersionUID = 1L;
 
@@ -141,10 +145,10 @@ public class SubmitOlisConsentContext2Action extends ActionSupport {
      * @return String {@link #NONE}
      * @throws IOException if writing the JSON response fails
      */
-    @Override
+    @RequestMapping(path = "/olis/consentContext", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         Integer demographicNo = OlisWebReplies.parsePositiveInt(request.getParameter("demographicNo"));

@@ -130,8 +130,8 @@ class CaseManagementViewCppAdditionalDataUnitTest {
     }
 
     @Test
-    @DisplayName("should separate the date fields the same way in the Struts 2 action's copy of the formatter")
-    void shouldSeparateDateFields_inStruts2Copy() {
+    @DisplayName("should separate the date fields the same way in CaseManagementView2Action's copy of the formatter")
+    void shouldSeparateDateFields_inTheSecondCopy() {
         // That copy encodes text values differently (its own getNoteExt), so only dates are compared.
         CppPreferencesUIBean prefs = prefs();
         when(prefs.getFamilyHistoryStartDate()).thenReturn("on");
@@ -151,8 +151,8 @@ class CaseManagementViewCppAdditionalDataUnitTest {
     }
 
     /**
-     * One copy of the formatter and how it writes a text value: the legacy action as stored, the
-     * Struts 2 action JavaScript-encoded (its own {@code getNoteExt}), so a space reads {@code \x20}.
+     * One copy of the formatter and how it writes a text value: the legacy action as stored,
+     * {@code CaseManagementView2Action} JavaScript-encoded (its own {@code getNoteExt}), so a space reads {@code \x20}.
      */
     private record Copy(String name, java.util.function.BiFunction<String, CppPreferencesUIBean, String> format,
                         java.util.function.UnaryOperator<String> text) {

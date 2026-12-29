@@ -23,7 +23,7 @@
  * and everything they link to -- had none.
  *
  * WHERE THE ROUTES COME FROM, and why that matters. They are not a list, and not
- * a sweep of struts-*.xml. The check logs in, opens the surfaces a clinician
+ * a sweep of the route table. The check logs in, opens the surfaces a clinician
  * works from, and CATALOGUES WHAT THEY OFFER -- the same engine the audit checks
  * use. So the question it answers is the real one: "everything a clinician can
  * reach from here, can a stranger reach it too?" A hand-written list would
@@ -71,7 +71,7 @@ const { openMasterRecord } = require('./master-record-tabs-playwright-checks');
 const REFUSED_STATUSES = [401, 403];
 
 /**
- * The login surface's own routes, as struts-login.xml declares them.
+ * The login surface's own routes, as their controllers declare them.
  *
  * Every one is a CONTEXT-ROOT action -- a single segment after the context path
  * -- which is what makes scoping the exemption to that shape safe.
@@ -96,7 +96,7 @@ const contextPathOf = (baseUrl) => new URL(baseUrl).pathname.replace(/\/+$/, '')
  *
  * `/(logoutPage|login|index)(\?|$)/` over the whole url matched ANY path whose
  * last segment was one of those -- including /carlos/administration/index,
- * which struts-admin.xml maps to ViewAdministrationIndex2Action, the privileged
+ * which belongs to ViewAdministrationIndex2Action, the privileged
  * Administration gate. That route was therefore dropped from the anonymous
  * probe entirely: a clinician-reachable protected page excluded from the very
  * check that exists to prove it refuses a session-less request.
@@ -183,7 +183,7 @@ function resolveRoute(item, baseUrl) {
  * 200 and an empty body. They are reached from the messenger, the chart's
  * consultation module and the document manager, none of which the catalogue
  * opens, so without a pin a regression on them would pass unseen. Each is a
- * real struts mapping: a pinned route that answers 404 has been renamed or
+ * real address: a pinned route that answers 404 has been renamed or
  * removed, and the pin must be updated rather than silently proving nothing.
  */
 const PINNED_ROUTES = [

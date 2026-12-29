@@ -25,8 +25,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -40,6 +38,8 @@ import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.managers.AppointmentUpdateException;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -69,7 +69,7 @@ class ScheduleWorkspaceMove2ActionUnitTest {
     private LoggedInInfo info;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<ServletActionContext> context;
+    private MockedStatic<CurrentRequest> context;
 
     @BeforeEach
     void setUp() {
@@ -93,9 +93,9 @@ class ScheduleWorkspaceMove2ActionUnitTest {
             context.close();
         }
         request = next;
-        context = mockStatic(ServletActionContext.class);
-        context.when(ServletActionContext::getRequest).thenReturn(request);
-        context.when(ServletActionContext::getResponse).thenReturn(response);
+        context = mockStatic(CurrentRequest.class);
+        context.when(CurrentRequest::getRequest).thenReturn(request);
+        context.when(CurrentRequest::getResponse).thenReturn(response);
     }
 
     private void accept() {
@@ -115,7 +115,7 @@ class ScheduleWorkspaceMove2ActionUnitTest {
     void shouldRefuseMethod_whenNotPost(String method) throws Exception {
         use(ScheduleWorkspaceFixtures.request(method, info));
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(security, validator, persister);
@@ -155,7 +155,7 @@ class ScheduleWorkspaceMove2ActionUnitTest {
         when(validator.validate(any(), any(), any())).thenReturn(new ScheduleMoveValidator.Result(null, 428,
                 "confirm", List.of("confirmBooking", "overlap")));
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(428);
         assertThat(json(response)).isEqualTo(Map.of("error", "confirm",
@@ -202,7 +202,7 @@ class ScheduleWorkspaceMove2ActionUnitTest {
         Appointment saved = stored("1766300099000");
         when(persister.store(info, MOVE)).thenReturn(new ScheduleMovePersister.Outcome(saved, null, false, null));
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(json(response)).isEqualTo(Map.of("appointmentNo", 42, "editVersion", "1766300099000"));
@@ -218,7 +218,7 @@ class ScheduleWorkspaceMove2ActionUnitTest {
         when(persister.store(info, MOVE)).thenThrow(new CannotAcquireLockException("FAKE deadlock"))
                 .thenReturn(new ScheduleMovePersister.Outcome(saved, null, false, null));
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(json(response)).isEqualTo(Map.of("appointmentNo", 42, "editVersion", "1766300099000"));
@@ -250,7 +250,7 @@ class ScheduleWorkspaceMove2ActionUnitTest {
         when(persister.store(info, MOVE)).thenReturn(new ScheduleMovePersister.Outcome(null,
                 List.of("confirmBooking", "overlap"), false, null));
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(428);
         assertThat(json(response)).isEqualTo(Map.of("error", "confirm",
@@ -276,7 +276,7 @@ class ScheduleWorkspaceMove2ActionUnitTest {
         when(persister.store(info, MOVE)).thenReturn(new ScheduleMovePersister.Outcome(null, null, false,
                 "templateSameDay"));
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(422);
         assertThat(json(response)).isEqualTo(Map.of("error", "templateSameDay"));
@@ -311,7 +311,7 @@ class ScheduleWorkspaceMove2ActionUnitTest {
             throws Exception {
         failWith(new AppointmentUpdateException(reason));
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(status);
         assertThat(json(response)).isEqualTo(Map.of("error", token));
     }

@@ -3,6 +3,7 @@ package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
@@ -16,7 +17,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -70,7 +70,7 @@ class ConsultationMedicationImportIntegrationTest extends CarlosTestBase {
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
     private MockHttpServletResponse response;
     private MockedStatic<SpringUtils> beans;
-    private MockedStatic<ServletActionContext> servlet;
+    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LogAction> audit;
 
     @BeforeEach
@@ -93,9 +93,9 @@ class ConsultationMedicationImportIntegrationTest extends CarlosTestBase {
         beans.when(() -> SpringUtils.getBean(CaseManagementManager.class)).thenReturn(charts);
         beans.when(() -> SpringUtils.getBean(AllergyManager.class)).thenReturn(mock(AllergyManager.class));
         audit = mockStatic(LogAction.class);
-        servlet = mockStatic(ServletActionContext.class);
-        servlet.when(ServletActionContext::getRequest).thenReturn(request);
-        servlet.when(ServletActionContext::getResponse).thenAnswer(call -> response);
+        servlet = mockStatic(CurrentRequest.class);
+        servlet.when(CurrentRequest::getRequest).thenReturn(request);
+        servlet.when(CurrentRequest::getResponse).thenAnswer(call -> response);
     }
 
     @AfterEach

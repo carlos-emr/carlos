@@ -9,6 +9,8 @@
 package io.github.carlos_emr.carlos.provider.web;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -25,8 +27,6 @@ import java.util.Comparator;
 
 import org.apache.catalina.connector.ClientAbortException;
 import org.apache.logging.log4j.Level;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -59,7 +59,7 @@ class ProviderSignatureImage2ActionUnitTest extends CarlosUnitTestBase {
     @Mock
     private CarlosProperties mockProperties;
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private MockedStatic<CarlosProperties> carlosPropertiesMock;
 
@@ -77,9 +77,9 @@ class ProviderSignatureImage2ActionUnitTest extends CarlosUnitTestBase {
         mockRequest = new MockHttpServletRequest();
         mockResponse = new MockHttpServletResponse();
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(mockResponse);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -132,7 +132,7 @@ class ProviderSignatureImage2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         assertThat(mockResponse.getContentType()).isEqualTo("image/png");
         assertThat(mockResponse.getContentAsByteArray()).containsExactly(1, 2, 3);
@@ -150,7 +150,7 @@ class ProviderSignatureImage2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         assertThat(mockResponse.getContentAsByteArray()).containsExactly(4, 5, 6);
     }
@@ -165,7 +165,7 @@ class ProviderSignatureImage2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         assertThat(mockResponse.getContentAsByteArray()).containsExactly(7, 8, 9);
     }
@@ -186,7 +186,7 @@ class ProviderSignatureImage2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         assertThat(mockResponse.getContentAsByteArray()).containsExactly(4, 5, 6);
     }
@@ -203,7 +203,7 @@ class ProviderSignatureImage2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         assertThat(mockResponse.getContentAsByteArray()).containsExactly(9, 8, 7);
     }
@@ -222,7 +222,7 @@ class ProviderSignatureImage2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         assertThat(mockResponse.getContentAsByteArray()).containsExactly(6, 5, 4);
     }
@@ -242,7 +242,7 @@ class ProviderSignatureImage2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
         assertThat(mockResponse.getContentAsByteArray()).isEmpty();
     }
@@ -287,7 +287,7 @@ class ProviderSignatureImage2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         assertThat(mockResponse.getContentAsByteArray()).containsExactly(3, 2, 1);
     }
@@ -301,7 +301,7 @@ class ProviderSignatureImage2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_NO_CONTENT);
         assertThat(mockResponse.getContentAsByteArray()).isEmpty();
         assertThat(mockResponse.getHeader("Cache-Control")).contains("no-store");
@@ -316,7 +316,7 @@ class ProviderSignatureImage2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
         assertThat(mockResponse.getContentAsByteArray()).isEmpty();
     }
@@ -335,7 +335,7 @@ class ProviderSignatureImage2ActionUnitTest extends CarlosUnitTestBase {
 
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
             assertThat(mockResponse.getContentAsByteArray()).isEmpty();
             pathValidationUtilsMock.verify(() -> PathValidationUtils.resolveConfiguredDirectory(
@@ -350,7 +350,7 @@ class ProviderSignatureImage2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         assertThat(mockResponse.getContentAsByteArray()).isEmpty();
     }
@@ -362,7 +362,7 @@ class ProviderSignatureImage2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         assertThat(mockResponse.getContentAsByteArray()).isEmpty();
     }
@@ -416,9 +416,9 @@ class ProviderSignatureImage2ActionUnitTest extends CarlosUnitTestBase {
                 };
             }
         };
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(mockResponse);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
         try (LogCapture log = LogCapture.forLogger(ProviderSignatureImage2Action.class)) {
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
             var errors = log.events().stream().filter(event -> event.getLevel() == Level.ERROR).toList();
             if (clientAbort) {

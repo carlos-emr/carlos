@@ -46,6 +46,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { pageRoutes } = require('./page-routes');
 
 const WEBAPP = path.join(__dirname, '..', '..', 'src', 'main', 'webapp');
 
@@ -340,43 +341,17 @@ function auditSource(relativePath, source) {
 }
 
 /**
- * Struts routes whose result renders this file, so a host can be found by route.
+ * The addresses that render this file, so a host can be found by address.
  *
  * rx/ListDrugs.jsp has no <html> of its own: SearchDrug3.jsp fetches
  * `/rx/ViewListDrugs` and injects the markup into its own `drugProfile`
  * element. The token input it reads is therefore SearchDrug3's, and attributing
  * the rule to ListDrugs would report a page that cannot satisfy it.
  */
-function routesRenderingFile(strutsDirectory, jspPath, webappRoot = WEBAPP) {
-  // path.relative() AND THEN forward slashes, rather than cutting at a literal
-  // 'src/main/webapp'. The old form assumed POSIX separators in a path this
-  // module builds with path.join: on Windows it matched nothing, `suffix`
-  // stayed the whole absolute path, no action contained it, and every fragment
-  // lost its route-based host attribution. That surfaces (the unattributed
-  // assertion fires) rather than passing quietly, so this is portability rather
-  // than a live defect -- but the audit uses path.* everywhere else and there
-  // is no reason for one hand-rolled exception.
-  //
-  // Struts results are written with forward slashes whatever the platform, so
-  // the comparison normalises to those.
-  const suffix = `/${path.relative(webappRoot, jspPath).split(path.sep).join('/')}`;
-  const routes = [];
-  for (const name of fs.readdirSync(strutsDirectory)) {
-    if (!name.startsWith('struts') || !name.endsWith('.xml')) {
-      continue;
-    }
-    const xml = fs.readFileSync(path.join(strutsDirectory, name), 'utf8');
-    for (const action of xml.split('<action ').slice(1)) {
-      if (!action.includes(suffix)) {
-        continue;
-      }
-      const named = action.match(/name="([^"]+)"/);
-      if (named) {
-        routes.push(named[1]);
-      }
-    }
-  }
-  return routes;
+function routesRenderingFile(routes, jspPath, webappRoot = WEBAPP) {
+  // The table writes pages with forward slashes whatever the platform.
+  const page = `/${path.relative(webappRoot, jspPath).split(path.sep).join('/')}`;
+  return routes.filter((route) => route.pages.includes(page)).map((route) => route.address.slice(1));
 }
 
 /**
@@ -396,10 +371,9 @@ function routesRenderingFile(strutsDirectory, jspPath, webappRoot = WEBAPP) {
  * reported violation. Missing a real host is still the costlier direction, so
  * the match stays a substring; only comments are excluded.
  */
-function hostsOf(file, files, strutsDirectory, webappRoot = WEBAPP) {
+function hostsOf(file, files, routes, webappRoot = WEBAPP) {
   const base = path.basename(file);
-  const routes = routesRenderingFile(strutsDirectory, file, webappRoot);
-  const needles = [base, ...routes];
+  const needles = [base, ...routesRenderingFile(routes, file, webappRoot)];
   return files.filter((candidate) => {
     if (candidate === file) {
       return false;
@@ -482,7 +456,7 @@ const isSelfContained = (source) => /<html\b/i.test(source);
 /** Audit the whole webapp. */
 function auditWebapp(options = {}) {
   const root = options.root || WEBAPP;
-  const strutsDirectory = options.strutsDirectory || path.join(root, 'WEB-INF', 'classes');
+  const routes = options.routes || pageRoutes();
   const files = options.files || jspFiles(root);
   const repoRoot = path.join(root, '..', '..', '..');
   const results = [];
@@ -502,7 +476,7 @@ function auditWebapp(options = {}) {
 
     // A fragment that does not satisfy the rule itself is satisfied when every
     // page that renders it does -- the token input lives in the host document.
-    const hosts = hostsOf(file, files, strutsDirectory, root);
+    const hosts = hostsOf(file, files, routes, root);
     if (hosts.length === 0) {
       unattributed.push({
         ...verdict,

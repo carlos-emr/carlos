@@ -34,8 +34,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -47,6 +45,8 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
@@ -66,7 +66,7 @@ class PatientMatch2ActionUnitTest extends CarlosUnitTestBase {
     private SecurityInfoManager security;
     private MrpRoutingService mrpRouting;
     private LoggedInInfo loggedInInfo;
-    private MockedStatic<ServletActionContext> servlet;
+    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> login;
     private MockedStatic<CommonLabResultData> labResults;
 
@@ -88,9 +88,9 @@ class PatientMatch2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographicNo", "42");
         response = new MockHttpServletResponse();
 
-        servlet = mockStatic(ServletActionContext.class);
-        servlet.when(ServletActionContext::getRequest).thenReturn(request);
-        servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        servlet = mockStatic(CurrentRequest.class);
+        servlet.when(CurrentRequest::getRequest).thenReturn(request);
+        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         login = mockStatic(LoggedInInfo.class);
         login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(loggedInInfo);
         labResults = mockStatic(CommonLabResultData.class);
@@ -109,7 +109,7 @@ class PatientMatch2ActionUnitTest extends CarlosUnitTestBase {
     void shouldRejectReadMethod_beforeAnyRoutingChange(String method) throws Exception {
         request.setMethod(method);
 
-        assertThat(new PatientMatch2Action(mrpRouting).execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new PatientMatch2Action(mrpRouting).execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
@@ -132,7 +132,7 @@ class PatientMatch2ActionUnitTest extends CarlosUnitTestBase {
     void shouldRouteToMrp_afterSavedMatch() throws Exception {
         when(security.hasPrivilege(loggedInInfo, "_lab", "w", null)).thenReturn(true);
 
-        assertThat(new PatientMatch2Action(mrpRouting).execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new PatientMatch2Action(mrpRouting).execute()).isEqualTo(PageSupport.NONE);
 
         verify(mrpRouting).matchSelectedPatientLab("555", "HL7", 42, "visible-revision", loggedInInfo);
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/oscarMDS/ViewOpenEChart?demographicNo=42");
@@ -146,7 +146,7 @@ class PatientMatch2ActionUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(loggedInInfo, "_lab", "w", null)).thenReturn(true);
         request.addHeader("Accept", accept);
 
-        assertThat(new PatientMatch2Action(mrpRouting).execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new PatientMatch2Action(mrpRouting).execute()).isEqualTo(PageSupport.NONE);
 
         verify(mrpRouting).matchSelectedPatientLab("555", "HL7", 42, "visible-revision", loggedInInfo);
         assertThat(response.getStatus()).isEqualTo(200);
@@ -170,7 +170,7 @@ class PatientMatch2ActionUnitTest extends CarlosUnitTestBase {
     void shouldRejectMalformedPatient_whenNoMatchCanBeMade() throws Exception {
         when(security.hasPrivilege(loggedInInfo, "_lab", "w", null)).thenReturn(true);
         request.setParameter("demographicNo", "not-a-patient");
-        assertThat(new PatientMatch2Action(mrpRouting).execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new PatientMatch2Action(mrpRouting).execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(response.getRedirectedUrl()).isNull();
         verifyNoInteractions(mrpRouting);
@@ -193,7 +193,7 @@ class PatientMatch2ActionUnitTest extends CarlosUnitTestBase {
         doThrow(new IllegalStateException("database down"))
                 .when(mrpRouting).matchSelectedPatientLab("555", "HL7", 42, "visible-revision", loggedInInfo);
 
-        assertThat(new PatientMatch2Action(mrpRouting).execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new PatientMatch2Action(mrpRouting).execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(500);
         assertThat(response.getRedirectedUrl()).isNull();

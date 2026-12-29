@@ -35,6 +35,11 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.MessengerGroupManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -42,9 +47,8 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.messenger.data.MsgAddressBookMaker;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Struts2 Action class for creating and renaming messenger groups in the OpenO EMR system.
@@ -69,9 +73,10 @@ import org.apache.struts2.interceptor.parameter.StrutsParameter;
  * @see MsgMessengerAdmin2Action
  * @see MsgAddressBookMaker
  */
-public class MsgMessengerCreateGroup2Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+@PageController
+public class MsgMessengerCreateGroup2Action extends PageSupport {
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
 
     private final transient MessengerGroupManager messengerGroupManager;
@@ -117,6 +122,8 @@ public class MsgMessengerCreateGroup2Action extends ActionSupport {
      * @throws ServletException if there's a servlet processing error
      * @throws SecurityException if the user lacks administrative privileges
      */
+    @RequestMapping(path = "/messenger/AddGroup", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/messenger/config/MessengerAdmin.jsp")
     public String execute() throws IOException, ServletException {
 
         // Enforce security: only administrators can create or modify groups
@@ -155,12 +162,14 @@ public class MsgMessengerCreateGroup2Action extends ActionSupport {
     /**
      * The name/description for the new group or the new name for an existing group.
      */
+    @FormField
     String groupName;
     
     /**
      * For type 1: The parent group ID under which to create the new group.
      * For type 2: The ID of the group to rename.
      */
+    @FormField
     String parentID;
     
     /**
@@ -175,8 +184,7 @@ public class MsgMessengerCreateGroup2Action extends ActionSupport {
      * 
      * @param type "1" for create new group, "2" for rename existing group
      */
-    @StrutsParameter
-    public void setType2(String type) {
+    public void setType2(@FormField String type) {
         this.type = type;
     }
 
@@ -197,7 +205,6 @@ public class MsgMessengerCreateGroup2Action extends ActionSupport {
      * 
      * @param parentID The group ID to use based on operation type
      */
-    @StrutsParameter
     public void setParentID(String parentID) {
         this.parentID = parentID;
     }
@@ -220,7 +227,6 @@ public class MsgMessengerCreateGroup2Action extends ActionSupport {
      * 
      * @param groupName The name to use for the group
      */
-    @StrutsParameter
     public void setGroupName(String groupName) {
         this.groupName = groupName;
     }

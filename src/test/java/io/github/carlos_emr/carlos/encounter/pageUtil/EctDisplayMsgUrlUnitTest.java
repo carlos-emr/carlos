@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.managers.MessagingManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -12,7 +13,6 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -34,8 +34,8 @@ class EctDisplayMsgUrlUnitTest extends CarlosUnitTestBase {
         var request = new MockHttpServletRequest();
         request.setContextPath("/carlos");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
-        try (var servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+        try (var servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
             var action = spy(new EctDisplayMsg2Action(security, manager));
             doReturn("Messages").when(action).getText(anyString());
             var bean = mock(EctSessionBean.class);
@@ -71,8 +71,8 @@ class EctDisplayMsgUrlUnitTest extends CarlosUnitTestBase {
         var request = new MockHttpServletRequest();
         request.setContextPath("/carlos");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
-        try (var servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+        try (var servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
             var action = spy(new EctDisplayMsg2Action(security, manager));
             doReturn("Messages").when(action).getText(anyString());
             var bean = mock(EctSessionBean.class);

@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.integration.oneid.audit.OneIdSecurityAuditService;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdPrivileges;
@@ -42,6 +44,8 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 import java.util.List;
 import java.util.Locale;
@@ -57,6 +61,7 @@ import java.util.Set;
  *
  * @since 2026-12-05
  */
+@PageController
 public class OneIdAdminRecovery2Action extends OneIdActionSupport {
 
     private static final long serialVersionUID = 1L;
@@ -104,7 +109,8 @@ public class OneIdAdminRecovery2Action extends OneIdActionSupport {
         this.nameResolver = nameResolver;
     }
 
-    @Override
+    @RequestMapping(path = "/admin/oneId/recovery", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/admin/oneid/recovery.jsp")
     public String execute() throws Exception {
         HttpServletRequest req = request();
         HttpServletResponse resp = response();

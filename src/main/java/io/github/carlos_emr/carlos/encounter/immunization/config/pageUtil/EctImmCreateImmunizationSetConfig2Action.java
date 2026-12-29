@@ -39,24 +39,30 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import io.github.carlos_emr.carlos.encounter.immunization.config.data.EctImmHeading;
 import io.github.carlos_emr.carlos.encounter.immunization.config.data.EctImmImmunizationSetWriter;
 import io.github.carlos_emr.carlos.encounter.immunization.config.data.EctImmImmunizations;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
-public class EctImmCreateImmunizationSetConfig2Action extends ActionSupport {
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
+@PageController
+public class EctImmCreateImmunizationSetConfig2Action extends PageSupport {
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
 
     public String webizeNewLines(String str) {
@@ -64,6 +70,9 @@ public class EctImmCreateImmunizationSetConfig2Action extends ActionSupport {
         return temp;
     }
 
+    @RequestMapping(path = "/encounter/immunization/config/CreateImmunizationSetConfig",
+            method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/encounter/immunization/config/AdministrateImmunizationSets.jsp")
     public String execute()
             throws ServletException, IOException {
         if (!"POST".equals(request.getMethod())) {
@@ -193,10 +202,10 @@ public class EctImmCreateImmunizationSetConfig2Action extends ActionSupport {
         return name;
     }
 
-    @StrutsParameter
     public void setName(String str) {
         name = str;
     }
 
+    @FormField
     String name;
 }

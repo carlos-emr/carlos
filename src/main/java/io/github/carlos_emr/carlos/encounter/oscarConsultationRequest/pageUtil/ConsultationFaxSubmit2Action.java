@@ -23,6 +23,10 @@
  */
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
 import io.github.carlos_emr.carlos.commn.dao.FaxConfigDao;
@@ -36,22 +40,21 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.Objects;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.action.NoParameters;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
- * Struts 7 action handling consultation fax cover-page submission and cancel navigation
+ * Action handling consultation fax cover-page submission and cancel navigation
  * for route {@code encounter/oscarConsultationRequest/ConsultationFormFax}.
  *
- * <p>Implements {@link NoParameters} so Struts never binds request parameters onto action
- * properties; all fields are read directly into an immutable
+ * <p>It has no bound form field: all fields are read directly into an immutable
  * {@link ConsultationFaxSubmissionInput} record.</p>
  *
  * @since 2026-12-19
  */
-public class ConsultationFaxSubmit2Action extends ActionSupport implements NoParameters {
+@PageController
+public class ConsultationFaxSubmit2Action extends PageSupport {
 
     private static final long serialVersionUID = 1L;
     private static final String RESULT_CANCEL = "cancel";
@@ -98,10 +101,16 @@ public class ConsultationFaxSubmit2Action extends ActionSupport implements NoPar
      *
      * @return String Struts result code
      */
-    @Override
+    @RequestMapping(path = "/encounter/oscarConsultationRequest/ConsultationFormFax",
+            method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "preview", view = "/WEB-INF/jsp/fax/CoverPage.jsp")
+    @Outcome(name = "faxUncertain", view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/FaxSubmissionUncertain.jsp")
+    @Outcome(view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/ConfirmConsultationRequest.jsp")
+    @Outcome(name = "error", forward = "/encounter/ViewRequest?error=true", onFailure = true)
+    @Outcome(name = "cancel", forward = "/encounter/ViewRequest")
     public String execute() {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_con", SecurityInfoManager.READ, null)) {

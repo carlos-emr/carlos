@@ -57,9 +57,14 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.math.NumberUtils;
 import org.apache.xmlbeans.XmlOptions;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import org.xml.sax.SAXException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetUserCreatedDao;
 import io.github.carlos_emr.carlos.commn.dao.Icd9Dao;
@@ -99,11 +104,10 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.TargetColour
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.TargetCondition;
 import io.github.carlos_emr.carlos.prevention.PreventionDisplayConfig;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
-public class Flowsheet2Action extends ActionSupport {
+@PageController
+public class Flowsheet2Action extends PageSupport {
     public static final Set<String> MUTATING_METHODS = Set.of(
             "addMeasurement", "addPrevention", "addNewFlowsheet", "deleteFlowsheet", "removeItem",
             "removeWarning", "removeTarget", "saveFlowsheetItemWarning", "saveFlowsheetItemTarget",
@@ -111,8 +115,8 @@ public class Flowsheet2Action extends ActionSupport {
 
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private static final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -125,6 +129,7 @@ public class Flowsheet2Action extends ActionSupport {
 
     private SimpleDateFormat formatter = new SimpleDateFormat("yyyy-MM-dd HH:mm");
 
+    @RequestMapping(path = "/admin/Flowsheet", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws Exception {
         String method = request.getParameter("method");
         boolean write = method != null && MUTATING_METHODS.contains(method);

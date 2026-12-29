@@ -29,6 +29,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Map;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.dao.PrintResourceLogDao;
@@ -48,7 +49,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -109,7 +109,7 @@ class FrmBCAR20202ActionPatientAccessUnitTest extends CarlosUnitTestBase {
     private final DemographicManager demographics = mock(DemographicManager.class);
     private final PrintResourceLogDao printLogDao = mock(PrintResourceLogDao.class);
 
-    private MockedStatic<ServletActionContext> servletActionContext;
+    private MockedStatic<CurrentRequest> servletActionContext;
     private MockedStatic<LoggedInInfo> loggedInInfoStatic;
 
     @BeforeEach
@@ -127,9 +127,9 @@ class FrmBCAR20202ActionPatientAccessUnitTest extends CarlosUnitTestBase {
         registerMock(DemographicExtDao.class, mock(DemographicExtDao.class));
 
         // The action reads the request and response in its field initialisers, so these come first.
-        servletActionContext = mockStatic(ServletActionContext.class);
-        servletActionContext.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContext = mockStatic(CurrentRequest.class);
+        servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
         loggedInInfoStatic = mockStatic(LoggedInInfo.class);
         loggedInInfoStatic.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class))).thenReturn(loggedInInfo);
 
@@ -372,7 +372,7 @@ class FrmBCAR20202ActionPatientAccessUnitTest extends CarlosUnitTestBase {
 
     private MockHttpServletResponse printableRecord() {
         var target = new MockHttpServletResponse();
-        servletActionContext.when(ServletActionContext::getResponse).thenReturn(target);
+        servletActionContext.when(CurrentRequest::getResponse).thenReturn(target);
         grant("_form", "r", true);
         grant("_demographic", "r", true);
         when(request.getParameter("formId")).thenReturn(String.valueOf(OWN_FORM));
@@ -413,7 +413,7 @@ class FrmBCAR20202ActionPatientAccessUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldPropagateFailureToWriteThePrintWarning() throws Exception {
         printableRecord();
-        servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
         when(response.getOutputStream()).thenThrow(new IOException("unavailable"));
         var action = new FrmBCAR20202Action();
         assertThatThrownBy(action::print).isInstanceOf(UncheckedIOException.class);
@@ -448,7 +448,7 @@ class FrmBCAR20202ActionPatientAccessUnitTest extends CarlosUnitTestBase {
     @Test
     void downloadAndExportFailuresAreNeverReportedAsSuccess() throws Exception {
         printableRecord();
-        servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
         when(request.getParameter("printPg1")).thenReturn("true");
         when(response.getOutputStream()).thenThrow(new IOException("closed"));
         var action = new FrmBCAR20202Action();

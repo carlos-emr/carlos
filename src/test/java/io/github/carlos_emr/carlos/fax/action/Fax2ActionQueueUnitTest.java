@@ -21,7 +21,6 @@
  */
 package io.github.carlos_emr.carlos.fax.action;
 
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -29,6 +28,9 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
@@ -132,9 +134,9 @@ class Fax2ActionQueueUnitTest extends CarlosUnitTestBase {
     void shouldRejectQueue_whenCopyToRecipientFaxNumberEmpty() {
         setUpCommonMocks();
 
-        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
             Fax2Action action = new Fax2Action();
             action.setTransactionType("EFORM");
@@ -149,7 +151,7 @@ class Fax2ActionQueueUnitTest extends CarlosUnitTestBase {
                     .hasMessageContaining("Copy-to recipient fax number is required");
 
             assertThat(action.getActionErrors()).contains("Copy-to recipient fax number is required");
-            // queue() bridges Struts action errors onto the request attribute securityError.jsp
+            // queue() bridges the action errors onto the request attribute securityError.jsp
             // actually renders, so the user sees the specific reason on the mapped error page.
             assertThat(request.getAttribute("actionErrors"))
                     .asInstanceOf(LIST)
@@ -163,9 +165,9 @@ class Fax2ActionQueueUnitTest extends CarlosUnitTestBase {
     void shouldRejectQueue_whenCopyToRecipientFaxFieldAbsent() {
         setUpCommonMocks();
 
-        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
             Fax2Action action = new Fax2Action();
             action.setTransactionType("EFORM");
@@ -187,9 +189,9 @@ class Fax2ActionQueueUnitTest extends CarlosUnitTestBase {
     void shouldRejectQueue_whenCopyToRecipientEntryBlank() {
         setUpCommonMocks();
 
-        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
             Fax2Action action = new Fax2Action();
             action.setTransactionType("EFORM");
@@ -213,9 +215,9 @@ class Fax2ActionQueueUnitTest extends CarlosUnitTestBase {
     void shouldRejectQueue_whenCopyToRecipientJsonMalformed() {
         setUpCommonMocks();
 
-        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
             Fax2Action action = new Fax2Action();
             action.setTransactionType("EFORM");
@@ -257,9 +259,9 @@ class Fax2ActionQueueUnitTest extends CarlosUnitTestBase {
         when(faxManager.persistAndLogFaxJobs(any(LoggedInInfo.class), anyMap(), any(), any()))
                 .thenReturn(java.util.List.of());
 
-        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
             Fax2Action action = new Fax2Action();
             action.setTransactionType("EFORM");
@@ -293,9 +295,9 @@ class Fax2ActionQueueUnitTest extends CarlosUnitTestBase {
         when(createAndRegisterMock(EFormDataDao.class).find(7)).thenReturn(form);
         when(securityInfoManager.isAllowedAccessToPatientRecord(any(), eq(42))).thenReturn(true);
         when(securityInfoManager.hasPrivilege(any(), eq("_eform"), eq("r"), eq("42"))).thenReturn(true);
-        try (var servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        try (var servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             Fax2Action action = new Fax2Action();
             action.setTransactionType("EFORM");
             action.setTransactionId(7);
@@ -336,9 +338,9 @@ class Fax2ActionQueueUnitTest extends CarlosUnitTestBase {
         var dao = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.FaxConfigDao.class);
         when(dao.getActiveConfigByNumber(config.getFaxNumber())).thenReturn(null, config);
         when(faxManager.getFaxGatewayAccounts(any())).thenReturn(java.util.List.of(config));
-        try (var servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        try (var servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             Fax2Action action = new Fax2Action();
             action.setTransactionType("EFORM");
             action.setTransactionId(7);
@@ -377,9 +379,9 @@ class Fax2ActionQueueUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.isAllowedAccessToPatientRecord(any(), eq(42))).thenReturn(true);
         when(securityInfoManager.hasPrivilege(any(), eq("_eform"), eq("r"), eq("42"))).thenReturn(true);
         String longComments = "FAKE instruction for the receiving clinic.\n".repeat(80);
-        try (var servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        try (var servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             Fax2Action action = new Fax2Action();
             action.setTransactionType("EFORM");
             action.setTransactionId(7);
@@ -410,9 +412,9 @@ class Fax2ActionQueueUnitTest extends CarlosUnitTestBase {
         request.getSession().setAttribute(Fax2Action.CLAIMED_FAX_FILE_PATHS_SESSION_KEY, boundClaims(path));
         when(securityInfoManager.hasPrivilege(any(), eq("_fax"), eq("r"), isNull())).thenReturn(true);
         when(faxManager.flush(any(), eq(path))).thenReturn(true);
-        try (var servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        try (var servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             Fax2Action action = new Fax2Action();
             action.setTransactionType("EFORM");
             action.setTransactionId(7);
@@ -448,9 +450,9 @@ class Fax2ActionQueueUnitTest extends CarlosUnitTestBase {
         request.getSession(true).setAttribute(Fax2Action.CLAIMED_FAX_FILE_PATHS_SESSION_KEY,
                 boundClaims(stagedFile.toString()));
 
-        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
             Fax2Action action = new Fax2Action();
             action.setTransactionType("EFORM");
@@ -500,9 +502,9 @@ class Fax2ActionQueueUnitTest extends CarlosUnitTestBase {
         request.getSession(true).setAttribute(Fax2Action.CLAIMED_FAX_FILE_PATHS_SESSION_KEY,
                 boundClaims(firstPreview.toString(), secondPreview.toString()));
 
-        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
             Fax2Action action = new Fax2Action();
             action.setTransactionType("EFORM");
@@ -552,9 +554,9 @@ class Fax2ActionQueueUnitTest extends CarlosUnitTestBase {
         request.getSession(true).setAttribute(Fax2Action.CLAIMED_FAX_FILE_PATHS_SESSION_KEY,
                 boundClaims(stagedFile.toString()));
 
-        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
             Fax2Action action = new Fax2Action();
             action.setTransactionType("EFORM");
@@ -604,9 +606,9 @@ class Fax2ActionQueueUnitTest extends CarlosUnitTestBase {
             error.setStatus(io.github.carlos_emr.carlos.commn.model.FaxJob.STATUS.ERROR);
             operation.thenReturn(java.util.List.of(error));
         }
-        try (MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             Fax2Action action = new Fax2Action();
             action.setTransactionType("EFORM");
             action.setTransactionId(7);
@@ -624,7 +626,7 @@ class Fax2ActionQueueUnitTest extends CarlosUnitTestBase {
             String result = action.queue();
             boolean unknown = "unknown".equals(outcome);
             boolean definiteResponse = !unknown && (claimed || "invalid".equals(outcome));
-            assertThat(result).isEqualTo(unknown ? "faxUncertain" : definiteResponse ? org.apache.struts2.ActionSupport.NONE : "preview");
+            assertThat(result).isEqualTo(unknown ? "faxUncertain" : definiteResponse ? PageSupport.NONE : "preview");
             assertThat(response.getStatus()).isEqualTo(unknown ? 503 : definiteResponse ? 400 : 200);
             if (definiteResponse) assertThat(response.getErrorMessage()).contains("not queued").doesNotContain("sensitive fixture");
             assertThat(java.nio.file.Files.exists(staged)).isEqualTo(unknown || !claimed);
@@ -657,9 +659,9 @@ class Fax2ActionQueueUnitTest extends CarlosUnitTestBase {
         java.nio.file.Path unrelatedFile =
                 java.nio.file.Files.createTempFile(appTempRoot, "unrelated-session-file-", ".pdf");
 
-        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
             Fax2Action action = new Fax2Action();
             action.setTransactionType("EFORM");
@@ -696,9 +698,9 @@ class Fax2ActionQueueUnitTest extends CarlosUnitTestBase {
         when(faxManager.persistAndLogFaxJobs(any(LoggedInInfo.class), anyMap(), any(), any()))
                 .thenReturn(java.util.List.of());
 
-        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
             Fax2Action action = new Fax2Action();
             action.setTransactionType("EFORM");
@@ -737,9 +739,9 @@ class Fax2ActionQueueUnitTest extends CarlosUnitTestBase {
                         "patient".equals(mismatch) ? 99 : 42, "provider".equals(mismatch) ? "111111" : "999998"));
         request.getSession().setAttribute(Fax2Action.CLAIMED_FAX_FILE_PATHS_SESSION_KEY, claims);
         int originalClaims = claims.size();
-        try (MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             Fax2Action action = new Fax2Action();
             action.setTransactionType("EFORM");
             action.setTransactionId(7);
@@ -763,9 +765,9 @@ class Fax2ActionQueueUnitTest extends CarlosUnitTestBase {
         setUpCommonMocks();
         var claims = boundClaims(APP_TEMP_ROOT + "/fax.pdf");
         request.getSession().setAttribute(Fax2Action.CLAIMED_FAX_FILE_PATHS_SESSION_KEY, claims);
-        try (MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             Fax2Action action = new Fax2Action();
             action.setTransactionType(type);
             action.setTransactionId(7);
@@ -790,9 +792,9 @@ class Fax2ActionQueueUnitTest extends CarlosUnitTestBase {
         when(eFormDataDao.find(7)).thenReturn(eform);
         when(faxManager.persistAndLogFaxJobs(any(LoggedInInfo.class), anyMap(), any(), any()))
                 .thenThrow(new IllegalStateException("commit acknowledgement lost: sensitive fixture"));
-        try (MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             Fax2Action action = new Fax2Action();
             action.setTransactionType("EFORM");
             action.setTransactionId(7);
@@ -808,8 +810,8 @@ class Fax2ActionQueueUnitTest extends CarlosUnitTestBase {
         String view = java.nio.file.Files.readString(java.nio.file.Path.of("src/main/webapp/WEB-INF/jsp/fax/FaxSubmissionUncertain.jsp"));
         assertThat(view).contains("fax.queue.uncertain.message", "<html lang=")
                 .doesNotContain("<form", "<button", "history.back", "window.close", "setTimeout");
-        assertThat(java.nio.file.Files.readString(java.nio.file.Path.of("src/main/webapp/WEB-INF/classes/struts-provider.xml")))
-                .contains("<result name=\"faxUncertain\">/WEB-INF/jsp/fax/FaxSubmissionUncertain.jsp</result>");
+        assertThat(PageRoutes.of("/fax/faxAction").page("faxUncertain"))
+                .isEqualTo("/WEB-INF/jsp/fax/FaxSubmissionUncertain.jsp");
     }
 
     @Test
@@ -831,9 +833,9 @@ class Fax2ActionQueueUnitTest extends CarlosUnitTestBase {
         try {
             assertThat(Fax2Action.hasClaimedFaxFilePathsLockForTest(sessionId)).isFalse();
 
-            try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
-                servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-                servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+            try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
+                servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+                servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
                 Fax2Action action = new Fax2Action();
                 action.setTransactionType("EFORM");

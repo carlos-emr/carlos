@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { pageRoute } = require('./lib/page-routes');
 
 const WEBAPP = path.join(__dirname, '..', 'src', 'main', 'webapp');
 const CALCULATORS_DIR = path.join(WEBAPP, 'encounter', 'calculators');
@@ -48,8 +49,7 @@ for (const [file, route] of LEGACY) {
     assert.doesNotMatch(source, /age\s*<=|calculate\(|<form/i, `${file} still carries calculator code`);
     assert.match(source, /Copyright \(c\) 2001-2002\. Department of Family Medicine, McMaster University/,
       `${file} must keep its upstream copyright notice`);
-    const struts = fs.readFileSync(path.join(WEBAPP, 'WEB-INF', 'classes', 'struts-clinical.xml'), 'utf8');
-    assert.ok(struts.includes(`<action name="encounter/calculators/${route}"`), `${route} is not a mapped action`);
+    assert.ok(pageRoute(`/encounter/calculators/${route}`).pages.length, `${route} shows no page`);
   });
 }
 

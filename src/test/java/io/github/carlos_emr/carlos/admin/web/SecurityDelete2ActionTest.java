@@ -22,6 +22,9 @@
 package io.github.carlos_emr.carlos.admin.web;
 
 import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.config.MethodSecurityConfig;
@@ -35,19 +38,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-import java.io.InputStream;
-import java.io.StringReader;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.Map;
-
-import javax.xml.XMLConstants;
-import javax.xml.parsers.DocumentBuilder;
-import javax.xml.parsers.DocumentBuilderFactory;
-
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.spring.StrutsSpringObjectFactory;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -61,10 +51,6 @@ import org.springframework.context.annotation.AnnotationConfigApplicationContext
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
-import org.w3c.dom.Document;
-import org.w3c.dom.Element;
-import org.w3c.dom.NodeList;
-import org.xml.sax.InputSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -91,11 +77,8 @@ import static org.mockito.Mockito.when;
 @Tag("security")
 class SecurityDelete2ActionTest extends CarlosUnitTestBase {
 
-    private static final Path STRUTS_CONFIG = Path.of("src", "main", "webapp", "WEB-INF", "classes", "struts.xml");
-    private static final int MAX_PARENT_SEARCH_DEPTH = 8;
-
     private AutoCloseable mocks;
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
     @Mock private SecurityInfoManager mockSecurityInfoManager;
@@ -122,9 +105,9 @@ class SecurityDelete2ActionTest extends CarlosUnitTestBase {
                 .thenAnswer(call -> call.<java.util.function.Supplier<?>>getArgument(1).get());
         when(mockTargetValidator.mayAdministerProvider(any(), any())).thenReturn(true);
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(mockResponse);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -188,7 +171,7 @@ class SecurityDelete2ActionTest extends CarlosUnitTestBase {
             SecurityDelete2Action action = createAction();
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(result).isEqualTo(PageSupport.SUCCESS);
         }
 
         @Test
@@ -203,134 +186,54 @@ class SecurityDelete2ActionTest extends CarlosUnitTestBase {
             SecurityDelete2Action action = createAction();
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(result).isEqualTo(PageSupport.SUCCESS);
         }
     }
 
     @Nested
-    @DisplayName("Spring object factory wiring")
-    class SpringObjectFactoryWiring {
+    @DisplayName("Page servlet wiring")
+    class PageServletWiring {
 
         @Test
         @DisplayName("should deny POST when Spring-built action lacks admin privilege")
         void shouldDenyPost_whenSpringBuiltActionLacksAdminPrivilege() throws Exception {
-            mockRequest.setMethod("POST");
             when(mockSecurityInfoManager.hasPrivilege(any(), eq("_admin"), eq("w"), isNull()))
                 .thenReturn(false);
             when(mockSecurityInfoManager.hasPrivilege(any(), eq("_admin.userAdmin"), eq("w"), isNull()))
                 .thenReturn(false);
 
-            try (AnnotationConfigApplicationContext context = methodSecurityComponentScanContext()) {
-                StrutsSpringObjectFactory objectFactory = new StrutsSpringObjectFactory();
-                objectFactory.setApplicationContext(context);
-                Object action = objectFactory.buildBean(
-                    SecurityDelete2Action.SPRING_BEAN_NAME, Map.of(), false);
+            MockHttpServletResponse answer = post();
 
-                assertThat(action).isInstanceOf(SecurityDelete2Action.class);
-                assertThatThrownBy(((SecurityDelete2Action) action)::execute)
-                    .isInstanceOf(SecurityException.class)
-                    .hasMessageContaining("(_admin or _admin.userAdmin)");
-                verify(mockSecurityInfoManager).hasPrivilege(mockLoggedInInfo, "_admin", "w", null);
-                verify(mockSecurityInfoManager).hasPrivilege(mockLoggedInInfo, "_admin.userAdmin", "w", null);
-                verifyNoInteractions(mockSecurityDao, mockRevocationService);
-            }
+            assertThat(answer.getStatus()).isEqualTo(403);
+            assertThat(answer.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/error/securityError.jsp");
+            verify(mockSecurityInfoManager).hasPrivilege(mockLoggedInInfo, "_admin", "w", null);
+            verify(mockSecurityInfoManager).hasPrivilege(mockLoggedInInfo, "_admin.userAdmin", "w", null);
+            verifyNoInteractions(mockSecurityDao, mockRevocationService);
         }
 
         @Test
         @DisplayName("should allow POST when Spring-built action has admin privilege")
         void shouldAllowPost_whenSpringBuiltActionHasAdminPrivilege() throws Exception {
-            mockRequest.setMethod("POST");
             when(mockSecurityInfoManager.hasPrivilege(any(), eq("_admin"), eq("w"), isNull()))
                 .thenReturn(true);
 
-            try (AnnotationConfigApplicationContext context = methodSecurityComponentScanContext()) {
-                SecurityDelete2Action action = context.getBean(
-                    SecurityDelete2Action.SPRING_BEAN_NAME, SecurityDelete2Action.class);
+            MockHttpServletResponse answer = post();
 
-                String result = action.execute();
-
-                assertThat(result).isEqualTo(ActionSupport.SUCCESS);
-                assertThat((String) mockRequest.getAttribute("msg"))
-                    .isEqualTo("No security identifier was provided.");
-            }
-            assertThat(hasStrutsConstant("struts.objectFactory", "spring"))
-                .as("SecurityDelete2Action depends on Struts obtaining actions from Spring")
-                .isTrue();
+            assertThat(answer.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/admin/securitydelete.jsp");
+            assertThat((String) mockRequest.getAttribute("msg"))
+                .isEqualTo("No security identifier was provided.");
         }
 
-        @Test
-        @DisplayName("should build Struts action class through Spring object factory")
-        void shouldBuildStrutsActionClass_throughSpringObjectFactory() throws Exception {
-            mockRequest.setMethod("POST");
-            when(mockSecurityInfoManager.hasPrivilege(any(), eq("_admin"), eq("w"), isNull()))
-                .thenReturn(false);
-            when(mockSecurityInfoManager.hasPrivilege(any(), eq("_admin.userAdmin"), eq("w"), isNull()))
-                .thenReturn(false);
-
-            try (AnnotationConfigApplicationContext context = methodSecurityComponentScanContext()) {
-                StrutsSpringObjectFactory objectFactory = new StrutsSpringObjectFactory();
-                objectFactory.setApplicationContext(context);
-                Object action = objectFactory.buildBean(
-                    SecurityDelete2Action.SPRING_BEAN_NAME, Map.of(), false);
-
-                assertThat(action).isInstanceOf(SecurityDelete2Action.class);
-                assertThatThrownBy(((SecurityDelete2Action) action)::execute)
-                    .isInstanceOf(SecurityException.class)
-                    .hasMessageContaining("(_admin or _admin.userAdmin)");
-                verify(mockSecurityInfoManager).hasPrivilege(mockLoggedInInfo, "_admin", "w", null);
-                verify(mockSecurityInfoManager).hasPrivilege(mockLoggedInInfo, "_admin.userAdmin", "w", null);
-                verifyNoInteractions(mockSecurityDao, mockRevocationService);
+        /** Lets the page servlet answer; Spring builds the controller with the beans of the application. */
+        private MockHttpServletResponse post() throws Exception {
+            // The servlet makes the request the current one itself.
+            servletActionContextMock.close();
+            servletActionContextMock = null;
+            try (AnnotationConfigApplicationContext application = methodSecurityContext();
+                 PageServletFixture pages = new PageServletFixture(application, SecurityDelete2Action.class)) {
+                mockRequest = pages.request("POST", "/admin/SecurityDelete");
+                return pages.send(mockRequest);
             }
-        }
-
-        private boolean hasStrutsConstant(String name, String value) throws Exception {
-            NodeList constants = parseStrutsConfig().getElementsByTagName("constant");
-            for (int i = 0; i < constants.getLength(); i++) {
-                Element constant = (Element) constants.item(i);
-                if (name.equals(constant.getAttribute("name"))
-                        && value.equals(constant.getAttribute("value"))) {
-                    return true;
-                }
-            }
-            return false;
-        }
-
-        private Document parseStrutsConfig() throws Exception {
-            DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();
-            dbf.setValidating(false);
-            dbf.setNamespaceAware(false);
-            dbf.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
-            dbf.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
-            dbf.setFeature("http://xml.org/sax/features/external-general-entities", false);
-            dbf.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
-            // Struts config files declare a DOCTYPE; external DTD loading and all
-            // external entities stay disabled above, and the resolver below returns
-            // an empty local source so the parser never performs network access.
-            dbf.setFeature("http://apache.org/xml/features/disallow-doctype-decl", false);
-            dbf.setXIncludeAware(false);
-            dbf.setExpandEntityReferences(false);
-            DocumentBuilder db = dbf.newDocumentBuilder();
-            db.setEntityResolver((_publicId, _systemId) -> new InputSource(new StringReader("")));
-
-            try (InputStream in = Files.newInputStream(resolveProjectPath(STRUTS_CONFIG))) {
-                return db.parse(in);
-            }
-        }
-
-        private static Path resolveProjectPath(Path relativePath) {
-            Path current = Path.of(System.getProperty("user.dir")).toAbsolutePath();
-            int checked = 0;
-            while (current != null && checked < MAX_PARENT_SEARCH_DEPTH) {
-                Path candidate = current.resolve(relativePath);
-                if (Files.isRegularFile(candidate)) {
-                    return candidate;
-                }
-                current = current.getParent();
-                checked++;
-            }
-            throw new IllegalStateException(
-                "Unable to locate " + relativePath + " in " + MAX_PARENT_SEARCH_DEPTH
-                + " ancestor directories of " + System.getProperty("user.dir"));
         }
     }
 
@@ -339,22 +242,19 @@ class SecurityDelete2ActionTest extends CarlosUnitTestBase {
     class TargetedMethodSecurityContext {
 
         @Test
-        @DisplayName("should expose method-security beans and proxied prototype action")
-        void shouldExposeMethodSecurityBeans_andProxiedPrototypeAction() {
-            try (AnnotationConfigApplicationContext context = methodSecurityComponentScanContext()) {
+        @DisplayName("should expose method-security beans and prototype action")
+        void shouldExposeMethodSecurityBeans_andPrototypeAction() {
+            try (AnnotationConfigApplicationContext context = methodSecurityContext(SecurityDelete2Action.class)) {
                 assertThat(context.getBeansOfType(MethodSecurityConfig.class)).isNotEmpty();
                 assertThat(context.containsBean("carlosMethodSecurity")).isTrue();
-                assertThat(context.containsBean(SecurityDelete2Action.SPRING_BEAN_NAME)).isTrue();
 
-                Object firstAction = context.getBean(SecurityDelete2Action.SPRING_BEAN_NAME);
-                Object secondAction = context.getBean(SecurityDelete2Action.SPRING_BEAN_NAME);
+                SecurityDelete2Action firstAction = context.getBean(SecurityDelete2Action.class);
+                SecurityDelete2Action secondAction = context.getBean(SecurityDelete2Action.class);
 
-                assertThat(firstAction).isInstanceOf(SecurityDelete2Action.class);
-                assertThat(secondAction).isInstanceOf(SecurityDelete2Action.class);
                 assertThat(firstAction).isNotSameAs(secondAction);
 
                 mockRequest.setMethod("POST");
-                assertThatThrownBy(((SecurityDelete2Action) firstAction)::execute)
+                assertThatThrownBy(firstAction::execute)
                     .as("explicit admin guard must deny unauthenticated POST calls")
                     .isInstanceOf(SecurityException.class)
                     .hasMessageContaining("(_admin or _admin.userAdmin)");
@@ -362,13 +262,16 @@ class SecurityDelete2ActionTest extends CarlosUnitTestBase {
         }
     }
 
-    private AnnotationConfigApplicationContext methodSecurityComponentScanContext() {
+    private AnnotationConfigApplicationContext methodSecurityContext(Class<?>... controllers) {
         AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext();
         context.getBeanFactory().registerSingleton("securityInfoManager", mockSecurityInfoManager);
         context.getBeanFactory().registerSingleton("securityDao", mockSecurityDao);
         context.getBeanFactory().registerSingleton("accountAccessRevocationService", mockRevocationService);
         context.getBeanFactory().registerSingleton("userAdminTargetValidator", mockTargetValidator);
-        context.register(MethodSecurityConfig.class, CarlosMethodSecurity.class, SecurityDelete2Action.class);
+        context.register(MethodSecurityConfig.class, CarlosMethodSecurity.class);
+        for (Class<?> controller : controllers) {
+            context.register(controller);
+        }
         context.refresh();
         return context;
     }
@@ -387,7 +290,7 @@ class SecurityDelete2ActionTest extends CarlosUnitTestBase {
             SecurityDelete2Action action = createAction();
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(405);
             assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
             assertThat(mockResponse.isCommitted()).isTrue();
@@ -415,7 +318,7 @@ class SecurityDelete2ActionTest extends CarlosUnitTestBase {
 
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(result).isEqualTo(PageSupport.SUCCESS);
             assertThat(currentSession.isInvalid()).isFalse();
             verify(mockRevocationService).deleteLoginAndRevoke(mockLoggedInInfo, 42, currentSession);
             verify(mockRevocationService, never()).revokeLogin(any(), any(), any(), any(), any());

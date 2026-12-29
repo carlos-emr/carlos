@@ -35,6 +35,12 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.AbstractCodeSystemDao;
 import io.github.carlos_emr.carlos.commn.dao.AbstractCodeSystemDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.QuickListDao;
@@ -44,10 +50,10 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Struts2 action for adding or removing diagnosis research codes from a provider's quick list.
@@ -56,15 +62,19 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  *
  * @since 2004-06-03
  */
-public class dxResearchUpdateQuickList2Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+@PageController
+public class dxResearchUpdateQuickList2Action extends PageSupport {
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private static SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @RequestMapping(path = "/oscarResearch/oscarDxResearch/dxResearchUpdateQuickList",
+            method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(forward = "/oscarResearch/oscarDxResearch/dxResearchLoadQuickListItems")
+    @Outcome(name = "failure", view = "/WEB-INF/jsp/oscarResearch/oscarDxResearch/dxResearchEditQuickList.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    @Override
     public String execute() throws IOException {
         if (!"POST".equalsIgnoreCase(request.getMethod())) {
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -151,14 +161,23 @@ public class dxResearchUpdateQuickList2Action extends ActionSupport {
         return valid;
     }
 
+    @FormField
     private String[] quickListItems;
+    @FormField
     private String quickListName;
+    @FormField
     private String forward;
+    @FormField
     private String xml_research1;
+    @FormField
     private String xml_research2;
+    @FormField
     private String xml_research3;
+    @FormField
     private String xml_research4;
+    @FormField
     private String xml_research5;
+    @FormField
     private String selectedCodingSystem;
 
     public String[] getXmlResearch() {
@@ -169,7 +188,6 @@ public class dxResearchUpdateQuickList2Action extends ActionSupport {
         return selectedCodingSystem;
     }
 
-    @StrutsParameter
     public void setSelectedCodingSystem(String cs) {
         selectedCodingSystem = cs;
     }
@@ -178,16 +196,15 @@ public class dxResearchUpdateQuickList2Action extends ActionSupport {
         return quickListItems;
     }
 
-    @StrutsParameter
     public void setQuickListItems(String[] quickListItems) {
         this.quickListItems = quickListItems;
     }
 
+    @PageAttribute
     public String getQuickListName() {
         return quickListName;
     }
 
-    @StrutsParameter
     public void setQuickListName(String quickListName) {
         this.quickListName = quickListName;
     }
@@ -196,7 +213,6 @@ public class dxResearchUpdateQuickList2Action extends ActionSupport {
         return forward;
     }
 
-    @StrutsParameter
     public void setForward(String forward) {
         this.forward = forward;
     }
@@ -205,7 +221,6 @@ public class dxResearchUpdateQuickList2Action extends ActionSupport {
         return xml_research1;
     }
 
-    @StrutsParameter
     public void setXml_research1(String xml_research1) {
         this.xml_research1 = xml_research1;
     }
@@ -214,7 +229,6 @@ public class dxResearchUpdateQuickList2Action extends ActionSupport {
         return xml_research2;
     }
 
-    @StrutsParameter
     public void setXml_research2(String xml_research2) {
         this.xml_research2 = xml_research2;
     }
@@ -223,7 +237,6 @@ public class dxResearchUpdateQuickList2Action extends ActionSupport {
         return xml_research3;
     }
 
-    @StrutsParameter
     public void setXml_research3(String xml_research3) {
         this.xml_research3 = xml_research3;
     }
@@ -232,7 +245,6 @@ public class dxResearchUpdateQuickList2Action extends ActionSupport {
         return xml_research4;
     }
 
-    @StrutsParameter
     public void setXml_research4(String xml_research4) {
         this.xml_research4 = xml_research4;
     }
@@ -241,7 +253,6 @@ public class dxResearchUpdateQuickList2Action extends ActionSupport {
         return xml_research5;
     }
 
-    @StrutsParameter
     public void setXml_research5(String xml_research5) {
         this.xml_research5 = xml_research5;
     }

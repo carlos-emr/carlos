@@ -2,6 +2,8 @@
 // Copyright (c) 2026 CARLOS Contributors
 package io.github.carlos_emr.carlos.documentManager.actions;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.documentManager.annotation.AnnotatedDocumentService;
@@ -16,8 +18,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.io.IOException;
 import io.github.carlos_emr.carlos.documentManager.annotation.BoundedPdfTask;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
@@ -248,13 +248,13 @@ class AnnotateDocument2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     private AnnotateDocument2Action execute() {
-        try (MockedStatic<ServletActionContext> context = mockStatic(ServletActionContext.class)) {
-            context.when(ServletActionContext::getRequest).thenReturn(request);
-            context.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> context = mockStatic(CurrentRequest.class)) {
+            context.when(CurrentRequest::getRequest).thenReturn(request);
+            context.when(CurrentRequest::getResponse).thenReturn(response);
             AnnotateDocument2Action action = new AnnotateDocument2Action(security, links);
             // The result is represented by the message (for noAnnotate) or populated viewer fields.
             String result = action.execute();
-            assertThat(result).isEqualTo(action.getMessage() == null ? ActionSupport.SUCCESS : "noAnnotate");
+            assertThat(result).isEqualTo(action.getMessage() == null ? PageSupport.SUCCESS : "noAnnotate");
             return action;
         }
     }

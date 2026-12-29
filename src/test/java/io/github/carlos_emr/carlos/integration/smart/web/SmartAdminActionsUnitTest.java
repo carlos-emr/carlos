@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.integration.smart.web;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -38,8 +39,6 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import javax.crypto.spec.SecretKeySpec;
-import org.apache.struts2.ActionContext;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -77,14 +76,14 @@ class SmartAdminActionsUnitTest {
         administrator.setLoggedInProvider(provider);
         request.setContextPath("/carlos");
         request.getSession(true).setAttribute(administrator.LOGGED_IN_INFO_KEY, administrator);
-        ActionContext.of().bind();
-        ServletActionContext.setRequest(request);
-        ServletActionContext.setResponse(response);
+        PageRequests.clear();
+        PageRequests.request(request);
+        PageRequests.response(response);
     }
 
     @AfterEach
     void clearActionContext() {
-        ActionContext.clear();
+        PageRequests.clear();
     }
 
     @ParameterizedTest

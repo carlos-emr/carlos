@@ -17,12 +17,12 @@ import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ActionContext;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -46,7 +46,7 @@ import static org.mockito.Mockito.when;
 @Tag("eform")
 class ViewEFormPage2ActionTest extends CarlosUnitTestBase {
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mocks;
 
@@ -68,9 +68,9 @@ class ViewEFormPage2ActionTest extends CarlosUnitTestBase {
         mocks = MockitoAnnotations.openMocks(this);
         registerMock(SecurityInfoManager.class, mockSecurityInfoManager);
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(mockResponse);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -96,16 +96,16 @@ class ViewEFormPage2ActionTest extends CarlosUnitTestBase {
         if (mocks != null) {
             mocks.close();
         }
-        ActionContext.clear();
+        PageRequests.clear();
     }
 
     @Test
     void shouldForwardResolvedView() throws Exception {
-        ActionContext.of().withActionName("eform/efmformmanager").bind();
+        when(mockRequest.getServletPath()).thenReturn("/eform/efmformmanager");
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         verify(mockDispatcher).forward(mockRequest, mockResponse);
         verify(mockSecurityInfoManager)
                 .hasPrivilege(any(LoggedInInfo.class), eq("_admin.eform"), eq("w"), isNull());
@@ -114,7 +114,7 @@ class ViewEFormPage2ActionTest extends CarlosUnitTestBase {
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(strings = {"fieldnotereport", "fieldnotereportdetail", "fieldnoteselect"})
     void shouldRejectFieldNotes_withoutAdministrativePrivilege(String page) {
-        ActionContext.of().withActionName("eform/fieldNoteReport/" + page).bind();
+        when(mockRequest.getServletPath()).thenReturn("/eform/fieldNoteReport/" + page);
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_eform"), eq("r"), isNull()))
                 .thenReturn(true);
         assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class)
@@ -125,10 +125,10 @@ class ViewEFormPage2ActionTest extends CarlosUnitTestBase {
     @org.junit.jupiter.params.provider.CsvSource({"GET,selected_eform", "HEAD,selected_eform",
             "GET,unselect_eform", "HEAD,unselect_eform"})
     void shouldRejectFieldNoteMutation_fromReadMethods(String method, String parameter) throws Exception {
-        ActionContext.of().withActionName("eform/fieldNoteReport/fieldnoteselect").bind();
+        when(mockRequest.getServletPath()).thenReturn("/eform/fieldNoteReport/fieldnoteselect");
         when(mockRequest.getMethod()).thenReturn(method);
         when(mockRequest.getParameter(parameter)).thenReturn("1");
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         verify(mockResponse).setHeader("Allow", "POST");
         verify(mockResponse).sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         org.mockito.Mockito.verifyNoInteractions(mockDispatcher);
@@ -137,7 +137,7 @@ class ViewEFormPage2ActionTest extends CarlosUnitTestBase {
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
     void shouldExposeSelectionControl_onlyForFieldNoteWriters(boolean writable) throws Exception {
-        ActionContext.of().withActionName("eform/fieldNoteReport/fieldnotereport").bind();
+        when(mockRequest.getServletPath()).thenReturn("/eform/fieldNoteReport/fieldnotereport");
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.fieldnote"), eq("r"), isNull()))
                 .thenReturn(true);
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.fieldnote"), eq("w"), isNull()))
@@ -151,35 +151,35 @@ class ViewEFormPage2ActionTest extends CarlosUnitTestBase {
 
     @Test
     void shouldAllowFieldNoteSelection_withPostAndWritePrivilege() throws Exception {
-        ActionContext.of().withActionName("eform/fieldNoteReport/fieldnoteselect").bind();
+        when(mockRequest.getServletPath()).thenReturn("/eform/fieldNoteReport/fieldnoteselect");
         when(mockRequest.getMethod()).thenReturn("POST");
         when(mockRequest.getParameter("selected_eform")).thenReturn("1");
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.fieldnote"), eq("w"), isNull()))
                 .thenReturn(true);
         when(mockRequest.getRequestDispatcher("/WEB-INF/jsp/eform/fieldNoteReport/fieldnoteselect.jsp"))
                 .thenReturn(mockDispatcher);
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         verify(mockDispatcher).forward(mockRequest, mockResponse);
     }
 
     @Test
     void shouldReturn404WhenRouteIsUnknown() throws Exception {
-        ActionContext.of().withActionName("eform/doesNotExist").bind();
+        when(mockRequest.getServletPath()).thenReturn("/eform/doesNotExist");
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         verify(mockResponse).sendError(HttpServletResponse.SC_NOT_FOUND);
     }
 
     @Test
     void shouldReturn405ForDisallowedMethod() throws Exception {
         when(mockRequest.getMethod()).thenReturn("POST");
-        ActionContext.of().withActionName("eform/efmformmanager").bind();
+        when(mockRequest.getServletPath()).thenReturn("/eform/efmformmanager");
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         verify(mockResponse).setHeader("Allow", "GET, HEAD");
         verify(mockResponse).sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
     }
@@ -187,11 +187,11 @@ class ViewEFormPage2ActionTest extends CarlosUnitTestBase {
     @Test
     void shouldAdvertisePostBridge_whenManagerEditPostIsRejected() throws Exception {
         when(mockRequest.getMethod()).thenReturn("POST");
-        ActionContext.of().withActionName("eform/efmformmanageredit").bind();
+        when(mockRequest.getServletPath()).thenReturn("/eform/efmformmanageredit");
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         verify(mockResponse).setHeader("Allow", "GET, HEAD, POST");
         verify(mockResponse).sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
     }
@@ -202,17 +202,17 @@ class ViewEFormPage2ActionTest extends CarlosUnitTestBase {
         when(mockRequest.getParameter("formHtmlG")).thenReturn("<html></html>");
         when(mockRequest.getRequestDispatcher("/WEB-INF/jsp/eform/efmformmanageredit.jsp"))
                 .thenReturn(mockDispatcher);
-        ActionContext.of().withActionName("eform/efmformmanageredit").bind();
+        when(mockRequest.getServletPath()).thenReturn("/eform/efmformmanageredit");
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         verify(mockDispatcher).forward(mockRequest, mockResponse);
     }
 
     @Test
     void shouldRefuseLibraryPage_whenOnlyClinicalWriteHeld() {
-        ActionContext.of().withActionName("eform/efmformmanager").bind();
+        when(mockRequest.getServletPath()).thenReturn("/eform/efmformmanager");
         when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_admin.eform", "w", null))
                 .thenReturn(false);
         when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_eform", "w", null))
@@ -225,13 +225,13 @@ class ViewEFormPage2ActionTest extends CarlosUnitTestBase {
 
     @Test
     void shouldForwardLibraryPage_whenOnlyBroadAdminWriteHeld() throws Exception {
-        ActionContext.of().withActionName("eform/efmformmanager").bind();
+        when(mockRequest.getServletPath()).thenReturn("/eform/efmformmanager");
         when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_admin.eform", "w", null))
                 .thenReturn(false);
         when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_admin", "w", null))
                 .thenReturn(true);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         verify(mockDispatcher).forward(mockRequest, mockResponse);
     }
 
@@ -239,7 +239,7 @@ class ViewEFormPage2ActionTest extends CarlosUnitTestBase {
     void shouldThrowWhenReadPrivilegeDenied() {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_eform"), eq("r"), isNull()))
                 .thenReturn(false);
-        ActionContext.of().withActionName("eform/efmpatientformlist").bind();
+        when(mockRequest.getServletPath()).thenReturn("/eform/efmpatientformlist");
 
         assertThatThrownBy(() -> action.execute())
                 .isInstanceOf(SecurityException.class)
@@ -252,11 +252,11 @@ class ViewEFormPage2ActionTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         when(mockRequest.getRequestDispatcher("/WEB-INF/jsp/eform/eformGenerator.jsp"))
                 .thenReturn(mockDispatcher);
-        ActionContext.of().withActionName("eform/eformGenerator").bind();
+        when(mockRequest.getServletPath()).thenReturn("/eform/eformGenerator");
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         verify(mockSecurityInfoManager)
                 .hasPrivilege(any(LoggedInInfo.class), eq("_admin.eform"), eq("w"), isNull());
         verify(mockDispatcher).forward(mockRequest, mockResponse);
@@ -266,19 +266,10 @@ class ViewEFormPage2ActionTest extends CarlosUnitTestBase {
     void shouldThrowWhenAdminPrivilegeDenied() {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.eform"), eq("w"), isNull()))
                 .thenReturn(false);
-        ActionContext.of().withActionName("eform/eformGenerator").bind();
+        when(mockRequest.getServletPath()).thenReturn("/eform/eformGenerator");
 
         assertThatThrownBy(() -> action.execute())
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin.eform or _admin)");
-    }
-
-    @Test
-    void shouldReturn500WhenActionContextIsNull() throws Exception {
-        // No ActionContext bound — getContext() returns null outside Struts request scope
-        String result = action.execute();
-
-        assertThat(result).isEqualTo(ActionSupport.NONE);
-        verify(mockResponse).sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
     }
 }

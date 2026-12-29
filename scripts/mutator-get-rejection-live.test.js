@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const {
-  CONTRACT_SOURCE, mutatorRoutes, routesForClass, strutsActions, unconditionalMutatorClasses,
+  CONTRACT_SOURCE, mutatorRoutes, routesForClass, unconditionalMutatorClasses,
 } = require('./lib/mutator-routes');
 const {
   BC_ONLY_ROUTE, EXPECTED_STATUS, PROBED_METHODS, diagnose, orderedRoutes, refusedByProvince,
@@ -19,7 +19,7 @@ const CONTRACT = fs.readFileSync(CONTRACT_SOURCE, 'utf8');
 /*
  * The live check's value rests entirely on covering the same actions the unit
  * contract does. If the derivation silently returns fewer routes -- a renamed
- * block, a config format it does not parse -- the check still reports green
+ * block, a table format it does not parse -- the check still reports green
  * while testing less, which is precisely the drift CLAUDE.md made the unit
  * contract a build requirement to prevent.
  */
@@ -33,26 +33,19 @@ test('the route list is derived from the contract, not written out by hand', () 
 test('every class the contract registers resolves to at least one route', () => {
   const { routes, unmapped } = mutatorRoutes();
   assert.deepEqual(unmapped, [],
-    `these contract-registered actions have no Struts route: ${unmapped.join(', ')}`);
+    `these contract-registered controllers have no address: ${unmapped.join(', ')}`);
   const classes = unconditionalMutatorClasses();
   assert.ok(classes.length >= 30, `expected the contract to register many mutators, found ${classes.length}`);
   assert.ok(routes.length >= classes.length,
-    'an action mapped under two routes should contribute both, so routes cannot be fewer than classes');
+    'a controller with two addresses should contribute both, so routes cannot be fewer than classes');
 });
 
-test('a Spring bean id in the config resolves as well as a fully-qualified class', () => {
-  // struts-admin.xml declares class="securityDelete2Action" and
-  // class="clinicNbrManage2Action". Matching only the FQCN would silently drop
-  // those two mutators from the live check while everything still looked green.
-  const actions = strutsActions();
-  assert.deepEqual(
-    routesForClass('io.github.carlos_emr.carlos.admin.web.SecurityDelete2Action', actions),
-    ['admin/SecurityDelete'],
-  );
-  assert.deepEqual(
-    routesForClass('io.github.carlos_emr.carlos.admin.web.ClinicNbrManage2Action', actions),
-    ['admin/clinicNbrManage'],
-  );
+test('a controller resolves to its own addresses', () => {
+  assert.deepEqual(routesForClass('io.github.carlos_emr.carlos.admin.web.SecurityDelete2Action'),
+    ['admin/SecurityDelete']);
+  assert.deepEqual(routesForClass('io.github.carlos_emr.carlos.admin.web.ClinicNbrManage2Action'),
+    ['admin/clinicNbrManage']);
+  assert.deepEqual(routesForClass('io.github.carlos_emr.carlos.admin.web.NoSuchController'), []);
 });
 
 test('the parser fails loudly if the contract block is renamed', () => {
@@ -279,20 +272,14 @@ test('the province predicate is the interceptor\'s own', () => {
   // follow it deliberately rather than keep excusing a 404 the product no longer sends.
   const interceptor = fs.readFileSync(path.join(__dirname, '..',
     'src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BcBillingProvinceInterceptor.java'), 'utf8');
-  assert.match(interceptor, /actionName\.startsWith\("billing\/CA\/BC\/"\)/);
-  assert.match(interceptor, /"quickBillingBC"\.equals\(actionName\)/);
-  assert.match(interceptor, /"saveQuickBillingBC"\.equals\(actionName\)/);
-  const literals = [...interceptor.matchAll(/"([^"]+)"\.equals\(actionName\)|startsWith\("([^"]+)"\)/g)]
+  const literals = [...interceptor.matchAll(/"([^"]+)"\.equals\(address\)|address\.startsWith\("([^"]+)"\)/g)]
     .map((match) => match[1] || match[2]);
-  assert.deepEqual(literals.sort(), ['billing/CA/BC/', 'quickBillingBC', 'saveQuickBillingBC']);
+  assert.deepEqual(literals.sort(), ['/billing/CA/BC/', '/quickBillingBC', '/saveQuickBillingBC']);
   assert.ok(BC_ONLY_ROUTE.test('billing/CA/BC/anything') && BC_ONLY_ROUTE.test('quickBillingBC')
     && BC_ONLY_ROUTE.test('saveQuickBillingBC') && !BC_ONLY_ROUTE.test('billing/CA/BC'));
 });
 
-test('demographic merge mutation action resolves to admin/MergeRecords instead of the view gate', () => {
-  const routes = routesForClass(
-    'io.github.carlos_emr.carlos.demographic.pageUtil.DemographicMergeRecord2Action',
-    strutsActions(),
-  );
-  assert.deepEqual(routes, ['admin/MergeRecords']);
+test('the demographic merge resolves to admin/MergeRecords instead of the view gate', () => {
+  assert.deepEqual(routesForClass('io.github.carlos_emr.carlos.demographic.pageUtil.DemographicMergeRecord2Action'),
+    ['admin/MergeRecords']);
 });

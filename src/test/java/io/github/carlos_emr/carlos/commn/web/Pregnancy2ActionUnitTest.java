@@ -1,6 +1,8 @@
 /* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 package io.github.carlos_emr.carlos.commn.web;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.commn.dao.EpisodeDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Episode;
@@ -13,10 +15,6 @@ import jakarta.persistence.EntityManagerFactory;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.TypedQuery;
 import jakarta.persistence.Query;
-import org.apache.struts2.ActionContext;
-import org.apache.struts2.ActionProxy;
-import org.apache.struts2.ActionProxyFactory;
-import org.apache.struts2.dispatcher.Dispatcher;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -30,12 +28,12 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import java.util.List;
-import java.util.HashMap;
-import java.util.Map;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class Pregnancy2ActionUnitTest extends CarlosUnitTestBase {
+    private static final String SAVED = "redirect:/Pregnancy?demographicNo=101&saved=true";
+
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private EpisodeDao episodes;
@@ -63,7 +61,7 @@ class Pregnancy2ActionUnitTest extends CarlosUnitTestBase {
         LoggedInInfo user = mock(LoggedInInfo.class);
         when(user.getLoggedInProviderNo()).thenReturn("999001");
         request.getSession().setAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY", user);
-        ActionContext.of().withServletRequest(request).withServletResponse(response).bind();
+        PageRequests.open(request, response);
         episodes = createAndRegisterMock(EpisodeDao.class);
         security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(eq(user), anyString(), anyString(), anyInt())).thenReturn(true);
@@ -87,7 +85,7 @@ class Pregnancy2ActionUnitTest extends CarlosUnitTestBase {
 
     @AfterEach void releaseContext() {
         TransactionSynchronizationManager.unbindResource(factory);
-        ActionContext.clear();
+        PageRequests.clear();
     }
 
     private static Episode pregnancy(int patient) {
@@ -158,9 +156,8 @@ class Pregnancy2ActionUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest @ValueSource(strings = {"", "-1", "0", "bad", "2147483648", "https://example.invalid", "//example.invalid"})
     void shouldRejectPatient_whenIdentifierInvalid(String patient) throws Exception {
         request.setParameter("demographicNo", patient);
-        action.create();
+        assertThat(action.create()).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(400);
-        assertThat(action.getDemographicNo()).isNull();
         verifyNoInteractions(episodes, em, transactions);
     }
 
@@ -232,7 +229,7 @@ class Pregnancy2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test void shouldCreateAndRedirect_whenSubmissionValid() throws Exception {
-        assertThat(action.create()).isEqualTo("saved");
+        assertThat(action.create()).isEqualTo(SAVED);
         verify(em).persist(argThat(value -> value instanceof Episode episode
                 && episode.getDemographicNo() == 101 && "Current".equals(episode.getStatus())
                 && "Literal <script> ' & notes".equals(episode.getNotes()) && "999001".equals(episode.getLastUpdateUser())));
@@ -244,13 +241,11 @@ class Pregnancy2ActionUnitTest extends CarlosUnitTestBase {
         order.verify(em).persist(any());
         order.verify(em).flush();
         verify(transactions).commit(any());
-        assertThat(action.getDemographicNo()).isEqualTo(101);
         assertThat(response.getRedirectedUrl()).isNull();
     }
 
     @Test void shouldCompleteAndAudit_whenSubmissionValid() throws Exception {
-        assertThat(action.complete()).isEqualTo("saved");
-        assertThat(action.getDemographicNo()).isEqualTo(101);
+        assertThat(action.complete()).isEqualTo(SAVED);
         assertThat(stored.getStatus()).isEqualTo("Complete");
         assertThat(stored.getEndDateStr()).isEqualTo("2026-02-03");
         assertThat(stored.getLastUpdateUser()).isEqualTo("999001");
@@ -259,41 +254,19 @@ class Pregnancy2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest @ValueSource(strings = {"create", "complete"})
-    void shouldSendRedirect_afterStrutsExecutesSavedResult(String operation) throws Exception {
-        request.setContextPath("/carlos");
-        request.setRequestURI("/carlos/Pregnancy");
+    void shouldSendTheBrowserToTheList_afterTheChangeIsCommitted(String operation) throws Exception {
+        request.setContextPath(PageServletFixture.CONTEXT_PATH);
+        request.setServletPath("/Pregnancy");
+        request.setRequestURI(PageServletFixture.CONTEXT_PATH + "/Pregnancy");
         request.setParameter("method", operation);
-        var springContext = new org.springframework.web.context.support.GenericWebApplicationContext();
-        springContext.refresh();
-        request.getServletContext().setAttribute(
-                org.springframework.web.context.WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE, springContext);
-        ClassLoader previous = Thread.currentThread().getContextClassLoader();
-        var loader = new java.net.URLClassLoader(new java.net.URL[] {
-                java.nio.file.Path.of("src/main/webapp/WEB-INF/classes").toUri().toURL()}, previous);
-        Thread.currentThread().setContextClassLoader(loader);
-        Dispatcher dispatcher = new Dispatcher(request.getServletContext(), Map.of(
-                "config", "struts-default.xml,struts-plugin.xml,struts.xml"));
-        try {
-            dispatcher.init();
-            var container = dispatcher.getContainer();
-            var context = ActionContext.of(new HashMap<String, Object>())
-                    .withContainer(container).withServletContext(request.getServletContext())
-                    .withServletRequest(request).withServletResponse(response).withSession(new HashMap<>())
-                    .withParameters(org.apache.struts2.dispatcher.HttpParameters.create(request.getParameterMap()).build());
-            context.bind();
-            ActionProxy proxy = container.getInstance(ActionProxyFactory.class).createActionProxy(
-                    "/", "Pregnancy", null, context.getContextMap(), true, true);
-            assertThat(proxy.execute()).isEqualTo("saved");
-            assertThat(response.getStatus()).isEqualTo(302);
-            assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/Pregnancy?demographicNo=101&saved=true");
-            verify(transactions).commit(any());
-        } finally {
-            dispatcher.cleanup();
-            Dispatcher.clearInstance();
-            Thread.currentThread().setContextClassLoader(previous);
-            loader.close();
-            springContext.close();
+
+        try (PageServletFixture pages = new PageServletFixture(Pregnancy2Action.class)) {
+            response = pages.send(request);
         }
+
+        assertThat(response.getStatus()).isEqualTo(302);
+        assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/Pregnancy?demographicNo=101&saved=true");
+        verify(transactions).commit(any());
     }
 
     private String createToken(String patient) {
@@ -302,10 +275,10 @@ class Pregnancy2ActionUnitTest extends CarlosUnitTestBase {
 
     @Test void shouldReuseSavedHistory_whenCreateTokenReplayedWithChangedFields() throws Exception {
         request.setParameter(FormSubmissionGuard.PARAMETER, createToken("101"));
-        assertThat(action.create()).isEqualTo("saved");
+        assertThat(action.create()).isEqualTo(SAVED);
         clearInvocations(em, transactions);
         request.setParameter("code", "invalid");
-        assertThat(action.create()).isEqualTo("saved");
+        assertThat(action.create()).isEqualTo(SAVED);
         verifyNoInteractions(em, transactions);
     }
 
@@ -322,7 +295,7 @@ class Pregnancy2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(action.create()).isEqualTo("none");
         verifyNoInteractions(em, transactions);
         request.setParameter("startDate", "2026-01-02");
-        assertThat(action.create()).isEqualTo("saved");
+        assertThat(action.create()).isEqualTo(SAVED);
         verify(em).persist(any());
     }
 
@@ -343,6 +316,6 @@ class Pregnancy2ActionUnitTest extends CarlosUnitTestBase {
         String second = (String) request.getAttribute("formSubmissionToken");
         assertThat(first).isNotBlank().isNotEqualTo(second);
         request.setParameter(FormSubmissionGuard.PARAMETER, first);
-        assertThat(action.create()).isEqualTo("saved");
+        assertThat(action.create()).isEqualTo(SAVED);
     }
 }

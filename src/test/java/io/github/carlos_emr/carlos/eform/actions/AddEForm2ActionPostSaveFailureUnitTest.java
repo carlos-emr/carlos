@@ -32,7 +32,6 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.core.LogEvent;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -49,6 +48,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.context.support.WebApplicationContextUtils;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
 import io.github.carlos_emr.carlos.eform.EFormLoader;
 import io.github.carlos_emr.carlos.eform.EFormSubmissionGuard;
@@ -89,7 +89,7 @@ import static org.mockito.Mockito.when;
  * that they had pressed Submit twice and nothing had gone wrong.</p>
  *
  * <p>{@code getText} is answered from the shipped English bundle and formatted through
- * {@link MessageFormat}, as Struts formats it, so the text asserted here is the text the clinician
+ * {@link MessageFormat}, as the application formats it, so the text asserted here is the text the clinician
  * reads, apostrophes included. Failure messages carry synthetic patient details and the patient and
  * eForm ids are distinctive numbers, so a log or response that leaked them would be caught.</p>
  *
@@ -107,7 +107,7 @@ class AddEForm2ActionPostSaveFailureUnitTest extends CarlosUnitTestBase {
     private static final String REPLAY_FIRST_SENTENCE = "This form can no longer be submitted from this page";
     private static final ResourceBundle ENGLISH = ResourceBundle.getBundle("oscarResources", Locale.ENGLISH);
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private MockedStatic<EFormUtil> eFormUtilMock;
     private MockedStatic<EFormLoader> eFormLoaderMock;
@@ -141,9 +141,9 @@ class AddEForm2ActionPostSaveFailureUnitTest extends CarlosUnitTestBase {
         registerMock(EmailManager.class, mockEmailManager);
         registerMock(DemographicManager.class, mockDemographicManager);
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenAnswer(call -> mockResponse);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenAnswer(call -> mockResponse);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -199,12 +199,12 @@ class AddEForm2ActionPostSaveFailureUnitTest extends CarlosUnitTestBase {
         if (mockitoMocks != null) mockitoMocks.close();
     }
 
-    /** The English bundle text for {@code key}, formatted the way Struts getText formats it. */
+    /** The English bundle text for {@code key}, formatted the way getText formats it. */
     private static String bundleText(String key, Object... arguments) {
         return new MessageFormat(ENGLISH.getString(key), Locale.ENGLISH).format(arguments);
     }
 
-    /** An action whose getText answers from the shipped English bundle (there is no Struts container here). */
+    /** An action whose getText answers from the shipped English bundle (the application does not run here). */
     private AddEForm2Action action() {
         AddEForm2Action action = spy(new AddEForm2Action());
         doAnswer(call -> bundleText(call.getArgument(0))).when(action).getText(anyString());

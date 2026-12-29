@@ -12,12 +12,18 @@
  */
 package io.github.carlos_emr.carlos.providers.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
 /**
  * View gate for {@code provider/providernewgroup.jsp}. Enforces
  * {@code _admin} {@code w} privilege before forwarding to the JSP.
  *
  * @since 2026-04-13
  */
+@PageController
 public final class ViewProviderNewGroup2Action extends BaseProviderViewGate2Action {
 
     @Override
@@ -28,5 +34,11 @@ public final class ViewProviderNewGroup2Action extends BaseProviderViewGate2Acti
     @Override
     protected String getAccessRight() {
         return "w";
+    }
+
+    @RequestMapping(path = "/provider/ViewProviderNewGroup", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/provider/providernewgroup.jsp")
+    public String viewProviderNewGroup() throws Exception {
+        return execute();
     }
 }

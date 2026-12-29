@@ -33,6 +33,9 @@ package io.github.carlos_emr.carlos.eform.actions;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.eform.EFormLibraryAccess;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -40,16 +43,18 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.eform.EFormUtil;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
-public class RemoveFromGroup2Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+@PageController
+public class RemoveFromGroup2Action extends PageSupport {
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
 
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
+    @RequestMapping(path = "/eforms/removeFromGroup", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() {
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
@@ -62,7 +67,7 @@ public class RemoveFromGroup2Action extends ActionSupport {
         String fid = request.getParameter("fid");
         String groupName = request.getParameter("groupName");
         EFormUtil.remEFormFromGroup(groupName, fid);
-        return SUCCESS;
+        return REDIRECT + redirectTarget();
     }
 
     /**
@@ -74,7 +79,7 @@ public class RemoveFromGroup2Action extends ActionSupport {
      *
      * @return the application-relative groups page for this group, never null
      */
-    public String getRedirectTarget() {
+    String redirectTarget() {
         return EFormGroupRedirect.toGroup(request.getParameter("groupName"), request);
     }
 

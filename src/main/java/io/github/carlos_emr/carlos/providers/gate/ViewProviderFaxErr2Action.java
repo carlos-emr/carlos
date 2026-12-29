@@ -20,12 +20,18 @@
  */
 package io.github.carlos_emr.carlos.providers.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
 /**
  * View gate for {@code provider/providerFaxErr.jsp}. Enforces
  * {@code _appointment} {@code r} privilege before forwarding to the JSP.
  *
  * @since 2026-05-05
  */
+@PageController
 public final class ViewProviderFaxErr2Action extends BaseProviderViewGate2Action {
     @Override
     protected String getSecurityObject() {
@@ -35,5 +41,11 @@ public final class ViewProviderFaxErr2Action extends BaseProviderViewGate2Action
     @Override
     protected String getAccessRight() {
         return "r";
+    }
+
+    @RequestMapping(path = "/provider/ViewProviderFaxErr", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/provider/providerFaxErr.jsp")
+    public String viewProviderFaxErr() throws Exception {
+        return execute();
     }
 }

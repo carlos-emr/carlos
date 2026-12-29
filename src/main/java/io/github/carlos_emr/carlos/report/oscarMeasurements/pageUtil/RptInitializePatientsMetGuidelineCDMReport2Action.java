@@ -29,9 +29,11 @@
 
 package io.github.carlos_emr.carlos.report.oscarMeasurements.pageUtil;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormsDao;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
@@ -50,13 +52,22 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.*;
 
-public class RptInitializePatientsMetGuidelineCDMReport2Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
+@PageController
+public class RptInitializePatientsMetGuidelineCDMReport2Action extends PageSupport {
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
 
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
+    @RequestMapping(path = "/oscarReport/oscarMeasurements/InitializePatientsMetGuidelineCDMReport",
+            method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "input",
+            view = "/WEB-INF/jsp/oscarReport/oscarMeasurements/InitializePatientsMetGuidelineCDMReport.jsp")
+    @Outcome(view = "/WEB-INF/jsp/oscarReport/oscarMeasurements/CDMReport.jsp")
     public String execute() throws ServletException, IOException {
 
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_report", "r", null)) {
@@ -443,79 +454,79 @@ public class RptInitializePatientsMetGuidelineCDMReport2Action extends ActionSup
         return value != null ? value : MappedFormValues.get(request, key);
     }
 
+    @FormField
     private String[] patientSeenCheckbox;
 
     public String[] getPatientSeenCheckbox() {
         return patientSeenCheckbox;
     }
 
-    @StrutsParameter
     public void setPatientSeenCheckbox(String[] patientSeenCheckbox) {
         this.patientSeenCheckbox = patientSeenCheckbox;
     }
 
+    @FormField
     private String startDateA;
 
     public String getStartDateA() {
         return startDateA;
     }
 
-    @StrutsParameter
     public void setStartDateA(String startDateA) {
         this.startDateA = startDateA;
     }
 
+    @FormField
     private String endDateA;
 
     public String getEndDateA() {
         return endDateA;
     }
 
-    @StrutsParameter
     public void setEndDateA(String endDateA) {
         this.endDateA = endDateA;
     }
 
+    @FormField
     private String[] guidelineCheckbox;
 
     public String[] getGuidelineCheckbox() {
         return guidelineCheckbox;
     }
 
-    @StrutsParameter
     public void setGuidelineCheckbox(String[] guidelineCheckbox) {
         this.guidelineCheckbox = guidelineCheckbox;
     }
 
+    @FormField
     private String[] startDateB;
 
     public String[] getStartDateB() {
         return startDateB;
     }
 
-    @StrutsParameter
     public void setStartDateB(String[] startDateB) {
         this.startDateB = startDateB;
     }
 
+    @FormField
     private String[] endDateB;
 
     public String[] getEndDateB() {
         return endDateB;
     }
 
-    @StrutsParameter
     public void setEndDateB(String[] endDateB) {
         this.endDateB = endDateB;
     }
 
+    @FormField
     private String[] idB;
 
     public String[] getIdB() {
         return idB;
     }
 
-    @StrutsParameter
     public void setIdB(String[] idB) {
         this.idB = idB;
     }
@@ -526,18 +537,17 @@ public class RptInitializePatientsMetGuidelineCDMReport2Action extends ActionSup
         return guildlineB;
     }
 
-    @StrutsParameter
-    public void setGuidelineB(String[] guildlineB) {
+    public void setGuidelineB(@FormField String[] guildlineB) {
         this.guildlineB = guildlineB;
     }
 
+    @FormField
     private String aboveBelow;
 
     public String getAboveBelow() {
         return aboveBelow;
     }
 
-    @StrutsParameter
     public void setAboveBelow(String aboveBelow) {
         this.aboveBelow = aboveBelow;
     }

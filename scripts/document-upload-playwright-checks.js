@@ -471,7 +471,7 @@ async function main({cancellation}) {
     // EctDisplayDocs2Action puts on that button) and the form posts to
     // addEditDocument. Two defects hid here, and both were invisible to a check
     // that only watched the HTTP status:
-    //   - Struts 7 collapses the form's duplicate functionId/functionid fields
+    //   - Struts 7 collapsed the form's duplicate functionId/functionid fields
     //     case-insensitively and the surviving lowercase key bound to nothing,
     //     so the document saved with module_id=0 — ATTACHED TO NO PATIENT — and
     //     the post-save redirect 400ed. Hence the DB assertion below: the row
@@ -539,8 +539,7 @@ async function main({cancellation}) {
     //
     // The Add Link form posts both functionId and functionid, exactly like the
     // upload form above, so AddEditHtml2Action needed the same lowercase alias.
-    // That fix had a unit test proving the setter delegates and carries
-    // @StrutsParameter, but nothing anywhere asserted its EFFECT -- deleting the
+    // That fix had a unit test proving that a request may set it, but nothing anywhere asserted its EFFECT -- deleting the
     // alias would have re-orphaned every link and HTML document, attached to no
     // chart, with the whole suite still green. Assert the persisted row, not the
     // HTTP status: the defect saved successfully and mis-filed.

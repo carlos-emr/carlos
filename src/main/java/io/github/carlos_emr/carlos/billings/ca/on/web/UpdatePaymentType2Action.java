@@ -31,6 +31,9 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.BillingPaymentTypeDao;
 import io.github.carlos_emr.carlos.commn.model.BillingPaymentType;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -38,8 +41,8 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Updates an existing {@link BillingPaymentType}: looks up by
@@ -54,7 +57,8 @@ import org.apache.struts2.ServletActionContext;
  *
  * @since 2026-04-27
  */
-public class UpdatePaymentType2Action extends ActionSupport {
+@PageController
+public class UpdatePaymentType2Action extends PageSupport {
 
     private static final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -67,10 +71,10 @@ public class UpdatePaymentType2Action extends ActionSupport {
         this.billingPaymentTypeDao = billingPaymentTypeDao;
     }
 
-    @Override
+    @RequestMapping(path = "/billing/CA/ON/updatePaymentType", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
             throw new SecurityException("missing required sec object (_billing)");

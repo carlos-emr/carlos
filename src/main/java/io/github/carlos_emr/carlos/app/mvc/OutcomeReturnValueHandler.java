@@ -12,9 +12,10 @@ import org.springframework.web.method.support.ModelAndViewContainer;
 /**
  * Looks the returned name up in the outcomes its handler declares.
  *
- * <p>This is the only return value handler of the pages. With Spring's own, a returned text would
- * be a view name, and {@code redirect:} or {@code forward:} in front of request text would choose
- * where the request goes.</p>
+ * <p>This is the only return value handler of the pages. With Spring's own, any returned text would
+ * be a view name, and one from the request would choose which page is shown. Of Spring's prefixes
+ * only {@code redirect:} is known here, for an address computed from the request, and only for an
+ * address of this application.</p>
  *
  * @since 2026-12-28
  */
@@ -39,6 +40,9 @@ final class OutcomeReturnValueHandler implements HandlerMethodReturnValueHandler
             container.setRequestHandled(true);
             return;
         }
-        container.setView(mapping.route(returnType.getMethod()).outcome((String) returned));
+        String name = (String) returned;
+        container.setView(name.startsWith(PageRoute.REDIRECT)
+                ? new LocalRedirectView(name.substring(PageRoute.REDIRECT.length()))
+                : mapping.route(returnType.getMethod()).outcome(name));
     }
 }

@@ -9,14 +9,14 @@ import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.locks.Lock;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.config.ConfigurableBeanFactory;
-import org.springframework.context.annotation.Scope;
-import org.springframework.stereotype.Component;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.util.WebUtils;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.SiteChoice;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
@@ -49,11 +49,8 @@ import jakarta.servlet.http.HttpSession;
  *
  * @since 2026-12-21
  */
-@Component(ScheduleWorkspaceContext2Action.SPRING_BEAN_NAME)
-@Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
-public class ScheduleWorkspaceContext2Action extends ActionSupport {
-
-    public static final String SPRING_BEAN_NAME = "scheduleWorkspaceContext2Action";
+@PageController
+public class ScheduleWorkspaceContext2Action extends PageSupport {
 
     private static final String SITE_SELECTED = "site_selected";
     private static final String ALL_SITES = "none";
@@ -91,10 +88,10 @@ public class ScheduleWorkspaceContext2Action extends ActionSupport {
      * @throws IOException when the response cannot be written
      * @throws SecurityException without a session or {@code _appointment} read, and for an ER clerk
      */
-    @Override
+    @RequestMapping(path = "/schedule/workspace/context", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         // A write: refuse every other method before any other work, GET and HEAD included.
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");

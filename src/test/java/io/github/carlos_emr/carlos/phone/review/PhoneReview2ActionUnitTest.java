@@ -8,6 +8,7 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.model.Clinic;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -16,7 +17,6 @@ import io.github.carlos_emr.carlos.phone.review.PhoneReviewViewModel.ListName;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.List;
 import java.util.function.Predicate;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -36,13 +36,13 @@ class PhoneReview2ActionUnitTest {
     private final MockHttpServletRequest request = new MockHttpServletRequest("GET", "/admin/phoneReview");
     private final MockHttpServletResponse response = new MockHttpServletResponse();
     private final PhoneReview2Action action = new PhoneReview2Action(security, dao, clinics);
-    private MockedStatic<ServletActionContext> servlet;
+    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LogAction> audit;
 
     @BeforeEach void open() {
-        servlet = mockStatic(ServletActionContext.class);
-        servlet.when(ServletActionContext::getRequest).thenReturn(request);
-        servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        servlet = mockStatic(CurrentRequest.class);
+        servlet.when(CurrentRequest::getRequest).thenReturn(request);
+        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         audit = mockStatic(LogAction.class);
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
         when(security.hasPrivilege(login, "_admin", "r", null)).thenReturn(true);

@@ -32,7 +32,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Unit tests for {@link BillingValidationException}.
  *
  * <p>The exception is the contract between billing services that reject
- * invalid input and the Struts {@code <global-exception-mappings>} that
+ * invalid input and the {@code PageExceptionResolver} that
  * routes the rejection to {@code billingValidationError.jsp}. These tests
  * lock down:</p>
  *
@@ -40,7 +40,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  *   <li>It IS a {@link RuntimeException} (so Spring's default rollback
  *       behaviour engages on @Transactional).</li>
  *   <li>Both constructors preserve message + cause for log diagnostics.</li>
- *   <li>It is NOT an {@link IllegalArgumentException} — Struts routes
+ *   <li>It is NOT an {@link IllegalArgumentException} — the page servlet routes
  *       the two differently.</li>
  * </ul>
  *
@@ -60,7 +60,7 @@ class BillingValidationExceptionUnitTest {
     }
 
     @Test
-    @DisplayName("is NOT an IllegalArgumentException — Struts routes them differently")
+    @DisplayName("is NOT an IllegalArgumentException — the page servlet routes them differently")
     void shouldNotBeIllegalArgumentException_forTypeContract() {
         BillingValidationException ex = new BillingValidationException("anything");
         assertThat(ex).isNotInstanceOf(IllegalArgumentException.class);

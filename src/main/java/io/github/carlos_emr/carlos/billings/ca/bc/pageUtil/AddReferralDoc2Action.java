@@ -35,6 +35,11 @@ import java.util.List;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.BillingreferralDao;
 import io.github.carlos_emr.carlos.phone.PhoneColumnForm;
 import io.github.carlos_emr.carlos.commn.model.Billingreferral;
@@ -46,19 +51,24 @@ import io.github.carlos_emr.carlos.billings.ca.on.web.BillingRequestGuards;
 /**
  * @author Jay Gallagher
  */
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 
-public class AddReferralDoc2Action extends ActionSupport {
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
+@PageController
+public class AddReferralDoc2Action extends PageSupport {
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
 
     private BillingreferralDao billingReferralDao = (BillingreferralDao) SpringUtils.getBean(BillingreferralDao.class);
 
+    @RequestMapping(path = "/billing/CA/BC/AddReferralDoc", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "phoneError", view = "/WEB-INF/jsp/common/phoneFormError.jsp")
+    @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/billingManageReferralDoc.jsp")
+    @Outcome(name = "error", view = "/WEB-INF/jsp/billing/CA/BC/billingAddReferralDoc.jsp")
     public String execute() {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
@@ -104,17 +114,28 @@ public class AddReferralDoc2Action extends ActionSupport {
 
     public AddReferralDoc2Action() {
     }
+    @FormField
     String referral_no;
+    @FormField
     String last_name;
 
+    @FormField
     String first_name;
+    @FormField
     String specialty;
+    @FormField
     String address1;
+    @FormField
     String address2;
+    @FormField
     String city;
+    @FormField
     String province;
+    @FormField
     String postal;
+    @FormField
     String phone;
+    @FormField
     String fax;
 
     /**
@@ -131,7 +152,6 @@ public class AddReferralDoc2Action extends ActionSupport {
      *
      * @param referral_no New value of property referral_no.
      */
-    @StrutsParameter
     public void setReferral_no(String referral_no) {
         this.referral_no = referral_no;
     }
@@ -150,7 +170,6 @@ public class AddReferralDoc2Action extends ActionSupport {
      *
      * @param last_name New value of property last_name.
      */
-    @StrutsParameter
     public void setLast_name(String last_name) {
         this.last_name = last_name;
     }
@@ -169,7 +188,6 @@ public class AddReferralDoc2Action extends ActionSupport {
      *
      * @param first_name New value of property first_name.
      */
-    @StrutsParameter
     public void setFirst_name(String first_name) {
         this.first_name = first_name;
     }
@@ -188,7 +206,6 @@ public class AddReferralDoc2Action extends ActionSupport {
      *
      * @param specialty New value of property specialty.
      */
-    @StrutsParameter
     public void setSpecialty(String specialty) {
         this.specialty = specialty;
     }
@@ -207,7 +224,6 @@ public class AddReferralDoc2Action extends ActionSupport {
      *
      * @param address1 New value of property address1.
      */
-    @StrutsParameter
     public void setAddress1(String address1) {
         this.address1 = address1;
     }
@@ -226,7 +242,6 @@ public class AddReferralDoc2Action extends ActionSupport {
      *
      * @param address2 New value of property address2.
      */
-    @StrutsParameter
     public void setAddress2(String address2) {
         this.address2 = address2;
     }
@@ -245,7 +260,6 @@ public class AddReferralDoc2Action extends ActionSupport {
      *
      * @param city New value of property city.
      */
-    @StrutsParameter
     public void setCity(String city) {
         this.city = city;
     }
@@ -264,7 +278,6 @@ public class AddReferralDoc2Action extends ActionSupport {
      *
      * @param province New value of property province.
      */
-    @StrutsParameter
     public void setProvince(String province) {
         this.province = province;
     }
@@ -283,7 +296,6 @@ public class AddReferralDoc2Action extends ActionSupport {
      *
      * @param postal New value of property postal.
      */
-    @StrutsParameter
     public void setPostal(String postal) {
         this.postal = postal;
     }
@@ -302,7 +314,6 @@ public class AddReferralDoc2Action extends ActionSupport {
      *
      * @param phone New value of property phone.
      */
-    @StrutsParameter
     public void setPhone(String phone) {
         this.phone = phone;
     }
@@ -321,7 +332,6 @@ public class AddReferralDoc2Action extends ActionSupport {
      *
      * @param fax New value of property fax.
      */
-    @StrutsParameter
     public void setFax(String fax) {
         this.fax = fax;
     }

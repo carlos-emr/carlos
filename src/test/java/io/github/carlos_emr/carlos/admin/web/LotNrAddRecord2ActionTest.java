@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.admin.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.PreventionsLotNrsDao;
 import io.github.carlos_emr.carlos.commn.model.PreventionsLotNrs;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -30,8 +32,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.*;
 import org.mockito.*;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -53,7 +53,7 @@ import static org.mockito.Mockito.*;
 @Tag("admin")
 class LotNrAddRecord2ActionTest extends CarlosUnitTestBase {
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
     @Mock private SecurityInfoManager mockSecurityInfoManager;
@@ -73,9 +73,9 @@ class LotNrAddRecord2ActionTest extends CarlosUnitTestBase {
         registerMock(SecurityInfoManager.class, mockSecurityInfoManager);
         registerMock(PreventionsLotNrsDao.class, mockPreventionsLotNrsDao);
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(mockResponse);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -125,7 +125,7 @@ class LotNrAddRecord2ActionTest extends CarlosUnitTestBase {
             LotNrAddRecord2Action action = new LotNrAddRecord2Action();
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(405);
         }
     }
@@ -146,7 +146,7 @@ class LotNrAddRecord2ActionTest extends CarlosUnitTestBase {
 
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(result).isEqualTo(PageSupport.SUCCESS);
             verify(deletedRecord).setDeleted(false);
             verify(mockPreventionsLotNrsDao).merge(deletedRecord);
             assertThat((String) mockRequest.getAttribute("resultMsg"))
@@ -183,7 +183,7 @@ class LotNrAddRecord2ActionTest extends CarlosUnitTestBase {
 
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(result).isEqualTo(PageSupport.SUCCESS);
             verify(mockPreventionsLotNrsDao).persist(any(PreventionsLotNrs.class));
             assertThat((String) mockRequest.getAttribute("resultMsg"))
                 .contains("added");

@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.Set;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.CustomFilter;
@@ -24,8 +26,6 @@ import io.github.carlos_emr.carlos.tickler.dto.TicklerListDTO;
 import io.github.carlos_emr.carlos.tickler.gate.ViewAddTickler2Action;
 import io.github.carlos_emr.carlos.tickler.pageUtil.TicklerList2Action;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -47,7 +47,7 @@ class PatientLockReadRoutesUnitTest extends CarlosUnitTestBase {
     private LoggedInInfo user;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<ServletActionContext> servlet;
+    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> sessions;
 
     @BeforeEach void setup() {
@@ -63,8 +63,8 @@ class PatientLockReadRoutesUnitTest extends CarlosUnitTestBase {
         registerMock(TicklerAttachmentService.class,attachments);
         request=new MockHttpServletRequest("GET","/patient/read");response=new MockHttpServletResponse();
         request.setParameter("demographicNo","7");request.setParameter("demographic_no","7");
-        servlet=mockStatic(ServletActionContext.class);servlet.when(ServletActionContext::getRequest).thenReturn(request);
-        servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        servlet=mockStatic(CurrentRequest.class);servlet.when(CurrentRequest::getRequest).thenReturn(request);
+        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         sessions=mockStatic(LoggedInInfo.class);sessions.when(()->LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(user);
     }
     @AfterEach void closeStatics(){sessions.close();servlet.close();}
@@ -93,13 +93,13 @@ class PatientLockReadRoutesUnitTest extends CarlosUnitTestBase {
         selected("000008");Demographic patient=new Demographic();patient.setDemographicNo(8);patient.setLastName("FAKE-OPEN-PATIENT");
         when(demographics.getDemographic("8")).thenReturn(patient);
         String result=execute(route);verify(security).isAllowedAccessToPatientRecord(user,8);
-        if(route==Route.BILLING){assertThat(result).isEqualTo(ActionSupport.NONE);verify(demographics).getDemographic("8");
+        if(route==Route.BILLING){assertThat(result).isEqualTo(PageSupport.NONE);verify(demographics).getDemographic("8");
             assertThat(response.getContentAsString()).contains("FAKE-OPEN-PATIENT");assertThat(response.getContentType()).startsWith("application/json");}
-        else{assertThat(result).isEqualTo(ActionSupport.SUCCESS);assertThat(request.getAttribute(PatientReadAccess.AUTHORIZED_PATIENT_ATTRIBUTE)).isEqualTo("8");}
+        else{assertThat(result).isEqualTo(PageSupport.SUCCESS);assertThat(request.getAttribute(PatientReadAccess.AUTHORIZED_PATIENT_ATTRIBUTE)).isEqualTo("8");}
     }
     @ParameterizedTest @EnumSource(Route.class)
     void conflictingPatientAliasCannotAuthorizeOnePatientAndRenderAnother(Route route)throws Exception{
-        request.setParameter("demographic_no","8");assertThat(execute(route)).isEqualTo(ActionSupport.NONE);assertThat(response.getStatus()).isEqualTo(400);
+        request.setParameter("demographic_no","8");assertThat(execute(route)).isEqualTo(PageSupport.NONE);assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(demographics);verify(security,never()).isAllowedAccessToPatientRecord(any(),anyInt());
     }
     @ParameterizedTest @EnumSource(Route.class)
@@ -110,17 +110,17 @@ class PatientLockReadRoutesUnitTest extends CarlosUnitTestBase {
     }
     @ParameterizedTest @EnumSource(Route.class)
     void overflowingPatientCannotReachTheDataLookupOrView(Route route)throws Exception{
-        selected("2147483648");assertThat(execute(route)).isEqualTo(ActionSupport.NONE);assertThat(response.getStatus()).isEqualTo(400);
+        selected("2147483648");assertThat(execute(route)).isEqualTo(PageSupport.NONE);assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(demographics);verify(security,never()).isAllowedAccessToPatientRecord(any(),anyInt());
     }
     @Test void blankNativeTicklerAddStillOpensWithoutInventingAPatient()throws Exception{
         request.removeParameter("demographicNo");request.removeParameter("demographic_no");
-        assertThat(new ViewAddTickler2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new ViewAddTickler2Action().execute()).isEqualTo(PageSupport.SUCCESS);
         verify(security,never()).isAllowedAccessToPatientRecord(any(),anyInt());
     }
     @ParameterizedTest @ValueSource(strings={"","0"})
     void neutralNativeTicklerSelectionRetainsTheEmptyForm(String selection)throws Exception{
-        selected(selection);assertThat(new ViewAddTickler2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        selected(selection);assertThat(new ViewAddTickler2Action().execute()).isEqualTo(PageSupport.SUCCESS);
         verify(security,never()).isAllowedAccessToPatientRecord(any(),anyInt());verifyNoInteractions(demographics,ticklers);
     }
     @ParameterizedTest @ValueSource(strings={"2147483648","-1","bad"})
@@ -155,7 +155,7 @@ class PatientLockReadRoutesUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest @ValueSource(strings={"Search","Search "})
     void bothNativeSearchViewsReceiveTheSameCanonicalExclusionsBeforeRendering(String view){
         locks();request.setParameter("displaymode",view);request.setParameter("keyword","");
-        assertThat(new DemographicSearch2Action().execute()).isEqualTo(view.endsWith(" ")?"apptResults":ActionSupport.SUCCESS);
+        assertThat(new DemographicSearch2Action().execute()).isEqualTo(view.endsWith(" ")?"apptResults":PageSupport.SUCCESS);
         assertThat(PatientReadAccess.deniedPatientsFromRequest(request,security,user,"_demographic","r")).containsExactly(7);
         verify(security,times(1)).getSecurityObjects(user);
     }

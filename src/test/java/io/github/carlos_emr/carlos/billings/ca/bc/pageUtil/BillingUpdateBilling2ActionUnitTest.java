@@ -22,6 +22,10 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
+import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillRecipientsDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingHistoryDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingNoteDao;
@@ -35,8 +39,6 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.RefusalNotice;
 import jakarta.servlet.http.HttpServletRequest;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -73,7 +75,7 @@ import static org.mockito.Mockito.when;
 @Tag("billing")
 class BillingUpdateBilling2ActionUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mockitoCloseable;
 
@@ -90,9 +92,9 @@ class BillingUpdateBilling2ActionUnitTest extends CarlosUnitTestBase {
         response = new MockHttpServletResponse();
         registerMock(SecurityInfoManager.class, securityInfoManager);
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -115,7 +117,7 @@ class BillingUpdateBilling2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = new BillingUpdateBilling2Action().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verify(securityInfoManager, never()).hasPrivilege(any(LoggedInInfo.class), eq("_billing"),
@@ -140,7 +142,7 @@ class BillingUpdateBilling2ActionUnitTest extends CarlosUnitTestBase {
 
         // Refused before any write: a number the receipt view refuses would otherwise be updated
         // and then shown as an error.
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(billingmasterDao);
     }
@@ -164,7 +166,7 @@ class BillingUpdateBilling2ActionUnitTest extends CarlosUnitTestBase {
         action.setMessageNotes("FAKE note");
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo("redirect:/billing/CA/BC/billingView?billing_no=123&receipt=yes");
         assertThat(line.getPayeeNo()).isEqualTo("111111");
         verify(billingmasterDao, never()).lockClaimLines(anyInt());
     }
@@ -184,7 +186,7 @@ class BillingUpdateBilling2ActionUnitTest extends CarlosUnitTestBase {
         action.setBillingNo("123");
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo("redirect:/billing/CA/BC/billingView?billing_no=123&receipt=yes");
         assertThat(line.getPayeeNo()).isEqualTo("999998");
     }
 
@@ -204,9 +206,32 @@ class BillingUpdateBilling2ActionUnitTest extends CarlosUnitTestBase {
         action.setReceiptBillingNo(new String[]{"101", "102"});
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
-        assertThat(action.getReceiptView())
-                .isEqualTo("/billing/CA/BC/billingView?billing_no=101&billing_no=102&receipt=yes");
+        assertThat(result)
+                .isEqualTo("redirect:/billing/CA/BC/billingView?billing_no=101&billing_no=102&receipt=yes");
+    }
+
+    /** The same through the page servlet: the posted fields reach the update, and the browser its receipt. */
+    @Test
+    void shouldSendTheBrowserToTheReceipt_whenTheFormIsPosted() throws Exception {
+        servletActionContextMock.close();
+        servletActionContextMock = null;
+        registerBillingDaos(mock(BillingmasterDAO.class));
+        CarlosProperties properties = mock(CarlosProperties.class);
+        when(properties.getProperty("billregion", "")).thenReturn("BC");
+        try (PageServletFixture pages = PageServletFixture.with(BillingUpdateBilling2Action.class,
+                BillingUpdateBilling2Action::new);
+             MockedStatic<CarlosProperties> configuration = mockStatic(CarlosProperties.class)) {
+            configuration.when(CarlosProperties::getInstance).thenReturn(properties);
+            MockHttpServletRequest posted = pages.signedIn("POST", "/billing/CA/BC/UpdateBilling");
+            posted.setParameter("billingNo", "101");
+            posted.setParameter("receiptBillingNo", "101", "102");
+
+            MockHttpServletResponse answer = pages.send(posted);
+
+            assertThat(answer.getStatus()).isEqualTo(302);
+            assertThat(answer.getRedirectedUrl())
+                    .isEqualTo("/carlos/billing/CA/BC/billingView?billing_no=101&billing_no=102&receipt=yes");
+        }
     }
 
     @Test
@@ -219,8 +244,7 @@ class BillingUpdateBilling2ActionUnitTest extends CarlosUnitTestBase {
         action.setBillingNo("123");
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
-        assertThat(action.getReceiptView()).isEqualTo("/billing/CA/BC/billingView?billing_no=123&receipt=yes");
+        assertThat(result).isEqualTo("redirect:/billing/CA/BC/billingView?billing_no=123&receipt=yes");
     }
 
     /** The receipt's bill numbers end up in the redirect: anything else is refused before any write. */
@@ -236,9 +260,8 @@ class BillingUpdateBilling2ActionUnitTest extends CarlosUnitTestBase {
         action.setReceiptBillingNo(new String[]{"101", "102&receipt=no"});
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
-        assertThat(action.getReceiptView()).isNull();
         verifyNoInteractions(billingmasterDao);
     }
 
@@ -257,7 +280,7 @@ class BillingUpdateBilling2ActionUnitTest extends CarlosUnitTestBase {
         action.setRecipientPostal("98101-1234");
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE)).isEqualTo("error.refusal.postalCodeTooLong");
         verifyNoInteractions(billingmasterDao, recipients);
@@ -275,7 +298,7 @@ class BillingUpdateBilling2ActionUnitTest extends CarlosUnitTestBase {
         action.setRecipientPostal("v6b 1a1");
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo("redirect:/billing/CA/BC/billingView?billing_no=123&receipt=yes");
         ArgumentCaptor<BillRecipients> stored = ArgumentCaptor.forClass(BillRecipients.class);
         verify(recipients).persist(stored.capture());
         assertThat(stored.getValue().getPostal()).isEqualTo("V6B1A1");

@@ -30,11 +30,13 @@
 
 package io.github.carlos_emr.carlos.eform.upload;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.action.UploadedFilesAware;
-import org.apache.struts2.dispatcher.multipart.UploadedFile;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
+import io.github.carlos_emr.carlos.app.mvc.upload.UploadReceiver;
+import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.eform.EFormLibraryAccess;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.FileValidationException;
@@ -52,21 +54,33 @@ import java.util.List;
 import java.util.MissingResourceException;
 import java.util.ResourceBundle;
 
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
 /**
  * Struts 7.x action for uploading HTML eForm files.
  *
  * <p>Implements {@link UploadedFilesAware} as required by Struts 7.x's
  * {@code ActionFileUploadInterceptor}.</p>
  */
-public class HtmlUpload2Action extends ActionSupport implements UploadedFilesAware {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+@PageController
+public class HtmlUpload2Action extends PageSupport implements UploadReceiver {
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private static final String INVALID_FILENAME_MESSAGE_KEY = "dms.error.invalidFilename";
 
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
+    @RequestMapping(path = "/eform/uploadHtml", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "input", view = "/WEB-INF/jsp/eform/partials/upload.jsp")
+    @Outcome(view = "/WEB-INF/jsp/eform/partials/upload.jsp")
+    @Outcome(name = "fail", view = "/WEB-INF/jsp/eform/partials/upload.jsp")
     public String execute() {
+        validate();
+        if (hasErrors()) {
+            return INPUT;
+        }
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -102,10 +116,15 @@ public class HtmlUpload2Action extends ActionSupport implements UploadedFilesAwa
     private String formHtmlContentType;
     private String formHtmlFileName;
     private String uploadValidationError;
+    @FormField
     private String formName;
+    @FormField
     private String subject;
+    @FormField
     private boolean showLatestFormOnly;
+    @FormField
     private boolean patientIndependent;
+    @FormField
     private String roleType;
 
     /**
@@ -169,7 +188,6 @@ public class HtmlUpload2Action extends ActionSupport implements UploadedFilesAwa
         return formName;
     }
 
-    @StrutsParameter
     public void setFormName(String formName) {
         this.formName = formName;
     }
@@ -178,7 +196,6 @@ public class HtmlUpload2Action extends ActionSupport implements UploadedFilesAwa
         return subject;
     }
 
-    @StrutsParameter
     public void setSubject(String subject) {
         this.subject = subject;
     }
@@ -187,7 +204,6 @@ public class HtmlUpload2Action extends ActionSupport implements UploadedFilesAwa
         return showLatestFormOnly;
     }
 
-    @StrutsParameter
     public void setShowLatestFormOnly(boolean showLatestFormOnly) {
         this.showLatestFormOnly = showLatestFormOnly;
     }
@@ -196,7 +212,6 @@ public class HtmlUpload2Action extends ActionSupport implements UploadedFilesAwa
         return patientIndependent;
     }
 
-    @StrutsParameter
     public void setPatientIndependent(boolean patientIndependent) {
         this.patientIndependent = patientIndependent;
     }
@@ -205,12 +220,10 @@ public class HtmlUpload2Action extends ActionSupport implements UploadedFilesAwa
         return roleType;
     }
 
-    @StrutsParameter
     public void setRoleType(String roleType) {
         this.roleType = roleType;
     }
 
-    @Override
     public void validate() {
         if (!"POST".equals(request.getMethod())) {
             return;

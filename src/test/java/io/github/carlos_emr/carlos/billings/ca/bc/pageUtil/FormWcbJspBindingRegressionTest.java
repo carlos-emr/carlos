@@ -39,6 +39,7 @@ import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
@@ -47,8 +48,6 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Attribute;
 import org.jsoup.nodes.Document;
@@ -60,7 +59,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.MockedStatic;
+import org.springframework.mock.web.MockHttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.form.FormBinder;
 import io.github.carlos_emr.carlos.entities.WCB;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -390,9 +392,6 @@ class FormWcbJspBindingRegressionTest extends CarlosUnitTestBase {
     @DisplayName("should save what each field posts to its column")
     void shouldSavePostedValue_forEachField(Field field) throws Exception {
         createAndRegisterMock(SecurityInfoManager.class);
-        Method posted = WCBAction22Action.class.getMethod("set" + field.property(), String.class);
-        assertThat(posted.isAnnotationPresent(StrutsParameter.class))
-                .as("the save takes %s from the request", field.name()).isTrue();
         Method column = WCB.class.getMethod("get" + field.property());
 
         List<String> values = switch (field.kind()) {
@@ -400,14 +399,10 @@ class FormWcbJspBindingRegressionTest extends CarlosUnitTestBase {
             case CHECKBOX -> List.of("1");
             default -> List.of(DATE_FIELDS.contains(field.name()) ? "2026-03-14" : "FAKE " + field.name() + " " + HOSTILE);
         };
-        try (MockedStatic<ServletActionContext> _ = mockStatic(ServletActionContext.class)) {
+        try (MockedStatic<CurrentRequest> _ = mockStatic(CurrentRequest.class)) {
             for (String value : values) {
-                WCBAction22Action save = new WCBAction22Action();
-                save.setDemographic_no("42");
-                if (!field.name().equals("w_duration")) {
-                    save.setW_duration("1");
-                }
-                posted.invoke(save, value);
+                WCBAction22Action save = post(Map.of("demographic_no", "42"), Map.of("w_duration", "1"),
+                        Map.of(field.name(), value));
 
                 Object saved = column.invoke(save.getWCB());
 
@@ -420,12 +415,22 @@ class FormWcbJspBindingRegressionTest extends CarlosUnitTestBase {
             }
             if (field.kind() == Kind.CHECKBOX) {
                 // A clear box posts nothing.
-                WCBAction22Action save = new WCBAction22Action();
-                save.setDemographic_no("42");
-                save.setW_duration("1");
+                WCBAction22Action save = post(Map.of("demographic_no", "42"), Map.of("w_duration", "1"));
                 assertThat(column.invoke(save.getWCB())).as("formNeeded clear, saved").isEqualTo(0);
             }
         }
+    }
+
+    /** The save of a request with these fields; a later value replaces an earlier one. */
+    @SafeVarargs
+    private static WCBAction22Action post(Map<String, String>... fields) {
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/billing/CA/BC/formwcb");
+        for (Map<String, String> some : fields) {
+            some.forEach(request::setParameter);
+        }
+        WCBAction22Action save = new WCBAction22Action();
+        assertThat(FormBinder.bind(save, request, Locale.ENGLISH)).as("refused values").isEmpty();
+        return save;
     }
 
     @Test

@@ -88,7 +88,7 @@ class MasterRecordViewModelAssemblerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldResolveNewActionPerRequest_whenSpringBuildsTheStrutsBean() {
+    void shouldResolveNewActionPerRequest_whenSpringBuildsTheAction() {
         try (var beans = new AnnotationConfigApplicationContext()) {
             beans.registerBean(SecurityInfoManager.class, () -> security);
             beans.registerBean(AppointmentManager.class, () -> appointments);
@@ -97,7 +97,7 @@ class MasterRecordViewModelAssemblerUnitTest extends CarlosUnitTestBase {
             beans.registerBean(DemographicMergedDao.class, () -> merges);
             beans.register(DemographicMergeResolver.class, MasterRecordViewModelAssembler.class, DemographicEdit2Action.class);
             beans.refresh();
-            assertThat(beans.getBean(DemographicEdit2Action.SPRING_BEAN_NAME))
+            assertThat(beans.getBean(DemographicEdit2Action.class))
                     .isInstanceOf(DemographicEdit2Action.class).isNotSameAs(beans.getBean(DemographicEdit2Action.class));
         }
     }

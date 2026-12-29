@@ -6,6 +6,8 @@
  */
 package io.github.carlos_emr.carlos.prevention.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prevention.reports.PreventionReport;
 import io.github.carlos_emr.carlos.prevention.reports.PreventionReportFactory;
@@ -15,8 +17,6 @@ import io.github.carlos_emr.carlos.report.pageUtil.RptDemographicReport2Form;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -36,7 +36,7 @@ import static org.mockito.Mockito.when;
 @DisplayName("Ontario prevention report action")
 class PreventionReport2ActionUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockHttpServletRequest request;
     private SecurityInfoManager securityInfoManager;
     private LoggedInInfo loggedInInfo;
@@ -53,9 +53,9 @@ class PreventionReport2ActionUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", "r", null))
                 .thenReturn(true);
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
     }
 
     @AfterEach
@@ -66,7 +66,7 @@ class PreventionReport2ActionUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should render the report form when opened without selections")
     void shouldRenderForm_whenOpenedWithoutSelections() {
-        assertThat(new PreventionReport2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new PreventionReport2Action().execute()).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
@@ -75,7 +75,7 @@ class PreventionReport2ActionUnitTest extends CarlosUnitTestBase {
         request.addParameter("patientSet", "-1");
         request.addParameter("prevention", "-1");
 
-        assertThat(new PreventionReport2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new PreventionReport2Action().execute()).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
@@ -84,7 +84,7 @@ class PreventionReport2ActionUnitTest extends CarlosUnitTestBase {
         request.addParameter("patientSet", "not-a-query-id");
         request.addParameter("prevention", "Flu");
 
-        assertThat(new PreventionReport2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new PreventionReport2Action().execute()).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
@@ -93,7 +93,7 @@ class PreventionReport2ActionUnitTest extends CarlosUnitTestBase {
         request.addParameter("patientSet", "1");
         request.addParameter("prevention", "not-a-report");
 
-        assertThat(new PreventionReport2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new PreventionReport2Action().execute()).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
@@ -148,7 +148,7 @@ class PreventionReport2ActionUnitTest extends CarlosUnitTestBase {
              MockedStatic<PreventionReportFactory> factory = mockStatic(PreventionReportFactory.class)) {
             factory.when(() -> PreventionReportFactory.getPreventionReport("Flu")).thenReturn(report);
 
-            assertThat(new PreventionReport2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(new PreventionReport2Action().execute()).isEqualTo(PageSupport.SUCCESS);
         }
 
         // The page reads this to say, above the totals, that the report is incomplete.
@@ -183,7 +183,7 @@ class PreventionReport2ActionUnitTest extends CarlosUnitTestBase {
              MockedStatic<PreventionReportFactory> factory = mockStatic(PreventionReportFactory.class)) {
             factory.when(() -> PreventionReportFactory.getPreventionReport("Flu")).thenReturn(report);
 
-            assertThat(new PreventionReport2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(new PreventionReport2Action().execute()).isEqualTo(PageSupport.SUCCESS);
         }
 
         // Midnight at the start of today, as a typed date parses: the reports' cutoff days then fall on whole days.
@@ -231,7 +231,7 @@ class PreventionReport2ActionUnitTest extends CarlosUnitTestBase {
              MockedStatic<PreventionReportFactory> factory = mockStatic(PreventionReportFactory.class)) {
             factory.when(() -> PreventionReportFactory.getPreventionReport("Flu")).thenReturn(report);
 
-            assertThat(new PreventionReport2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(new PreventionReport2Action().execute()).isEqualTo(PageSupport.SUCCESS);
         }
 
         // One from the report (103) and one whose patient record was not found (102).

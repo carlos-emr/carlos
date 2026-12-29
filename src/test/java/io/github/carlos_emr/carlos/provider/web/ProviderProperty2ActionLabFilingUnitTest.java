@@ -2,12 +2,12 @@
 package io.github.carlos_emr.carlos.provider.web;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.managers.ProviderManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -24,7 +24,7 @@ class ProviderProperty2ActionLabFilingUnitTest extends CarlosUnitTestBase {
     private final MockHttpServletResponse response = new MockHttpServletResponse();
     private final ProviderManager2 manager = mock(ProviderManager2.class);
     private final LoggedInInfo info = mock(LoggedInInfo.class);
-    private MockedStatic<ServletActionContext> servlet;
+    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> sessions;
     private ProviderProperty2Action action;
     @BeforeEach void fixture() {
@@ -33,9 +33,9 @@ class ProviderProperty2ActionLabFilingUnitTest extends CarlosUnitTestBase {
         var security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), eq("_lab"), eq("w"), isNull())).thenReturn(true);
         registerMock(SecurityInfoManager.class, security);
-        servlet = mockStatic(ServletActionContext.class);
-        servlet.when(ServletActionContext::getRequest).thenReturn(request);
-        servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        servlet = mockStatic(CurrentRequest.class);
+        servlet.when(CurrentRequest::getRequest).thenReturn(request);
+        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         sessions = mockStatic(LoggedInInfo.class);
         sessions.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(info);
         when(info.getLoggedInProviderNo()).thenReturn("100001");

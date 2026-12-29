@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.integration.ereferral;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartJtiReplayDao;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartExpiryService;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportMaintenanceService;
@@ -816,9 +817,9 @@ class FhirR4RestAndRetryUnitTest {
             MockHttpServletRequest wqReq = new MockHttpServletRequest("GET", "/carlos/ereferral/viewWorkqueue");
             wqReq.getSession(true).setAttribute(staff.LOGGED_IN_INFO_KEY, staff);
             MockHttpServletResponse wqResp = new MockHttpServletResponse();
-            org.apache.struts2.ActionContext.of().bind();
-            org.apache.struts2.ServletActionContext.setRequest(wqReq);
-            org.apache.struts2.ServletActionContext.setResponse(wqResp);
+            PageRequests.clear();
+            PageRequests.request(wqReq);
+            PageRequests.response(wqResp);
 
             var wqAction = new io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralWorkqueue2Action(
                     sec, onAvail, reqDao, mock(EReferralCommunicationDao.class),
@@ -853,8 +854,8 @@ class FhirR4RestAndRetryUnitTest {
             MockHttpServletRequest sendReq = new MockHttpServletRequest("POST", "/carlos/ereferral/sendMessage");
             sendReq.getSession(true).setAttribute(staff.LOGGED_IN_INFO_KEY, staff);
             MockHttpServletResponse sendResp = new MockHttpServletResponse();
-            org.apache.struts2.ServletActionContext.setRequest(sendReq);
-            org.apache.struts2.ServletActionContext.setResponse(sendResp);
+            PageRequests.request(sendReq);
+            PageRequests.response(sendResp);
 
             var sendAction = new io.github.carlos_emr.carlos.integration.ereferral.web.SendEReferralMessage2Action(
                     sec, onAvail, cfgDao, reqDao, commDao, msgLogDao, fixedClock);
@@ -868,12 +869,12 @@ class FhirR4RestAndRetryUnitTest {
                     .thenReturn(Optional.of(rowAllowed));
             for (int attempt = 0; attempt < 2; attempt++) {
                 var conflict = new MockHttpServletResponse();
-                org.apache.struts2.ServletActionContext.setResponse(conflict);
+                PageRequests.response(conflict);
                 sendAction.execute();
                 assertThat(conflict.getStatus()).isEqualTo(409);
                 org.mockito.Mockito.verifyNoInteractions(commDao, msgLogDao);
             }
-            org.apache.struts2.ServletActionContext.setResponse(sendResp);
+            PageRequests.response(sendResp);
             sendAction.execute();
             assertThat(sendResp.getStatus()).isEqualTo(303);
             verify(commDao).persist(any());
@@ -883,8 +884,8 @@ class FhirR4RestAndRetryUnitTest {
             MockHttpServletRequest saveReq = new MockHttpServletRequest("POST", "/carlos/admin/ereferral/saveSettings");
             saveReq.getSession(true).setAttribute(staff.LOGGED_IN_INFO_KEY, staff);
             MockHttpServletResponse saveResp1 = new MockHttpServletResponse();
-            org.apache.struts2.ServletActionContext.setRequest(saveReq);
-            org.apache.struts2.ServletActionContext.setResponse(saveResp1);
+            PageRequests.request(saveReq);
+            PageRequests.response(saveResp1);
 
             var saveAction = new io.github.carlos_emr.carlos.integration.ereferral.web.SaveEReferralSettings2Action(sec, onAvail, cfgDao, msgLogDao,
                     mock(io.github.carlos_emr.carlos.integration.ereferral.service.EReferralPartnerCredentialService.class),
@@ -894,13 +895,13 @@ class FhirR4RestAndRetryUnitTest {
             assertThat(saveResp1.getStatus()).isEqualTo(400);
 
             MockHttpServletResponse saveResp2 = new MockHttpServletResponse();
-            org.apache.struts2.ServletActionContext.setResponse(saveResp2);
+            PageRequests.response(saveResp2);
             saveAction.setPccgEndpointUrl("/gateway/pccg/v1");
             saveAction.setAllowedPartnerOrigins("https://127.0.0.1");
             saveAction.execute();
             assertThat(saveResp2.getStatus()).isEqualTo(400);
         } finally {
-            org.apache.struts2.ActionContext.clear();
+            PageRequests.clear();
         }
 
         // M4: EReferralMaintenanceActiveSupplier fail-closed + EReferralRetryBootstrap BC zero-thread guard
@@ -1268,13 +1269,13 @@ class FhirR4RestAndRetryUnitTest {
         staff.setLoggedInProvider(prov);
 
         try {
-            org.apache.struts2.ActionContext.of().bind();
+            PageRequests.clear();
             for (String bodyText : List.of("FAKE first outbound note", "FAKE second outbound note")) {
                 MockHttpServletRequest sendReq = new MockHttpServletRequest("POST", "/carlos/ereferral/sendMessage");
                 sendReq.getSession(true).setAttribute(staff.LOGGED_IN_INFO_KEY, staff);
                 MockHttpServletResponse sendResp = new MockHttpServletResponse();
-                org.apache.struts2.ServletActionContext.setRequest(sendReq);
-                org.apache.struts2.ServletActionContext.setResponse(sendResp);
+                PageRequests.request(sendReq);
+                PageRequests.response(sendResp);
                 var sendAction = new io.github.carlos_emr.carlos.integration.ereferral.web.SendEReferralMessage2Action(
                         sec, onAvail, cfgDao, reqDao, commDao, msgLogDao, fixedClock);
                 sendAction.setServiceRequestId("fake-sr-multi-comm");
@@ -1283,7 +1284,7 @@ class FhirR4RestAndRetryUnitTest {
                 assertThat(sendResp.getStatus()).isEqualTo(303);
             }
         } finally {
-            org.apache.struts2.ActionContext.clear();
+            PageRequests.clear();
         }
 
         assertThat(persistedComms).hasSize(2);

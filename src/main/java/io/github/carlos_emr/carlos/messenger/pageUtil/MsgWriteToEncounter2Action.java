@@ -30,13 +30,16 @@
 
 package io.github.carlos_emr.carlos.messenger.pageUtil;
 
-import org.apache.struts2.ActionSupport;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
-import org.apache.struts2.ServletActionContext;
 import org.owasp.encoder.Encode;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -75,16 +78,17 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * @version 2.0
  * @since 2003
  */
-public class MsgWriteToEncounter2Action extends ActionSupport {
+@PageController
+public class MsgWriteToEncounter2Action extends PageSupport {
     /**
      * HTTP request object for accessing session and parameters.
      */
-    HttpServletRequest request = ServletActionContext.getRequest();
+    HttpServletRequest request = CurrentRequest.getRequest();
 
     /**
      * HTTP response object used for redirecting to encounter module.
      */
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     /**
      * Security manager for privilege checks — required before accessing patient data.
@@ -137,6 +141,7 @@ public class MsgWriteToEncounter2Action extends ActionSupport {
      * @throws ServletException if there's a servlet processing error
      */
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
+    @RequestMapping(path = "/messenger/WriteToEncounter", method = {RequestMethod.GET, RequestMethod.POST})
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
     public String execute() throws IOException, ServletException {
         // Validate session and check privilege before any processing

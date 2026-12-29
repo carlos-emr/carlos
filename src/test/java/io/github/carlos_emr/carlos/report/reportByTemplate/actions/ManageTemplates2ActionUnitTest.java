@@ -23,8 +23,6 @@ package io.github.carlos_emr.carlos.report.reportByTemplate.actions;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -36,6 +34,8 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.reportByTemplate.ReportManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -63,7 +63,7 @@ class ManageTemplates2ActionUnitTest extends CarlosUnitTestBase {
 
     private static final String XML = "<report title=\"FAKE\" description=\"FAKE\"><query>SELECT 1</query></report>";
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private SecurityInfoManager securityInfoManager;
     private ReportManager reportManager;
@@ -78,9 +78,9 @@ class ManageTemplates2ActionUnitTest extends CarlosUnitTestBase {
         loggedInInfo = mock(LoggedInInfo.class);
         request = new MockHttpServletRequest("POST", "/carlos/oscarReport/reportByTemplate/addEditTemplatesAction");
         response = new MockHttpServletResponse();
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -107,7 +107,7 @@ class ManageTemplates2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("templateid", "7");
         request.setParameter("xmltext", XML);
 
-        assertThat(newAction().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(newAction().execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(reportManager);
@@ -155,7 +155,7 @@ class ManageTemplates2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("xmltext", refused);
         request.setParameter("done", "Done");
 
-        assertThat(newAction().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(newAction().execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("message")).asString().startsWith("Error: The <query> was refused");
         assertThat(request.getAttribute("submittedXml")).isEqualTo(refused);
     }
@@ -167,7 +167,7 @@ class ManageTemplates2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("action", "add");
         request.setParameter("xmltext", XML);
 
-        assertThat(newAction().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(newAction().execute()).isEqualTo(PageSupport.SUCCESS);
         verify(reportManager).addTemplate(null, XML, loggedInInfo);
         assertThat(request.getAttribute("message")).isEqualTo("Saved Successfully");
         assertThat(request.getAttribute("submittedXml")).isNull();
@@ -180,7 +180,7 @@ class ManageTemplates2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("action", "delete");
         request.setParameter("templateid", "7");
 
-        assertThat(newAction().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(newAction().execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("message")).isEqualTo("Error: Template not found");
     }
 
@@ -203,7 +203,7 @@ class ManageTemplates2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("action", "delete");
         request.setParameter("templateid", "7");
 
-        assertThat(newAction().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(newAction().execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("message")).isEqualTo("Deleted Successfully");
     }
 
@@ -212,7 +212,7 @@ class ManageTemplates2ActionUnitTest extends CarlosUnitTestBase {
     void shouldAllowReadOnlyVisit_whenNoOperation() throws Exception {
         request.setMethod("GET");
 
-        assertThat(newAction().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(newAction().execute()).isEqualTo(PageSupport.SUCCESS);
         verifyNoInteractions(reportManager);
     }
 }

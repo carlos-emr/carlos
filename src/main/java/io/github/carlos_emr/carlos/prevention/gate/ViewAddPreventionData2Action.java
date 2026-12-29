@@ -12,6 +12,11 @@
  */
 package io.github.carlos_emr.carlos.prevention.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
 /**
  * View gate for {@code prevention/AddPreventionData.jsp}. This popup is a
  * write-entry workflow, so the gate preserves the historical
@@ -22,10 +27,17 @@ package io.github.carlos_emr.carlos.prevention.gate;
  * @see io.github.carlos_emr.carlos.prevention.pageUtil.AddPrevention2Action
  * @since 2026-04-21
  */
+@PageController
 public final class ViewAddPreventionData2Action extends AbstractPreventionGate2Action {
 
     @Override
     protected String privilegeType() {
         return "w";
+    }
+
+    @RequestMapping(path = "/prevention/ViewAddPreventionData", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/prevention/AddPreventionData.jsp")
+    public String viewAddPreventionData() throws Exception {
+        return execute();
     }
 }

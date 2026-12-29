@@ -16,7 +16,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -26,6 +25,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import cds.MedicationsAndTreatmentsDocument.MedicationsAndTreatments;
 import cds.OmdCdsDocument;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.dao.DrugReasonDao;
 import io.github.carlos_emr.carlos.commn.model.CdsClinicalException;
@@ -660,7 +660,7 @@ class DemographicExportAction42ActionDosageXmlUnitTest extends DemographicExport
         registerMock(DrugReasonDao.class, mock(DrugReasonDao.class));
         when(request.getParameter("exReportsReceived")).thenReturn(null);
         when(request.getParameter("exMedicationsAndTreatments")).thenReturn("on");
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
         Map<String, byte[]> archive = streamedArchive();
         String patientFile = patientXml(patientId, "FAKE-Ann");

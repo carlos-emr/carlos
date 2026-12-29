@@ -15,20 +15,26 @@ package io.github.carlos_emr.carlos.eform.actions;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.eform.EFormInstanceService;
+import io.github.carlos_emr.carlos.eform.EFormUtil;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.MockedStatic;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 
 /**
  * Pins the POST/redirect/GET fix for the patient/independent eForm delete and restore actions.
@@ -38,10 +44,7 @@ import org.junit.jupiter.api.Test;
  */
 @Tag("unit")
 @Tag("eform")
-class EFormListRedirectUnitTest {
-
-    private static final Path STRUTS_EFORM_XML =
-            Path.of("src/main/webapp/WEB-INF/classes/struts-eform.xml");
+class EFormListRedirectUnitTest extends CarlosUnitTestBase {
 
     @Test
     @DisplayName("should append only the named context params, URL-encoded")
@@ -70,7 +73,7 @@ class EFormListRedirectUnitTest {
     }
 
     @Test
-    @DisplayName("should encode OGNL and URL metacharacters so request data cannot reshape the target")
+    @DisplayName("should encode expression and URL metacharacters so request data cannot reshape the target")
     void shouldEncodeMetacharacters_forHostileValue() {
         HttpServletRequest request = mock(HttpServletRequest.class);
         when(request.getParameter("parentAjaxId")).thenReturn("${1+1}&x=/evil?y#z");
@@ -82,21 +85,14 @@ class EFormListRedirectUnitTest {
                 .doesNotContain("${", "&x=", "#", "?y");
     }
 
-    @Test
+    @ParameterizedTest
+    @CsvSource({
+            "/eform/removeEForm, /eform/efmpatientformlist?demographic_no=42",
+            "/eform/unRemoveEForm, /eform/efmpatientformlistdeleted?demographic_no=42",
+    })
     @DisplayName("should redirect, not forward, after eForm delete and restore")
-    void shouldRedirect_forRemoveAndUnRemoveEForm() throws IOException {
-        String xml = Files.readString(STRUTS_EFORM_XML, StandardCharsets.UTF_8);
-        for (String action : new String[] {"eform/removeEForm", "eform/unRemoveEForm"}) {
-            Matcher m = Pattern.compile(
-                    "<action name=\"" + Pattern.quote(action) + "\"[^>]*>(.*?)</action>",
-                    Pattern.DOTALL).matcher(xml);
-            assertThat(m.find()).as(action + " mapping").isTrue();
-            String body = m.group(1).replaceAll("(?s)<!--.*?-->", "");
-            assertThat(body)
-                    .as(action + " results")
-                    .contains("<result name=\"success\" type=\"redirect\">${redirectTarget}</result>")
-                    .doesNotContainPattern("<result name=\"[^\"]+\">/eform/");
-        }
+    void shouldRedirect_forRemoveAndUnRemoveEForm(String address, String target) throws Exception {
+        assertRedirect(address, target);
     }
 
     @Test
@@ -129,23 +125,39 @@ class EFormListRedirectUnitTest {
         assertThat(EFormListRedirect.toGroup(request, "")).isEqualTo("/eform/efmmanageformgroups");
     }
 
-    @Test
+    @ParameterizedTest
+    @CsvSource({
+            "/eform/addGroup, /eform/efmmanageformgroups?group_view=FAKE+group",
+            "/eform/addToGroup, /eform/efmmanageformgroups?group_view=FAKE+group",
+            "/eforms/removeFromGroup, /eform/efmmanageformgroups?group_view=FAKE+group",
+            "/eforms/delGroup, /eform/efmmanageformgroups",
+    })
     @DisplayName("should redirect, not forward, after every eForm group change")
-    void shouldRedirect_forGroupActions() throws IOException {
+    void shouldRedirect_forGroupActions(String address, String target) throws Exception {
         // Issue #4130: these forwarded (keeping POST) to the GET-only groups page, so a
         // successful add, remove or delete ended on a 405 once the CSRF token reached them.
-        String xml = Files.readString(STRUTS_EFORM_XML, StandardCharsets.UTF_8);
-        for (String action : new String[] {
-                "eform/addGroup", "eform/addToGroup", "eforms/removeFromGroup", "eforms/delGroup"}) {
-            Matcher m = Pattern.compile(
-                    "<action name=\"" + Pattern.quote(action) + "\"[^>]*>(.*?)</action>",
-                    Pattern.DOTALL).matcher(xml);
-            assertThat(m.find()).as(action + " mapping").isTrue();
-            String body = m.group(1).replaceAll("(?s)<!--.*?-->", "");
-            assertThat(body)
-                    .as(action + " results")
-                    .contains("<result name=\"success\" type=\"redirect\">${redirectTarget}</result>")
-                    .doesNotContainPattern("<result name=\"[^\"]+\">/eform/");
+        assertRedirect(address, target);
+    }
+
+    /** Posts a change through the page servlet, as a provider who may make it. */
+    private void assertRedirect(String address, String target) throws Exception {
+        authorizeEndpoint("w", "_eform", "_admin.eform");
+        createAndRegisterMock(EFormInstanceService.class);
+        try (PageServletFixture pages = new PageServletFixture(PageRoutes.of(address).controllerType());
+                MockedStatic<EFormUtil> _ = mockStatic(EFormUtil.class)) {
+            MockHttpServletRequest request = pages.signedIn("POST", address);
+            LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), new LoggedInInfo());
+            request.setParameter("demographic_no", "42");
+            request.setParameter("fdid", "7");
+            request.setParameter("fid", "8");
+            request.setParameter("groupName", "FAKE group");
+            request.setParameter("group_name", "FAKE group");
+
+            MockHttpServletResponse response = pages.send(request);
+
+            assertThat(response.getRedirectedUrl()).isEqualTo(PageServletFixture.CONTEXT_PATH + target);
+            assertThat(response.getForwardedUrl()).isNull();
+            assertThat(response.getContentAsString()).isEmpty();
         }
     }
 }

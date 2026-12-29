@@ -21,6 +21,8 @@ package io.github.carlos_emr.carlos.documentManager.actions;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteLinkDAO;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocTypeDao;
@@ -63,8 +65,6 @@ import java.util.Collections;
 import java.util.List;
 import java.util.stream.Stream;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -151,7 +151,7 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
     private SecurityInfoManager securityInfoManager;
 
     private AutoCloseable mocks;
-    private MockedStatic<ServletActionContext> servletActionContext;
+    private MockedStatic<CurrentRequest> servletActionContext;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private TestManageDocument2Action action;
@@ -188,9 +188,9 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
         registerMock(SecurityInfoManager.class, securityInfoManager);
         request = new MockHttpServletRequest();
         response = spy(new MockHttpServletResponse());
-        servletActionContext = mockStatic(ServletActionContext.class);
-        servletActionContext.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContext = mockStatic(CurrentRequest.class);
+        servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
         action = new TestManageDocument2Action();
     }
 
@@ -670,7 +670,7 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
     }
 
@@ -678,12 +678,12 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
     void shouldReturnNone_whenDirectResponseHandlerFailsAfterCommit() {
         request.setParameter("method", "viewDocumentInfo");
         CommittedFailingResponse committedResponse = new CommittedFailingResponse();
-        servletActionContext.when(ServletActionContext::getResponse).thenReturn(committedResponse);
+        servletActionContext.when(CurrentRequest::getResponse).thenReturn(committedResponse);
         action = new TestManageDocument2Action();
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(action.getActionErrors()).isEmpty();
     }
 
@@ -693,7 +693,7 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
         assertThat(action.getActionErrors()).isEmpty();
     }
@@ -705,7 +705,7 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
         assertThat(action.getActionErrors()).isEmpty();
     }
@@ -729,7 +729,7 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
 
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
             edocUtil.verify(() -> EDocUtil.refileDocument("42", "7"));
         }
@@ -743,7 +743,7 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
         request.setParameter("documentId", "42");
         request.setParameter("queueId", "2");
         try (MockedStatic<EDocUtil> edocUtil = mockStatic(EDocUtil.class)) {
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(403);
             edocUtil.verifyNoInteractions();
         }
@@ -759,7 +759,7 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
         request.setParameter("queueId", "1");
         when(ctlDocumentDao.findByDocumentNoAndModule(42, "demographic")).thenReturn(List.of(patientLink(100)));
         try (MockedStatic<EDocUtil> edocUtil = mockStatic(EDocUtil.class)) {
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(403);
             edocUtil.verifyNoInteractions();
         }
@@ -777,7 +777,7 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
         try (MockedStatic<EDocUtil> edocUtil = mockStatic(EDocUtil.class)) {
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
             edocUtil.verifyNoInteractions();
         }
@@ -796,7 +796,7 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
         try (MockedStatic<EDocUtil> edocUtil = mockStatic(EDocUtil.class)) {
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             assertThat(response.getHeader("Allow")).isEqualTo("POST");
             edocUtil.verifyNoInteractions();
@@ -819,7 +819,7 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
         try (MockedStatic<EDocUtil> edocUtil = mockStatic(EDocUtil.class)) {
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
             edocUtil.verifyNoInteractions();
         }
@@ -841,7 +841,7 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
         doThrow(new IOException("client went away")).when(response).sendError(anyInt(), anyString());
 
         try (MockedStatic<EDocUtil> edocUtil = mockStatic(EDocUtil.class)) {
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
             verify(response).sendError(HttpServletResponse.SC_NOT_FOUND, "document or queue not found");
             edocUtil.verifyNoInteractions();
@@ -861,7 +861,7 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
         doThrow(new IOException("client went away")).when(response).sendError(anyInt(), anyString());
 
         try (MockedStatic<EDocUtil> edocUtil = mockStatic(EDocUtil.class)) {
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
             verify(response).sendError(eq(status), anyString());
             verifyNoInteractions(documentDao, queueDao);
@@ -882,7 +882,7 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
         try (MockedStatic<EDocUtil> edocUtil = mockStatic(EDocUtil.class)) {
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
             edocUtil.verifyNoInteractions();
         }
@@ -895,7 +895,7 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
         assertThat(action.getActionErrors()).isEmpty();
     }
@@ -914,7 +914,7 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
 
         try (MockedStatic<EDocUtil> metadata = mockStatic(EDocUtil.class);
              MockedStatic<PathValidationUtils> paths = mockStatic(PathValidationUtils.class)) {
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(403);
             assertThat(response.getContentAsByteArray()).isEmpty();
             assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
@@ -939,7 +939,7 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
         request.setParameter("demoNo", "10"); // A caller's different patient cannot authorize this routing.
         try (MockedStatic<EDocUtil> metadata = mockStatic(EDocUtil.class);
              MockedStatic<PathValidationUtils> paths = mockStatic(PathValidationUtils.class)) {
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(403);
             assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
             assertThat(response.getContentAsByteArray()).isEmpty();
@@ -1015,8 +1015,8 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(response.getContentAsByteArray()).isEqualTo(cached);
             request = new MockHttpServletRequest(); response = new MockHttpServletResponse();
-            servletActionContext.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
+            servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
             LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), new LoggedInInfo());
             request.setParameter("method", "showPage"); request.setParameter("page", "1"); request.setParameter("doc_no", "42");
             action = new TestManageDocument2Action(); action.execute();
@@ -1039,7 +1039,7 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
         request.setParameter("doc_no", "42");
         request.setParameter("demoNo", "10");
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(403);
         Mockito.verifyNoInteractions(documentDao);
         verify(securityInfoManager).isAllowedAccessToPatientRecord(any(), eq(20));
@@ -1059,7 +1059,7 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
         request.setParameter("programId", "18");
         try (MockedStatic<EDocUtil> metadata = mockStatic(EDocUtil.class);
              MockedStatic<PathValidationUtils> paths = mockStatic(PathValidationUtils.class)) {
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(403);
             assertThat(response.getContentAsByteArray()).isEmpty();
             metadata.verifyNoInteractions(); paths.verifyNoInteractions();
@@ -1085,21 +1085,21 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
         request.setParameter("page", "1");
         request.setParameter("doc_no", "42");
         try (MockedStatic<PathValidationUtils> paths = cachePaths()) {
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(response.getContentAsByteArray()).isEqualTo(cached);
             assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
 
             request = new MockHttpServletRequest();
             response = new MockHttpServletResponse();
-            servletActionContext.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
+            servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
             LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), new LoggedInInfo());
             request.setParameter("method", "showPage");
             request.setParameter("page", "1");
             request.setParameter("doc_no", "42");
             action = new TestManageDocument2Action();
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(403);
             assertThat(response.getContentAsByteArray()).isEmpty();
             verify(documentDao, Mockito.times(1)).getDocument("42");
@@ -1165,7 +1165,7 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
         request.setParameter("doc_no", "42");
 
         try (MockedStatic<PathValidationUtils> paths = mockStatic(PathValidationUtils.class)) {
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(404);
             assertThat(response.getContentAsByteArray()).isEmpty();
             assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
@@ -1467,7 +1467,7 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
             edoc.when(() -> EDocUtil.getHtmlTicklers(any(), eq("42"))).thenReturn("");
             edoc.when(() -> EDocUtil.getHtmlAcknowledgement(any(), eq("42"))).thenReturn(null);
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         }
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
@@ -1516,7 +1516,7 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
         authorizeIncomingPreview("scan.pdf");
         request.setParameter("method", "viewIncomingDocPageAsPdf");
         response = new FailingBinaryResponse();
-        servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
         action = new TestManageDocument2Action();
 
         action.execute();
@@ -1826,8 +1826,8 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), new LoggedInInfo());
         request.setParameter("doc_no", "42");
         response = new MockHttpServletResponse();
-        servletActionContext.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
 
         new TestManageDocument2Action().display();
 
@@ -1919,7 +1919,7 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
         request.setParameter("flagproviders", "999998");
 
         try (MockedStatic<EDocUtil> edocUtil = Mockito.mockStatic(EDocUtil.class, Mockito.CALLS_REAL_METHODS)) {
-            assertThat(action.addIncomingDocument()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.addIncomingDocument()).isEqualTo(PageSupport.NONE);
             edocUtil.verify(() -> EDocUtil.addDocumentSQL(Mockito.any(EDoc.class)), Mockito.never());
         }
 
@@ -1989,7 +1989,7 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
 
         try (MockedStatic<EDocUtil> edocUtil = Mockito.mockStatic(EDocUtil.class, Mockito.CALLS_REAL_METHODS)) {
             edocUtil.when(() -> EDocUtil.addDocumentSQL(Mockito.any(EDoc.class))).thenReturn("42");
-            assertThat(action.addIncomingDocument()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.addIncomingDocument()).isEqualTo(PageSupport.NONE);
             edocUtil.verify(() -> EDocUtil.addDocumentSQL(Mockito.any(EDoc.class)), Mockito.never());
         }
 
@@ -2023,7 +2023,7 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
         setupSuccessfulAddIncomingRequest("long.pdf");
         request.setParameter("documentDescription", "d".repeat(Document.DESCRIPTION_MAX_LENGTH + 1));
 
-        assertThat(action.addIncomingDocument()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.addIncomingDocument()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(422);
         var html = org.jsoup.Jsoup.parse(response.getContentAsString());
@@ -2077,7 +2077,7 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
 
         String result = action.addIncomingDocument();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
     }
@@ -3068,7 +3068,7 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
         assertThat(response.getContentType()).isEqualTo("application/octet-stream");
 
         response = spy(new MockHttpServletResponse());
-        servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
         action = new TestManageDocument2Action();
         prepareDisplayDocument("legacy.html", null, "<html><body>Passive</body></html>");
         action.display();

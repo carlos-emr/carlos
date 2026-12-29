@@ -20,12 +20,16 @@ package io.github.carlos_emr.carlos.clinical.gate;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * View gate for measurement-mapping administration pages.
@@ -37,7 +41,8 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  *
  * @since 2026-12-06
  */
-public final class ViewMeasurementMap2Action extends ActionSupport {
+@PageController
+public final class ViewMeasurementMap2Action extends PageSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
 
@@ -57,6 +62,48 @@ public final class ViewMeasurementMap2Action extends ActionSupport {
         this.securityInfoManager = securityInfoManager;
     }
 
+    @RequestMapping(path = "/encounter/oscarMeasurements/ViewAddMeasurementMap",
+            method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/encounter/oscarMeasurements/addMeasurementMap.jsp")
+    public String viewAddMeasurementMap() throws Exception {
+        return execute();
+    }
+
+    @RequestMapping(path = "/encounter/oscarMeasurements/ViewAddMeasurementMap2",
+            method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/encounter/oscarMeasurements/addMeasurementMap2.jsp")
+    public String viewAddMeasurementMap2() throws Exception {
+        return execute();
+    }
+
+    @RequestMapping(path = "/encounter/oscarMeasurements/ViewNewMeasurementMap",
+            method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/encounter/oscarMeasurements/newMeasurementMap.jsp")
+    public String viewNewMeasurementMap() throws Exception {
+        return execute();
+    }
+
+    @RequestMapping(path = "/encounter/oscarMeasurements/ViewRemapMeasurementMap",
+            method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/encounter/oscarMeasurements/remapMeasurementMap.jsp")
+    public String viewRemapMeasurementMap() throws Exception {
+        return execute();
+    }
+
+    @RequestMapping(path = "/encounter/oscarMeasurements/ViewRemoveMeasurementMap",
+            method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/encounter/oscarMeasurements/removeMeasurementMap.jsp")
+    public String viewRemoveMeasurementMap() throws Exception {
+        return execute();
+    }
+
+    @RequestMapping(path = "/encounter/oscarMeasurements/ViewViewMeasurementMap",
+            method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/encounter/oscarMeasurements/viewMeasurementMap.jsp")
+    public String viewViewMeasurementMap() throws Exception {
+        return execute();
+    }
+
     /**
      * Verifies measurement-mapping administrative read privilege and HTTP method
      * before forwarding to the configured JSP view.
@@ -65,10 +112,9 @@ public final class ViewMeasurementMap2Action extends ActionSupport {
      * @throws Exception if writing an HTTP error response fails
      * @throws SecurityException if the caller lacks {@code _admin} or {@code _admin.measurements} read privilege
      */
-    @Override
     public String execute() throws Exception {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null
                 || (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null)

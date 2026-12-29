@@ -40,6 +40,11 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementGroupDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementGroupStyleDao;
 import io.github.carlos_emr.carlos.commn.model.MeasurementGroup;
@@ -52,22 +57,29 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctStyleSheetBeanHandler;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
-public class EctSelectMeasurementGroup2Action extends ActionSupport {
+@PageController
+public class EctSelectMeasurementGroup2Action extends PageSupport {
     /** The forward value (and Struts result) that deletes the selected group. */
     private static final String DELETE = "delete";
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
     private MeasurementGroupStyleDao styleDao = SpringUtils.getBean(MeasurementGroupStyleDao.class);
     private MeasurementGroupDao groupDao = SpringUtils.getBean(MeasurementGroupDao.class);
     private MeasurementManager measurementManager = SpringUtils.getBean(MeasurementManager.class);
 
+    @RequestMapping(path = "/encounter/oscarMeasurements/SelectMeasurementGroup",
+            method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "type", view = "/WEB-INF/jsp/encounter/oscarMeasurements/ProcessEditMeasurementGroupAction.jsp")
+    @Outcome(name = "style", view = "/WEB-INF/jsp/encounter/oscarMeasurements/EditMeasurementGroupStyle.jsp")
+    @Outcome(name = "delete", forward = "/encounter/oscarMeasurements/SetupGroupList")
+    @Outcome(name = "addDSHTML", view = "/WEB-INF/jsp/encounter/oscarMeasurements/MeasurementGroupDSadd.jsp")
+    @Outcome(name = "removeDSHTML", view = "/WEB-INF/jsp/encounter/oscarMeasurements/MeasurementGroupDSremove.jsp")
     public String execute() throws ServletException, IOException {
         // forward=type|style|dsHTML only open an editor; forward=delete removes the whole group,
         // so that one must come from the form's POST, never a link or image tag (issue #3335).
@@ -166,24 +178,24 @@ public class EctSelectMeasurementGroup2Action extends ActionSupport {
         return values.get(key);
     }
 
+    @FormField
     private String forward;
 
     public String getForward() {
         return forward;
     }
 
-    @StrutsParameter
     public void setForward(String forward) {
         this.forward = forward;
     }
 
+    @FormField
     private String selectedGroupName;
 
     public String getSelectedGroupName() {
         return selectedGroupName;
     }
 
-    @StrutsParameter
     public void setSelectedGroupName(String selectedGroupName) {
         this.selectedGroupName = selectedGroupName;
     }

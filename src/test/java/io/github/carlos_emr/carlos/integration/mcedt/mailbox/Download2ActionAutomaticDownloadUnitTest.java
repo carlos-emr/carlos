@@ -20,6 +20,7 @@ import ca.ontario.health.edt.EDTDelegate;
 import ca.ontario.health.edt.ResourceStatus;
 import ca.ontario.health.edt.TypeListResult;
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.integration.mcedt.DelegateFactory;
 import io.github.carlos_emr.carlos.integration.mcedt.McedtConstants;
@@ -35,7 +36,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -279,10 +279,10 @@ class Download2ActionAutomaticDownloadUnitTest extends CarlosUnitTestBase {
         var request = new MockHttpServletRequest("POST", "/mcedt/kaiautodl");
         request.setSession(session);
         parameters.forEach(request::setParameter);
-        try (var servlet = mockStatic(ServletActionContext.class);
+        try (var servlet = mockStatic(CurrentRequest.class);
              var factory = mockStatic(DelegateFactory.class);
              var security = mockStatic(McedtSecurity.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
             factory.when(DelegateFactory::getEDTDelegateInstance).thenReturn(mailboxes.get(FIRST_NUMBER).delegate);
             factory.when(() -> DelegateFactory.getEDTDelegateInstance(anyString()))
                     .thenAnswer(call -> mailboxes.get(call.<String>getArgument(0)).delegate);

@@ -24,6 +24,9 @@ package io.github.carlos_emr.carlos.integration.dhdr.web;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.integration.cms.dto.CmsEventResult;
 import io.github.carlos_emr.carlos.integration.dhdr.assembler.DhdrConsentStepViewModelAssembler;
 import io.github.carlos_emr.carlos.integration.dhdr.assembler.DhdrSearchResultViewModelAssembler;
@@ -59,8 +62,6 @@ import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -146,15 +147,15 @@ class DhdrConsentActionsUnitTest {
             LocalDate.of(1900, 1, 1), 50, 1000, 120, 300, "https://fake.example/dhdr", null, null, 1L);
     private final DhdrAvailability available = DhdrAvailability.available(settings);
 
-    private MockedStatic<ServletActionContext> servlet;
+    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> login;
     private MockedStatic<LogAction> log;
 
     @BeforeEach
     void setUp() {
-        servlet = mockStatic(ServletActionContext.class);
-        servlet.when(ServletActionContext::getRequest).thenReturn(request);
-        servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        servlet = mockStatic(CurrentRequest.class);
+        servlet.when(CurrentRequest::getRequest).thenReturn(request);
+        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         login = mockStatic(LoggedInInfo.class);
         login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(loggedIn);
         log = mockStatic(LogAction.class);
@@ -212,22 +213,22 @@ class DhdrConsentActionsUnitTest {
                 new DhdrSessionLimits(900, null, 30));
     }
 
-    private void assertRefusedWithoutRxRead(ActionSupport action) {
+    private void assertRefusedWithoutRxRead(PageSupport action) {
         request.setMethod("POST");
         when(security.hasPrivilege(any(), eq("_rx"), eq("r"), eq(DEMO))).thenReturn(false);
 
-        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class)
+        assertThatThrownBy(() -> PageRequests.call(action, "execute")).isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_rx)");
 
         verifyNoInteractions(consentService, availabilityResolver, searchService);
         log.verifyNoInteractions();
     }
 
-    private void assertGetRejected(ActionSupport action) throws Exception {
+    private void assertGetRejected(PageSupport action) throws Exception {
         request.setMethod("GET");
         request.setParameter("overrideRef", "7");
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(PageRequests.call(action, "execute")).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
@@ -237,12 +238,12 @@ class DhdrConsentActionsUnitTest {
         log.verifyNoInteractions();
     }
 
-    private void assertHiddenWhileSwitchedOff(ActionSupport action) throws Exception {
+    private void assertHiddenWhileSwitchedOff(PageSupport action) throws Exception {
         request.setMethod("POST");
         request.setParameter("overrideRef", "7");
         when(availabilityResolver.resolve()).thenReturn(DhdrAvailability.disabled(settings));
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(PageRequests.call(action, "execute")).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(404);
         assertThat(response.getContentAsByteArray()).isEmpty();
@@ -250,8 +251,8 @@ class DhdrConsentActionsUnitTest {
         log.verifyNoInteractions();
     }
 
-    private void assertInvalid(ActionSupport action, String... errors) throws Exception {
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+    private void assertInvalid(PageSupport action, String... errors) throws Exception {
+        assertThat(PageRequests.call(action, "execute")).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(response.getContentType()).startsWith("application/json");
@@ -267,8 +268,8 @@ class DhdrConsentActionsUnitTest {
         log.verifyNoInteractions();
     }
 
-    private void assertInternalError(ActionSupport action) throws Exception {
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+    private void assertInternalError(PageSupport action) throws Exception {
+        assertThat(PageRequests.call(action, "execute")).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(503);
         JsonNode reply = json();
@@ -299,7 +300,7 @@ class DhdrConsentActionsUnitTest {
                     .withDecision(DhdrConsentCodes.Decision.REFUSE)
                     .withFinalOutcome(DhdrConsentCodes.FinalOutcome.REFUSED));
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
             verify(consentService).decide(eq(request), eq(PROVIDER), eq(Locale.ENGLISH), same(available),
                     eq(new DhdrConsentDecisionCommand(DEMO, 41L, DhdrConsentCodes.Decision.REFUSE, REASON)));
@@ -339,7 +340,7 @@ class DhdrConsentActionsUnitTest {
             posting("searchRef", "41", "decision", "CONTINUE");
             decided(viewletReady(Instant.now().plusSeconds(600)));
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
             verify(consentService).decide(any(), any(), any(), any(),
                     eq(new DhdrConsentDecisionCommand(DEMO, 41L, DhdrConsentCodes.Decision.CONTINUE, null)));
@@ -365,7 +366,7 @@ class DhdrConsentActionsUnitTest {
             decided(DhdrConsentStep.of(DhdrConsentStep.Status.SEARCH_TOO_OLD, null)
                     .withDecision(DhdrConsentCodes.Decision.CONTINUE));
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
             assertThat(response.getStatus()).isEqualTo(409);
             JsonNode reply = json();
@@ -383,7 +384,7 @@ class DhdrConsentActionsUnitTest {
             posting("searchRef", "41", "decision", "REFUSE");
             decided(DhdrConsentStep.notFound());
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
             assertThat(response.getStatus()).isEqualTo(404);
             assertThat(json().get("status").asText()).isEqualTo("NOT_FOUND");
@@ -403,7 +404,7 @@ class DhdrConsentActionsUnitTest {
                     .withDecision(DhdrConsentCodes.Decision.CANCEL)
                     .withFinalOutcome(DhdrConsentCodes.FinalOutcome.CANCELLED));
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
             verify(consentService).decide(any(), any(), any(), same(notSetUp), any());
             assertThat(json().get("message").asText()).isEqualTo(DhdrMessages.CONSENT_CANCELLED);
@@ -502,7 +503,7 @@ class DhdrConsentActionsUnitTest {
                     CmsEventResult.Outcome.NO_ANSWER, null, null, null, List.of(), "FAKE-TOPIC", 3, "evt-1",
                     "FAKE-SUP-1", List.of())));
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
             verify(consentService).continueContext(eq(request), eq(PROVIDER), eq(Locale.ENGLISH), same(available),
                     eq(new DhdrConsentContextCommand(DEMO, OVERRIDE, null)));
@@ -524,7 +525,7 @@ class DhdrConsentActionsUnitTest {
             continued(viewletReady(Instant.now().plusSeconds(600))
                     .withSupersededClose(DhdrConsentCodes.CloseStatus.ACKNOWLEDGED));
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
             verify(consentService).continueContext(any(), any(), any(), any(),
                     eq(new DhdrConsentContextCommand(DEMO, OVERRIDE, 8L)));
@@ -542,7 +543,7 @@ class DhdrConsentActionsUnitTest {
             continued(step(DhdrConsentStep.Status.OTHER_SESSION_OPEN)
                     .withOtherSession(8L, Instant.parse("2026-12-08T14:05:00Z")));
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
             verify(consentService).continueContext(any(), any(), any(), any(),
                     eq(new DhdrConsentContextCommand(DEMO, OVERRIDE, null)));
@@ -569,7 +570,7 @@ class DhdrConsentActionsUnitTest {
             posting("overrideRef", "7");
             continued(step(status));
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
             assertThat(response.getStatus()).isEqualTo(httpStatus);
             assertThat(json().get("status").asText()).isEqualTo(status.name());
@@ -635,7 +636,7 @@ class DhdrConsentActionsUnitTest {
                     "blockedOrigin", "https://blocked.fake.example");
             recorded(step(DhdrConsentStep.Status.ATTEMPT_RECORDED));
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
             verify(consentService).recordAttempt(PROVIDER, new DhdrViewletAttemptCommand(DEMO, OVERRIDE, 1,
                     DhdrConsentCodes.AttemptStatus.LOADED, VIEWLET_ENDPOINT, null));
@@ -652,7 +653,7 @@ class DhdrConsentActionsUnitTest {
                     "blockedOrigin", "https://blocked.fake.example");
             recorded(step(DhdrConsentStep.Status.ATTEMPT_RECORDED));
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
             verify(consentService).recordAttempt(PROVIDER, new DhdrViewletAttemptCommand(DEMO, OVERRIDE, 2,
                     DhdrConsentCodes.AttemptStatus.BLOCKED, VIEWLET_ENDPOINT, "https://blocked.fake.example"));
@@ -666,7 +667,7 @@ class DhdrConsentActionsUnitTest {
             posting("overrideRef", "7", "attemptNo", "3", "status", "FAILED", "endpoint", VIEWLET_ENDPOINT);
             recorded(step(status));
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
             assertThat(response.getStatus()).isEqualTo(httpStatus);
             assertThat(json().get("status").asText()).isEqualTo(status.name());
@@ -752,7 +753,7 @@ class DhdrConsentActionsUnitTest {
                     .withFinalOutcome(DhdrConsentCodes.FinalOutcome.OVERRIDE_REPORTED)
                     .withOutcome(DhdrConsentCodes.CloseStatus.FAILED, PcoiViewletMessage.NONE, search));
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
             verify(consentService).recordOutcome(eq(request), eq(PROVIDER), same(available),
                     eq(new DhdrViewletOutcomeCommand(DEMO, OVERRIDE, DhdrConsentCodes.Ending.MESSAGE,
@@ -782,7 +783,7 @@ class DhdrConsentActionsUnitTest {
             recorded(step(DhdrConsentStep.Status.OUTCOME_RECORDED)
                     .withFinalOutcome(DhdrConsentCodes.FinalOutcome.OVERRIDE_REPORTED));
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
             verify(validator).outcome(eq(DEMO), eq("7"), eq("MESSAGE"),
                     aryEq(new String[] {"PCOI_CONSENT_SUCCESS_01", "PCOI_CONSENT_SUCCESS_02"}),
@@ -803,7 +804,7 @@ class DhdrConsentActionsUnitTest {
             posting("overrideRef", "7", "ending", "SUPERSEDED");
             recorded(step(DhdrConsentStep.Status.CONFLICT));
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
             assertThat(response.getStatus()).isEqualTo(409);
             assertThat(texts(json().get("actions"))).containsExactly("SEARCH_AGAIN");
@@ -818,7 +819,7 @@ class DhdrConsentActionsUnitTest {
             posting("overrideRef", "7", "ending", "WINDOW_LEFT");
             recorded(step(status));
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
             assertThat(response.getStatus()).isEqualTo(httpStatus);
             assertThat(json().get("status").asText()).isEqualTo(status.name());
@@ -884,7 +885,7 @@ class DhdrConsentActionsUnitTest {
             posting("overrideRef", "7", "autoRefresh", "true");
             checked(step(DhdrConsentStep.Status.SESSION_CURRENT));
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
             verify(consentService).checkSession(PROVIDER, new DhdrConsentSessionCommand(DEMO, OVERRIDE));
             assertThat(response.getStatus()).isEqualTo(200);
@@ -901,7 +902,7 @@ class DhdrConsentActionsUnitTest {
             checked(step(DhdrConsentStep.Status.SESSION_SUPERSEDED)
                     .withFinalOutcome(DhdrConsentCodes.FinalOutcome.SUPERSEDED));
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(json().get("message").asText()).isEqualTo(consent("msg.SESSION_SUPERSEDED"));
@@ -916,7 +917,7 @@ class DhdrConsentActionsUnitTest {
             posting("overrideRef", "7");
             checked(step(status));
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
             assertThat(response.getStatus()).isEqualTo(httpStatus);
             assertThat(json().get("status").asText()).isEqualTo(status.name());

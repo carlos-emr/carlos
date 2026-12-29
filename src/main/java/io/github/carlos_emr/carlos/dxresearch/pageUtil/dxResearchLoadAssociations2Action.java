@@ -37,6 +37,13 @@ import java.util.Map;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
+import io.github.carlos_emr.carlos.app.mvc.upload.UploadReceiver;
+import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.commn.dao.DxDao;
 import io.github.carlos_emr.carlos.commn.model.DxAssociation;
 import io.github.carlos_emr.carlos.dxresearch.service.DxAssociationRebuildService;
@@ -51,17 +58,15 @@ import org.apache.commons.csv.CSVFormat;
 import org.apache.commons.csv.CSVParser;
 import org.apache.commons.csv.CSVPrinter;
 import org.apache.commons.csv.CSVRecord;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.action.UploadedFilesAware;
-import org.apache.struts2.dispatcher.multipart.UploadedFile;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
-public class dxResearchLoadAssociations2Action extends ActionSupport implements UploadedFilesAware {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+@PageController
+public class dxResearchLoadAssociations2Action extends PageSupport implements UploadReceiver {
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
 
     private DxDao dxDao = (DxDao) SpringUtils.getBean(DxDao.class);
@@ -72,6 +77,12 @@ public class dxResearchLoadAssociations2Action extends ActionSupport implements 
     private static final String PRIVILEGE_WRITE = "w";
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @RequestMapping(path = "/oscarResearch/oscarDxResearch/dxResearchLoadAssociations",
+            method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/oscarResearch/oscarDxResearch/dxResearchSelectAssociations.jsp")
+    @Outcome(name = "error",
+            view = "/WEB-INF/jsp/oscarResearch/oscarDxResearch/dxResearchSelectAssociations.jsp", onFailure = true)
+    @Outcome(name = "input", view = "/WEB-INF/jsp/oscarResearch/oscarDxResearch/dxResearchSelectAssociations.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public String execute() throws Exception {
         String method = request.getParameter("method");
@@ -278,6 +289,7 @@ public class dxResearchLoadAssociations2Action extends ActionSupport implements 
     }
 
     private File file; // Uploaded file
+    @FormField
     private boolean replace = true; // Flag for replacement
 
     @Override
@@ -295,7 +307,6 @@ public class dxResearchLoadAssociations2Action extends ActionSupport implements 
         return replace;
     }
 
-    @StrutsParameter
     public void setReplace(boolean replace) {
         this.replace = replace;
     }

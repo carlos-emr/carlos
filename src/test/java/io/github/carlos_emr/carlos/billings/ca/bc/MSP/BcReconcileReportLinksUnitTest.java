@@ -31,6 +31,8 @@ import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -52,7 +54,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 class BcReconcileReportLinksUnitTest {
 
     private static final Path PAGE = Path.of("src/main/webapp/WEB-INF/jsp/billing/CA/BC/viewReconcileReports.jsp");
-    private static final Path STRUTS = Path.of("src/main/webapp/WEB-INF/classes/struts-billing.xml");
     /** The base the page writes: the context root. */
     private static final Pattern CONTEXT_ROOT_BASE = Pattern.compile("<base href=[^>]*getContextPath\\(\\)\\s*\\+\\s*\"/\"");
     /** Every link to the report action, with what comes before the action's name in its href. */
@@ -84,20 +85,12 @@ class BcReconcileReportLinksUnitTest {
         return withoutComments(Files.readString(PAGE, StandardCharsets.UTF_8));
     }
 
-    /** The route struts-billing.xml maps CreateBillingReport2Action to. */
-    private static String reportRoute() throws IOException {
-        Matcher action = Pattern.compile("<action name=\"([^\"]+)\" class=\"[^\"]*\\.CreateBillingReport2Action\"")
-                .matcher(Files.readString(STRUTS, StandardCharsets.UTF_8));
-        assertThat(action.find()).as("struts-billing.xml maps CreateBillingReport2Action").isTrue();
-        return action.group(1);
-    }
-
     @Test
     void shouldLinkEveryReport_toTheActionsRouteUnderTheContextPath() throws IOException {
         String source = page();
         assertThat(CONTEXT_ROOT_BASE.matcher(source).find()).as("the page writes the context-root base").isTrue();
-        String route = reportRoute();
-        assertThat(route).isEqualTo("billing/CA/BC/createBillingReportAction");
+        assertThat(PageRoutes.of(CreateBillingReport2Action.class)).extracting(PageRoutes.Route::address)
+                .containsExactly("/billing/CA/BC/createBillingReportAction");
 
         List<String> links = new ArrayList<>();
         List<String> wrong = new ArrayList<>();

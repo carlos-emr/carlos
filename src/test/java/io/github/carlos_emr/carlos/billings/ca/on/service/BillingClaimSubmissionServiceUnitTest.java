@@ -648,7 +648,7 @@ class BillingClaimSubmissionServiceUnitTest extends CarlosUnitTestBase {
     private MockHttpServletRequest standardBillingRequest(String billType, String submit) {
         // Keep this fixture close to the legacy form contract: tests mutate a
         // few fields per scenario, but the shared baseline mirrors the request
-        // shape the Struts action/service boundary normally receives.
+        // shape the action/service boundary normally receives.
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.getSession().setAttribute("user", "999998");
         request.setParameter("xml_billtype", billType);

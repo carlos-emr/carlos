@@ -22,9 +22,21 @@
  */
 package io.github.carlos_emr.carlos.form;
 
+import io.github.carlos_emr.carlos.app.mvc.PageDispatcherServlet;
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.app.mvc.ShippedServlets;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -32,6 +44,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Properties;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
@@ -39,25 +52,32 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockConstruction;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 /**
  * The chain a form's Print Pdf button travels, pinned at the three places it broke (issue #3735).
  *
  * <p>A form JSP puts a token in {@code document.forms[0].submit.value} and posts to
  * {@code /form/formname}. {@link Frm2Action} asks {@link FrmRecordHelp#findActionValue(String)} what
- * that token means, and returns the answer as a <strong>Struts result name</strong>. The result then
- * forwards to the endpoint that writes the PDF. Three things have to line up, and none of them is
- * checked by the compiler:
+ * that token means, and returns the answer as the <strong>name of an outcome</strong>, or forwards to
+ * the servlet that writes the PDF. Three things have to line up, and none of them is checked by the
+ * compiler:
  *
  * <ol>
  *   <li>every token a JSP actually emits has to be one {@code findActionValue} recognises — seven
  *       JSPs send {@code printall} where the rest send {@code printAll}, and the exact-case lookup
  *       answered {@code failure};</li>
- *   <li>what the action returns has to be a result name, not a Struts 1 style path with a query
- *       string appended;</li>
- *   <li>the endpoint the result forwards to has to be reachable — the PDF servlets are declared in
- *       web.xml, and the Struts filters run on FORWARD, so a servlet path that is not in
- *       {@code struts.action.excludePattern} is resolved as an action and 404s.</li>
+ *   <li>what the action returns has to be the name of an outcome, not a Struts 1 style path with a
+ *       query string appended;</li>
+ *   <li>the endpoint the action forwards to has to be reachable — the PDF servlets are declared in
+ *       web.xml, and an address there that is missing or misspelt is one of the form pages
+ *       ({@code /form/*}) and 404s.</li>
  * </ol>
  *
  * <p>Each of the three produced a different failure for the clinician (500, the error page, 404),
@@ -68,12 +88,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("Form Print Pdf forward chain")
 @Tag("unit")
 @Tag("form")
-class FormPrintForwardUnitTest {
+class FormPrintForwardUnitTest extends CarlosUnitTestBase {
 
     private static final String BASEDIR_PROPERTY = "basedir";
     private static final Path FORM_JSP_DIR = Path.of("src", "main", "webapp", "WEB-INF", "jsp", "form");
-    private static final Path STRUTS_FORM_XML = Path.of("src", "main", "webapp", "WEB-INF", "classes", "struts-form.xml");
-    private static final Path STRUTS_XML = Path.of("src", "main", "webapp", "WEB-INF", "classes", "struts.xml");
     private static final Path FRM2ACTION_JAVA = Path.of("src", "main", "java", "io", "github",
             "carlos_emr", "carlos", "form", "Frm2Action.java");
 
@@ -97,15 +115,15 @@ class FormPrintForwardUnitTest {
      * sees and no result here is declared for.</p>
      */
     private static final Pattern SUBMIT_IN_ACTION = Pattern.compile("[?&]submit=([A-Za-z]+)");
-    /** {@code <result name="printAll">} in the form/formname action. */
-    private static final Pattern RESULT_NAME = Pattern.compile("<result\\s+name=\"([^\"]+)\"");
+    /** What the PDF servlet answers, see {@link #shouldForwardSavedFormId_forThePrintActions}. */
+    private static final Set<String> PRINTED = Set.of("printAll", "printAllJasperReport", "graph");
 
     /**
      * Tokens the JSPs emit that this action deliberately handles before the forward, so they never
-     * reach a result: the AJAX quick-save and the letter save both write their own response and
+     * reach an outcome: the AJAX quick-save and the letter save both write their own response and
      * return null, and a successful {@code save} redirects to {@code /form/forwardname} (pinned by
-     * {@link #shouldReturnActionName_forEveryForwardButSave}). A {@code save} result would dispatch
-     * to that action path and nest a second FORWARD, so none is declared (issue #3394).
+     * {@link #shouldReturnActionName_forEveryForwardButSave}), so no {@code save} outcome is
+     * declared (issue #3394).
      */
     private static final Set<String> HANDLED_BEFORE_FORWARD = Set.of("autosaveAjax", "saveFormLetter", "save");
 
@@ -135,13 +153,14 @@ class FormPrintForwardUnitTest {
     }
 
     @Test
-    @DisplayName("should resolve every submit token the form JSPs emit to a declared result")
+    @DisplayName("should resolve every submit token the form JSPs emit to a declared outcome or the PDF servlet")
     void shouldResolveSubmitToken_forEveryFormJsp() throws IOException {
         FrmRecordHelp help = new FrmRecordHelp();
-        Set<String> declaredResults = declaredResultNames();
-        assertThat(declaredResults)
-                .as("the form/formname action declares results at all (guards against a vacuous pass)")
-                .contains("printAll", "graph", "exit");
+        Set<String> declaredOutcomes = PageRoutes.of("/form/formname").outcomes().keySet();
+        assertThat(declaredOutcomes)
+                .as("the form/formname action declares outcomes at all (guards against a vacuous pass)")
+                .contains("exit", "print", "failure")
+                .doesNotContainAnyElementsOf(PRINTED);
 
         Set<String> unresolved = new TreeSet<>();
         for (String token : submitTokensEmittedByFormJsps()) {
@@ -149,41 +168,28 @@ class FormPrintForwardUnitTest {
                 continue;
             }
             String resolved = help.findActionValue(token);
-            if ("failure".equals(resolved) || !declaredResults.contains(resolved)) {
+            if ("failure".equals(resolved) || !declaredOutcomes.contains(resolved) && !PRINTED.contains(resolved)) {
                 unresolved.add(token + " -> " + resolved);
             }
         }
 
         assertThat(unresolved)
-                .as("a submit token no result is declared for reaches the clinician as the error "
+                .as("a submit token no outcome is declared for reaches the clinician as the error "
                         + "page instead of the form's PDF or next screen (issue #3735)")
                 .isEmpty();
     }
 
     @Test
-    @DisplayName("should leave the PDF servlet paths out of Struts action routing")
-    void shouldExcludePdfServletPaths_fromStrutsRouting() throws IOException {
-        String strutsXml = read(STRUTS_XML);
-        int start = strutsXml.indexOf("struts.action.excludePattern");
-        assertThat(start).as("struts.xml declares an excludePattern at all").isGreaterThan(-1);
-        String excludeConstant = strutsXml.substring(start, strutsXml.indexOf("/>", start));
-
-        // The Struts filters are mapped for FORWARD as well as REQUEST (web.xml), so a result that
-        // forwards to a servlet path re-enters Struts. With struts.action.extension="" every path
-        // looks like an action, so an un-excluded servlet path answers 404 rather than reaching the
-        // servlet declared for it in web.xml.
-        // SPLIT, NOT contains(). The pattern is one alternation, and "eform/createpdf" contains
-        // "form/createpdf" as a substring -- a contains() assertion passes with the form endpoint
-        // deleted, which is the very mutation this test exists to catch.
-        Set<String> alternatives = Stream.of(excludeConstant.split("\\|"))
-                .map(alternative -> alternative.replaceAll("[()^$]", ""))
-                .collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new));
-        assertThat(alternatives)
-                .as("form/createpdf is the endpoint every non-Jasper form print forwards to")
-                .contains("form/createpdf");
-        assertThat(alternatives)
-                .as("eform/createpdf is its eForm counterpart, reached the same way")
-                .contains("eform/createpdf");
+    @DisplayName("should reach the PDF servlets rather than a form page")
+    void shouldReachThePdfServlets_atTheirAddresses(@TempDir Path directory) throws Exception {
+        try (ShippedServlets servlets = ShippedServlets.start(directory)) {
+            assertThat(servlets.answering("/form/createpdf?formId=99"))
+                    .as("the endpoint every non-Jasper form print forwards to").isEqualTo("pdfCreator");
+            assertThat(servlets.answering("/form/createcustomedpdf")).isEqualTo("pdfCustomedCreator");
+            assertThat(servlets.answering("/eform/createpdf"))
+                    .as("its eForm counterpart, reached the same way").isEqualTo("pdfCreatorEform");
+            assertThat(servlets.answering("/form/createpdfs")).isEqualTo(PageDispatcherServlet.NAME);
+        }
     }
 
     @Test
@@ -195,39 +201,54 @@ class FormPrintForwardUnitTest {
         String block = source.substring(blockStart, source.indexOf("} catch (Exception ex)", blockStart));
 
         assertThat(block)
-                .as("the result the action returns is the action name; a Struts 2 result is a name, "
-                        + "not a path with a query string (issue #3735)")
+                .as("the outcome the action returns is the action name, not a path with a query "
+                        + "string (issue #3735)")
                 .contains("actionForward = strAction;");
         assertThat(block)
-                .as("createActionURL()'s output must not become the result name again")
+                .as("createActionURL()'s output must not become the name of an outcome again")
                 .doesNotContain("actionForward = rec.createActionURL(");
         assertThat(block)
                 .as("the save branch still redirects through the URL createActionURL builds")
                 .contains("actionUrl.startsWith(SAVE_ACTION_PREFIX)");
     }
 
-    @Test
-    @DisplayName("should forward the freshly saved record id to the PDF servlet")
-    void shouldForwardSavedFormId_forThePrintResults() throws IOException {
-        String source = read(FRM2ACTION_JAVA);
-        assertThat(source)
-                .as("the action exposes the saved id for the result location to read")
-                .contains("public int getSavedFormId()")
-                .contains("savedFormId = newID;");
+    /**
+     * FrmPDFServlet reads the record by {@code getParameter("formId")}, and the POST still carries the id the page was
+     * loaded with -- 0 on a first save. A forward's own query string takes precedence over the request's parameters of
+     * the same name, so the id has to travel there.
+     */
+    @ParameterizedTest(name = "{0} of a page opened with record {1} prints record {2}")
+    @CsvSource({"printall, 0, 99", "printall, 7, 99", "printAll, 7, 7", "printAllJasperReport, 7, 7", "graph, 7, 7"})
+    @DisplayName("should forward the record that was just saved, or the one on the screen, to the PDF servlet")
+    void shouldForwardSavedFormId_forThePrintActions(String submit, int opened, int printed) throws Exception {
+        SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_form"), any(), any())).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(123))).thenReturn(true);
+        FrmRecordHelp help = new FrmRecordHelp();
+        FrmRecord formRecord = mock(FrmRecord.class);
+        when(formRecord.saveFormRecord(any(), any())).thenReturn(99);
+        when(formRecord.getFormRecord(any(), eq(123), eq(7))).thenReturn(new Properties());
+        when(formRecord.getGraph(any(), eq(123), eq(7))).thenReturn(new Properties());
+        when(formRecord.findActionValue(any())).thenAnswer(call -> help.findActionValue(call.getArgument(0)));
+        when(formRecord.createActionURL(any(), any(), any(), any())).thenAnswer(call -> help.createActionURL(
+                call.getArgument(0), call.getArgument(1), call.getArgument(2), call.getArgument(3)));
 
-        String xml = read(STRUTS_FORM_XML);
-        int actionStart = xml.indexOf("<action name=\"form/formname\"");
-        String action = xml.substring(actionStart, xml.indexOf("</action>", actionStart));
+        try (var pages = PageServletFixture.with(Frm2Action.class, Frm2Action::new);
+             var _ = mockConstruction(FrmRecordFactory.class,
+                     (factory, _) -> when(factory.factory("FAKE")).thenReturn(formRecord))) {
+            MockHttpServletRequest request = pages.signedIn("POST", "/form/formname");
+            request.addParameter("submit", submit);
+            request.addParameter("form_class", "FAKE");
+            request.addParameter("demographic_no", "123");
+            request.addParameter("formId", String.valueOf(opened));
 
-        // FrmPDFServlet reads the record by req.getParameter("formId"), and the POST still carries
-        // the id the page was loaded with -- 0 on a first save. A forward's own query string takes
-        // precedence over the request's parameters of the same name, so the id has to travel here.
-        assertThat(action)
-                .as("printing forwards the record that was just saved, not the one the page loaded")
-                .contains("<result name=\"printAll\">/form/createpdf?formId=${savedFormId}</result>");
-        assertThat(action)
-                .as("the graph result reaches the same servlet and reads the same parameter")
-                .contains("<result name=\"graph\">/form/createpdf?formId=${savedFormId}</result>");
+            MockHttpServletResponse response = pages.send(request);
+
+            assertThat(response.getForwardedUrl()).isEqualTo("/form/createpdf?formId=" + printed);
+            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(response.getContentAsByteArray()).isEmpty();
+        }
+        verify(formRecord, times(printed == 99 ? 1 : 0)).saveFormRecord(any(), any());
     }
 
     /** Every distinct token any form JSP writes into the submit field. */
@@ -263,20 +284,6 @@ class FormPrintForwardUnitTest {
                         + "vacuous pass, and against the appended-to-action form being missed again)")
                 .contains("save", "printAll", "printall");
         return tokens;
-    }
-
-    /** The result names declared on the form/formname action. */
-    private static Set<String> declaredResultNames() throws IOException {
-        String xml = read(STRUTS_FORM_XML);
-        int actionStart = xml.indexOf("<action name=\"form/formname\"");
-        assertThat(actionStart).as("struts-form.xml declares the form/formname action").isGreaterThan(-1);
-        int actionEnd = xml.indexOf("</action>", actionStart);
-        Matcher matcher = RESULT_NAME.matcher(xml.substring(actionStart, actionEnd));
-        Set<String> names = new LinkedHashSet<>();
-        while (matcher.find()) {
-            names.add(matcher.group(1));
-        }
-        return names;
     }
 
     private static String read(Path relative) throws IOException {

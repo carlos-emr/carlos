@@ -29,6 +29,8 @@
 
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBean;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
@@ -51,9 +53,13 @@ import io.github.carlos_emr.carlos.dxresearch.bean.dxResearchBeanHandler;
 import io.github.carlos_emr.carlos.util.DateUtils;
 import io.github.carlos_emr.carlos.util.StringUtils;
 import org.owasp.encoder.Encode;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 
+import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
@@ -62,6 +68,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Vector;
 
+@PageController
 public class EctDisplayMeasurements2Action extends EctDisplayAction {
     private static final String cmd = "measurements";
     final transient FlowsheetDao flowsheetDao;
@@ -302,4 +309,10 @@ public class EctDisplayMeasurements2Action extends EctDisplayAction {
                 "_flowsheet." + flowsheetName, SecurityInfoManager.READ, patient);
     }
 
+    @RequestMapping(path = "/encounter/displayMeasurements", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp")
+    @Outcome(name = "error", view = "/WEB-INF/jsp/encounter/LeftNavBarError.jsp", onFailure = true)
+    public String displayMeasurements() throws IOException, ServletException {
+        return execute();
+    }
 }

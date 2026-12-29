@@ -25,14 +25,18 @@ import java.util.Date;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.billings.ca.on.service.PatientEndYearStatementService;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Resolves a unique demographic from the {@code firstNameParam} /
@@ -46,7 +50,8 @@ import org.apache.struts2.interceptor.parameter.StrutsParameter;
  *
  * @since 2026-04-27
  */
-public class SearchEndYearStatement2Action extends ActionSupport {
+@PageController
+public class SearchEndYearStatement2Action extends PageSupport {
 
     private final SecurityInfoManager securityInfoManager;
     private final PatientEndYearStatementService statementService;
@@ -57,9 +62,11 @@ public class SearchEndYearStatement2Action extends ActionSupport {
         this.statementService = statementService;
     }
 
-    @Override
+    @RequestMapping(path = "/billing/CA/ON/endYearStatement/search", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/endYearStatement.jsp")
+    @Outcome(name = "failure", view = "/WEB-INF/jsp/billing/CA/ON/endYearStatement.jsp")
     public String execute() {
-        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletRequest request = CurrentRequest.getRequest();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)) {
             throw new SecurityException("missing required sec object (_billing)");
@@ -111,29 +118,29 @@ public class SearchEndYearStatement2Action extends ActionSupport {
         return "failure";
     }
 
+    @FormField
     private String firstNameParam;
+    @FormField
     private String lastNameParam;
+    @FormField
     private String fromDateParam;
+    @FormField
     private String toDateParam;
+    @FormField
     private String demographicNoParam;
 
     public String getFirstNameParam() { return firstNameParam; }
-    @StrutsParameter
     public void setFirstNameParam(String firstNameParam) { this.firstNameParam = firstNameParam; }
 
     public String getLastNameParam() { return lastNameParam; }
-    @StrutsParameter
     public void setLastNameParam(String lastNameParam) { this.lastNameParam = lastNameParam; }
 
     public String getFromDateParam() { return fromDateParam; }
-    @StrutsParameter
     public void setFromDateParam(String fromDateParam) { this.fromDateParam = fromDateParam; }
 
     public String getToDateParam() { return toDateParam; }
-    @StrutsParameter
     public void setToDateParam(String toDateParam) { this.toDateParam = toDateParam; }
 
     public String getDemographicNoParam() { return demographicNoParam; }
-    @StrutsParameter
     public void setDemographicNoParam(String demographicNoParam) { this.demographicNoParam = demographicNoParam; }
 }

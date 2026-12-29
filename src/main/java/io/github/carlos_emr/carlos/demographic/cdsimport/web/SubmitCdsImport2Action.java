@@ -21,6 +21,11 @@
  */
 package io.github.carlos_emr.carlos.demographic.cdsimport.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.demographic.cdsimport.command.CdsUploadImportCommand;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsUploadSubmissionService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -29,24 +34,25 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.Map;
 import java.util.Set;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
-import org.springframework.beans.factory.config.ConfigurableBeanFactory;
-import org.springframework.context.annotation.Scope;
-import org.springframework.stereotype.Component;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /** Converts only an owner-scoped complete upload token into shared import options; no server path parameter exists. */
-@Component("submitCdsImport2Action")
-@Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
-public class SubmitCdsImport2Action extends ActionSupport {
+@PageController
+public class SubmitCdsImport2Action extends PageSupport {
     private final transient SecurityInfoManager securityInfoManager;
     private final transient CdsWebService web;
     private final transient CdsUploadSubmissionService submissions;
+    @FormField
     private String uploadId, providerNo, sourceNamespace, sourceProfile;
+    @FormField
     private Integer programId, facilityId, courseId;
+    @FormField
     private boolean mergeExisting, dryRun, synthetic;
+    @FormField
     private boolean matchProviderNames = true;
+    @FormField
     private int timeshiftInDays;
 
     public SubmitCdsImport2Action(
@@ -58,10 +64,11 @@ public class SubmitCdsImport2Action extends ActionSupport {
         this.submissions = submissions;
     }
 
-    @Override
+    @RequestMapping(path = "/form/cdsImportSubmit", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "input", status = 400)
     public String execute() throws Exception {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -118,62 +125,50 @@ public class SubmitCdsImport2Action extends ActionSupport {
         return NONE;
     }
 
-    @StrutsParameter
     public void setUploadId(String value) {
         uploadId = value;
     }
 
-    @StrutsParameter
     public void setProviderNo(String value) {
         providerNo = value;
     }
 
-    @StrutsParameter
     public void setProgramId(Integer value) {
         programId = value;
     }
 
-    @StrutsParameter
     public void setFacilityId(Integer value) {
         facilityId = value;
     }
 
-    @StrutsParameter
     public void setSourceNamespace(String value) {
         sourceNamespace = value;
     }
 
-    @StrutsParameter
     public void setSourceProfile(String value) {
         sourceProfile = value;
     }
 
-    @StrutsParameter
     public void setMergeExisting(boolean value) {
         mergeExisting = value;
     }
 
-    @StrutsParameter
     public void setDryRun(boolean value) {
         dryRun = value;
     }
 
-    @StrutsParameter
     public void setMatchProviderNames(boolean value) {
         matchProviderNames = value;
     }
 
-    @StrutsParameter
     public void setTimeshiftInDays(int value) {
         timeshiftInDays = value;
     }
 
-    @StrutsParameter
     public void setCourseId(Integer value) {
         courseId = value;
     }
 
-    @StrutsParameter
     public void setSynthetic(boolean value) {
         synthetic = value;
     }

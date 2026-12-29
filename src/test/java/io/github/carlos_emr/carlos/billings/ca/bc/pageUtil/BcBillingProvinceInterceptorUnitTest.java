@@ -2,49 +2,96 @@
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
 import io.github.carlos_emr.CarlosProperties;
-import java.nio.file.Files;
-import java.nio.file.Path;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.billings.ca.pageUtil.Billing2Action;
+
+import java.util.List;
 import java.util.stream.Stream;
-import org.apache.struts2.ActionInvocation;
-import org.apache.struts2.ActionProxy;
-import org.apache.struts2.ServletActionContext;
+
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.mockito.MockedStatic;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
-import static org.assertj.core.api.Assertions.*;
-import static org.mockito.Mockito.*;
 
-/** Every mapped BC endpoint refuses ON before invoking its action. @since 2026-11-09 */
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.mockingDetails;
+import static org.mockito.Mockito.when;
+
+/** Who may open the BC billing pages: only a server of that province, whose database has their tables. */
 @Tag("unit")
+@Tag("billing")
+@DisplayName("Province check of the BC billing pages")
 class BcBillingProvinceInterceptorUnitTest {
-    static Stream<String> bcRoutes() throws Exception {
-        String xml=Files.readString(Path.of("src/main/webapp/WEB-INF/classes/struts-billing.xml"));
-        var matcher=java.util.regex.Pattern.compile("<action\\s+name=\"(billing/CA/BC/[^\"*]+)\"").matcher(xml);
-        var names=new java.util.LinkedHashSet<String>(); while(matcher.find()) names.add(matcher.group(1));
-        names.add("quickBillingBC"); names.add("saveQuickBillingBC");
-        return names.stream();
+
+    static Stream<String> bcRoutes() {
+        List<String> routes = PageRoutes.all().stream().map(PageRoutes.Route::address)
+                .filter(address -> address.startsWith("/billing/CA/BC/") || address.equals("/quickBillingBC")
+                        || address.equals("/saveQuickBillingBC")).toList();
+        assertThat(routes).hasSizeGreaterThan(75).contains("/quickBillingBC", "/saveQuickBillingBC");
+        return routes.stream();
     }
 
-    @ParameterizedTest @MethodSource("bcRoutes")
-    void shouldRefuseEveryMappedBcRoute_beforeInvokingItsActionOnOntario(String route) throws Exception {
-        var invocation=mock(ActionInvocation.class); var proxy=mock(ActionProxy.class);
-        when(invocation.getProxy()).thenReturn(proxy); when(proxy.getActionName()).thenReturn(route);
-        var response=new MockHttpServletResponse(); var properties=mock(CarlosProperties.class);
-        when(properties.getProperty("billregion","")).thenReturn("ON");
-        try(var config=mockStatic(CarlosProperties.class);var servlet=mockStatic(ServletActionContext.class)) {
-            config.when(CarlosProperties::getInstance).thenReturn(properties); servlet.when(ServletActionContext::getResponse).thenReturn(response);
-            assertThat(new BcBillingProvinceInterceptor().intercept(invocation)).isEqualTo("none");
-            assertThat(response.getStatus()).isEqualTo(404); verify(invocation,never()).invoke();
-        }
+    @ParameterizedTest
+    @MethodSource("bcRoutes")
+    void shouldRefuseEveryBcRoute_beforeItsControllerIsTouchedOnOntario(String address) throws Exception {
+        PageRoutes.Route route = PageRoutes.of(address);
+        Object controller = mock(route.controllerType());
+
+        MockHttpServletResponse response = send("ON", route.controllerType(), controller, address);
+
+        assertThat(response.getStatus()).isEqualTo(404);
+        assertThat(response.getForwardedUrl()).isNull();
+        // Neither the handler nor, before it, a setter for a posted value.
+        assertThat(mockingDetails(controller).getInvocations()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @MethodSource("bcRoutes")
+    void shouldLetEveryBcRouteAnswer_onBritishColumbia(String address) throws Exception {
+        PageRoutes.Route route = PageRoutes.of(address);
+        Object controller = mock(route.controllerType());
+
+        MockHttpServletResponse response = send("BC", route.controllerType(), controller, address);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(mockingDetails(controller).getInvocations())
+                .filteredOn(call -> call.getMethod().getName().equals(route.handler())).hasSize(1);
     }
 
     @Test
     void shouldRetainTheGenericProvinceRouter_onOntario() throws Exception {
-        var invocation=mock(ActionInvocation.class); var proxy=mock(ActionProxy.class);
-        when(invocation.getProxy()).thenReturn(proxy); when(proxy.getActionName()).thenReturn("billing");
-        when(invocation.invoke()).thenReturn("ON");
-        assertThat(new BcBillingProvinceInterceptor().intercept(invocation)).isEqualTo("ON");
+        Billing2Action router = mock(Billing2Action.class);
+        when(router.execute()).thenReturn("ON");
+
+        MockHttpServletResponse response = send("ON", Billing2Action.class, router, "/billing");
+
+        assertThat("forward:" + response.getForwardedUrl()).isEqualTo(PageRoutes.of("/billing").outcomes().get("ON"));
+    }
+
+    private static MockHttpServletResponse send(String province, Class<?> type, Object controller, String address)
+            throws Exception {
+        CarlosProperties properties = mock(CarlosProperties.class);
+        when(properties.getProperty("billregion", "")).thenReturn(province);
+        try (PageServletFixture pages = fixture(type, controller);
+             MockedStatic<CarlosProperties> configuration = mockStatic(CarlosProperties.class)) {
+            configuration.when(CarlosProperties::getInstance).thenReturn(properties);
+            MockHttpServletRequest request = pages.signedIn("POST", address);
+            request.setParameter("demographicNo", "3459");
+            return pages.send(request);
+        } finally {
+            PageRequests.clear();
+        }
+    }
+
+    private static <T> PageServletFixture fixture(Class<T> type, Object controller) {
+        return PageServletFixture.with(type, () -> type.cast(controller));
     }
 }

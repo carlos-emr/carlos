@@ -36,6 +36,8 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.IndicatorTemplate;
@@ -51,8 +53,6 @@ import java.util.Base64;
 import java.util.Collections;
 import java.util.List;
 import java.util.stream.Stream;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -82,7 +82,7 @@ class OutcomesDashboard2ActionUnitTest extends CarlosUnitTestBase {
 
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<ServletActionContext> servlet;
+    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<OutcomesDashboardUtils> publisher;
     private LoggedInInfo login;
     private SecurityInfoManager security;
@@ -114,9 +114,9 @@ class OutcomesDashboard2ActionUnitTest extends CarlosUnitTestBase {
         provider = mock(Provider.class);
         when(providers.getProvider(login, "999998")).thenReturn(provider);
 
-        servlet = mockStatic(ServletActionContext.class);
-        servlet.when(ServletActionContext::getRequest).thenReturn(request);
-        servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        servlet = mockStatic(CurrentRequest.class);
+        servlet.when(CurrentRequest::getRequest).thenReturn(request);
+        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         publisher = mockStatic(OutcomesDashboardUtils.class);
         publisher.when(() -> OutcomesDashboardUtils.isDashboardSharingEnabled(userPropertyDao, "999998"))
                 .thenReturn(true);
@@ -171,7 +171,7 @@ class OutcomesDashboard2ActionUnitTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         postQueries("Metric A", "Metric B");
 
-        assertThat(action("Metric A", "Metric B").execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action("Metric A", "Metric B").execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentType()).startsWith("application/json");
@@ -190,7 +190,7 @@ class OutcomesDashboard2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("method", "refreshIndicators");
         postQueries("Metric A");
 
-        assertThat(action("Metric A").execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action("Metric A").execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(body().get("published").asInt()).isEqualTo(1);
     }
@@ -200,7 +200,7 @@ class OutcomesDashboard2ActionUnitTest extends CarlosUnitTestBase {
     void shouldSkipUnknownMetric_withoutReportingAnError() throws Exception {
         postQueries("Not a shared metric");
 
-        assertThat(action("Metric A").execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action("Metric A").execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(body().get("published").asInt()).isZero();
@@ -215,7 +215,7 @@ class OutcomesDashboard2ActionUnitTest extends CarlosUnitTestBase {
                 .thenReturn(true, false, true);
         postQueries("Metric A", "Metric B", "Metric C");
 
-        assertThat(action("Metric A", "Metric B", "Metric C").execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action("Metric A", "Metric B", "Metric C").execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(502);
         assertThat(body().get("error").asText()).isEqualTo("publish_failed");
@@ -230,7 +230,7 @@ class OutcomesDashboard2ActionUnitTest extends CarlosUnitTestBase {
                 .thenThrow(new IOException("connect refused to https://internal.example/secret"));
         postQueries("Metric A");
 
-        assertThat(action("Metric A").execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action("Metric A").execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(502);
         assertThat(response.getContentAsString()).doesNotContain("internal.example");
@@ -242,7 +242,7 @@ class OutcomesDashboard2ActionUnitTest extends CarlosUnitTestBase {
         when(dashboards.getIndicatorLibrary(login, true)).thenReturn(null);
         postQueries("Metric A");
 
-        assertThat(action("Metric A").execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action("Metric A").execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(body().get("error").asText()).isEqualTo("forbidden");
@@ -254,7 +254,7 @@ class OutcomesDashboard2ActionUnitTest extends CarlosUnitTestBase {
     void shouldRefuseSpoofedUsername_whenCallerLacksDelegatePrivilege() throws Exception {
         postQueriesFor("100001", "Metric A");
 
-        assertThat(action("Metric A").execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action("Metric A").execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(body().get("error").asText()).isEqualTo("forbidden");
@@ -272,7 +272,7 @@ class OutcomesDashboard2ActionUnitTest extends CarlosUnitTestBase {
         when(providerDataDao.findByProviderTeam("999998")).thenReturn(List.of());
         postQueriesFor("100001", "Metric A");
 
-        assertThat(action("Metric A").execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action("Metric A").execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(body().get("error").asText()).isEqualTo("forbidden");
@@ -293,7 +293,7 @@ class OutcomesDashboard2ActionUnitTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         postQueriesFor("100001", "Metric A");
 
-        assertThat(action("Metric A").execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action("Metric A").execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(body().get("published").asInt()).isEqualTo(1);
@@ -306,7 +306,7 @@ class OutcomesDashboard2ActionUnitTest extends CarlosUnitTestBase {
                 .thenReturn(false);
         postQueries("Metric A");
 
-        assertThat(action("Metric A").execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action("Metric A").execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(body().get("error").asText()).isEqualTo("sharing_not_enabled");
@@ -321,7 +321,7 @@ class OutcomesDashboard2ActionUnitTest extends CarlosUnitTestBase {
                 .toArray(String[]::new);
         postQueries(oversized);
 
-        assertThat(action("Metric A").execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action("Metric A").execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(body().get("error").asText()).isEqualTo("invalid_request");
@@ -340,7 +340,7 @@ class OutcomesDashboard2ActionUnitTest extends CarlosUnitTestBase {
         }
         postQueries("Metric A");
 
-        assertThat(action("Metric A").execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action("Metric A").execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(body().get("published").asInt()).isZero();
@@ -354,7 +354,7 @@ class OutcomesDashboard2ActionUnitTest extends CarlosUnitTestBase {
         request.setMethod(httpMethod);
         postQueries("Metric A");
 
-        assertThat(action("Metric A").execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action("Metric A").execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
@@ -383,7 +383,7 @@ class OutcomesDashboard2ActionUnitTest extends CarlosUnitTestBase {
         postQueries("Metric A");
         request.addParameter("data", request.getParameter("data"));
 
-        assertThat(action("Metric A").execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action("Metric A").execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(dashboards, providers);
         verifyNothingPublished();
@@ -418,7 +418,7 @@ class OutcomesDashboard2ActionUnitTest extends CarlosUnitTestBase {
     void shouldAnswerBadRequest_whenDataIsMalformed(String data) throws Exception {
         if (data != null) request.setParameter("data", data);
 
-        assertThat(action("Metric A").execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action("Metric A").execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(body().get("error").asText()).isEqualTo("invalid_request");

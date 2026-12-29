@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.security;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.casemgmt.dao.ClientImageDAO;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
@@ -44,7 +46,6 @@ import io.github.carlos_emr.carlos.ui.servlet.ImageRenderingServlet;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
 import org.apache.logging.log4j.core.layout.PatternLayout;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -73,7 +74,7 @@ class InheritedHandlerLogPrivacyUnitTest extends CarlosUnitTestBase {
     private static final String ATTACK = PRIVATE + "\r\n" + FORGED + "\u2028";
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<ServletActionContext> servlet;
+    private MockedStatic<CurrentRequest> servlet;
     private LoggedInInfo login;
     private SecurityInfoManager security;
     private PrescriptionManager prescriptions;
@@ -101,9 +102,9 @@ class InheritedHandlerLogPrivacyUnitTest extends CarlosUnitTestBase {
         providers = createAndRegisterMock(ProviderManager2.class);
         rules = createAndRegisterMock(IncomingLabRulesDao.class);
         createAndRegisterMock(ClientImageDAO.class);
-        servlet = mockStatic(ServletActionContext.class);
-        servlet.when(ServletActionContext::getRequest).thenReturn(request);
-        servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        servlet = mockStatic(CurrentRequest.class);
+        servlet.when(CurrentRequest::getRequest).thenReturn(request);
+        servlet.when(CurrentRequest::getResponse).thenReturn(response);
     }
 
     @AfterEach
@@ -254,7 +255,7 @@ class InheritedHandlerLogPrivacyUnitTest extends CarlosUnitTestBase {
         json.putArray("queryList").add(ATTACK);
         request.setParameter("data", Base64.getEncoder().encodeToString(json.toString().getBytes(StandardCharsets.UTF_8)));
         try (var capture = LogCapture.forLogger(OutcomesDashboard2Action.class)) {
-            assertThat(new OutcomesDashboard2Action().execute()).isEqualTo(org.apache.struts2.ActionSupport.NONE);
+            assertThat(new OutcomesDashboard2Action().execute()).isEqualTo(PageSupport.NONE);
             verify(providers).getProvider(login, "999998");
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(response.getContentType()).startsWith("application/json");

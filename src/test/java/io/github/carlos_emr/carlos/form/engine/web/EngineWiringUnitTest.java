@@ -22,6 +22,7 @@ package io.github.carlos_emr.carlos.form.engine.web;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.form.engine.FormJpa;
 import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
 import io.github.carlos_emr.carlos.form.engine.history.FormHistory;
@@ -30,7 +31,6 @@ import jakarta.persistence.EntityManager;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -47,8 +47,8 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * The engine as the application starts it: every component is found by the scan of {@code spring_managers.xml}, and Struts
- * builds the actions by constructor. A real Hibernate factory supplies the persistence contexts. Other external
+ * The engine as the application starts it: every component is found by the scan of {@code spring_managers.xml}, and the
+ * page controllers are built by constructor. A real Hibernate factory supplies the persistence contexts. Other external
  * services are mocked, so a missing or ambiguous part of the engine fails here before server startup.
  */
 @Tag("unit")
@@ -104,7 +104,7 @@ class EngineWiringUnitTest {
         assertThat(context.getBean("nativeFormAddresses")).isInstanceOf(NativeFormAddressFilter.class);
 
         var actions = new ClassPathScanningCandidateComponentProvider(false);
-        actions.addIncludeFilter(new AssignableTypeFilter(ActionSupport.class));
+        actions.addIncludeFilter(new AssignableTypeFilter(PageSupport.class));
         var built = new TreeSet<String>();
         for (var action : actions.findCandidateComponents(ENGINE)) {
             Object instance = context.getAutowireCapableBeanFactory().autowire(Class.forName(action.getBeanClassName()), AutowireCapableBeanFactory.AUTOWIRE_CONSTRUCTOR, false);

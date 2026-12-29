@@ -2,6 +2,7 @@
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingClaimSubmissionService;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRecordService;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
@@ -14,7 +15,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
-import org.apache.struts2.ServletActionContext;
 import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -76,9 +76,9 @@ class BillingOnSaveTransactionIntegrationTest extends CarlosUnitTestBase {
         var props=mock(CarlosProperties.class);when(props.getProperty("isNewONbilling","")).thenReturn("false");
         var action=new BillingOnSave2Action(security,mock(UserPropertyDAO.class),bills,service,
                 mock(BillingCorrectionRecordService.class),transactions);
-        try(var servlet=mockStatic(ServletActionContext.class);var properties=mockStatic(CarlosProperties.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        try(var servlet=mockStatic(CurrentRequest.class);var properties=mockStatic(CarlosProperties.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             properties.when(CarlosProperties::getInstance).thenReturn(props);
             if(failure.endsWith("exception")) assertThatThrownBy(action::execute).isInstanceOf(IllegalStateException.class);
             else assertThat(action.execute()).isEqualTo("failure");

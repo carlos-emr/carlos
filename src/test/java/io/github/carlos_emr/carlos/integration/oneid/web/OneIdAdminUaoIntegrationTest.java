@@ -23,6 +23,7 @@
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
@@ -39,7 +40,6 @@ import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntime
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -288,7 +288,7 @@ class OneIdAdminUaoIntegrationTest extends CarlosTestBase {
             page.request.setParameter("defaultAuthority", String.valueOf(byDefault));
             assertThat(new OneIdAdminUao2Action(OneIdActionScenario.ontario(), page.securityInfoManager, loader,
                     uaoDao, auditService, grantDao, cleanupDao, providerDao, securityDao).execute())
-                    .isEqualTo(ActionSupport.SUCCESS);
+                    .isEqualTo(PageSupport.SUCCESS);
             String errorKey = (String) page.request.getAttribute("oneIdUaoErrorKey");
             assertThat(page.request.getAttribute("oneIdUaoSuccess"))
                     .isEqualTo(errorKey == null ? Boolean.TRUE : null);

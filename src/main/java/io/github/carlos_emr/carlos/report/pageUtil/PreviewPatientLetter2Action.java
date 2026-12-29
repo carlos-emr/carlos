@@ -28,6 +28,9 @@ import jakarta.servlet.ServletOutputStream;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ReportLettersDao;
 import io.github.carlos_emr.carlos.commn.model.ReportLetters;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -42,8 +45,8 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Renders an inline PDF preview of a stored HTML patient letter template with {@code [token]}
@@ -55,13 +58,14 @@ import org.apache.struts2.ServletActionContext;
  *
  * @since 2026-12-04
  */
-public class PreviewPatientLetter2Action extends ActionSupport {
+@PageController
+public class PreviewPatientLetter2Action extends PageSupport {
 
     private static final Pattern TEMPLATE_ID = Pattern.compile("[1-9][0-9]{0,8}");
     private static final Logger log = MiscUtils.getLogger();
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
     private ReportLettersDao reportLettersDao = SpringUtils.getBean(ReportLettersDao.class);
@@ -72,7 +76,7 @@ public class PreviewPatientLetter2Action extends ActionSupport {
      *
      * @return String {@link ActionSupport#NONE} on every code path
      */
-    @Override
+    @RequestMapping(path = "/report/PreviewLetter", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() {
         PatientLetterTemplateAccess.requireManage(
                 securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request));

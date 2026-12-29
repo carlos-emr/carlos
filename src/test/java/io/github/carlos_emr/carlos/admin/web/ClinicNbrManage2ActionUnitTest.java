@@ -30,12 +30,12 @@ import java.nio.file.Path;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ClinicNbrDao;
 import io.github.carlos_emr.carlos.security.CarlosMethodSecurity;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -72,14 +72,14 @@ class ClinicNbrManage2ActionUnitTest extends CarlosUnitTestBase {
     private final MockHttpServletResponse response = new MockHttpServletResponse();
     private final ClinicNbrDao clinicNbrDao = mock(ClinicNbrDao.class);
     private final CarlosMethodSecurity methodSecurity = mock(CarlosMethodSecurity.class);
-    private MockedStatic<ServletActionContext> servletActionContext;
+    private MockedStatic<CurrentRequest> servletActionContext;
 
     @BeforeEach
     void setUp() {
         when(methodSecurity.hasPrivilege("_admin", "w")).thenReturn(true);
-        servletActionContext = mockStatic(ServletActionContext.class);
-        servletActionContext.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContext = mockStatic(CurrentRequest.class);
+        servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
     }
 
     @AfterEach
@@ -93,7 +93,7 @@ class ClinicNbrManage2ActionUnitTest extends CarlosUnitTestBase {
         if (nbrDesc != null) {
             request.setParameter("nbrDesc", nbrDesc);
         }
-        assertThat(new ClinicNbrManage2Action(clinicNbrDao, methodSecurity).execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new ClinicNbrManage2Action(clinicNbrDao, methodSecurity).execute()).isEqualTo(PageSupport.NONE);
         return MAPPER.readTree(response.getContentAsString());
     }
 

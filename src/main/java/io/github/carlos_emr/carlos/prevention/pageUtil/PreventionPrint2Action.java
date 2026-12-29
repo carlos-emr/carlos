@@ -48,8 +48,12 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prevention.PreventionData;
 import io.github.carlos_emr.carlos.prevention.dto.PreventionSourceUnavailableException;
@@ -80,7 +84,8 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  * @see PreventionPrintPdf
  * @since 2007-03-14
  */
-public class PreventionPrint2Action extends ActionSupport {
+@PageController
+public class PreventionPrint2Action extends PageSupport {
 
     private static final Logger logger = MiscUtils.getLogger();
     private static final Pattern DEMOGRAPHIC_NO = Pattern.compile("[1-9]\\d{0,9}");
@@ -109,10 +114,11 @@ public class PreventionPrint2Action extends ActionSupport {
      * @throws IOException if the response cannot be written
      * @throws SecurityException if the logged-in user lacks {@code _prevention} read privilege
      */
-    @Override
+    @RequestMapping(path = "/prevention/printPrevention", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "error", view = "/WEB-INF/jsp/prevention/index.jsp", onFailure = true)
     public String execute() throws IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_prevention", "r", null)) {

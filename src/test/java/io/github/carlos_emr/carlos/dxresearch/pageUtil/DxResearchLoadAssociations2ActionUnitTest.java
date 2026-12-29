@@ -12,6 +12,9 @@
  */
 package io.github.carlos_emr.carlos.dxresearch.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.commn.dao.DxDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -19,9 +22,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.dispatcher.multipart.UploadedFile;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -54,7 +54,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 @Tag("dxresearch")
 class DxResearchLoadAssociations2ActionUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
     @Mock private SecurityInfoManager mockSecurityInfoManager;
@@ -76,9 +76,9 @@ class DxResearchLoadAssociations2ActionUnitTest extends CarlosUnitTestBase {
         mockResponse = new MockHttpServletResponse();
         mockRequest.setMethod("GET");
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(mockResponse);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -117,7 +117,7 @@ class DxResearchLoadAssociations2ActionUnitTest extends CarlosUnitTestBase {
     void shouldSend405_whenMutationAttemptedWithGet(String method) throws Exception {
         mockRequest.setParameter("method", method);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         verifyNoInteractions(mockDxDao);
     }
@@ -136,7 +136,7 @@ class DxResearchLoadAssociations2ActionUnitTest extends CarlosUnitTestBase {
         registerMock(io.github.carlos_emr.carlos.dxresearch.service.DxAssociationRebuildService.class, rebuild);
         when(rebuild.rebuildAssociatedDiagnoses(mockLoggedInInfo)).thenReturn(3);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
         verify(rebuild).rebuildAssociatedDiagnoses(mockLoggedInInfo);
         assertThat(mockResponse.getContentAsString()).isEqualTo("{\"recordsAdded\":3}");
@@ -159,7 +159,7 @@ class DxResearchLoadAssociations2ActionUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("method", "getAllAssociations");
         when(mockDxDao.findAllAssociations()).thenReturn(List.of());
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getContentAsString()).isEqualTo("[]");
         assertThat(mockResponse.getContentType()).startsWith("application/json");
     }
@@ -169,7 +169,7 @@ class DxResearchLoadAssociations2ActionUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("method", "export");
         when(mockDxDao.findAllAssociations()).thenReturn(List.of());
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getContentAsString()).startsWith("Issue List Code Type,Issue List Code,");
         assertThat(mockResponse.getContentType()).isEqualTo("application/octet-stream");
     }
@@ -181,7 +181,7 @@ class DxResearchLoadAssociations2ActionUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_dxresearch"), eq("u"), isNull())).thenReturn(true);
         when(mockDxDao.removeAssociations()).thenReturn(3);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getContentAsString()).isEqualTo("{\"recordsUpdated\":3}");
     }
 
@@ -191,7 +191,7 @@ class DxResearchLoadAssociations2ActionUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("method", "uploadFile");
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_dxresearch"), eq("w"), isNull())).thenReturn(true);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.ERROR);
+        assertThat(action.execute()).isEqualTo(PageSupport.ERROR);
         assertThat(action.getActionErrors()).contains("File not uploaded.");
         assertThat(mockResponse.getContentAsString()).isEmpty();
         verifyNoInteractions(mockDxDao);
@@ -211,7 +211,7 @@ class DxResearchLoadAssociations2ActionUnitTest extends CarlosUnitTestBase {
             action.withUploadedFiles(List.of(upload));
             action.setReplace(false);
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
             assertThat(mockResponse.getContentAsString()).isEmpty();
             verify(mockDxDao).persist(any());
         } finally {

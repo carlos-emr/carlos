@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billing.CA.ON.dao.BillingPercLimitDao;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.AddEditServiceCodeViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.service.ServiceCodePersister;
@@ -35,8 +37,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -78,7 +78,7 @@ import static org.mockito.Mockito.when;
 @Tag("billing")
 class AddEditServiceCode2ActionUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mockitoCloseable;
 
@@ -112,9 +112,9 @@ class AddEditServiceCode2ActionUnitTest extends CarlosUnitTestBase {
         registerMock(BillingPercLimitDao.class, org.mockito.Mockito.mock(BillingPercLimitDao.class));
         registerMock(CSSStylesDAO.class, org.mockito.Mockito.mock(CSSStylesDAO.class));
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(mockResponse);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -140,7 +140,7 @@ class AddEditServiceCode2ActionUnitTest extends CarlosUnitTestBase {
     void shouldReturnSuccess_whenAuthorizedGetWithoutMutationIntent() throws Exception {
         AddEditServiceCode2Action action = new AddEditServiceCode2Action(
                 mockSecurityInfoManager, mockAssembler, mockServiceCodePersister);
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         verify(mockServiceCodePersister, never()).saveOrAdd(any());
         verify(mockAssembler).assemble(any(HttpServletRequest.class), same(mockLoggedInInfo), isNull());
     }
@@ -152,7 +152,7 @@ class AddEditServiceCode2ActionUnitTest extends CarlosUnitTestBase {
 
         AddEditServiceCode2Action action = new AddEditServiceCode2Action(
                 mockSecurityInfoManager, mockAssembler, mockServiceCodePersister);
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         verify(mockServiceCodePersister, never()).saveOrAdd(any());
     }
 
@@ -171,7 +171,7 @@ class AddEditServiceCode2ActionUnitTest extends CarlosUnitTestBase {
         AddEditServiceCode2Action action = new AddEditServiceCode2Action(
                 mockSecurityInfoManager, mockAssembler, mockServiceCodePersister);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         verify(mockServiceCodePersister).saveOrAdd(any(ServiceCodePersister.AddEditServiceCodeRequest.class));
         verify(mockAssembler).assemble(any(HttpServletRequest.class), same(mockLoggedInInfo), same(result));
     }
@@ -185,7 +185,7 @@ class AddEditServiceCode2ActionUnitTest extends CarlosUnitTestBase {
 
         AddEditServiceCode2Action action = new AddEditServiceCode2Action(
                 mockSecurityInfoManager, mockAssembler, mockServiceCodePersister);
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
     }

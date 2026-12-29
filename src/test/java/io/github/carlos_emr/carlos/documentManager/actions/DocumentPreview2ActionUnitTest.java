@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.documentManager.actions;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
@@ -47,8 +49,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.EformContentUnavailableException;
 import io.github.carlos_emr.carlos.utility.PDFGenerationException;
 import jakarta.servlet.http.HttpServletRequest;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -97,7 +97,7 @@ import static org.mockito.Mockito.when;
 @Tag("documentManager")
 class DocumentPreview2ActionUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private MockedStatic<EDocUtil> eDocUtilMock;
     private MockedStatic<EFormUtil> eFormUtilMock;
@@ -145,9 +145,9 @@ class DocumentPreview2ActionUnitTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest();
         response = new MockHttpServletResponse();
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -351,15 +351,15 @@ class DocumentPreview2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("method", "fetchTicklerDocuments");
         request.setParameter("demographicNo", "not-a-number");
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(mockSecurityInfoManager);
 
         response = new MockHttpServletResponse();
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         request.setParameter("demographicNo", "0");
 
-        assertThat(spy(new DocumentPreview2Action()).execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(spy(new DocumentPreview2Action()).execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(mockSecurityInfoManager);
     }
@@ -371,7 +371,7 @@ class DocumentPreview2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
     }
 
@@ -381,7 +381,7 @@ class DocumentPreview2ActionUnitTest extends CarlosUnitTestBase {
         observeFallbackReadersWithoutTouchingDatabase();
         request.setParameter("method", "fetchConsultDocuments");
         request.setParameter("demographicNo", "not-a-number");
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(request.getAttribute("allDocuments")).isNull();
         assertThat(request.getAttribute("allEForms")).isNull();
@@ -516,7 +516,7 @@ class DocumentPreview2ActionUnitTest extends CarlosUnitTestBase {
         observeFallbackReadersWithoutTouchingDatabase();
         request.setParameter("method", "fetchEFormDocuments");
         request.setParameter("demographicNo", "abc");
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(request.getAttribute("allDocuments")).isNull();
         assertThat(request.getAttribute("allEForms")).isNull();
@@ -532,7 +532,7 @@ class DocumentPreview2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         verifyNoInteractions(mockSecurityInfoManager);
     }
 
@@ -544,7 +544,7 @@ class DocumentPreview2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         verifyNoInteractions(mockSecurityInfoManager);
     }
 
@@ -556,7 +556,7 @@ class DocumentPreview2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         verifyNoInteractions(mockSecurityInfoManager);
     }
 
@@ -607,7 +607,7 @@ class DocumentPreview2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         verifyNoInteractions(mockSecurityInfoManager);
     }
 
@@ -619,7 +619,7 @@ class DocumentPreview2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         verifyNoInteractions(mockSecurityInfoManager);
     }
 
@@ -631,7 +631,7 @@ class DocumentPreview2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(response.getContentAsString())
                 .isEqualTo("{\"errorCode\":\"invalid_request\","
@@ -647,7 +647,7 @@ class DocumentPreview2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(response.getContentAsString())
                 .isEqualTo("{\"errorCode\":\"invalid_request\","
@@ -743,7 +743,7 @@ class DocumentPreview2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getContentAsString())
                 .isEqualTo("{\"errorCode\":\"eform_render_failed\","
                         + "\"errorMessage\":\"Failed to render eForm PDF.\"}");
@@ -765,7 +765,7 @@ class DocumentPreview2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getContentAsString())
                 .isEqualTo("{\"errorCode\":\"eform_render_failed\","
                         + "\"errorMessage\":\"Le rendu du PDF de l\u2019eForm a \u00e9chou\u00e9.\"}");
@@ -789,7 +789,7 @@ class DocumentPreview2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getContentAsString())
                 .contains("\"missingContent\":true")
                 .contains("\"renderApproval\":\"approval-token\"")
@@ -900,7 +900,7 @@ class DocumentPreview2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getContentAsString())
                 .contains("\"base64Data\":\"QUJD\"")
                 .contains("\"advisoryIssues\":1")
@@ -922,7 +922,7 @@ class DocumentPreview2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getContentAsString())
                 .contains("\"base64Data\":\"QUJD\"")
                 .doesNotContain("advisoryIssues");
@@ -942,7 +942,7 @@ class DocumentPreview2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getContentAsString())
                 .contains("errorMessage")
                 .contains("Failed to render document PDF.")
@@ -964,7 +964,7 @@ class DocumentPreview2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getContentAsString())
                 .contains("errorMessage")
                 .contains("Failed to render HRM PDF.")
@@ -986,7 +986,7 @@ class DocumentPreview2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getContentAsString())
                 .contains("errorMessage")
                 .contains("Failed to render lab PDF.")
@@ -1010,7 +1010,7 @@ class DocumentPreview2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getContentAsString())
                 .contains("errorMessage")
                 .contains("Failed to render form PDF.")
@@ -1091,7 +1091,7 @@ class DocumentPreview2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographicNo", "123");
         request.setParameter("labType", "MDS");
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(response.getContentAsString()).contains("lab_source_unsupported");
         verifyNoInteractions(mockPatientLabRoutingDao, mockDocumentAttachmentManager);
@@ -1137,7 +1137,7 @@ class DocumentPreview2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(response.getContentAsString())
                 .isEqualTo("{\"errorCode\":\"invalid_request\","
@@ -1162,7 +1162,7 @@ class DocumentPreview2ActionUnitTest extends CarlosUnitTestBase {
 
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(response.getContentType()).isEqualTo("application/pdf");
             assertThat(response.getContentAsByteArray())
@@ -1182,7 +1182,7 @@ class DocumentPreview2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(403);
         verify(mockPdfPreviewCapabilityService).resolve(request, mockLoggedInInfo, null);
     }
@@ -1408,7 +1408,7 @@ class DocumentPreview2ActionUnitTest extends CarlosUnitTestBase {
         java.nio.file.Path rendered = java.nio.file.Path.of("authorized-direct-preview.pdf");
         when(mockDocumentAttachmentManager.renderDocument(mockLoggedInInfo,type,42)).thenReturn(rendered);
         when(mockDocumentAttachmentManager.convertPDFToBase64(rendered)).thenReturn("QUJD");
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getContentAsString()).contains("\"base64Data\":\"QUJD\"");
         verify(mockSecurityInfoManager).isAllowedAccessToPatientRecord(mockLoggedInInfo,456);
     }

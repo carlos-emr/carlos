@@ -25,7 +25,6 @@ package io.github.carlos_emr.carlos.eform.actions;
 
 import io.github.carlos_emr.carlos.eform.EFormUtil;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -39,8 +38,8 @@ import static org.mockito.Mockito.mockStatic;
 /**
  * Removing an eForm from a group must end on a GET of the group page, not on a forward of
  * the POST: the groups page gate refuses POST, so a successful removal used to land the
- * operator on "CARLOS Error: 405" (issue #4130). struts-eform.xml redirects to
- * {@link RemoveFromGroup2Action#getRedirectTarget()}.
+ * operator on "CARLOS Error: 405" (issue #4130). It redirects to
+ * {@link RemoveFromGroup2Action#redirectTarget()}.
  *
  * @since 2026-10-01
  */
@@ -66,7 +65,7 @@ class RemoveFromGroup2ActionIntegrationTest extends CarlosWebTestBase {
         mockRequest.setParameter("groupName", "Intake");
 
         try (MockedStatic<EFormUtil> eformUtil = mockStatic(EFormUtil.class)) {
-            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(action.execute()).isEqualTo("redirect:/eform/efmmanageformgroups?group_view=Intake");
             eformUtil.verify(() -> EFormUtil.remEFormFromGroup("Intake", "7"));
         }
     }
@@ -91,13 +90,13 @@ class RemoveFromGroup2ActionIntegrationTest extends CarlosWebTestBase {
     void shouldRedirectToEncodedGroup_whenGroupNameHasReservedCharacters() {
         mockRequest.setParameter("groupName", "Intake & ${x}?a=b");
 
-        assertThat(action.getRedirectTarget())
+        assertThat(action.redirectTarget())
                 .isEqualTo("/eform/efmmanageformgroups?group_view=Intake+%26+%24%7Bx%7D%3Fa%3Db");
     }
 
     @Test
     @DisplayName("should redirect to the group list when no group name was posted")
     void shouldRedirectToGroupList_whenGroupNameIsMissing() {
-        assertThat(action.getRedirectTarget()).isEqualTo("/eform/efmmanageformgroups");
+        assertThat(action.redirectTarget()).isEqualTo("/eform/efmmanageformgroups");
     }
 }

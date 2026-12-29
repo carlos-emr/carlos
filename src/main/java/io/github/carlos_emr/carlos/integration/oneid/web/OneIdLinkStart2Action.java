@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.integration.oneid.audit.OneIdSecurityAuditService;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
@@ -41,10 +43,12 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 
 import java.time.Clock;
 import java.time.Instant;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * {@code POST /oneId/linkStart} — Starts first-time Ontario ONE ID account linking from a fully
@@ -54,6 +58,7 @@ import java.time.Instant;
  *
  * @since 2026-12-05
  */
+@PageController
 public final class OneIdLinkStart2Action extends OneIdActionSupport {
 
     private static final long serialVersionUID = 1L;
@@ -70,8 +75,11 @@ public final class OneIdLinkStart2Action extends OneIdActionSupport {
     private final transient OneIdRateLimiter rateLimiter;
     private final transient Clock clock;
 
+    @FormField
     private String localPassword;
+    @FormField
     private String pin;
+    @FormField
     private String mfaCode;
 
     /**
@@ -121,22 +129,19 @@ public final class OneIdLinkStart2Action extends OneIdActionSupport {
         this.clock = clock != null ? clock : Clock.systemUTC();
     }
 
-    @StrutsParameter
     public void setLocalPassword(String localPassword) {
         this.localPassword = localPassword;
     }
 
-    @StrutsParameter
     public void setPin(String pin) {
         this.pin = pin;
     }
 
-    @StrutsParameter
     public void setMfaCode(String mfaCode) {
         this.mfaCode = mfaCode;
     }
 
-    @Override
+    @RequestMapping(path = "/oneId/linkStart", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws Exception {
         HttpServletRequest req = request();
         HttpServletResponse resp = response();

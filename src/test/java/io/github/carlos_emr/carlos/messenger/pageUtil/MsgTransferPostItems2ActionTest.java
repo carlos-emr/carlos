@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.messenger.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.ProviderManager2;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -30,7 +31,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -104,7 +104,7 @@ class MsgTransferPostItems2ActionTest extends CarlosWebTestBase {
 
         String result = executeAction(action);
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(getMockResponse().getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(getMockResponse().getHeader("Allow")).isEqualTo("POST");
     }
@@ -125,7 +125,7 @@ class MsgTransferPostItems2ActionTest extends CarlosWebTestBase {
         addRequestParameter("item1", "on");
         addRequestParameter("val1", "spoofed-provider");
 
-        assertThat(executeAction(action)).isEqualTo(ActionSupport.NONE);
+        assertThat(executeAction(action)).isEqualTo(PageSupport.NONE);
 
         String redirect = getMockResponse().getRedirectedUrl();
         assertThat(redirect).contains("/messenger/ViewCreateMessage?" + MsgAttachmentStaging.KEY_PARAMETER + "=");
@@ -148,7 +148,7 @@ class MsgTransferPostItems2ActionTest extends CarlosWebTestBase {
 
         String result = executeAction(action);
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(getMockResponse().getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
     }
 
@@ -167,7 +167,7 @@ class MsgTransferPostItems2ActionTest extends CarlosWebTestBase {
 
         String result = executeAction(action);
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         String redirect = getMockResponse().getRedirectedUrl();
         assertThat(redirect).contains("/messenger/ViewCreateMessage?" + MsgAttachmentStaging.KEY_PARAMETER + "=");
         String key = redirect.substring(redirect.indexOf('=') + 1);
@@ -191,7 +191,7 @@ class MsgTransferPostItems2ActionTest extends CarlosWebTestBase {
 
         String result = executeAction(action);
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(getMockResponse().getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         assertThat(bean.getAttachment()).isNull();
         assertThat(getMockSession().getAttributeNames().asIterator())

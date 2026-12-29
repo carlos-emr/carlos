@@ -21,12 +21,17 @@
  */
 package io.github.carlos_emr.carlos.prescript.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * View gate for the "Edit favourites" page ({@code rx/ViewEditFavorites2} to EditFavorites2.jsp).
@@ -37,7 +42,8 @@ import org.apache.struts2.ServletActionContext;
  *
  * @since 2026-09-24
  */
-public final class ViewEditFavorites2Action extends ActionSupport {
+@PageController
+public final class ViewEditFavorites2Action extends PageSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
 
@@ -57,6 +63,18 @@ public final class ViewEditFavorites2Action extends ActionSupport {
         this.securityInfoManager = securityInfoManager;
     }
 
+    @RequestMapping(path = "/carlosrx/ViewEditFavorites2", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/carlosrx/EditFavorites2.jsp")
+    public String viewEditFavorites2() throws Exception {
+        return execute();
+    }
+
+    @RequestMapping(path = "/rx/ViewEditFavorites2", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/rx/EditFavorites2.jsp")
+    public String rxViewEditFavorites2() throws Exception {
+        return execute();
+    }
+
     /**
      * Admits the request to its view only with global {@code _rx} read and, when the request names a
      * patient ({@code demographicNo} / {@code demographic_no}), the same privilege for that patient plus
@@ -66,9 +84,8 @@ public final class ViewEditFavorites2Action extends ActionSupport {
      * @return {@code success} to render the view
      * @throws SecurityException when the caller may not view the module or the named patient
      */
-    @Override
     public String execute() throws Exception {
-        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletRequest request = CurrentRequest.getRequest();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "r", null)) {

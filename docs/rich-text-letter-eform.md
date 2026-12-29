@@ -155,8 +155,8 @@ Two invariants keep these working:
 
 Three related invariants were fixed at the same time:
 
-- `eform/rtlPreventions.do` is a compatibility alias of `eform/rtlPreventions` in
-  `struts-eform.xml`, because the shipped form_html calls the `.do` spelling from the
+- `eform/rtlPreventions.do` is a compatibility alias of `eform/rtlPreventions` on
+  the same page class, because the shipped form_html calls the `.do` spelling from the
   Preventions sidebar button (it rendered "Error loading preventions." without it).
 - `DisplayImage2Action` serves clinic-disk `*.rtl` templates and the editor help page with a
   no-script Content Security Policy. The editor retains same-origin access to its frame for
@@ -245,7 +245,7 @@ mysql ... < database/mysql/updates/update-2026-03-22-rtl-2026.3.0-modernize.sql
 # 3. Enable the eForm (set status=1)
 mysql ... < database/mysql/updates/update-2026-03-12-rtl-enable-direct.sql
 
-# 4. Rewire the attachment routes to the gated Struts actions
+# 4. Rewire the attachment routes to the gated page addresses
 mysql ... < database/mysql/updates/update-2026-06-29-rtl-attachment-route-fix.sql
 
 # 5. Add the hidden provider fields the signature stamp is chosen from

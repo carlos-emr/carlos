@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.prescript;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -70,15 +71,13 @@ class RxPatientLinkJspRegressionUnitTest {
 
     @Test
     void shouldRouteEveryFormerEditorResult_toThePrescribingPage() throws IOException {
-        String mappings = Files.readString(JSP_ROOT.resolve("../classes/struts-prescription.xml"));
-        assertThat(mappings).doesNotContain("/rx/WriteScript.jsp");
+        assertThat(PageRoutes.all()).flatExtracting(PageRoutes.Route::pages)
+                .doesNotContain("/WEB-INF/jsp/rx/WriteScript.jsp");
         for (String route : new String[]{"chooseDrug", "WriteScript", "writeScript", "stash", "useFavorite",
                 "addFavoriteWriteScript", "rePrescribe"}) {
-            int start = mappings.indexOf("<action name=\"rx/" + route + "\"");
-            assertThat(start).as(route).isNotNegative();
             String result = route.equalsIgnoreCase("writeScript") ? "refresh" : "success";
-            assertThat(mappings.substring(start, mappings.indexOf("</action>", start))).as(route)
-                    .contains("<result name=\"" + result + "\">/WEB-INF/jsp/rx/SearchDrug3.jsp</result>");
+            assertThat(PageRoutes.of("/rx/" + route).page(result)).as(route)
+                    .isEqualTo("/WEB-INF/jsp/rx/SearchDrug3.jsp");
         }
     }
 
@@ -164,25 +163,11 @@ class RxPatientLinkJspRegressionUnitTest {
     }
 
     @Test
-    @DisplayName("should post the add-allergy form for its patient and redirect back to that patient")
-    void shouldNamePatient_onAddAllergyFormAndRedirect() throws IOException {
+    @DisplayName("should post the add-allergy form for its patient")
+    void shouldNamePatient_onAddAllergyForm() throws IOException {
         String jsp = read("rx/AddReaction2.jsp");
         assertThat(jsp).contains("name=\"formDemographicNo\"")
                 .contains("<input type=\"hidden\" name=\"demographicNo\"");
-
-        String struts = Files.readString(Path.of("src/main/webapp/WEB-INF/classes/struts-prescription.xml"),
-                StandardCharsets.UTF_8);
-        // The shared "Patient" session attribute is gone (#3875); the action exposes the patient.
-        assertThat(struts).doesNotContain("#session.Patient");
-        for (String action : new String[]{"rx/addAllergy", "rx/addAllergy2"}) {
-            int start = struts.indexOf("<action name=\"" + action + "\"");
-            assertThat(struts.substring(start, struts.indexOf("</action>", start))).as(action)
-                    .contains("<param name=\"location\">/rx/showAllergy</param>",
-                            "<param name=\"demographicNo\">${demographicNo}</param>",
-                            "<param name=\"identifiersUnresolved\">${identifiersUnresolved}</param>",
-                            "<param name=\"chartContext\">${chartContext}</param>",
-                            "<param name=\"suppressEmptyParameters\">true</param>");
-        }
     }
 
     @Test
@@ -250,16 +235,6 @@ class RxPatientLinkJspRegressionUnitTest {
             }
         }
         assertThat(patientLoadingPages).isGreaterThanOrEqualTo(7);
-    }
-
-    @Test
-    @DisplayName("should answer a refused Rx request with the security-error page instead of a 500")
-    void shouldMapRxSecurityExceptions_toSecurityErrorPage() throws IOException {
-        String struts = Files.readString(Path.of("src/main/webapp/WEB-INF/classes/struts-prescription.xml"),
-                StandardCharsets.UTF_8);
-        assertThat(struts)
-                .contains("<result name=\"securityError\">/WEB-INF/jsp/error/securityError.jsp</result>")
-                .contains("<exception-mapping exception=\"java.lang.SecurityException\" result=\"securityError\"/>");
     }
 
     @Test

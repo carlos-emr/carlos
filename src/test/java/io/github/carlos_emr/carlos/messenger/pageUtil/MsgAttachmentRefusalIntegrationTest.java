@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.messenger.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.EChartDao;
 import io.github.carlos_emr.carlos.login.LoginResourceBean;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
@@ -23,7 +24,6 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.apache.catalina.startup.Tomcat;
 import org.apache.jasper.servlet.JasperInitializer;
-import org.apache.struts2.ActionContext;
 import org.apache.tomcat.util.descriptor.web.ErrorPage;
 import org.apache.tomcat.util.descriptor.web.FilterDef;
 import org.apache.tomcat.util.descriptor.web.FilterMap;
@@ -188,7 +188,7 @@ class MsgAttachmentRefusalIntegrationTest {
             var session = request.getSession();
             LoggedInInfo.setLoggedInInfoIntoSession(session, actor);
             MsgAttachmentStaging.stagePdfs(session, key, PATIENT, EARLIER_ATTACHMENT);
-            ActionContext.of().withServletRequest(request).withServletResponse(response).bind();
+            PageRequests.open(request, response);
             try {
                 var action = new MsgAttachPDF2Action(security, demographicManager, resolver,
                         (req, res, route) -> { throw new AssertionError("A stale attachment reached rendering"); },
@@ -205,7 +205,7 @@ class MsgAttachmentRefusalIntegrationTest {
                 }
                 action.execute();
             } finally {
-                ActionContext.clear();
+                PageRequests.clear();
             }
             ATTACHMENT_KEPT.set(EARLIER_ATTACHMENT.equals(MsgAttachmentStaging.peek(session, key).pdfAttachment()));
         }

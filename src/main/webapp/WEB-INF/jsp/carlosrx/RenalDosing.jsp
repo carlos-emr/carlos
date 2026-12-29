@@ -173,7 +173,7 @@
     ArrayList list = rd.getDose();
 
 
-//Todo: create Struts Action for above
+//Todo: move the above into a controller
 %>
 <style type="text/css">
     table.sofT {

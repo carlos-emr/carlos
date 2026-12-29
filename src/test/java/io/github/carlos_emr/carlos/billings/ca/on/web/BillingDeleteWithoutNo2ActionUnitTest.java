@@ -23,6 +23,8 @@
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRecordService;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRecordService.UnbillOutcome;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentArchiveDao;
@@ -34,8 +36,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -82,7 +82,7 @@ class BillingDeleteWithoutNo2ActionUnitTest extends CarlosUnitTestBase {
     private static final String PROVIDER_NO = "999998";
     private static final int APPOINTMENT_NO = 456;
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mockitoCloseable;
     private String previousNewOnBilling;
@@ -104,9 +104,9 @@ class BillingDeleteWithoutNo2ActionUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("appointment_no", String.valueOf(APPOINTMENT_NO));
         mockRequest.setParameter("status", "B");
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -153,7 +153,7 @@ class BillingDeleteWithoutNo2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = newAction().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo(PageSupport.SUCCESS);
         verify(mockAppointmentArchiveDao).archiveAppointment(appointment);
         verify(mockAppointmentDao).merge(appointment);
         assertThat(appointment.getLastUpdateUser()).isEqualTo(PROVIDER_NO);
@@ -204,7 +204,7 @@ class BillingDeleteWithoutNo2ActionUnitTest extends CarlosUnitTestBase {
                 .thenReturn(UnbillOutcome.DELETED);
         when(mockAppointmentDao.findForUpdate(APPOINTMENT_NO)).thenReturn(appointment);
 
-        assertThat(newAction().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(newAction().execute()).isEqualTo(PageSupport.SUCCESS);
 
         // The posted status is what a page showed earlier: it may not mark the visit signed or verified.
         assertThat(appointment.getStatus()).isEmpty();
@@ -235,7 +235,7 @@ class BillingDeleteWithoutNo2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = newAction().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.ERROR);
+        assertThat(result).isEqualTo(PageSupport.ERROR);
         assertAppointmentLeftAsItWas();
     }
 

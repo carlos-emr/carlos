@@ -20,6 +20,8 @@
  */
 package io.github.carlos_emr.carlos.signature.action;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.DigitalSignature;
 import io.github.carlos_emr.carlos.commn.model.enumerator.ModuleType;
 import io.github.carlos_emr.carlos.managers.DigitalSignatureManager;
@@ -36,8 +38,6 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 
 import org.apache.commons.codec.binary.Base64;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -63,7 +63,7 @@ import static org.mockito.Mockito.*;
 class SaveSignatureUpload2ActionTest extends CarlosUnitTestBase {
 
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mockitoCloseable;
 
@@ -88,9 +88,9 @@ class SaveSignatureUpload2ActionTest extends CarlosUnitTestBase {
         mockResponse = new MockHttpServletResponse();
         mockRequest.setMethod("POST");
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(mockResponse);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -138,7 +138,7 @@ class SaveSignatureUpload2ActionTest extends CarlosUnitTestBase {
 
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
         }
@@ -147,7 +147,7 @@ class SaveSignatureUpload2ActionTest extends CarlosUnitTestBase {
         @DisplayName("should send 405 on DELETE")
         void shouldSend405_onDelete() throws Exception {
             mockRequest.setMethod("DELETE");
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         }
     }
@@ -335,7 +335,7 @@ class SaveSignatureUpload2ActionTest extends CarlosUnitTestBase {
 
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
             assertThat(mockResponse.getContentAsString())
                     .contains("name=\"signatureId\"")
@@ -408,7 +408,7 @@ class SaveSignatureUpload2ActionTest extends CarlosUnitTestBase {
             failingRequest.setSession(mockRequest.getSession());
             failingRequest.setMethod("POST");
             failingRequest.setParameter(DigitalSignatureUtils.SIGNATURE_REQUEST_ID_KEY, signatureKey);
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(failingRequest);
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(failingRequest);
 
             action.execute();
 
@@ -447,14 +447,14 @@ class SaveSignatureUpload2ActionTest extends CarlosUnitTestBase {
             assertThat(nextToken).matches("[0-9a-f]{32}").isNotEqualTo(signatureKey);
             assertThat(DigitalSignatureUtils.find(mockRequest.getSession(), "999998", nextToken)).isNotNull();
             mockResponse = new MockHttpServletResponse();
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(mockResponse);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
             action.execute();
             assertThat(mockResponse.getContentAsString()).contains("711");
             verify(mockDigitalSignatureManager).processAndSaveDigitalSignature(mockLoggedInInfo, signatureKey, 42,
                     ModuleType.CONSULTATION);
             mockRequest.setParameter("signatureImage", "data:image/png;base64,AAAB");
             mockResponse = new MockHttpServletResponse();
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(mockResponse);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
             action.execute();
             assertThat(mockResponse.getStatus()).isEqualTo(409);
         }
@@ -489,8 +489,8 @@ class SaveSignatureUpload2ActionTest extends CarlosUnitTestBase {
                 mockRequest = new MockHttpServletRequest();
                 mockResponse = new MockHttpServletResponse();
                 mockRequest.setMethod("POST");
-                servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(mockRequest);
-                servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(mockResponse);
+                servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
+                servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
                 signatureKey = DigitalSignatureUtils.issue(mockRequest.getSession(), "999998", ModuleType.CONSULTATION, 42);
                 primeIpadUpload();
                 if (patient != null) {

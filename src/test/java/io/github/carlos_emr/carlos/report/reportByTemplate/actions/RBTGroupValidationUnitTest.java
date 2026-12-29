@@ -6,6 +6,8 @@
  */
 package io.github.carlos_emr.carlos.report.reportByTemplate.actions;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.RBTGroupDao;
 import io.github.carlos_emr.carlos.commn.model.RBTGroup;
 import io.github.carlos_emr.carlos.managers.RBTGroupManager;
@@ -13,8 +15,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import java.util.List;
 import java.util.stream.Stream;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -49,7 +49,7 @@ class RBTGroupValidationUnitTest extends CarlosUnitTestBase {
     private final MockHttpServletRequest request = new MockHttpServletRequest();
     private final RBTGroupDao groups = mock(RBTGroupDao.class);
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
-    private MockedStatic<ServletActionContext> servlet;
+    private MockedStatic<CurrentRequest> servlet;
 
     @BeforeEach
     void setUp() {
@@ -61,9 +61,9 @@ class RBTGroupValidationUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(any(), anyString(), anyString(), isNull())).thenReturn(true);
         request.setMethod("POST");
         request.addParameter("tid", "11", "12");
-        servlet = mockStatic(ServletActionContext.class);
-        servlet.when(ServletActionContext::getRequest).thenReturn(request);
-        servlet.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+        servlet = mockStatic(CurrentRequest.class);
+        servlet.when(CurrentRequest::getRequest).thenReturn(request);
+        servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
     }
 
     @AfterEach
@@ -87,7 +87,7 @@ class RBTGroupValidationUnitTest extends CarlosUnitTestBase {
     @MethodSource("invalidNames")
     void shouldReturnValidationMessage_forInvalidGroupNames(boolean create, String name, String message) {
         if (name != null) request.setParameter("groupName", name);
-        assertThat(execute(create)).isEqualTo(ActionSupport.INPUT);
+        assertThat(execute(create)).isEqualTo(PageSupport.INPUT);
         assertThat(request.getAttribute("errormsg")).isEqualTo(message);
         verify(groups, never()).persist(any(RBTGroup.class));
     }
@@ -96,7 +96,7 @@ class RBTGroupValidationUnitTest extends CarlosUnitTestBase {
     void shouldReturnDuplicateMessage_forAnExistingGroup() {
         request.setParameter("groupName", "Strase");
         when(groups.getByGroupName("Strase")).thenReturn(List.of(new RBTGroup()));
-        assertThat(execute(true)).isEqualTo(ActionSupport.INPUT);
+        assertThat(execute(true)).isEqualTo(PageSupport.INPUT);
         assertThat(request.getAttribute("errormsg"))
                 .isEqualTo("A Report by Template group with this name already exists");
         verify(groups, never()).persist(any(RBTGroup.class));
@@ -106,7 +106,7 @@ class RBTGroupValidationUnitTest extends CarlosUnitTestBase {
     @ValueSource(booleans = {true, false})
     void shouldPersistValidNames_andKeepTheExistingSuccessRoute(boolean create) {
         request.setParameter("groupName", "Clinic O'Brien");
-        assertThat(execute(create)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute(create)).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute(create ? "group_view" : "groupName")).isEqualTo("Clinic O'Brien");
         assertThat(request.getAttribute("errormsg")).isNull();
         verify(groups, times(create ? 1 : 2)).persist(any(RBTGroup.class));
@@ -159,7 +159,7 @@ class RBTGroupValidationUnitTest extends CarlosUnitTestBase {
         request.setParameter("groupName", "Clinic");
         if (omitted) request.removeParameter("tid");
         else request.setParameter("tid", new String[0]);
-        assertThat(execute(false)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute(false)).isEqualTo(PageSupport.SUCCESS);
         verifyNoInteractions(groups);
     }
 
@@ -185,7 +185,7 @@ class RBTGroupValidationUnitTest extends CarlosUnitTestBase {
     void shouldPersistNoMembership_whenALaterSelectedIdentifierIsNotPositive(String invalid) {
         request.setParameter("groupName", "Clinic");
         request.setParameter("tid", "11", invalid);
-        assertThat(execute(false)).isEqualTo(ActionSupport.INPUT);
+        assertThat(execute(false)).isEqualTo(PageSupport.INPUT);
         assertThat(request.getAttribute("errormsg"))
                 .isEqualTo("Report by Template template IDs must be positive");
         verifyNoInteractions(groups);

@@ -37,6 +37,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.PMmodule.utility.UtilDateUtilities;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.ProviderInboxItem;
 import io.github.carlos_emr.carlos.commn.model.Queue;
@@ -74,19 +78,20 @@ import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
 import java.util.*;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.springframework.dao.DataAccessException;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
-public class DmsInboxManage2Action extends ActionSupport {
+@PageController
+public class DmsInboxManage2Action extends PageSupport {
     private final transient SecurityInfoManager securityInfoManager;
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
 
     private static final Logger logger = MiscUtils.getLogger();
@@ -145,6 +150,11 @@ public class DmsInboxManage2Action extends ActionSupport {
         return true;
     }
 
+    @RequestMapping(path = "/documentManager/inboxManage", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "dms_index", view = "/WEB-INF/jsp/oscarMDS/Index.jsp")
+    @Outcome(name = "dms_page", view = "/WEB-INF/jsp/oscarMDS/Page.jsp")
+    @Outcome(name = "document_in_queues", view = "/WEB-INF/jsp/oscarMDS/documentsInQueues.jsp")
+    @Outcome(name = "error", view = "/WEB-INF/jsp/error/errorpage.jsp")
     public String execute() {
         // This mutation has its own write authorization and typed outcome, including for callers
         // without read permission. Dispatch it before the legacy read-only view gate.

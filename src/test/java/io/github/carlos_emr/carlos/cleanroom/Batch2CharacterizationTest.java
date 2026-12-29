@@ -26,6 +26,7 @@ package io.github.carlos_emr.carlos.cleanroom;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.commn.dao.AbstractDao;
 import io.github.carlos_emr.carlos.commn.dao.InboxDocumentResults;
 import io.github.carlos_emr.carlos.commn.dao.InboxResultsDao;
@@ -41,7 +42,6 @@ import jakarta.persistence.Table;
 import java.lang.reflect.Method;
 import java.util.Date;
 import java.util.List;
-import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
@@ -256,15 +256,14 @@ class Batch2CharacterizationTest {
     }
 
     @Nested
-    @DisplayName("External Tier A Struts route contract")
-    class StrutsLabRouteContract {
+    @DisplayName("External Tier A page address contract")
+    class LabRouteContract {
 
         @Test
-        void shouldResolveCreateLabLabelAction_fromStrutsLabXml() throws Exception {
-            Optional<String> labelAction = StrutsActionDispatchTestHarness.resolveActionClass(
-                    "struts-lab.xml", "lab/CA/ALL/createLabLabel");
+        void shouldResolveCreateLabLabelPage_byAddress() {
+            boolean labelAction = PageRoutes.has("/lab/CA/ALL/createLabLabel");
 
-            assertThat(labelAction).isPresent();
+            assertThat(labelAction).isTrue();
         }
     }
 

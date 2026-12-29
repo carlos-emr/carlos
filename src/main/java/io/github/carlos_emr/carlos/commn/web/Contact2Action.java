@@ -48,6 +48,12 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.ContactDao;
 import io.github.carlos_emr.carlos.commn.dao.ContactSpecialtyDao;
 import io.github.carlos_emr.carlos.commn.dao.CtlRelationshipsDao;
@@ -77,15 +83,15 @@ import org.springframework.transaction.support.TransactionTemplate;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.springframework.beans.BeanUtils;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 import io.github.carlos_emr.CarlosProperties;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
-public class Contact2Action extends ActionSupport {
+@PageController
+public class Contact2Action extends PageSupport {
     private static final String PERSONAL_CONTACT_PREFIX = "contact_";
     private static final String PROFESSIONAL_CONTACT_PREFIX = "procontact_";
     private static final String CONTACT_ID_SUFFIX = ".contactId";
@@ -113,8 +119,8 @@ public class Contact2Action extends ActionSupport {
     private record ContactUpdate(int associationId, int type, ContactFields fields, String reverseRole,
                                  DemographicContact lockedAssociation) {}
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     static Logger logger = MiscUtils.getLogger();
     static ContactDao contactDao = (ContactDao) SpringUtils.getBean(ContactDao.class);
@@ -147,7 +153,14 @@ public class Contact2Action extends ActionSupport {
      *
      * @return the Struts result of the selected target
      */
-    @Override
+    @RequestMapping(path = "/demographic/Contact", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "phoneError", view = "/WEB-INF/jsp/common/phoneFormError.jsp")
+    @Outcome(name = "pForm", view = "/WEB-INF/jsp/demographic/addEditProfessionalContact.jsp")
+    @Outcome(name = "cForm", view = "/WEB-INF/jsp/demographic/addEditContact.jsp")
+    @Outcome(name = "view", view = "/WEB-INF/jsp/demographic/viewContact.jsp")
+    @Outcome(name = "manage", view = "/WEB-INF/jsp/demographic/ManageContacts.jsp")
+    @Outcome(name = "windowClose", view = "/WEB-INF/jsp/demographic/close.jsp")
+    @Outcome(name = "ajax", view = "/WEB-INF/jsp/demographic/demographiceditdemographic.jsp")
     public String execute() {
         String method = request.getParameter("method");
         if ("saveManage".equals(method)) {
@@ -1393,25 +1406,25 @@ public class Contact2Action extends ActionSupport {
         }
     };
 
+    @FormField
     private Contact contact;
+    @FormField
     private ProfessionalContact pcontact;
 
-    @StrutsParameter(depth = 1)
+    @PageAttribute
     public Contact getContact() {
         return contact;
     }
 
-    @StrutsParameter
     public void setContact(Contact contact) {
         this.contact = contact;
     }
 
-    @StrutsParameter(depth = 1)
+    @PageAttribute
     public ProfessionalContact getPcontact() {
         return pcontact;
     }
 
-    @StrutsParameter
     public void setPcontact(ProfessionalContact pcontact) {
         this.pcontact = pcontact;
     }

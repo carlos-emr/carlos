@@ -21,6 +21,12 @@
  */
 package io.github.carlos_emr.carlos.programs.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.model.ClinicalProgram;
 import io.github.carlos_emr.carlos.commn.model.ClinicalProgramReferral;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -32,9 +38,8 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -47,7 +52,8 @@ import java.util.Locale;
  *
  * @since 2026-12-13
  */
-public class ProgramReferral2Action extends ActionSupport {
+@PageController
+public class ProgramReferral2Action extends PageSupport {
 
     private static final long serialVersionUID = 1L;
 
@@ -58,14 +64,20 @@ public class ProgramReferral2Action extends ActionSupport {
     private final ClinicalProgramManager clinicalProgramManager =
             SpringUtils.getBean(ClinicalProgramManager.class);
 
+    @FormField
     private String method;
+    @FormField
     private Integer demographicNo;
+    @FormField
     private ProgramReferralFormDto referralForm = new ProgramReferralFormDto();
 
-    @Override
+    @RequestMapping(path = "/programs/ProgramReferral", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "form", view = "/WEB-INF/jsp/programs/programReferralForm.jsp")
+    @Outcome(view = "/WEB-INF/jsp/programs/programReferralForm.jsp")
+    @Outcome(name = "input", status = 400)
     public String execute() throws IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         String rawMethod = method != null ? method : request.getParameter("method");
@@ -172,17 +184,15 @@ public class ProgramReferral2Action extends ActionSupport {
         return availablePrograms;
     }
 
-    @StrutsParameter
     public void setMethod(String method) {
         this.method = method;
     }
 
-    @StrutsParameter
     public void setDemographicNo(Integer demographicNo) {
         this.demographicNo = demographicNo;
     }
 
-    @StrutsParameter(depth = 1)
+    @PageAttribute
     public ProgramReferralFormDto getReferralForm() {
         return referralForm;
     }

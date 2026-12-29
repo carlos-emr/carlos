@@ -37,7 +37,6 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -47,6 +46,8 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetUserCreatedDao;
 import io.github.carlos_emr.carlos.commn.dao.Icd9Dao;
@@ -79,7 +80,7 @@ class JsonResponseHeaderRegressionTest extends CarlosUnitTestBase {
     private static final Path MEASUREMENT_DATA_ACTION = PROJECT_ROOT.resolve(
             "src/main/java/io/github/carlos_emr/carlos/measurements/web/MeasurementData2Action.java");
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
 
     @AfterEach
     void tearDownServletActionContext() {
@@ -203,7 +204,7 @@ class JsonResponseHeaderRegressionTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         when(userPropertyDAO.getProp(eq("999998"), eq(UserProperty.LAB_MACRO_JSON))).thenReturn(macroProperty);
 
-        assertThat(new ReportMacro2Action().execute()).isEqualTo(org.apache.struts2.ActionSupport.NONE);
+        assertThat(new ReportMacro2Action().execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getContentType()).isEqualTo("application/json; charset=UTF-8");
         assertThat(response.getCharacterEncoding()).isEqualTo(StandardCharsets.UTF_8.name());
@@ -342,9 +343,9 @@ class JsonResponseHeaderRegressionTest extends CarlosUnitTestBase {
     }
 
     private void configureServletActionContext(MockHttpServletRequest request, MockHttpServletResponse response) {
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
     }
 
     private void addLoggedInInfo(MockHttpServletRequest request) {

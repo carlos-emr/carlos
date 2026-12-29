@@ -23,19 +23,28 @@
 package io.github.carlos_emr.carlos.commn.web;
 
 import java.io.IOException;
-import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import io.github.carlos_emr.carlos.commn.model.Site;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.mvc.form.FormBinder;
+import io.github.carlos_emr.carlos.app.mvc.form.FormShape;
+import io.github.carlos_emr.carlos.commn.dao.SiteDao;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.BeanWrapper;
+import org.springframework.beans.PropertyAccessorFactory;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -47,7 +56,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("unit")
 @Tag("web")
 @DisplayName("Satellite-sites Admin JSP regressions")
-class SitesAdminJspRegressionTest {
+class SitesAdminJspRegressionTest extends CarlosUnitTestBase {
 
     private static final Path LIST_JSP = Path.of("src/main/webapp/WEB-INF/jsp/admin/sitesAdmin.jsp");
     private static final Path DETAIL_JSP = Path.of("src/main/webapp/WEB-INF/jsp/admin/sitesAdminDetail.jsp");
@@ -62,7 +71,7 @@ class SitesAdminJspRegressionTest {
         return matcher.results().map(result -> result.group(1)).toList();
     }
 
-    /** The form posts site.*, so the action must expose its site as "site", open one level deep. */
+    /** The form posts site.*: each field fills the controller's site, and nothing behind the site can be reached. */
     @Test
     @DisplayName("should bind every site.* field of the form to the action's site")
     void shouldBindFormFields_toActionSite() throws Exception {
@@ -70,16 +79,26 @@ class SitesAdminJspRegressionTest {
         assertThat(fields).contains("name", "shortName", "bgColor", "status", "phone", "fax", "address", "city",
                 "province", "postal", "providerIdFrom", "providerIdTo", "siteId");
 
-        Method getter = SitesManage2Action.class.getMethod("getSite");
-        assertThat(getter.getReturnType()).isEqualTo(Site.class);
-        StrutsParameter parameter = getter.getAnnotation(StrutsParameter.class);
-        assertThat(parameter).as("getSite() must allow site.* parameters").isNotNull();
-        assertThat(parameter.depth()).isGreaterThanOrEqualTo(1);
+        createAndRegisterMock(SecurityInfoManager.class);
+        createAndRegisterMock(SiteDao.class);
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/carlos/admin/ManageSites");
+        fields.forEach(field -> request.setParameter("site." + field, "7"));
+        PageRequests.open(request, new MockHttpServletResponse());
+        SitesManage2Action action = new SitesManage2Action();
+
+        assertThat(FormBinder.bind(action, request, Locale.CANADA)).as("fields without a readable value").isEmpty();
+
+        BeanWrapper site = PropertyAccessorFactory.forBeanPropertyAccess(action.getSite());
         for (String field : fields) {
-            String setter = "set" + Character.toUpperCase(field.charAt(0)) + field.substring(1);
-            assertThat(java.util.Arrays.stream(Site.class.getMethods()).anyMatch(m -> m.getName().equals(setter)))
-                    .as("Site has no %s for the form's site.%s", setter, field).isTrue();
+            assertThat(site.getPropertyValue(field)).as("the form's site.%s", field).hasToString("7");
         }
+        assertThat(FormShape.of(SitesManage2Action.class).names().keySet())
+                .allMatch(name -> name.matches("site\\.\\w+"));
+    }
+
+    @AfterEach
+    void leaveThePageRequest() {
+        PageRequests.clear();
     }
 
     /** An opened site shows its stored values, and its hidden id makes Save update it instead of adding one. */

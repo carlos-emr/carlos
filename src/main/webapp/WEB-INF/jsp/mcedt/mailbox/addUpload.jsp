@@ -42,7 +42,8 @@
 
 
 
-<%@ taglib prefix="s" uri="/struts-tags" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <html>
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
@@ -81,17 +82,17 @@
 
     <body>
 <%-- Multipart rejections (an empty part, a file over the 50MB cap, too many
-     files, a field over struts.multipart.maxStringLength, a parse failure) are
-     produced by the interceptor stack BEFORE this page's action runs, and reach
+     files, a text field over 4,096 characters, a body that cannot be read) are
+     found by FormInterceptor BEFORE this page's action runs, and reach
      this page through its "input" result. The action never executed, so any
      error channel keyed off an attribute the action sets is empty here -- and
      without this block the rejection renders the ordinary form again with no
      explanation, which is indistinguishable from a page refresh. --%>
-<s:if test="hasActionErrors()">
+<c:if test="${not empty actionErrors}">
     <div class="alert alert-danger" role="alert">
-        <s:actionerror/>
+        <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
     </div>
-</s:if>
+</c:if>
 
     <div class="greyBox">
         <div class="center">

@@ -13,6 +13,7 @@ import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.BillingNotes;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanSequenceDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
@@ -45,7 +46,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.Consumer;
-import org.apache.struts2.ActionContext;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -568,8 +568,7 @@ class BcTeleplanOutgoingSyntheticIntegrationTest extends CarlosTestBase {
         CarlosProperties properties = CarlosProperties.getInstance();
         String region = properties.getProperty("billregion");
         properties.setProperty("billregion", "BC");
-        ActionContext previous = ActionContext.getContext();
-        ActionContext.of().withServletRequest(request).withServletResponse(response).bind();
+        PageRequests.open(request, response);
         try (var _ = mockConstruction(DemographicData.class,
                 (charts, _) -> when(charts.getDemographic(login, "710000")).thenReturn(patient))) {
             BillingReProcessBill2Action action = new BillingReProcessBill2Action();
@@ -607,7 +606,7 @@ class BcTeleplanOutgoingSyntheticIntegrationTest extends CarlosTestBase {
                     .isEqualTo(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE) == null ? "success" : "none");
             return request;
         } finally {
-            if (previous == null) ActionContext.clear(); else previous.bind();
+            PageRequests.clear();
             if (region == null) properties.remove("billregion"); else properties.setProperty("billregion", region);
         }
     }

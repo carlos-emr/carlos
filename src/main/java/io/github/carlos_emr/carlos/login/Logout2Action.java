@@ -34,6 +34,10 @@ package io.github.carlos_emr.carlos.login;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 import io.github.carlos_emr.carlos.app.ContainerRequestPath;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 
@@ -46,8 +50,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Struts2 action class that handles user logout and session cleanup for CARLOS EMR.
@@ -94,15 +98,16 @@ import org.apache.struts2.ServletActionContext;
  * @see LogAction for audit logging
  * @since 2026-02-10
  */
-public class Logout2Action extends ActionSupport {
+@PageController
+public class Logout2Action extends PageSupport {
     /** Struts result of a completed CARLOS logout whose ONE ID logout could not be confirmed. */
     static final String BROKER_LOGOUT_DEFERRED = "brokerLogoutDeferred";
 
     /** Servlet request from Struts2 context */
-    HttpServletRequest request = ServletActionContext.getRequest();
+    HttpServletRequest request = CurrentRequest.getRequest();
 
     /** Servlet response from Struts2 context */
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     /**
      * Main execution method that routes to specific logout handler based on method parameter.
@@ -127,7 +132,10 @@ public class Logout2Action extends ActionSupport {
      *
      * @return String Struts2 result name (SUCCESS after POST; NONE after 405 for non-POST)
      */
-    @Override
+    @RequestMapping(path = "/logout", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(redirect = "/index")
+    // Not a redirect: the page reads request attributes.
+    @Outcome(name = "brokerLogoutDeferred", view = "/WEB-INF/jsp/login/logout.jsp")
     public String execute() throws IOException {
         // Logout invalidates the session and deletes cookies — reject non-POST to
         // prevent these side effects from firing on a plain GET link or pre-fetch.

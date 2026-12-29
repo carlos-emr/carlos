@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.messenger.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormsDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
@@ -31,8 +33,6 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.NoResultException;
 import jakarta.persistence.Query;
 import jakarta.servlet.http.HttpServletRequest;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -60,7 +60,7 @@ class MsgViewMessageByPosition2ActionUnitTest extends CarlosUnitTestBase {
     private FormsDao forms;
     private Query query;
     private MockHttpServletResponse response;
-    private MockedStatic<ServletActionContext> servletContext;
+    private MockedStatic<CurrentRequest> servletContext;
     private MockedStatic<LoggedInInfo> loginContext;
 
     @BeforeEach
@@ -83,9 +83,9 @@ class MsgViewMessageByPosition2ActionUnitTest extends CarlosUnitTestBase {
         request.getSession().setAttribute("user", "101");
         request.getSession().setAttribute("msgSessionBean", new MsgSessionBean());
         response = new MockHttpServletResponse();
-        servletContext = mockStatic(ServletActionContext.class);
-        servletContext.when(ServletActionContext::getRequest).thenReturn(request);
-        servletContext.when(ServletActionContext::getResponse).thenReturn(response);
+        servletContext = mockStatic(CurrentRequest.class);
+        servletContext.when(CurrentRequest::getRequest).thenReturn(request);
+        servletContext.when(CurrentRequest::getResponse).thenReturn(response);
         loginContext = mockStatic(LoggedInInfo.class);
         loginContext.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class))).thenReturn(login);
     }
@@ -102,7 +102,7 @@ class MsgViewMessageByPosition2ActionUnitTest extends CarlosUnitTestBase {
 
         var action = new MsgViewMessageByPosition2Action();
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(redirectToMessage("1000000000"));
         assertThat(action.getMessageID()).isEqualTo("1000000000");
         verify(query).setParameter("demographic_no", "42");
         verify(query).setFirstResult(1);
@@ -113,10 +113,10 @@ class MsgViewMessageByPosition2ActionUnitTest extends CarlosUnitTestBase {
     void shouldReturnQuiet404WithoutPreviousIdentifier_whenPositionHasNoMessage() throws Exception {
         when(query.getSingleResult()).thenReturn(100L).thenThrow(new NoResultException());
         var action = new MsgViewMessageByPosition2Action();
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(redirectToMessage("100"));
 
         try (var logs = LogCapture.forLogger(MsgViewMessageByPosition2Action.class)) {
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
             assertThat(logs.messages()).isEmpty();
         }
         assertThat(response.getStatus()).isEqualTo(404);
@@ -127,7 +127,7 @@ class MsgViewMessageByPosition2ActionUnitTest extends CarlosUnitTestBase {
     void shouldReturn500_whenDatabaseLookupFails() throws Exception {
         when(query.getSingleResult()).thenThrow(new jakarta.persistence.PersistenceException("FAKE database failure"));
 
-        assertThat(new MsgViewMessageByPosition2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new MsgViewMessageByPosition2Action().execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(500);
     }
 
@@ -135,9 +135,14 @@ class MsgViewMessageByPosition2ActionUnitTest extends CarlosUnitTestBase {
     void shouldAvoidQueryingMessageIdentifiers_whenPatientAccessIsDenied() throws Exception {
         when(security.isAllowedAccessToPatientRecord(login, 42)).thenReturn(false);
 
-        assertThat(new MsgViewMessageByPosition2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new MsgViewMessageByPosition2Action().execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(404);
         verifyNoInteractions(forms, query);
+    }
+
+    /** The message page, told that it was opened from the chart of the patient. */
+    private static String redirectToMessage(String messageId) {
+        return "redirect:/messenger/ViewMessage?messageID=" + messageId + "&from=encounter&demographic_no=42&messagePosition=1";
     }
 }

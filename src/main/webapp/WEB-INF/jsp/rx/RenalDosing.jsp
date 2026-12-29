@@ -167,7 +167,7 @@
     ArrayList list = rd.getDose();
 
 
-//Todo: create Struts Action for above
+//Todo: move the above into a controller
 %>
 <!--
 CIPRO : J01MA02 S01AX13 S03AA07

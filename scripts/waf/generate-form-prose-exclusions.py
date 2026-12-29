@@ -32,7 +32,7 @@ groups, and both are deliberate residuals rather than gaps in the generator:
     "ARGS:value(subjective)" in a ctl action quoted, unquoted and backslash-escaped, so the
     only per-route spelling is impossible; a config-time SecRuleUpdateTargetByTag would
     accept an anchored regex but is NOT route-scoped, and this deployment's policy is one
-    route, one argument. The form cannot submit on this line anyway (its Struts 2 migration
+    route, one argument. The form cannot submit on this line anyway (its migration
     is unfinished, see docs/ui-tests/deb-install-validation.md); when it is restored, give
     its cells names this per-route file can target;
   * row-indexed cells (comment_<%=i%>, descOther<%=i %>): a global ^comment_[0-9]+$ would

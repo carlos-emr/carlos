@@ -29,7 +29,6 @@
 
 --%>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%@ taglib uri="/struts-tags" prefix="s" %>
 <%
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
     boolean authed = true;
@@ -225,17 +224,17 @@
         <button type="button" class="btn btn-secondary btn-sm" onclick="window.close();"><fmt:message key="oscarMDS.createLab.back"/></button>
     </div>
 
-    <%-- Display Struts action messages and errors from form submission --%>
-    <s:if test="hasActionMessages()">
+    <%-- What the submitted form led to --%>
+    <c:if test="${not empty actionMessages}">
         <div class="alert alert-success" role="alert">
-            <s:actionmessage/>
+            <carlos:messages value="${actionMessages}" cssClass="actionMessage"/>
         </div>
-    </s:if>
-    <s:if test="hasActionErrors()">
+    </c:if>
+    <c:if test="${not empty actionErrors}">
         <div class="alert alert-danger" role="alert">
-            <s:actionerror/>
+            <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
         </div>
-    </s:if>
+    </c:if>
 
     <form name="testForm" method="post" action="<%=request.getContextPath()%>/oscarMDS/SubmitLab?method=saveManage"
           onsubmit="return confirmSave();" novalidate class="needs-validation">

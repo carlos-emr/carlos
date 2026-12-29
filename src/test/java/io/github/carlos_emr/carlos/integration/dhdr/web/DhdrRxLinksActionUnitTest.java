@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.integration.dhdr.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.integration.dhdr.assembler.DhdrRxLinksViewModelAssembler;
 import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrAvailability;
 import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrQueryProfile;
@@ -32,8 +34,6 @@ import io.github.carlos_emr.carlos.integration.dhdr.viewmodel.DhdrRxLinksViewMod
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -83,15 +83,15 @@ class DhdrRxLinksActionUnitTest {
     private final ViewDhdrRxLinks2Action action = new ViewDhdrRxLinks2Action(security, availabilityResolver,
             new DhdrRxLinksViewModelAssembler());
 
-    private MockedStatic<ServletActionContext> servlet;
+    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> login;
     private MockedStatic<LogAction> log;
 
     @BeforeEach
     void setUp() {
-        servlet = mockStatic(ServletActionContext.class);
-        servlet.when(ServletActionContext::getRequest).thenReturn(request);
-        servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        servlet = mockStatic(CurrentRequest.class);
+        servlet.when(CurrentRequest::getRequest).thenReturn(request);
+        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         login = mockStatic(LoggedInInfo.class);
         login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(loggedIn);
         log = mockStatic(LogAction.class);
@@ -116,7 +116,7 @@ class DhdrRxLinksActionUnitTest {
     @Test
     @DisplayName("should render the three links for the patient when DHDR can be used")
     void shouldRenderLinks_whenDhdrAvailable() throws Exception {
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(model().showHistory()).isTrue();
         assertThat(model().historyPath()).isEqualTo("/dhdr/history?demographicNo=123");
@@ -130,7 +130,7 @@ class DhdrRxLinksActionUnitTest {
     void shouldRenderCoverageLinks_whenDhdrDisabled() throws Exception {
         when(availabilityResolver.resolve()).thenReturn(DhdrAvailability.disabled(settings));
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(model().showHistory()).isFalse();
         assertThat(model().coverageLinks()).hasSize(2);
@@ -141,7 +141,7 @@ class DhdrRxLinksActionUnitTest {
     void shouldRenderEmptyFragment_whenSchemaNotReady() throws Exception {
         when(availabilityResolver.resolve()).thenReturn(DhdrAvailability.schemaNotReady());
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(model()).isEqualTo(DhdrRxLinksViewModel.EMPTY);
     }
@@ -151,7 +151,7 @@ class DhdrRxLinksActionUnitTest {
     void shouldAnswerNotFound_whenNotOntario() throws Exception {
         when(availabilityResolver.resolve()).thenReturn(DhdrAvailability.notOntario());
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(404);
         assertThat(request.getAttribute("model")).isNull();
@@ -163,7 +163,7 @@ class DhdrRxLinksActionUnitTest {
     void shouldAnswerMethodNotAllowed_whenNotGet(String method) throws Exception {
         request.setMethod(method);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("GET");

@@ -20,6 +20,8 @@ package io.github.carlos_emr.carlos.eform.upload;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteLinkDAO;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
@@ -36,8 +38,6 @@ import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.dispatcher.multipart.UploadedFile;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -71,7 +71,7 @@ import static org.mockito.Mockito.when;
 @Tag("security")
 class EFormUploadFilenameValidationUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private SecurityInfoManager securityInfoManager;
     private MockHttpServletRequest request;
 
@@ -84,9 +84,9 @@ class EFormUploadFilenameValidationUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), new LoggedInInfo());
         MockHttpServletResponse response = new MockHttpServletResponse();
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
         securityInfoManager = mock(SecurityInfoManager.class);
         registerMock(SecurityInfoManager.class, securityInfoManager);
@@ -101,7 +101,10 @@ class EFormUploadFilenameValidationUnitTest extends CarlosUnitTestBase {
         registerMock(ProgramManager2.class, mock(ProgramManager2.class));
         registerMock(ConsultationRequestDao.class, mock(ConsultationRequestDao.class));
         registerMock(ProfessionalSpecialistDao.class, mock(ProfessionalSpecialistDao.class));
-        registerMock(EFormDao.class, mock(EFormDao.class));
+        EFormDao eForms = mock(EFormDao.class);
+        // The upload refuses a name that is taken before it looks at the file; Mockito answers 0 for an Integer.
+        when(eForms.findMaxIdForActiveForm(any())).thenReturn(null);
+        registerMock(EFormDao.class, eForms);
         when(securityInfoManager.hasPrivilege(any(), eq("_admin.eform"), eq("w"), isNull()))
                 .thenReturn(true);
     }
@@ -132,7 +135,9 @@ class EFormUploadFilenameValidationUnitTest extends CarlosUnitTestBase {
     @DisplayName("HTML upload should reject hidden filename before saving eForm")
     void shouldRejectHtmlUpload_whenFilenameIsHidden() throws Exception {
         Path upload = Files.createTempFile(tempDir, "html-upload", ".html");
+        Files.writeString(upload, "<html></html>");
         HtmlUpload2Action action = new HtmlUpload2Action();
+        action.setFormName("FAKE form");
         action.setFormHtml(upload.toFile());
         action.setFormHtmlFileName(".hidden.html");
 
@@ -154,6 +159,7 @@ class EFormUploadFilenameValidationUnitTest extends CarlosUnitTestBase {
         when(uploadedFile.getOriginalName()).thenReturn("report.pdf.jsp");
 
         HtmlUpload2Action action = new HtmlUpload2Action();
+        action.setFormName("FAKE form");
         action.withUploadedFiles(List.of(uploadedFile));
 
         String result = action.execute();
@@ -175,6 +181,7 @@ class EFormUploadFilenameValidationUnitTest extends CarlosUnitTestBase {
         when(uploadedFile.getOriginalName()).thenReturn(null);
 
         HtmlUpload2Action action = new HtmlUpload2Action();
+        action.setFormName("FAKE form");
         action.withUploadedFiles(List.of(uploadedFile));
 
         try (MockedStatic<EFormUtil> eFormUtilMock = mockStatic(EFormUtil.class)) {
@@ -182,7 +189,7 @@ class EFormUploadFilenameValidationUnitTest extends CarlosUnitTestBase {
 
             assertThat(result).isEqualTo("success");
             eFormUtilMock.verify(() -> EFormUtil.saveEForm(
-                    isNull(),
+                    eq("FAKE form"),
                     isNull(),
                     eq(upload.getFileName().toString()),
                     anyString(),
@@ -193,8 +200,8 @@ class EFormUploadFilenameValidationUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("image upload should capture valid Struts upload source")
-    void shouldCaptureImageUpload_whenStrutsUploadedFileIsValid() throws Exception {
+    @DisplayName("image upload should capture a valid uploaded file")
+    void shouldCaptureImageUpload_whenUploadedFileIsValid() throws Exception {
         Path upload = Files.createTempFile(tempDir, "image-upload", ".png");
         UploadedFile uploadedFile = mock(UploadedFile.class);
         when(uploadedFile.getContent()).thenReturn(upload.toFile());
@@ -232,8 +239,8 @@ class EFormUploadFilenameValidationUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("image upload should reject hidden Struts filename with user-facing error")
-    void shouldReturnError_whenStrutsImageFilenameIsHidden() throws Exception {
+    @DisplayName("image upload should reject a hidden name of an uploaded file with user-facing error")
+    void shouldReturnError_whenUploadedImageFilenameIsHidden() throws Exception {
         Path upload = Files.createTempFile(tempDir, "image-upload", ".png");
         UploadedFile uploadedFile = mock(UploadedFile.class);
         when(uploadedFile.getContent()).thenReturn(upload.toFile());

@@ -15,6 +15,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -38,7 +39,6 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import javax.sql.DataSource;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -131,7 +131,8 @@ class OriginalBcFormSaveIntegrationTest {
         return patient;
     }
 
-    private String send(String submit, String form, String page, int record, Map<String, String> answers) {
+    /** @return the address that comes next, otherwise the outcome of the action */
+    private String send(String submit, String form, String page, int record, Map<String, String> answers) throws Exception {
         request = new MockHttpServletRequest("POST", "/carlos/form/formname");
         request.setContextPath("/carlos");
         request.setParameter("form_class", form);
@@ -147,16 +148,17 @@ class OriginalBcFormSaveIntegrationTest {
         var actor = new LoggedInInfo();
         actor.setLoggedInProvider(new Provider("999998"));
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), actor);
-        try (var servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
-            String result = new Frm2Action().execute();
-            return result == null ? response.getRedirectedUrl() : result;
+        try (var servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
+            String outcome = new Frm2Action().execute();
+            String next = response.getRedirectedUrl() == null ? response.getForwardedUrl() : response.getRedirectedUrl();
+            return next == null ? outcome : next;
         }
     }
 
     /** @return the number of the new version, which the page is opened with next */
-    private int save(String form, String page, int record, Map<String, String> answers) {
+    private int save(String form, String page, int record, Map<String, String> answers) throws Exception {
         String address = send("save", form, page, record, answers);
         assertThat(address).as("the save of %s %s", form, page).contains("saved=true");
         var number = Pattern.compile("[&?]formId=(\\d++)").matcher(address);
@@ -196,7 +198,7 @@ class OriginalBcFormSaveIntegrationTest {
             "BCNewBorn2008, pg1, LMP,                   US",
             "BCNewBorn2008, pg2, Section11HIVYes,       Section11HIVNo",
             "BCNewBorn2008, pg3, Section15GeneralNormal, Section15GeneralAbnormal"})
-    void shouldKeepOnlyTheTicksOfThePage_whenOneIsTakenAway(String form, String page, String kept, String takenAway) {
+    void shouldKeepOnlyTheTicksOfThePage_whenOneIsTakenAway(String form, String page, String kept, String takenAway) throws Exception {
         String shown = kept + "," + takenAway;
         int first = save(form, page, 0, with(form, Map.of(kept, "on", takenAway, "on", "carlosShownTicks", shown)));
         int unchanged = save(form, page, first, Map.of(kept, "on", takenAway, "on", "carlosShownTicks", shown));
@@ -226,7 +228,7 @@ class OriginalBcFormSaveIntegrationTest {
             "BCNewBorn2008, pg1, formBCNewBorn2008pg1",
             "BCNewBorn2008, pg2, formBCNewBorn2008pg2",
             "BCNewBorn2008, pg3, formBCNewBorn2008pg3"})
-    void shouldStoreEveryTick_ofThePage(String form, String page, String file) throws IOException {
+    void shouldStoreEveryTick_ofThePage(String form, String page, String file) throws Exception {
         var ticks = tickBoxes(file);
 
         int record = save(form, page, 0, with(form, ticks.stream().collect(Collectors.toMap(name -> name, name -> "on"))));
@@ -244,7 +246,7 @@ class OriginalBcFormSaveIntegrationTest {
     }
 
     @Test
-    void shouldKeepTheTicksOfOtherPages_whenAPageIsSaved() {
+    void shouldKeepTheTicksOfOtherPages_whenAPageIsSaved() throws Exception {
         int first = save("BCAR2007", "pg1", 0, Map.of("ar2_riskNeonDeath", "on", "pg1_bleeding", "on", "carlosShownTicks", "ar2_riskNeonDeath,pg1_bleeding"));
 
         int second = save("BCAR2007", "pg3", first, Map.of("carlosShownTicks", "ar2_topCall,ar2_labHivTestN"));
@@ -254,7 +256,7 @@ class OriginalBcFormSaveIntegrationTest {
     }
 
     @Test
-    void shouldKeepATick_whenThePageDoesNotSayWhatItShowed() {
+    void shouldKeepATick_whenThePageDoesNotSayWhatItShowed() throws Exception {
         int first = save("BCAR", "pg1", 0, Map.of("ar2_riskNeonDeath", "on"));
 
         assertThat(ticked("BCAR", save("BCAR", "pg1", first, Map.of()), "ar2_riskNeonDeath")).isTrue();
@@ -262,14 +264,14 @@ class OriginalBcFormSaveIntegrationTest {
 
     /** The print of all pages hands the last record on to the PDF, which prints what the request does not have. */
     @Test
-    void shouldNotHandOnATick_whenItWasTakenAwayBeforeThePrint() {
+    void shouldNotHandOnATick_whenItWasTakenAwayBeforeThePrint() throws Exception {
         int first = save("BCAR2012", "pg1", 0, Map.of("ar2_riskNeonDeath", "on", "ar2_riskStillbirth", "on"));
         int last = save("BCAR2012", "pg2", first, Map.of("ar2_labHivTestN", "on"));
 
-        String result = send("printAll", "BCAR2012", "pg1", last, Map.of("ar2_riskStillbirth", "on",
+        String next = send("printAll", "BCAR2012", "pg1", last, Map.of("ar2_riskStillbirth", "on",
                 "carlosShownTicks", "ar2_riskNeonDeath,ar2_riskStillbirth"));
 
-        assertThat(result).isEqualTo("printAll");
+        assertThat(next).isEqualTo("/form/createpdf?formId=" + last);
         assertThat(request.getAttribute("ar2_riskNeonDeath")).isNull();
         assertThat(request.getAttribute("ar2_labHivTestN")).as("a tick of another page").isEqualTo("checked='checked'");
         assertThat(ticked("BCAR2012", last, "ar2_riskNeonDeath")).as("the record").isTrue();
@@ -277,7 +279,7 @@ class OriginalBcFormSaveIntegrationTest {
 
     @ParameterizedTest
     @CsvSource({"BCAR2007, pg1", "BCAR2007, pg2", "BCAR2007, pg3", "BCAR2012, pg1", "BCAR2012, pg2", "BCAR2012, pg3"})
-    void shouldLeaveAScaleWithoutAnswers_whenItIsSavedAgain(String form, String page) {
+    void shouldLeaveAScaleWithoutAnswers_whenItIsSavedAgain(String form, String page) throws Exception {
         int record = save(form, "pg2", 0, SCALE_NOT_TOUCHED);
 
         for (int again = 0; again < 2; again++) {
@@ -290,7 +292,7 @@ class OriginalBcFormSaveIntegrationTest {
 
     @ParameterizedTest
     @CsvSource({"BCAR2007, pg1", "BCAR2007, pg2", "BCAR2007, pg3", "BCAR2012, pg1", "BCAR2012, pg2", "BCAR2012, pg3"})
-    void shouldLeaveTheLastQuestionOpen_whenTheOthersAreAnswered(String form, String page) {
+    void shouldLeaveTheLastQuestionOpen_whenTheOthersAreAnswered(String form, String page) throws Exception {
         var answers = new HashMap<>(Map.of("ar2_EPDSscore", "8", "ar2_tweakT", ""));
         QUESTIONS.subList(1, 9).forEach(question -> answers.put(question, "1"));
         answers.put("ar2_EPDS1", "0");
@@ -306,7 +308,7 @@ class OriginalBcFormSaveIntegrationTest {
 
     @ParameterizedTest
     @CsvSource({"BCAR2007, pg1", "BCAR2007, pg3", "BCAR2012, pg1", "BCAR2012, pg3"})
-    void shouldKeepAZero_whenItWasChosen(String form, String page) {
+    void shouldKeepAZero_whenItWasChosen(String form, String page) throws Exception {
         var answers = new HashMap<>(Map.of("ar2_EPDSscore", "0", "ar2_tweakT", "0"));
         QUESTIONS.forEach(question -> answers.put(question, "0"));
 

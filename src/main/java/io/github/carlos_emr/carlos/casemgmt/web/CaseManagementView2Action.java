@@ -42,7 +42,6 @@ import io.github.carlos_emr.carlos.casemgmt.service.*;
 import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.commn.model.*;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
-import org.apache.struts2.ActionSupport;
 import io.github.carlos_emr.carlos.model.security.Secrole;
 import io.github.carlos_emr.carlos.services.security.RolesManager;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -52,12 +51,17 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.apache.commons.lang3.StringUtils;
 import org.owasp.encoder.Encode;
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.PMmodule.model.SecUserRole;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartSessionKeys;
 import io.github.carlos_emr.carlos.casemgmt.common.Colour;
 import io.github.carlos_emr.carlos.casemgmt.common.NoteMarkdown;
@@ -98,10 +102,11 @@ import java.util.regex.Pattern;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
-public class CaseManagementView2Action extends ActionSupport {
+@PageController
+public class CaseManagementView2Action extends PageSupport {
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private static final Integer MAX_INVOICES = 20;
     private static Logger logger = MiscUtils.getLogger();
@@ -243,6 +248,16 @@ public class CaseManagementView2Action extends ActionSupport {
         objectMapper.registerModule(module);
     }
     
+    @RequestMapping(path = "/CaseManagementView", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "ajaxView", view = "/WEB-INF/jsp/casemgmt/ChartNotes.jsp")
+    @Outcome(name = "ajaxDisplayNotes", view = "/WEB-INF/jsp/casemgmt/ChartNotesAjax.jsp")
+    @Outcome(name = "page.casemgmt.view", view = "/WEB-INF/jsp/casemgmt/encounterLayout.jsp")
+    @Outcome(name = "page.newcasemgmt.view", view = "/WEB-INF/jsp/casemgmt/newEncounterLayout.jsp")
+    @Outcome(name = "domain-error", view = "/WEB-INF/jsp/casemgmt/domain-error.jsp")
+    @Outcome(name = "expired", view = "/WEB-INF/jsp/casemgmt/expired.jsp")
+    @Outcome(name = "listNotes", view = "/WEB-INF/jsp/casemgmt/viewNotes.jsp")
+    @Outcome(name = "displayNote", view = "/WEB-INF/jsp/casemgmt/displayNote.jsp")
+    @Outcome(name = "clientHistoryPrintPreview", view = "/WEB-INF/jsp/casemgmt/client_history_printPreview.jsp")
     public String execute() throws Exception {
         this.setFilter_provider("");
         request.setAttribute("patientCppPrintPreview", "false");
@@ -604,15 +619,20 @@ public class CaseManagementView2Action extends ActionSupport {
             request.setAttribute("patientCppPrintPreview", "false");
             return "clientHistoryPrintPreview";
         } else {
-            if (useNewCaseMgmt) {
-                String fwdName = request.getParameter("ajaxview");
-                if (fwdName == null || fwdName.equals("") || fwdName.equalsIgnoreCase("null")) {
-                    return "page.newcasemgmt.view";
-                } else {
-                    return fwdName;
-                }
-            } else return "page.casemgmt.view";
+            return useNewCaseMgmt ? chartPart(request.getParameter("ajaxview")) : "page.casemgmt.view";
         }
+    }
+
+    /** The whole chart, or only its notes when the open chart asks for them again. */
+    private String chartPart(String requested) throws IOException {
+        if (requested == null || requested.isEmpty() || "null".equals(requested)) {
+            return "page.newcasemgmt.view";
+        }
+        if ("ajaxView".equals(requested)) {
+            return "ajaxView";
+        }
+        response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Unknown part of the chart");
+        return NONE;
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
@@ -2166,41 +2186,63 @@ public class CaseManagementView2Action extends ActionSupport {
         return Optional.ofNullable(vals).map(Arrays::asList);
     }
 
+    @FormField
     private String demographicNo;
+    @FormField
     private String providerNo;
+    @FormField
     private String issues[];
+    @FormField
     private String note_view = "summary";
+    @FormField
     private String prescipt_view = "current";
+    @FormField
     private String tab;
+    @FormField
     private String vlCountry = "";
+    @FormField
     private String rootCompURL = "";
+    @FormField
     private String hideActiveIssue = "true";
 
+    @FormField
     private CaseManagementCPP cpp = new CaseManagementCPP();
+    @FormField
     private EncounterWindow ectWin = new EncounterWindow();
     public static final String[] tabs = {"Current Issues", "Client History", "Allergies", "Prescriptions", "Reminders", "Ticklers", "Search"};
     private File imageFile;
 
+    @FormField
     private String searchStartDate;
+    @FormField
     private String searchEndDate;
+    @FormField
     private int searchRoleId;
+    @FormField
     private String searchProviderNo;
+    @FormField
     private int searchProgramId;
+    @FormField
     private String searchText;
+    @FormField
     private String searchEncounterType;
+    @FormField
     private String note_sort = null;
+    @FormField
     private String filter_provider = "";
+    @FormField
     private String filter_providers[];
+    @FormField
     private String filter_roles[];
+    @FormField
     private long formId;
+    @FormField
     private int noteId;
 
-    @StrutsParameter(depth = 1)
     public EncounterWindow getEctWin() {
         return this.ectWin;
     }
 
-    @StrutsParameter
     public void setEctWin(EncounterWindow ectWin) {
         this.ectWin = ectWin;
     }
@@ -2209,7 +2251,6 @@ public class CaseManagementView2Action extends ActionSupport {
         return note_sort;
     }
 
-    @StrutsParameter
     public void setNote_sort(String note_sort) {
         this.note_sort = note_sort;
     }
@@ -2224,12 +2265,10 @@ public class CaseManagementView2Action extends ActionSupport {
         this.imageFile = imageFile;
     }
 
-    @StrutsParameter(depth = 1)
     public CaseManagementCPP getCpp() {
         return this.cpp;
     }
 
-    @StrutsParameter
     public void setCpp(CaseManagementCPP cpp) {
         this.cpp = cpp;
     }
@@ -2238,7 +2277,6 @@ public class CaseManagementView2Action extends ActionSupport {
         return vlCountry;
     }
 
-    @StrutsParameter
     public void setVlCountry(String vlCountry) {
         this.vlCountry = vlCountry;
     }
@@ -2247,7 +2285,6 @@ public class CaseManagementView2Action extends ActionSupport {
         return rootCompURL;
     }
 
-    @StrutsParameter
     public void setRootCompURL(String rootCompURL) {
         this.rootCompURL = rootCompURL;
     }
@@ -2256,7 +2293,6 @@ public class CaseManagementView2Action extends ActionSupport {
         return demographicNo;
     }
 
-    @StrutsParameter
     public void setDemographicNo(String demographicNo) {
         this.demographicNo = demographicNo;
     }
@@ -2265,7 +2301,6 @@ public class CaseManagementView2Action extends ActionSupport {
         return issues;
     }
 
-    @StrutsParameter
     public void setIssues(String[] issues) {
         this.issues = issues;
     }
@@ -2274,7 +2309,6 @@ public class CaseManagementView2Action extends ActionSupport {
         return note_view;
     }
 
-    @StrutsParameter
     public void setNote_view(String note_view) {
         this.note_view = note_view;
     }
@@ -2283,7 +2317,6 @@ public class CaseManagementView2Action extends ActionSupport {
         return tab;
     }
 
-    @StrutsParameter
     public void setTab(String tab) {
         this.tab = tab;
     }
@@ -2292,7 +2325,6 @@ public class CaseManagementView2Action extends ActionSupport {
         return hideActiveIssue;
     }
 
-    @StrutsParameter
     public void setHideActiveIssue(String hideActiveIssue) {
         this.hideActiveIssue = hideActiveIssue;
     }
@@ -2301,7 +2333,6 @@ public class CaseManagementView2Action extends ActionSupport {
         return providerNo;
     }
 
-    @StrutsParameter
     public void setProviderNo(String providerNo) {
         this.providerNo = providerNo;
     }
@@ -2310,7 +2341,6 @@ public class CaseManagementView2Action extends ActionSupport {
         return prescipt_view;
     }
 
-    @StrutsParameter
     public void setPrescipt_view(String prescipt_view) {
         this.prescipt_view = prescipt_view;
     }
@@ -2343,37 +2373,30 @@ public class CaseManagementView2Action extends ActionSupport {
         return searchText;
     }
 
-    @StrutsParameter
     public void setSearchEncounterType(String searchEncounterType) {
         this.searchEncounterType = searchEncounterType;
     }
 
-    @StrutsParameter
     public void setSearchEndDate(String searchEndDate) {
         this.searchEndDate = searchEndDate;
     }
 
-    @StrutsParameter
     public void setSearchProgramId(int searchProgramId) {
         this.searchProgramId = searchProgramId;
     }
 
-    @StrutsParameter
     public void setSearchProviderNo(String searchProviderNo) {
         this.searchProviderNo = searchProviderNo;
     }
 
-    @StrutsParameter
     public void setSearchRoleId(int searchRoleId) {
         this.searchRoleId = searchRoleId;
     }
 
-    @StrutsParameter
     public void setSearchStartDate(String searchStartDate) {
         this.searchStartDate = searchStartDate;
     }
 
-    @StrutsParameter
     public void setSearchText(String searchText) {
         this.searchText = searchText;
     }
@@ -2382,7 +2405,6 @@ public class CaseManagementView2Action extends ActionSupport {
         return noteId;
     }
 
-    @StrutsParameter
     public void setNoteId(int noteId) {
         this.noteId = noteId;
     }
@@ -2391,7 +2413,6 @@ public class CaseManagementView2Action extends ActionSupport {
         return this.filter_providers;
     }
 
-    @StrutsParameter
     public void setFilter_providers(String[] provs) {
         this.filter_providers = provs;
     }
@@ -2400,7 +2421,6 @@ public class CaseManagementView2Action extends ActionSupport {
         return filter_provider;
     }
 
-    @StrutsParameter
     public void setFilter_provider(String filter_provider) {
         this.filter_provider = filter_provider;
     }
@@ -2409,7 +2429,6 @@ public class CaseManagementView2Action extends ActionSupport {
         return filter_roles;
     }
 
-    @StrutsParameter
     public void setFilter_roles(String[] filter_roles) {
         this.filter_roles = filter_roles;
     }
@@ -2418,7 +2437,6 @@ public class CaseManagementView2Action extends ActionSupport {
         return formId;
     }
 
-    @StrutsParameter
     public void setFormId(long formId) {
         this.formId = formId;
     }

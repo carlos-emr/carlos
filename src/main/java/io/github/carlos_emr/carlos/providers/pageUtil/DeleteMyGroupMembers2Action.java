@@ -26,13 +26,17 @@ import java.io.IOException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.service.MyGroupMembershipService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Preferences &#9656; View groups &#9656; Delete ({@code provider/DeleteMyGroupMembers}): removes
@@ -48,7 +52,8 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  *
  * @since 2026-10-15
  */
-public class DeleteMyGroupMembers2Action extends ActionSupport {
+@PageController
+public class DeleteMyGroupMembers2Action extends PageSupport {
 
     /** Where the browser lands after a Delete: the group list the form was posted from. */
     static final String GROUP_LIST_ROUTE = "/provider/ViewProviderDisplayMyGroup";
@@ -64,12 +69,12 @@ public class DeleteMyGroupMembers2Action extends ActionSupport {
     }
 
     // FindSecBugs UNVALIDATED_REDIRECT: the target is the context path plus a fixed in-app route; no request value reaches it.
+    @RequestMapping(path = "/provider/DeleteMyGroupMembers", method = {RequestMethod.GET, RequestMethod.POST})
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT",
             justification = "the target is the context path plus a fixed in-app route; no request value reaches it")
-    @Override
     public String execute() throws IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
 
         // CSRFGuard does not validate GET, so the delete must never run on one.
         if (!"POST".equals(request.getMethod())) {

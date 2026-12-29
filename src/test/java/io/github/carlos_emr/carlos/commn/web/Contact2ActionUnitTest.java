@@ -22,6 +22,9 @@
 package io.github.carlos_emr.carlos.commn.web;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormBinder;
+import io.github.carlos_emr.carlos.app.mvc.form.FormShape;
 import io.github.carlos_emr.carlos.commn.dao.ContactDao;
 import io.github.carlos_emr.carlos.commn.dao.ContactSpecialtyDao;
 import io.github.carlos_emr.carlos.commn.dao.CtlRelationshipsDao;
@@ -48,8 +51,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import org.mockito.Mock;
 import org.mockito.ArgumentCaptor;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -58,11 +59,8 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager;
 
-import java.lang.reflect.Method;
-import java.util.Arrays;
 import java.util.List;
-import java.util.Set;
-import java.util.stream.Collectors;
+import java.util.Locale;
 
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.same;
@@ -264,7 +262,7 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         withStaticWriteDependencies(() -> {
             var action = new Contact2Action();
             action.setPcontact(new ProfessionalContact());
-            assertThat(action.saveProContact()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.saveProContact()).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(400);
             verifyNoInteractions(mockDemographicContactDao, mockProfessionalContactDao, mockProfessionalSpecialistDao);
         });
@@ -385,7 +383,7 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         addRequestParameter("method", "saveContact"); addRequestParameter("contact.id", "invalid");
         ContactDao previous = Contact2Action.contactDao; Contact2Action.contactDao = mockContactDao;
         try {
-            assertThat(new Contact2Action().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(new Contact2Action().execute()).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(405);
             assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
             // The method guard runs first (release/2026.08, #4406): no authorization lookup on a refused verb.
@@ -536,7 +534,7 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
                 assertThat(mockResponse.getStatus()).isEqualTo(409);
                 assertThat(mockRequest.getAttribute("contactUnavailable")).isEqualTo(true);
             } else {
-                assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+                assertThat(action.execute()).isEqualTo(PageSupport.NONE);
                 assertThat(mockResponse.getStatus()).isEqualTo(404);
             }
             verify(mockContactDao, never()).mergeActive(any());
@@ -685,7 +683,7 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
                 posted.setId(37);
                 action.setContact(posted);
             }
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(404);
             assertThat(mockResponse.getErrorMessage()).contains("not saved");
             assertThat(mockRequest.getAttribute("contactId")).isNull();
@@ -1173,11 +1171,11 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         mockRequest.setMethod(method);
         withContactDao(() -> {
             Contact2Action action = new Contact2Action();
-            assertThat(action.removeContact()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.removeContact()).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(405);
             assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
             mockResponse.setStatus(200);
-            assertThat(action.saveManage()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.saveManage()).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(405);
             verifyNoInteractions(mockDemographicContactDao, mockSecurityInfoManager);
         });
@@ -1204,7 +1202,7 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         addRequestParameter("contact.id", "7");
         addRequestParameter("contact.lastName", "Renamed");
         withStaticWriteDependencies(() -> {
-            assertThat(new Contact2Action().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(new Contact2Action().execute()).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(405);
             assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
             verifyNoInteractions(mockContactDao, mockProfessionalContactDao, mockProfessionalSpecialistDao,
@@ -1274,18 +1272,24 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
     }
 
     /**
-     * Struts binds request parameters only through {@link StrutsParameter}
-     * accessors. The removed {@code savePharmacyInfo} was the only reader of
-     * the {@code pharmacyInfo.*} binding, so that entity binding stays gone.
+     * A request fills only the two contact forms. The removed {@code savePharmacyInfo} was the only
+     * reader of the {@code pharmacyInfo.*} binding, so that entity binding stays gone.
      */
     @Test
-    void shouldBindOnlyContactForms_forStrutsParameters() {
-        Set<String> bound = Arrays.stream(Contact2Action.class.getDeclaredMethods())
-                .filter(m -> m.isAnnotationPresent(StrutsParameter.class))
-                .map(Method::getName)
-                .collect(Collectors.toSet());
+    void shouldBindOnlyContactForms_forRequestParameters() {
+        registerContactActionBeans();
+        Contact2Action action = new Contact2Action();
+        addRequestParameter("contact.lastName", "FAKE-Relative");
+        addRequestParameter("pcontact.lastName", "FAKE-Specialist");
+        addRequestParameter("pharmacyInfo.name", "Replayed Pharmacy");
+        addRequestParameter("demographicContactDao", "replaced");
 
-        assertThat(bound).containsExactlyInAnyOrder("getContact", "setContact", "getPcontact", "setPcontact");
+        assertThat(FormBinder.bind(action, mockRequest, Locale.CANADA)).isEmpty();
+
+        assertThat(action.getContact().getLastName()).isEqualTo("FAKE-Relative");
+        assertThat(action.getPcontact().getLastName()).isEqualTo("FAKE-Specialist");
+        assertThat(FormShape.of(Contact2Action.class).names().keySet())
+                .allMatch(name -> name.matches("p?contact\\.\\w+"));
     }
 
     /**
@@ -1879,7 +1883,7 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         addSaveRow("contact_1", "-1", "45", "2");
 
         withContactDao(() -> {
-            assertThat(new Contact2Action().saveManage()).isEqualTo(ActionSupport.NONE);
+            assertThat(new Contact2Action().saveManage()).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(400);
             verifyNoInteractions(mockDemographicContactDao);
         });
@@ -2727,7 +2731,7 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         registerContactActionBeans();
         addRequestParameter("demographic_no", "invalid");
         withContactDao(() -> {
-            assertThat(new Contact2Action().removeContact()).isEqualTo(ActionSupport.NONE);
+            assertThat(new Contact2Action().removeContact()).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(400);
             verifyNoInteractions(mockDemographicContactDao);
         });
@@ -2742,7 +2746,7 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         own.setDemographicNo(DEMOGRAPHIC_NUMBER);
         when(mockDemographicContactDao.findForUpdate(41)).thenReturn(own);
         withContactDao(() -> {
-            assertThat(new Contact2Action().removeContact()).isEqualTo(ActionSupport.NONE);
+            assertThat(new Contact2Action().removeContact()).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(400);
             assertThat(own.isDeleted()).isFalse();
             verify(mockDemographicContactDao, never()).merge(any());

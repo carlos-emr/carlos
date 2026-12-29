@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.waitinglist.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListDao;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListNameDao;
 import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
@@ -40,8 +42,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -81,7 +81,7 @@ import static org.mockito.Mockito.when;
 @Tag("security")
 class WLMutation2ActionsTest extends CarlosUnitTestBase {
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private MockedStatic<WLWaitingListUtil> waitingListUtilMock;
     private AutoCloseable mockitoMocks;
@@ -108,9 +108,9 @@ class WLMutation2ActionsTest extends CarlosUnitTestBase {
             .thenReturn(true);
         registerMock(WaitingListAvailabilityService.class, mockWaitingListAvailability);
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(mockResponse);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -161,7 +161,7 @@ class WLMutation2ActionsTest extends CarlosUnitTestBase {
 
             String result = new WLAdd2WaitingList2Action().execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(405);
             verifyNoInteractions(mockSecurityInfoManager);
             waitingListUtilMock.verifyNoInteractions();
@@ -193,7 +193,7 @@ class WLMutation2ActionsTest extends CarlosUnitTestBase {
 
             String result = new WLAdd2WaitingList2Action().execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(400);
             waitingListUtilMock.verifyNoInteractions();
         }
@@ -208,7 +208,7 @@ class WLMutation2ActionsTest extends CarlosUnitTestBase {
 
             String result = new WLAdd2WaitingList2Action().execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(400);
             waitingListUtilMock.verifyNoInteractions();
         }
@@ -229,7 +229,7 @@ class WLMutation2ActionsTest extends CarlosUnitTestBase {
 
             String result = new WLAdd2WaitingList2Action().execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getRedirectedUrl())
                 .isEqualTo("/carlos/demographic/DemographicEdit?demographic_no=123");
             waitingListUtilMock.verify(
@@ -252,7 +252,7 @@ class WLMutation2ActionsTest extends CarlosUnitTestBase {
 
             String result = new WLAdd2WaitingList2Action().execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(409);
             assertThat(mockResponse.getRedirectedUrl()).isNull();
             waitingListUtilMock.verify(() -> WLWaitingListUtil.noteLengthErrors("Needs evening slot"));
@@ -285,7 +285,7 @@ class WLMutation2ActionsTest extends CarlosUnitTestBase {
 
             String result = new WLRemoveFromWaitingList2Action().execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(405);
             verifyNoInteractions(mockSecurityInfoManager);
             waitingListUtilMock.verifyNoInteractions();
@@ -317,7 +317,7 @@ class WLMutation2ActionsTest extends CarlosUnitTestBase {
 
             String result = new WLRemoveFromWaitingList2Action().execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(400);
             waitingListUtilMock.verifyNoInteractions();
         }
@@ -332,7 +332,7 @@ class WLMutation2ActionsTest extends CarlosUnitTestBase {
 
             String result = new WLRemoveFromWaitingList2Action().execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(400);
             waitingListUtilMock.verifyNoInteractions();
         }
@@ -343,11 +343,11 @@ class WLMutation2ActionsTest extends CarlosUnitTestBase {
             mockRequest.setParameter("listId", "9");
             mockRequest.setParameter("demographicNo", "42");
             grantRowWrite(42, false);
-            assertThat(new WLRemoveFromWaitingList2Action().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(new WLRemoveFromWaitingList2Action().execute()).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(403);
             mockResponse = new MockHttpServletResponse();
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(mockResponse);
-            assertThat(new WLAdd2WaitingList2Action().execute()).isEqualTo(ActionSupport.NONE);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
+            assertThat(new WLAdd2WaitingList2Action().execute()).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(403);
             waitingListUtilMock.verifyNoInteractions();
         }
@@ -358,7 +358,7 @@ class WLMutation2ActionsTest extends CarlosUnitTestBase {
             mockRequest.setParameter("listId", "9");
             mockRequest.setParameter("demographicNo", "42");
             grantRowWrite(42, true);
-            assertThat(new WLRemoveFromWaitingList2Action().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(new WLRemoveFromWaitingList2Action().execute()).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(409);
             waitingListUtilMock.verifyNoInteractions();
         }
@@ -378,7 +378,7 @@ class WLMutation2ActionsTest extends CarlosUnitTestBase {
 
             String result = new WLRemoveFromWaitingList2Action().execute();
 
-            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(result).isEqualTo(PageSupport.SUCCESS);
             waitingListUtilMock.verify(() -> WLWaitingListUtil.removeFromWaitingList("9", "321"));
             verify(mockSecurityInfoManager)
                 .hasPrivilege(mockLoggedInInfo, "_demographic", "w", null);
@@ -421,7 +421,7 @@ class WLMutation2ActionsTest extends CarlosUnitTestBase {
             mockRequest.setParameter("update", "Y");
             mockRequest.setParameter("waitingListId", "7");
 
-            assertThat(new WLSetupDisplayWaitingList2Action().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(new WLSetupDisplayWaitingList2Action().execute()).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(405);
             assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
             waitingListUtilMock.verifyNoInteractions();
@@ -482,7 +482,7 @@ class WLMutation2ActionsTest extends CarlosUnitTestBase {
 
             String result = new WLSetupDisplayWaitingList2Action().execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(400);
             waitingListUtilMock.verifyNoInteractions();
         }
@@ -538,7 +538,7 @@ class WLMutation2ActionsTest extends CarlosUnitTestBase {
 
             String result = new WLSetupDisplayWaitingList2Action().execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(403);
             waitingListUtilMock.verifyNoInteractions();
         }
@@ -587,7 +587,7 @@ class WLMutation2ActionsTest extends CarlosUnitTestBase {
 
             String result = new WLSetupDisplayWaitingList2Action().execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(403);
             waitingListUtilMock.verifyNoInteractions();
         }
@@ -610,7 +610,7 @@ class WLMutation2ActionsTest extends CarlosUnitTestBase {
 
             String result = new WLSetupDisplayWaitingList2Action().execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(400);
             waitingListUtilMock.verifyNoInteractions();
         }
@@ -655,7 +655,7 @@ class WLMutation2ActionsTest extends CarlosUnitTestBase {
 
             String result = new WLSetupDisplayWaitingList2Action().execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(400);
             waitingListUtilMock.verifyNoInteractions();
         }
@@ -679,7 +679,7 @@ class WLMutation2ActionsTest extends CarlosUnitTestBase {
             String result = new WLSetupDisplayWaitingList2Action().execute();
 
             // Selectors mean a row edit was attempted; it must not quietly become a reposition.
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(400);
             waitingListUtilMock.verifyNoInteractions();
         }
@@ -697,7 +697,7 @@ class WLMutation2ActionsTest extends CarlosUnitTestBase {
 
             String result = new WLSetupDisplayWaitingList2Action().execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(400);
             waitingListUtilMock.verify(() -> WLWaitingListUtil.rePositionWaitingList(any()), never());
             waitingListUtilMock.verifyNoInteractions();
@@ -720,7 +720,7 @@ class WLMutation2ActionsTest extends CarlosUnitTestBase {
 
             String result = new WLSetupDisplayWaitingList2Action().execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(400);
             waitingListUtilMock.verifyNoInteractions();
         }

@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.fax.action;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
 import io.github.carlos_emr.carlos.managers.FaxManager;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
@@ -33,7 +34,6 @@ import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -189,9 +189,9 @@ class Fax2ActionDocumentClaimUnitTest extends CarlosUnitTestBase {
                 new Fax2Action.FaxPreviewClaim(FaxManager.TransactionType.DOCUMENT, DOCUMENT_NO,
                         DEMOGRAPHIC_NO, "999998", false)));
         request.getSession().setAttribute(Fax2Action.CLAIMED_FAX_FILE_PATHS_SESSION_KEY, claims);
-        try (MockedStatic<ServletActionContext> context = mockStatic(ServletActionContext.class)) {
-            context.when(ServletActionContext::getRequest).thenReturn(request);
-            context.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> context = mockStatic(CurrentRequest.class)) {
+            context.when(CurrentRequest::getRequest).thenReturn(request);
+            context.when(CurrentRequest::getResponse).thenReturn(response);
             assertThatThrownBy(() -> documentFaxAction(staged.toString()).queue()).isInstanceOf(SecurityException.class);
             assertThat(Files.exists(staged)).isFalse();
             assertThat(claims).isEmpty();
@@ -210,9 +210,9 @@ class Fax2ActionDocumentClaimUnitTest extends CarlosUnitTestBase {
         Path unclaimed = Files.createTempFile(Paths.get(APP_TEMP_ROOT), "not-staged-", ".pdf");
 
         // The session holds no claim at all: this is the "client named its own path" case.
-        try (MockedStatic<ServletActionContext> servletActionContext = mockStatic(ServletActionContext.class)) {
-            servletActionContext.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContext = mockStatic(CurrentRequest.class)) {
+            servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
 
             Fax2Action action = documentFaxAction(unclaimed.toString());
 
@@ -240,9 +240,9 @@ class Fax2ActionDocumentClaimUnitTest extends CarlosUnitTestBase {
                         new Fax2Action.FaxPreviewClaim(FaxManager.TransactionType.DOCUMENT, DOCUMENT_NO,
                                 DEMOGRAPHIC_NO, "999998", false))));
 
-        try (MockedStatic<ServletActionContext> servletActionContext = mockStatic(ServletActionContext.class)) {
-            servletActionContext.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContext = mockStatic(CurrentRequest.class)) {
+            servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
 
             Fax2Action action = documentFaxAction(substituted.toString());
 
@@ -269,9 +269,9 @@ class Fax2ActionDocumentClaimUnitTest extends CarlosUnitTestBase {
                         new Fax2Action.FaxPreviewClaim(FaxManager.TransactionType.DOCUMENT, DOCUMENT_NO,
                                 DEMOGRAPHIC_NO, "999998", false))));
 
-        try (MockedStatic<ServletActionContext> servletActionContext = mockStatic(ServletActionContext.class)) {
-            servletActionContext.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContext = mockStatic(CurrentRequest.class)) {
+            servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
 
             documentFaxAction(staged.toString()).queue();
         } finally {
@@ -304,9 +304,9 @@ class Fax2ActionDocumentClaimUnitTest extends CarlosUnitTestBase {
                         new Fax2Action.FaxPreviewClaim(FaxManager.TransactionType.DOCUMENT, DOCUMENT_NO,
                                 DEMOGRAPHIC_NO, "999998", false))));
 
-        try (MockedStatic<ServletActionContext> servletActionContext = mockStatic(ServletActionContext.class)) {
-            servletActionContext.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContext = mockStatic(CurrentRequest.class)) {
+            servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
 
             Fax2Action action = documentFaxAction(staged.toString(), DEMOGRAPHIC_NO + 1);
 
@@ -336,9 +336,9 @@ class Fax2ActionDocumentClaimUnitTest extends CarlosUnitTestBase {
                         new Fax2Action.FaxPreviewClaim(FaxManager.TransactionType.DOCUMENT, DOCUMENT_NO,
                                 DEMOGRAPHIC_NO, "999998", false))));
 
-        try (MockedStatic<ServletActionContext> servletActionContext = mockStatic(ServletActionContext.class)) {
-            servletActionContext.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContext = mockStatic(CurrentRequest.class)) {
+            servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
 
             Fax2Action action = new Fax2Action();
             action.setTransactionType("DOCUMENT");
@@ -369,9 +369,9 @@ class Fax2ActionDocumentClaimUnitTest extends CarlosUnitTestBase {
                         new Fax2Action.FaxPreviewClaim(FaxManager.TransactionType.DOCUMENT, DOCUMENT_NO,
                                 DEMOGRAPHIC_NO, "999998", false))));
 
-        try (MockedStatic<ServletActionContext> servletActionContext = mockStatic(ServletActionContext.class)) {
-            servletActionContext.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContext = mockStatic(CurrentRequest.class)) {
+            servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
 
             Fax2Action action = new Fax2Action();
             action.setTransactionType("DOCUMENT");
@@ -394,9 +394,9 @@ class Fax2ActionDocumentClaimUnitTest extends CarlosUnitTestBase {
         Files.createDirectories(Paths.get(APP_TEMP_ROOT));
         Path staged = Files.createTempFile(Paths.get(APP_TEMP_ROOT), "staged-swap-", ".pdf");
 
-        try (MockedStatic<ServletActionContext> servletActionContext = mockStatic(ServletActionContext.class)) {
-            servletActionContext.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContext = mockStatic(CurrentRequest.class)) {
+            servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
 
             // Seed through the PRODUCTION recorder, so the stored form is whatever the code
             // actually writes. Hand-building it would make this test agree with itself.
@@ -438,9 +438,9 @@ class Fax2ActionDocumentClaimUnitTest extends CarlosUnitTestBase {
         // CONSULTATION, FORM and RX reached queue() with no claim check at all, while
         // FaxManagerImpl.validateFilePath still accepted any existing file under DOCUMENT_DIR.
         // Naming another patient's stored document under one of those types faxed it.
-        try (MockedStatic<ServletActionContext> servletActionContext = mockStatic(ServletActionContext.class)) {
-            servletActionContext.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContext = mockStatic(CurrentRequest.class)) {
+            servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
 
             Fax2Action action = new Fax2Action();
             action.setTransactionType("CONSULTATION");

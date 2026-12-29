@@ -1,11 +1,11 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.eform.actions;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.eform.EFormUtil;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -41,11 +41,11 @@ class ManageEForm2ActionUnitTest extends CarlosUnitTestBase {
         form.put("formName", title);
         form.put("formFileName", "form.html");
         form.put("formHtml", "<p>Zoë Ł</p>");
-        try (var servlet = mockStatic(ServletActionContext.class);
+        try (var servlet = mockStatic(CurrentRequest.class);
              var login = mockStatic(LoggedInInfo.class);
              var forms = mockStatic(EFormUtil.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(user);
             forms.when(() -> EFormUtil.loadEForm("123")).thenReturn(form);
             when(security.hasPrivilege(user, "_eform", "r", null)).thenReturn(true);
@@ -69,10 +69,10 @@ class ManageEForm2ActionUnitTest extends CarlosUnitTestBase {
         createAndRegisterMock(SecurityInfoManager.class);
         MockHttpServletRequest request = new MockHttpServletRequest();
         MockHttpServletResponse response = new MockHttpServletResponse();
-        try (var servlet = mockStatic(ServletActionContext.class); var login = mockStatic(LoggedInInfo.class);
+        try (var servlet = mockStatic(CurrentRequest.class); var login = mockStatic(LoggedInInfo.class);
              var forms = mockStatic(EFormUtil.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(mock(LoggedInInfo.class));
             assertThatThrownBy(() -> new ManageEForm2Action().exportEForm()).isInstanceOf(SecurityException.class);
             forms.verifyNoInteractions();

@@ -6,6 +6,8 @@
  */
 package io.github.carlos_emr.carlos.messenger.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.commn.dao.MessageTblDao;
 import io.github.carlos_emr.carlos.commn.dao.MsgDemoMapDao;
@@ -16,7 +18,6 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
 import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.core.LogEvent;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -60,13 +61,13 @@ class MsgDisplayDemographicMessages2ActionUnitTest extends CarlosUnitTestBase {
         request.getSession().setAttribute("msgSessionBean", bean);
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        try (MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             MsgDisplayDemographicMessages2Action action = new MsgDisplayDemographicMessages2Action();
             action.setMessageNo(new String[]{"100"});
 
-            assertThat(action.execute()).isEqualTo(org.apache.struts2.ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
             assertThat(response.getStatus()).isEqualTo(405);
             assertThat(response.getHeader("Allow")).isEqualTo("POST");
@@ -102,10 +103,10 @@ class MsgDisplayDemographicMessages2ActionUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.isAllowedAccessToPatientRecord(login, 123)).thenReturn(true);
         when(securityInfoManager.hasPrivilege(any(), eq("_msg"), eq("r"), isNull())).thenReturn(true);
 
-        try (MockedStatic<ServletActionContext> servletActionContext = mockStatic(ServletActionContext.class);
+        try (MockedStatic<CurrentRequest> servletActionContext = mockStatic(CurrentRequest.class);
              LogCapture capture = LogCapture.forLogger(MsgDisplayDemographicMessages2Action.class)) {
-            servletActionContext.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
+            servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
 
             MsgDisplayDemographicMessages2Action action = new MsgDisplayDemographicMessages2Action();
 
@@ -133,10 +134,10 @@ class MsgDisplayDemographicMessages2ActionUnitTest extends CarlosUnitTestBase {
         request.addParameter("demographic_no", "123\r\nforged-demo");
         when(securityInfoManager.hasPrivilege(any(), eq("_msg"), eq("r"), isNull())).thenReturn(true);
 
-        try (MockedStatic<ServletActionContext> servletActionContext = mockStatic(ServletActionContext.class);
+        try (MockedStatic<CurrentRequest> servletActionContext = mockStatic(CurrentRequest.class);
              LogCapture capture = LogCapture.forLogger(MsgDisplayDemographicMessages2Action.class)) {
-            servletActionContext.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
+            servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
 
             MsgDisplayDemographicMessages2Action action = new MsgDisplayDemographicMessages2Action();
 
@@ -167,9 +168,9 @@ class MsgDisplayDemographicMessages2ActionUnitTest extends CarlosUnitTestBase {
         request.getSession(true).setAttribute("user", "999998");
         when(securityInfoManager.hasPrivilege(any(), eq("_msg"), eq("r"), isNull())).thenReturn(true);
 
-        try (MockedStatic<ServletActionContext> servletActionContext = mockStatic(ServletActionContext.class)) {
-            servletActionContext.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContext = mockStatic(CurrentRequest.class)) {
+            servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
 
             MsgDisplayDemographicMessages2Action action = new MsgDisplayDemographicMessages2Action();
 
@@ -195,9 +196,9 @@ class MsgDisplayDemographicMessages2ActionUnitTest extends CarlosUnitTestBase {
         var request = new MockHttpServletRequest("POST", "/demographic/messages");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
         request.addParameter("demographic_no", "123");
-        try (var servlet = mockStatic(ServletActionContext.class); var access = mockStatic(MsgAttachmentAccess.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+        try (var servlet = mockStatic(CurrentRequest.class); var access = mockStatic(MsgAttachmentAccess.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
             access.when(() -> MsgAttachmentAccess.canReadChart(login, "123")).thenReturn(true);
             var message = mock(io.github.carlos_emr.carlos.commn.model.MessageTbl.class);
             access.when(() -> MsgAttachmentAccess.find(login, 41)).thenReturn(message);
@@ -287,9 +288,9 @@ class MsgDisplayDemographicMessages2ActionUnitTest extends CarlosUnitTestBase {
     private record Display(MockHttpServletRequest request, LoggedInInfo login) {
         /** Runs the action; it reads the request when it is constructed, so build it inside the mock. */
         String run(String[] selection) throws Exception {
-            try (var servlet = mockStatic(ServletActionContext.class); var access = mockStatic(MsgAttachmentAccess.class)) {
-                servlet.when(ServletActionContext::getRequest).thenReturn(request);
-                servlet.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+            try (var servlet = mockStatic(CurrentRequest.class); var access = mockStatic(MsgAttachmentAccess.class)) {
+                servlet.when(CurrentRequest::getRequest).thenReturn(request);
+                servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
                 access.when(() -> MsgAttachmentAccess.canReadChart(login, "123")).thenReturn(true);
                 var action = new MsgDisplayDemographicMessages2Action();
                 if (selection != null) {

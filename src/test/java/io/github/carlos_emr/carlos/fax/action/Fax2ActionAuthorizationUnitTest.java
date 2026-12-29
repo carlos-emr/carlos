@@ -26,12 +26,13 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
 
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -105,9 +106,9 @@ class Fax2ActionAuthorizationUnitTest extends CarlosUnitTestBase {
         registerMock(DocumentAttachmentManager.class, documentAttachmentManager);
         registerMock(SecurityInfoManager.class, securityInfoManager);
 
-        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
             Fax2Action action = new Fax2Action();
             action.getPageCount();
@@ -137,9 +138,9 @@ class Fax2ActionAuthorizationUnitTest extends CarlosUnitTestBase {
         registerMock(DocumentAttachmentManager.class, documentAttachmentManager);
         registerMock(SecurityInfoManager.class, securityInfoManager);
 
-        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
             Fax2Action action = new Fax2Action();
             assertThat(action.prepareFax()).isEqualTo(Fax2Action.NONE);
@@ -167,9 +168,9 @@ class Fax2ActionAuthorizationUnitTest extends CarlosUnitTestBase {
         registerMock(DocumentAttachmentManager.class, documentAttachmentManager);
         registerMock(SecurityInfoManager.class, securityInfoManager);
 
-        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
             Fax2Action action = new Fax2Action();
             action.getPreview();
@@ -197,9 +198,9 @@ class Fax2ActionAuthorizationUnitTest extends CarlosUnitTestBase {
         registerMock(DocumentAttachmentManager.class, documentAttachmentManager);
         registerMock(SecurityInfoManager.class, securityInfoManager);
 
-        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
             Fax2Action action = new Fax2Action();
             action.getPreview();
@@ -234,9 +235,9 @@ class Fax2ActionAuthorizationUnitTest extends CarlosUnitTestBase {
         registerMock(DocumentAttachmentManager.class, documentAttachmentManager);
         registerMock(SecurityInfoManager.class, securityInfoManager);
 
-        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
             Fax2Action action = new Fax2Action();
             action.getPreview();
@@ -253,7 +254,7 @@ class Fax2ActionAuthorizationUnitTest extends CarlosUnitTestBase {
         // getPreview() gates _fax READ, but preview image generation runs through
         // NioFileManager.createCacheVersion2, which enforces an _edoc READ gate. A _fax-only principal
         // therefore triggers a SecurityException deep in the call chain; getPreview must own that error
-        // (clean 403) rather than let it escape and leave Struts to write an HTML error page into the
+        // (clean 403) rather than let it escape and leave the error page to be written into the
         // image/png stream (direct-response contract).
         FaxManager faxManager = mock(FaxManager.class);
         DocumentAttachmentManager documentAttachmentManager = mock(DocumentAttachmentManager.class);
@@ -275,9 +276,9 @@ class Fax2ActionAuthorizationUnitTest extends CarlosUnitTestBase {
         registerMock(DocumentAttachmentManager.class, documentAttachmentManager);
         registerMock(SecurityInfoManager.class, securityInfoManager);
 
-        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
             Fax2Action action = new Fax2Action();
             action.getPreview();
@@ -304,19 +305,19 @@ class Fax2ActionAuthorizationUnitTest extends CarlosUnitTestBase {
         registerMock(DocumentAttachmentManager.class, documentAttachmentManager);
         registerMock(SecurityInfoManager.class, securityInfoManager);
 
-        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
             // Direct-response contract: streaming methods must resolve to NONE, never a named
-            // result or bare null that would let Struts write HTML into the binary download.
-            assertThat(new Fax2Action().execute()).isEqualTo(org.apache.struts2.action.Action.NONE);
+            // result, whose page would be written into the binary download.
+            assertThat(new Fax2Action().execute()).isEqualTo(PageSupport.NONE);
 
             // Fresh response per dispatch: the first sendError commits the mock response.
             MockHttpServletResponse secondResponse = new MockHttpServletResponse();
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(secondResponse);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(secondResponse);
             request.setParameter("method", "getPageCount");
-            assertThat(new Fax2Action().execute()).isEqualTo(org.apache.struts2.action.Action.NONE);
+            assertThat(new Fax2Action().execute()).isEqualTo(PageSupport.NONE);
         }
     }
 
@@ -350,9 +351,9 @@ class Fax2ActionAuthorizationUnitTest extends CarlosUnitTestBase {
         registerMock(DocumentAttachmentManager.class, documentAttachmentManager);
         registerMock(SecurityInfoManager.class, securityInfoManager);
 
-        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
             new Fax2Action().getPageCount();
 
@@ -382,9 +383,9 @@ class Fax2ActionAuthorizationUnitTest extends CarlosUnitTestBase {
         registerMock(DocumentAttachmentManager.class, documentAttachmentManager);
         registerMock(SecurityInfoManager.class, securityInfoManager);
 
-        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
             new Fax2Action().getPageCount();
 
@@ -418,9 +419,9 @@ class Fax2ActionAuthorizationUnitTest extends CarlosUnitTestBase {
         registerMock(DocumentAttachmentManager.class, documentAttachmentManager);
         registerMock(SecurityInfoManager.class, securityInfoManager);
 
-        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
             new Fax2Action().getPageCount();
 
@@ -450,9 +451,9 @@ class Fax2ActionAuthorizationUnitTest extends CarlosUnitTestBase {
         registerMock(DocumentAttachmentManager.class, documentAttachmentManager);
         registerMock(SecurityInfoManager.class, securityInfoManager);
 
-        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
             new Fax2Action().getPageCount();
 
@@ -486,9 +487,9 @@ class Fax2ActionAuthorizationUnitTest extends CarlosUnitTestBase {
         registerMock(DocumentAttachmentManager.class, documentAttachmentManager);
         registerMock(SecurityInfoManager.class, securityInfoManager);
 
-        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
             Fax2Action action = new Fax2Action();
             action.getPreview();
@@ -521,9 +522,9 @@ class Fax2ActionAuthorizationUnitTest extends CarlosUnitTestBase {
         registerMock(DocumentAttachmentManager.class, documentAttachmentManager);
         registerMock(SecurityInfoManager.class, securityInfoManager);
 
-        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
             Fax2Action action = new Fax2Action();
             action.getPreview();
@@ -555,9 +556,9 @@ class Fax2ActionAuthorizationUnitTest extends CarlosUnitTestBase {
         registerMock(DocumentAttachmentManager.class, documentAttachmentManager);
         registerMock(SecurityInfoManager.class, securityInfoManager);
 
-        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
             Fax2Action action = new Fax2Action();
             action.getPreview();
@@ -595,9 +596,9 @@ class Fax2ActionAuthorizationUnitTest extends CarlosUnitTestBase {
         registerMock(DocumentAttachmentManager.class, documentAttachmentManager);
         registerMock(SecurityInfoManager.class, securityInfoManager);
 
-        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
             Fax2Action action = new Fax2Action();
             action.getPreview();
@@ -642,9 +643,9 @@ class Fax2ActionAuthorizationUnitTest extends CarlosUnitTestBase {
         registerMock(DocumentAttachmentManager.class, documentAttachmentManager);
         registerMock(SecurityInfoManager.class, securityInfoManager);
 
-        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
             Fax2Action action = new Fax2Action();
             action.getPreview();
@@ -684,9 +685,9 @@ class Fax2ActionAuthorizationUnitTest extends CarlosUnitTestBase {
         registerMock(DocumentAttachmentManager.class, documentAttachmentManager);
         registerMock(SecurityInfoManager.class, securityInfoManager);
 
-        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
             Fax2Action action = new Fax2Action();
             action.getPreview();
@@ -735,9 +736,9 @@ class Fax2ActionAuthorizationUnitTest extends CarlosUnitTestBase {
         registerMock(DocumentAttachmentManager.class, documentAttachmentManager);
         registerMock(SecurityInfoManager.class, securityInfoManager);
 
-        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
             Fax2Action action = new Fax2Action();
             action.setTransactionType("EFORM");
@@ -748,7 +749,7 @@ class Fax2ActionAuthorizationUnitTest extends CarlosUnitTestBase {
 
             String result = action.queue();
 
-            assertThat(result).isEqualTo(org.apache.struts2.ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(request.getAttribute("faxSuccessful")).isNull();
             // The action delegates to persistAndLogFaxJobs and never logs directly.

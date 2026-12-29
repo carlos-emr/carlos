@@ -23,6 +23,7 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.integration.oneid.audit.OneIdSecurityAuditService;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdRegistrationProfile;
 import io.github.carlos_emr.carlos.integration.oneid.crypto.OneIdEnvelopeCipher;
@@ -57,7 +58,6 @@ import java.util.Date;
 import java.util.List;
 import java.util.Optional;
 
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -151,7 +151,7 @@ class OneIdAdminRecovery2ActionUnitTest {
 
             String result = action(scenario).execute();
 
-            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(result).isEqualTo(PageSupport.SUCCESS);
             verify(scenario.securityInfoManager).hasPrivilege(scenario.loggedInInfo, RECOVERY, "w", null);
             verify(scenario.securityInfoManager, never())
                     .hasPrivilege(any(LoggedInInfo.class), anyString(), eq("r"), isNull());
@@ -180,7 +180,7 @@ class OneIdAdminRecovery2ActionUnitTest {
 
             String result = action(scenario).execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             assertThat(scenario.response.getHeader("Allow")).isEqualTo("GET, HEAD, POST");
             verifyNoInteractions(linkDao);
@@ -204,7 +204,7 @@ class OneIdAdminRecovery2ActionUnitTest {
 
             String result = action(scenario).execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             assertThat(scenario.response.getHeader("Allow")).isEqualTo("POST");
             verifyNoInteractions(linkDao);
@@ -221,7 +221,7 @@ class OneIdAdminRecovery2ActionUnitTest {
 
             String result = action(scenario).execute();
 
-            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(result).isEqualTo(PageSupport.SUCCESS);
             ArgumentCaptor<byte[]> deployment = ArgumentCaptor.forClass(byte[].class);
             verify(linkDao).findAllByDeploymentId(deployment.capture());
             assertThat(new String(deployment.getValue(), StandardCharsets.UTF_8)).isEqualTo(DEPLOYMENT);
@@ -244,7 +244,7 @@ class OneIdAdminRecovery2ActionUnitTest {
                     scenario.securityInfoManager, runtimeLoader, linkDao, linkService, lifecycleService,
                     supervisedLinkService, mock(OneIdAccountNameResolver.class)).execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
             verifyNoInteractions(runtimeLoader, linkDao);
             verifyNoRecoveryWork();
@@ -262,7 +262,7 @@ class OneIdAdminRecovery2ActionUnitTest {
 
             String result = action(scenario).execute();
 
-            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(result).isEqualTo(PageSupport.SUCCESS);
             assertThat(scenario.request.getAttribute("oneIdRecoveryError"))
                     .isEqualTo("A valid operational recovery reason code must be selected.");
             assertThat(scenario.request.getAttribute("oneIdRecoverySuccess")).isNull();
@@ -335,7 +335,7 @@ class OneIdAdminRecovery2ActionUnitTest {
 
             String result = action(scenario).execute();
 
-            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(result).isEqualTo(PageSupport.SUCCESS);
             assertThat(scenario.request.getAttribute("oneIdRecoverySuccess")).isEqualTo(Boolean.TRUE);
             assertThat(scenario.request.getAttribute("oneIdReconcileSummary")).isSameAs(summary);
             assertThat(scenario.request.getAttribute("oneIdSupportRef")).isEqualTo("REF-9");
@@ -406,7 +406,7 @@ class OneIdAdminRecovery2ActionUnitTest {
         try (OneIdActionScenario scenario = new OneIdActionScenario("GET");
                 MockedStatic<SpringUtils> beans = noticeBeans()) {
             scenario.grantOnly(RECOVERY, "w");
-            assertThat(action(scenario).execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(action(scenario).execute()).isEqualTo(PageSupport.SUCCESS);
 
             assertThat(scenario.request.getAttribute("oneIdUnsentNotices")).isEqualTo(List.of(new UnsentNotice(
                     7L, 4107, "ACCOUNT_LINKED", Date.from(NOW.minusSeconds(1800)), Date.from(NOW.minusSeconds(60)))));
@@ -423,7 +423,7 @@ class OneIdAdminRecovery2ActionUnitTest {
         try (OneIdActionScenario scenario = new OneIdActionScenario("GET");
                 MockedStatic<SpringUtils> beans = noticeBeans()) {
             scenario.grantOnly(RECOVERY, "w");
-            assertThat(action(scenario).execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(action(scenario).execute()).isEqualTo(PageSupport.SUCCESS);
 
             assertThat(scenario.request.getAttribute("oneIdUnsentNoticesUnreadable")).isEqualTo(Boolean.TRUE);
             assertThat(scenario.request.getAttribute("oneIdActiveLinks")).isEqualTo(links);
@@ -435,7 +435,7 @@ class OneIdAdminRecovery2ActionUnitTest {
         scenario.request.setParameter("operation", "retryNotification");
         scenario.request.setParameter("outboxId", outboxId);
         try (MockedStatic<SpringUtils> beans = noticeBeans()) {
-            assertThat(action(scenario).execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(action(scenario).execute()).isEqualTo(PageSupport.SUCCESS);
         }
     }
 
@@ -474,7 +474,7 @@ class OneIdAdminRecovery2ActionUnitTest {
 
             String result = action(scenario).execute();
 
-            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(result).isEqualTo(PageSupport.SUCCESS);
             verify(linkService).unlinkAccount(new UnlinkRequest(DEPLOYMENT, 17, OneIdActionScenario.SECURITY_NO,
                     OneIdActionScenario.PROVIDER_NO, true, null, "STAFF_DEPARTURE", null,
                     OneIdActionScenario.REMOTE_ADDR));
@@ -514,7 +514,7 @@ class OneIdAdminRecovery2ActionUnitTest {
 
             String result = action(scenario).execute();
 
-            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(result).isEqualTo(PageSupport.SUCCESS);
             assertThat(scenario.request.getAttribute("oneIdRecoveryError"))
                     .isEqualTo("Valid target security_no is required.");
             assertThat(scenario.request.getAttribute("oneIdRecoverySuccess")).isNull();
@@ -550,7 +550,7 @@ class OneIdAdminRecovery2ActionUnitTest {
 
             String result = action(scenario).execute();
 
-            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(result).isEqualTo(PageSupport.SUCCESS);
             assertThat(scenario.request.getAttribute("oneIdRecoverySuccess")).isNull();
             assertThat(scenario.request.getAttribute("oneIdRecoveryError")).isNull();
             verifyNoRecoveryWork();

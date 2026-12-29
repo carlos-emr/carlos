@@ -31,11 +31,14 @@
  */
 package io.github.carlos_emr.carlos.lab.ca.all.pageUtil;
 
-import org.apache.struts2.ActionSupport;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.lab.service.LabAssignmentReviewService;
 import io.github.carlos_emr.carlos.lab.service.LabPatientAccess;
 import io.github.carlos_emr.carlos.lab.service.LabPatientUnlinkService;
@@ -69,9 +72,10 @@ import java.io.IOException;
  *
  * @since 2004-02-04
  */
-public class UnlinkDemographic2Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+@PageController
+public class UnlinkDemographic2Action extends PageSupport {
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private static final Logger logger = MiscUtils.getLogger();
     private static final ObjectMapper objectMapper = new ObjectMapper();
@@ -95,7 +99,7 @@ public class UnlinkDemographic2Action extends ActionSupport {
      * @return {@link #NONE}: the response is completed here
      * @throws IOException if the response cannot be written
      */
-    @Override
+    @RequestMapping(path = "/lab/CA/ALL/UnlinkDemographic", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws IOException {
         // Unlinking rewrites the report's patient routing and archives the readings it filed, so a
         // crafted link must not reach it: CSRFGuard does not protect GET. The only caller posts.

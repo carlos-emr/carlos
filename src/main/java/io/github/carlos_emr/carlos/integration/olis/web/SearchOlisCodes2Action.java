@@ -4,6 +4,9 @@
  */
 package io.github.carlos_emr.carlos.integration.olis.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisPrivileges;
 import io.github.carlos_emr.carlos.integration.olis.dao.OlisConfigDao;
@@ -17,8 +20,9 @@ import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * {@code GET olis/codes?table=REQUEST|RESULT&query=...}: looks up active test codes by part of their
@@ -27,7 +31,8 @@ import org.apache.struts2.ServletActionContext;
  *
  * @since 2026-12-24
  */
-public class SearchOlisCodes2Action extends ActionSupport {
+@PageController
+public class SearchOlisCodes2Action extends PageSupport {
 
     /** The most codes that one list shows; the code list DAOs answer no more than this. */
     static final int MAX_LISTED_CODES = 200;
@@ -64,10 +69,10 @@ public class SearchOlisCodes2Action extends ActionSupport {
      * @return String {@link #NONE}
      * @throws IOException if writing the JSON response fails
      */
-    @Override
+    @RequestMapping(path = "/olis/codes", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         OlisPrivileges.requireClinicalAccess(securityInfoManager, loggedInInfo, "r", null);

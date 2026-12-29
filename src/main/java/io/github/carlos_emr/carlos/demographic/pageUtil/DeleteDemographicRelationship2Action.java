@@ -35,20 +35,21 @@ import java.io.UncheckedIOException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.demographic.service.DemographicRelationshipService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.RefusalNotice;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.springframework.beans.factory.config.ConfigurableBeanFactory;
-import org.springframework.context.annotation.Scope;
-import org.springframework.stereotype.Component;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /** Removes a legacy relationship from its authorized patient chart. */
-@Component("deleteDemographicRelationship2Action")
-@Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
-public class DeleteDemographicRelationship2Action extends ActionSupport {
+@PageController
+public class DeleteDemographicRelationship2Action extends PageSupport {
     private final transient SecurityInfoManager securityInfoManager;
     private final transient DemographicRelationshipService relationships;
 
@@ -69,10 +70,11 @@ public class DeleteDemographicRelationship2Action extends ActionSupport {
      * @return success to render the contact form or none after setting an HTTP error status
      * @throws SecurityException when either chart denies the write or the relationship belongs elsewhere
      */
-    @Override
+    @RequestMapping(path = "/demographic/DeleteRelation", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/demographic/AddAlternateContact.jsp")
     public String execute() {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);

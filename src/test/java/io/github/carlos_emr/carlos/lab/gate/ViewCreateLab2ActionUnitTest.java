@@ -1,12 +1,12 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.lab.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.lab.ca.all.web.ManualLabSubmissionReceipt.Outcome;
 import io.github.carlos_emr.carlos.lab.ca.all.web.ManualLabSubmissionReceipt;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -26,7 +26,7 @@ import static org.mockito.Mockito.*;
 @Tag("lab")
 class ViewCreateLab2ActionUnitTest extends CarlosUnitTestBase {
     private MockHttpServletRequest request;
-    private MockedStatic<ServletActionContext> context;
+    private MockedStatic<CurrentRequest> context;
     private SecurityInfoManager security;
 
     @BeforeEach
@@ -36,8 +36,8 @@ class ViewCreateLab2ActionUnitTest extends CarlosUnitTestBase {
         security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), eq("_lab"), eq("w"), isNull())).thenReturn(true);
         registerMock(SecurityInfoManager.class, security);
-        context = mockStatic(ServletActionContext.class);
-        context.when(ServletActionContext::getRequest).thenReturn(request);
+        context = mockStatic(CurrentRequest.class);
+        context.when(CurrentRequest::getRequest).thenReturn(request);
     }
 
     @AfterEach

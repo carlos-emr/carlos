@@ -43,6 +43,10 @@ import java.util.Map;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.decisionSupport.model.DSCondition;
 import io.github.carlos_emr.carlos.decisionSupport.model.DSConsequence;
@@ -60,15 +64,17 @@ import io.github.carlos_emr.carlos.demographic.data.DemographicData;
 /**
  * @author apavel
  */
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
-public class DSGuideline2Action extends ActionSupport {
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
+@PageController
+public class DSGuideline2Action extends PageSupport {
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
 
     private DSService dsService = SpringUtils.getBean(DSService.class);
@@ -78,6 +84,10 @@ public class DSGuideline2Action extends ActionSupport {
     }
 
 
+    @RequestMapping(path = "/encounter/decisionSupport/guidelineAction",
+            method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "guidelineList", view = "/WEB-INF/jsp/encounter/decisionSupport/guidelineList.jsp")
+    @Outcome(name = "guidelineDetail", view = "/WEB-INF/jsp/encounter/decisionSupport/guidelineDetail.jsp")
     public String execute() throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)) {

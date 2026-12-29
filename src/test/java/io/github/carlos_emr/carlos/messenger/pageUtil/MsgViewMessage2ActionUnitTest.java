@@ -36,8 +36,6 @@ import static org.mockito.Mockito.when;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -49,6 +47,8 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.MessagingManager;
 import io.github.carlos_emr.carlos.managers.MessengerDemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -71,7 +71,7 @@ class MsgViewMessage2ActionUnitTest extends CarlosUnitTestBase {
 
     private static final String PROVIDER = "999998";
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private SecurityInfoManager securityInfoManager;
     private MessagingManager messagingManager;
@@ -98,9 +98,9 @@ class MsgViewMessage2ActionUnitTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest();
         request.setRequestURI("/carlos/messenger/ViewMessage");
         response = new MockHttpServletResponse();
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -125,7 +125,7 @@ class MsgViewMessage2ActionUnitTest extends CarlosUnitTestBase {
         // in field initializers.
         String result = new MsgViewMessage2Action().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verify(messagingManager, never()).getInboxMessage(any(), anyInt());
@@ -148,7 +148,7 @@ class MsgViewMessage2ActionUnitTest extends CarlosUnitTestBase {
         when(messengerDemographicManager.getAttachedDemographicNameMap(any(), eq(100)))
                 .thenReturn(java.util.Map.of(42, "FAKE-Doe, Pat"));
 
-        assertThat(new MsgViewMessage2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new MsgViewMessage2Action().execute()).isEqualTo(PageSupport.SUCCESS);
 
         // Issue #4673: in the session, a second window opening another message at the same time
         // could replace these between the action and the page it forwards to.
@@ -172,7 +172,7 @@ class MsgViewMessage2ActionUnitTest extends CarlosUnitTestBase {
         shown.setMessageId("100");
         when(messagingManager.getInboxMessage(any(), eq(100))).thenReturn(shown);
 
-        assertThat(new MsgViewMessage2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new MsgViewMessage2Action().execute()).isEqualTo(PageSupport.SUCCESS);
 
         // ViewMessage.jsp offers Write to Encounter for the linked patient equal to demographic_no.
         assertThat(request.getAttribute("demographic_no")).isEqualTo("42");
@@ -192,7 +192,7 @@ class MsgViewMessage2ActionUnitTest extends CarlosUnitTestBase {
         shown.setMessageId("100");
         when(messagingManager.getInboxMessage(any(), eq(100))).thenReturn(shown);
 
-        assertThat(new MsgViewMessage2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new MsgViewMessage2Action().execute()).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(request.getAttribute("demographic_no")).isNull();
         assertThat(request.getAttribute("from")).isEqualTo(from);

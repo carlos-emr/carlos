@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingDiagCodeViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.service.DiagDescriptionUpdateException;
 import io.github.carlos_emr.carlos.billings.ca.on.service.DiagCodeDescriptionPersister;
@@ -31,8 +33,6 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import jakarta.servlet.http.HttpServletRequest;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -69,7 +69,7 @@ import static org.mockito.Mockito.when;
 @Tag("billing")
 class BillingDiagUpdate2ActionUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mockitoCloseable;
 
@@ -88,9 +88,9 @@ class BillingDiagUpdate2ActionUnitTest extends CarlosUnitTestBase {
         mockResponse = new MockHttpServletResponse();
         mockRequest.setMethod("POST");
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(mockResponse);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -118,7 +118,7 @@ class BillingDiagUpdate2ActionUnitTest extends CarlosUnitTestBase {
         BillingDiagUpdate2Action action = new BillingDiagUpdate2Action(
                 mockSecurityInfoManager, mockAssembler, mockPersister);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(mockRequest.getAttribute("digUpdateModel")).isSameAs(vm);
         verify(mockSecurityInfoManager).hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull());
         verify(mockPersister).updateDescription("update001", "Acute infection");
@@ -137,7 +137,7 @@ class BillingDiagUpdate2ActionUnitTest extends CarlosUnitTestBase {
         BillingDiagUpdate2Action action = new BillingDiagUpdate2Action(
                 mockSecurityInfoManager, mockAssembler, mockPersister);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         verify(mockPersister).updateDescription("Update 250", "Diabetes mellitus");
     }
 
@@ -154,7 +154,7 @@ class BillingDiagUpdate2ActionUnitTest extends CarlosUnitTestBase {
         BillingDiagUpdate2Action action = new BillingDiagUpdate2Action(
                 mockSecurityInfoManager, mockAssembler, mockPersister);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         verify(mockPersister).updateDescription("Update 2740", "Gout");
     }
 
@@ -171,7 +171,7 @@ class BillingDiagUpdate2ActionUnitTest extends CarlosUnitTestBase {
         BillingDiagUpdate2Action action = new BillingDiagUpdate2Action(
                 mockSecurityInfoManager, mockAssembler, mockPersister);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         verify(mockPersister).updateDescription("Update 250", "New text");
     }
 
@@ -210,7 +210,7 @@ class BillingDiagUpdate2ActionUnitTest extends CarlosUnitTestBase {
         BillingDiagUpdate2Action action = new BillingDiagUpdate2Action(
                 mockSecurityInfoManager, mockAssembler, mockPersister);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(405);
         verify(mockPersister, never()).updateDescription(anyString(), any());
         verify(mockAssembler, never()).assembleUpdate(anyBoolean());
@@ -229,7 +229,7 @@ class BillingDiagUpdate2ActionUnitTest extends CarlosUnitTestBase {
         BillingDiagUpdate2Action action = new BillingDiagUpdate2Action(
                 mockSecurityInfoManager, mockAssembler, mockPersister);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(mockRequest.getAttribute("digUpdateModel")).isSameAs(vm);
         verify(mockAssembler).assembleUpdate(true);
     }

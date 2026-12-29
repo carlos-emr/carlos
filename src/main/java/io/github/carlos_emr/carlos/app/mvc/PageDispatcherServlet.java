@@ -14,6 +14,7 @@ import java.util.Set;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpServletResponseWrapper;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -25,6 +26,7 @@ import org.springframework.web.servlet.HandlerExecutionChain;
 import org.springframework.web.servlet.ModelAndView;
 
 import io.github.carlos_emr.carlos.app.mvc.upload.MultipartRequest;
+import io.github.carlos_emr.carlos.utility.ClientAbort;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 
 /**
@@ -40,8 +42,15 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
  */
 public final class PageDispatcherServlet extends DispatcherServlet {
 
+    /** The name of this servlet in {@code web.xml}. */
+    public static final String NAME = "pages";
+
     private static final long serialVersionUID = 1L;
     private static final Logger LOGGER = LogManager.getLogger(PageDispatcherServlet.class);
+
+    /** What a controller has announced about its file. None of it is true of an error page. */
+    private static final List<String> FILE_HEADERS = List.of("Accept-Ranges", "Content-Disposition",
+            "Content-Encoding", "Content-Length", "Content-Range", "ETag", "Last-Modified");
 
     private transient PageHandlerMapping mapping;
     private transient PageExceptionResolver failures;
@@ -178,35 +187,94 @@ public final class PageDispatcherServlet extends DispatcherServlet {
     }
 
     private void answerFailure(HttpServletRequest request, HttpServletResponse response, Object handler,
-                               Exception failure) throws ServletException, IOException {
+                               Exception failure) throws Exception {
+        if (ClientAbort.isClientAbort(failure)) {
+            // The browser closed the connection. Nobody reads an answer; the outermost filter takes note.
+            throw failure;
+        }
         ModelAndView answer = failures.resolveException(request, response, handler, failure);
         if (answer.isEmpty()) {
             return;
         }
+        HttpServletResponse target = response;
         boolean included = PagePath.isIncluded(request);
-        if (!included && response.isCommitted() && !isHtml(response)) {
-            // Half a file is on its way. An error page at its end would make it look complete;
-            // leaving with an exception makes the container cut the connection.
-            throw new ServletException("The answer was cut off by a failure that is already logged");
-        }
-        if (!included && !response.isCommitted()) {
-            response.resetBuffer();
-            // The page is not the file the controller had announced.
-            response.setHeader("Content-Disposition", null);
+        if (!included && !startOver(response)) {
+            if (!isHtml(response)) {
+                // Half a file is on its way. An error page at its end would make it look complete;
+                // leaving with an exception makes the container cut the connection.
+                throw new ServletException("The answer was cut off by a failure that is already logged");
+            }
+            target = new SentResponse(response);
+        } else if (!included && isStreamOpen(response)) {
+            // No page can be written any more. The container can, because it starts from scratch.
+            sendError(response);
+            return;
         }
         try {
             show((OutcomeView) answer.getView(), handler instanceof HandlerMethod method ? method : null,
-                    request, response);
+                    request, target);
         } catch (Exception second) {
+            if (ClientAbort.isClientAbort(second)) {
+                throw second;
+            }
             LOGGER.error("The error page failed as well: {}", second.getClass().getName());
-            if (!included && !response.isCommitted()) {
-                response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            if (!included && !target.isCommitted()) {
+                sendError(response);
             }
         }
+    }
+
+    /**
+     * Discards what a failed controller has written and announced.
+     *
+     * @return false when a part of the answer has already left
+     */
+    private static boolean startOver(HttpServletResponse response) {
+        if (response.isCommitted()) {
+            return false;
+        }
+        try {
+            response.resetBuffer();
+        } catch (IllegalStateException sent) {
+            // The filter that holds text back for inspection lets go of a long one without saying so.
+            return false;
+        }
+        FILE_HEADERS.forEach(header -> response.setHeader(header, null));
+        return true;
+    }
+
+    /** Whether the controller has opened the stream for its file. A page needs the writer, and only one is given. */
+    private static boolean isStreamOpen(HttpServletResponse response) throws IOException {
+        response.setContentType("text/html;charset=UTF-8");
+        try {
+            response.getWriter();
+            return false;
+        } catch (IllegalStateException open) {
+            return true;
+        }
+    }
+
+    private static void sendError(HttpServletResponse response) throws IOException {
+        int status = response.getStatus();
+        response.sendError(status < HttpServletResponse.SC_BAD_REQUEST
+                ? HttpServletResponse.SC_INTERNAL_SERVER_ERROR : status);
     }
 
     private static boolean isHtml(HttpServletResponse response) {
         String type = response.getContentType();
         return type != null && type.toLowerCase(Locale.ROOT).startsWith("text/html");
+    }
+
+    /** A page of which a part has left, so that the error page is added to it instead of replacing it. */
+    private static final class SentResponse extends HttpServletResponseWrapper {
+
+        SentResponse(HttpServletResponse response) {
+            super(response);
+        }
+
+        @Override
+        public boolean isCommitted() {
+            return true;
+        }
     }
 }

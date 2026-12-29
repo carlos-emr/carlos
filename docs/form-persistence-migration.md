@@ -323,8 +323,8 @@ the JSPs, `encounterForm` registrations, view gate and XML import allowlist are 
   of raw JDBC. Reopening a missing or another patient's version is refused instead
   of showing an empty form. `ViewForm2Action` asks the service the same question
   (`requireReadable`, via `FormViewVersionValidator`) before the page renders, so
-  the refusal is the form package's 403 security page, logged once by the Struts
-  exception interceptor, rather than a page failure that Tomcat logs as SEVERE and
+  the refusal is the 403 security page, logged once by the page servlet's
+  exception resolver, rather than a page failure that Tomcat logs as SEVERE and
   answers with its 500 page. The same check runs when `FormForwardNamed2Action`
   redisplays a saved version. Both routes also check Growth 0–36. Any other page whose
   record service refuses while rendering gets the 403 page through the gate's

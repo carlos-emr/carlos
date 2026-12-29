@@ -34,6 +34,11 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.model.MessageList;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.managers.ProviderManager2;
@@ -42,10 +47,10 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Struts2 action for displaying and managing the main message inbox/outbox interface.
@@ -97,16 +102,17 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * @see MsgDisplayMessagesBean
  * @see MsgBulkOperationHelper
  */
-public class MsgDisplayMessages2Action extends ActionSupport {
+@PageController
+public class MsgDisplayMessages2Action extends PageSupport {
     /**
      * HTTP request object for accessing parameters and session.
      */
-    HttpServletRequest request = ServletActionContext.getRequest();
+    HttpServletRequest request = CurrentRequest.getRequest();
     
     /**
      * HTTP response object used for redirect on session timeout.
      */
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     /**
      * Security manager for enforcing access control on messaging operations.
@@ -165,6 +171,8 @@ public class MsgDisplayMessages2Action extends ActionSupport {
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
+    @RequestMapping(path = "/messenger/DisplayMessages", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/messenger/DisplayMessages.jsp")
     @SuppressFBWarnings(value = {"IMPROPER_UNICODE", "UNVALIDATED_REDIRECT"}, justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
     public String execute() throws IOException, ServletException {
 
@@ -264,6 +272,7 @@ public class MsgDisplayMessages2Action extends ActionSupport {
      * Array of message IDs selected for bulk operations (delete, mark read, mark unread).
      * Populated from form submission when user selects messages via checkboxes.
      */
+    @FormField
     String[] messageNo;
 
     /**
@@ -287,7 +296,6 @@ public class MsgDisplayMessages2Action extends ActionSupport {
      *
      * @param mess String[] array of message IDs selected for processing
      */
-    @StrutsParameter
     public void setMessageNo(String[] mess) {
         this.messageNo = mess;
     }

@@ -675,7 +675,7 @@
         </table>
         <input type="hidden" name="correctionFormId" value="<carlos:encode value='<%= String.valueOf(correctionFormId) %>' context="htmlAttribute"/>"/>
         <input type="hidden" name="billingNo" id="billingNo" value="<carlos:encode value='<%= StringUtils.noNull(form.getBillingNo()) %>' context="htmlAttribute"/>"/>
-        <%-- The page's only id field: Struts joins a repeated field ("41, 41"), which the save cannot read. --%>
+        <%-- The page's only id field: a repeated field arrives joined ("41, 41"), which the save cannot read. --%>
         <input type="hidden" name="id" id="id" value="<carlos:encode value='<%= StringUtils.noNull(form.getId()) %>' context="htmlAttribute"/>"/>
         <table width="100%">
             <tr>

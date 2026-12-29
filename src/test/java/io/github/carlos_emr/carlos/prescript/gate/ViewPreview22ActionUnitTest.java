@@ -21,14 +21,14 @@
  */
 package io.github.carlos_emr.carlos.prescript.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.RxSourceVersionValidator;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -65,7 +65,7 @@ class ViewPreview22ActionUnitTest extends CarlosUnitTestBase {
     private MockHttpServletResponse response;
     private SecurityInfoManager securityInfoManager;
     private LoggedInInfo loggedInInfo;
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
     @BeforeEach
@@ -81,9 +81,9 @@ class ViewPreview22ActionUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "r", DEMOGRAPHIC_NO)).thenReturn(true);
         when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, DEMOGRAPHIC_NO)).thenReturn(true);
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -98,7 +98,7 @@ class ViewPreview22ActionUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should forward to the page when the caller is authorised for the named patient")
     void shouldForward_whenNamedPatientIsAuthorised() throws Exception {
-        assertThat(new ViewPreview22Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new ViewPreview22Action().execute()).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
@@ -163,7 +163,7 @@ class ViewPreview22ActionUnitTest extends CarlosUnitTestBase {
         var current = new RxPreviewSnapshot(bean, "7", "notes changed".equals(scenario) ? "edited" : "notes");
         try (var snapshots = mockStatic(RxPreviewSnapshot.class)) {
             snapshots.when(() -> RxPreviewSnapshot.load(DEMOGRAPHIC_NO, "7")).thenReturn(current);
-            assertThat(new ViewPreview22Action().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(new ViewPreview22Action().execute()).isEqualTo(PageSupport.NONE);
             boolean allowed = "unchanged".equals(scenario) || "unsigned".equals(scenario);
             assertThat(response.getStatus()).isEqualTo(allowed ? 204 : 409);
             assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
@@ -177,7 +177,7 @@ class ViewPreview22ActionUnitTest extends CarlosUnitTestBase {
         RxPreviewSnapshot expected = new RxPreviewSnapshot(new RxSessionBean(), "7", "notes");
         try (var snapshots = mockStatic(RxPreviewSnapshot.class)) {
             snapshots.when(() -> RxPreviewSnapshot.load(DEMOGRAPHIC_NO, "7")).thenReturn(expected);
-            assertThat(new ViewPreview22Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(new ViewPreview22Action().execute()).isEqualTo(PageSupport.SUCCESS);
             assertThat(request.getAttribute(RxPreviewSnapshot.REQUEST_ATTRIBUTE)).isSameAs(expected);
         }
     }
@@ -186,7 +186,7 @@ class ViewPreview22ActionUnitTest extends CarlosUnitTestBase {
     void shouldRefuseWithoutSessionFallback_whenScriptIsMissingOrForeign() throws Exception {
         request.addParameter("scriptId", "7");
         try (var snapshots = mockStatic(RxPreviewSnapshot.class)) {
-            assertThat(new ViewPreview22Action().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(new ViewPreview22Action().execute()).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(404);
             assertThat(request.getAttribute(RxPreviewSnapshot.REQUEST_ATTRIBUTE)).isNull();
         }
@@ -198,7 +198,7 @@ class ViewPreview22ActionUnitTest extends CarlosUnitTestBase {
         try (var snapshots = mockStatic(RxPreviewSnapshot.class)) {
             snapshots.when(() -> RxPreviewSnapshot.load(DEMOGRAPHIC_NO, "bad"))
                     .thenThrow(new IllegalArgumentException());
-            assertThat(new ViewPreview22Action().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(new ViewPreview22Action().execute()).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
         }
     }

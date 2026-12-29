@@ -30,6 +30,8 @@
 
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.commn.dao.CVCMappingDao;
 import io.github.carlos_emr.carlos.commn.model.CVCMapping;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -41,9 +43,14 @@ import io.github.carlos_emr.carlos.prevention.PreventionData;
 import io.github.carlos_emr.carlos.prevention.PreventionDisplayConfig;
 import io.github.carlos_emr.carlos.util.StringUtils;
 
+import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
+import java.io.IOException;
 import java.util.*;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Populates the Preventions box in the eChart left navigation.
@@ -57,6 +64,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * <p>Row-level links ported from openo-beta/Open-O PR #2508 (Deval Italiya); the Integrator
  * remote-prevention branch of that change is omitted because CARLOS has no remote prevention page.</p>
  */
+@PageController
 public class EctDisplayPrevention2Action extends EctDisplayAction {
     private static final String cmd = "preventions";
 
@@ -430,4 +438,10 @@ public class EctDisplayPrevention2Action extends EctDisplayAction {
         return c == ' ' || c == '\t' || c == '\n' || c == 0x0B || c == '\f' || c == '\r';
     }
 
+    @RequestMapping(path = "/encounter/displayPrevention", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp")
+    @Outcome(name = "error", view = "/WEB-INF/jsp/encounter/LeftNavBarError.jsp", onFailure = true)
+    public String displayPrevention() throws IOException, ServletException {
+        return execute();
+    }
 }

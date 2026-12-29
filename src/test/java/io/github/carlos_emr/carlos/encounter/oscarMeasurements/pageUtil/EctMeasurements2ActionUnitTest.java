@@ -25,6 +25,8 @@ import java.util.function.Predicate;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.web.CaseManagementEntry2Action;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetCustomizationDao;
@@ -43,8 +45,6 @@ import io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager;
 import org.springframework.transaction.PlatformTransactionManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -66,7 +66,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 class EctMeasurements2ActionUnitTest extends CarlosUnitTestBase {
 
     private static final String DRAFT_ID_HEADER = "X-Carlos-Encounter-Draft-Id";
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
     private SecurityInfoManager securityInfoManager;
@@ -98,9 +98,9 @@ class EctMeasurements2ActionUnitTest extends CarlosUnitTestBase {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
         action = new TestableEctMeasurements2Action();
     }
@@ -131,7 +131,7 @@ class EctMeasurements2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).isNull();
         assertThat(response.getContentType()).startsWith("application/json");
         assertThat(response.getContentAsString()).contains("errors.invalidDate");
@@ -148,7 +148,7 @@ class EctMeasurements2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getContentAsString())
                 .contains("oscarEncounter.measurements.enterReading").doesNotContain("encounterText");
     }
@@ -175,7 +175,7 @@ class EctMeasurements2ActionUnitTest extends CarlosUnitTestBase {
         postReading(0, "WT", "70", "");
         request.setParameter("date-0", java.time.LocalDate.now().plusYears(1) + " 09:30:00");
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getContentAsString()).contains("errors.futureDate");
         org.mockito.Mockito.verifyNoInteractions(measurements);
@@ -195,7 +195,7 @@ class EctMeasurements2ActionUnitTest extends CarlosUnitTestBase {
         postReading(1, "WT", "71", "");
         request.setParameter("date-1", java.time.LocalDate.now().plusDays(1).toString());
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
         org.mockito.Mockito.verify(measurements, org.mockito.Mockito.times(2)).persist(any(Measurement.class));
     }
@@ -224,7 +224,7 @@ class EctMeasurements2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         // One row per reading stored (the empty HR box stores nothing), named by its id.
         logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLogStrict("999998",
                 io.github.carlos_emr.carlos.log.LogConst.ADD, io.github.carlos_emr.carlos.log.LogConst.CON_MEASUREMENT,
@@ -259,7 +259,7 @@ class EctMeasurements2ActionUnitTest extends CarlosUnitTestBase {
 
         try (var configLookup = mockStatic(MeasurementTemplateFlowSheetConfig.class)) {
             configLookup.when(MeasurementTemplateFlowSheetConfig::getInstance).thenReturn(config);
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         }
 
         assertThat(response.getStatus()).isEqualTo(200);
@@ -367,7 +367,7 @@ class EctMeasurements2ActionUnitTest extends CarlosUnitTestBase {
 
     private void submitAgain() throws Exception {
         response = new MockHttpServletResponse();
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         new TestableEctMeasurements2Action().execute();
     }
 
@@ -453,7 +453,7 @@ class EctMeasurements2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("ajax", "true");
         postReading(0, "INR", "25", "");
 
-        assertThat(rangeAction.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(rangeAction.execute()).isEqualTo(PageSupport.NONE);
         assertThat(rangeAction.lastRangeArgs).containsExactly("INR", "0.25", "20");
     }
 
@@ -509,7 +509,7 @@ class EctMeasurements2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(jakarta.servlet.http.HttpServletResponse.SC_BAD_REQUEST);
         org.mockito.Mockito.verifyNoInteractions(measurementTypeDao, measurements);
     }
@@ -535,7 +535,7 @@ class EctMeasurements2ActionUnitTest extends CarlosUnitTestBase {
                 (mock, context) -> when(mock.getProgram("999998")).thenReturn("1001"))) {
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(jakarta.servlet.http.HttpServletResponse.SC_FORBIDDEN);
             org.mockito.Mockito.verifyNoInteractions(measurements, caseManagementManager);
         }
@@ -561,7 +561,7 @@ class EctMeasurements2ActionUnitTest extends CarlosUnitTestBase {
                 (mock, context) -> when(mock.getProgram("999998")).thenReturn("1001"))) {
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(jakarta.servlet.http.HttpServletResponse.SC_FORBIDDEN);
             org.mockito.Mockito.verifyNoInteractions(measurements);
             org.mockito.Mockito.verify(caseManagementManager, org.mockito.Mockito.never()).saveNoteSimple(any());
@@ -596,7 +596,7 @@ class EctMeasurements2ActionUnitTest extends CarlosUnitTestBase {
         try (var programs = org.mockito.Mockito.mockConstruction(
                 io.github.carlos_emr.carlos.encounter.data.EctProgram.class,
                 (mock, context) -> when(mock.getProgram("999998")).thenReturn("1001"))) {
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(500);
         }
         org.mockito.Mockito.verifyNoInteractions(measurements);
@@ -621,7 +621,7 @@ class EctMeasurements2ActionUnitTest extends CarlosUnitTestBase {
                 (mock, context) -> when(mock.getProgram("999998")).thenReturn("1001"))) {
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(200);
             org.mockito.Mockito.verify(measurements).persist(any(Measurement.class));
             org.mockito.Mockito.verify(caseManagementManager).saveNoteSimple(

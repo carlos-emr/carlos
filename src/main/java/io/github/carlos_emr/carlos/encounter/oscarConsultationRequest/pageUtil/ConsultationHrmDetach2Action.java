@@ -2,19 +2,24 @@
 // Copyright (c) 2026 CARLOS Contributors
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import java.util.NoSuchElementException;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /** Same-origin CSRF-protected POST; success changes no unsaved clinical form fields. */
-public class ConsultationHrmDetach2Action extends ActionSupport {
-    @Override
+@PageController
+public class ConsultationHrmDetach2Action extends PageSupport {
+    @RequestMapping(path = "/encounter/DetachConsultationHrm", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws Exception {
-        var request = ServletActionContext.getRequest();
-        var response = ServletActionContext.getResponse();
+        var request = CurrentRequest.getRequest();
+        var response = CurrentRequest.getResponse();
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.setStatus(405);

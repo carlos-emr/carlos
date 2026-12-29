@@ -9,8 +9,8 @@ POST.
 It was removed from CARLOS in December 2025 (commit `2b69c3b357`, "Removed
 health tracker related code and files") and restored in September 2026 on the
 current frameworks. This document is the map of what the feature consists of,
-because it is spread across the flowsheet config, the encounter nav, a Struts
-route pair and several sibling pages.
+because it is spread across the flowsheet config, the encounter nav, a
+pair of addresses and several sibling pages.
 
 ## Reaching it
 
@@ -76,7 +76,7 @@ feature's visibility is governed by the property instead.
 
 `HealthTrackerUpdate2Action` is a thin web layer. The domain logic lives in
 `io.github.carlos_emr.carlos.encounter.oscarMeasurements.healthtracker`, which
-is servlet-free and Struts-free:
+is servlet-free:
 
 | Class | Responsibility |
 | --- | --- |
@@ -153,7 +153,7 @@ without a container.
 
 A clean save redirects (POST/Redirect/GET) back to
 `ViewHealthTracker`, carrying `ycoord` so the clinician lands where they left
-off. Only the validation-error path resolves a Struts result, forwarding back to
+off. Only the validation-error path forwards back to
 the page so the `testOutput` request attribute survives.
 
 ## The page

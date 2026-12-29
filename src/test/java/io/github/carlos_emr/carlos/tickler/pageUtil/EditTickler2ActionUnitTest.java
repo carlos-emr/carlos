@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.tickler.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.Tickler;
 import io.github.carlos_emr.carlos.commn.model.TicklerTextSuggest;
 import io.github.carlos_emr.carlos.commn.dao.TicklerTextSuggestDao;
@@ -31,8 +33,6 @@ import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -84,7 +84,7 @@ import static org.mockito.Mockito.when;
 @Tag("security")
 class EditTickler2ActionUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
     private MockHttpServletRequest request;
@@ -99,9 +99,9 @@ class EditTickler2ActionUnitTest extends CarlosUnitTestBase {
     void setUp() {
         request = new MockHttpServletRequest("POST", "/tickler/EditTickler");
         response = new MockHttpServletResponse();
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
         loggedInInfo = mock(LoggedInInfo.class);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
@@ -137,7 +137,7 @@ class EditTickler2ActionUnitTest extends CarlosUnitTestBase {
         servletActionContextMock.close();
     }
 
-    /** ActionSupport.getText needs a Struts container; the message text is irrelevant here. */
+    /** PageSupport.getText needs a Struts container; the message text is irrelevant here. */
     private static final class TestableEditTickler2Action extends EditTickler2Action {
         @Override
         public String getText(String key) {
@@ -166,7 +166,7 @@ class EditTickler2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = new TestableEditTickler2Action().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(securityInfoManager, ticklerManager, ticklerAttachmentService);
@@ -447,7 +447,7 @@ class EditTickler2ActionUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRejectSuggestedTextOperation_onTicklerRoute() {
         request.setParameter("method", "updateTextSuggest");
-        assertThat(new TestableEditTickler2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new TestableEditTickler2Action().execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(ticklerManager, ticklerAttachmentService);
     }
@@ -455,7 +455,7 @@ class EditTickler2ActionUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRejectTicklerOperation_onSuggestedTextRoute() {
         request.setParameter("method", "editTickler");
-        assertThat(new EditTicklerTextSuggest2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new EditTicklerTextSuggest2Action().execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(ticklerManager, ticklerAttachmentService);
     }
@@ -556,7 +556,7 @@ class EditTickler2ActionUnitTest extends CarlosUnitTestBase {
                 return super.getParameter(name);
             }
         };
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(recording);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(recording);
         request = recording;
         unchangedEditParameters();
 

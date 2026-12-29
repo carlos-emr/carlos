@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingShortcutPg2Service;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -30,8 +32,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -71,7 +71,7 @@ class BillingShortcutPg2Save2ActionUnitTest extends CarlosUnitTestBase {
     private SecurityInfoManager mockSecurityInfoManager;
     private BillingShortcutPg2Service mockService;
     private LoggedInInfo mockLoggedInInfo;
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
     @BeforeEach
@@ -84,9 +84,9 @@ class BillingShortcutPg2Save2ActionUnitTest extends CarlosUnitTestBase {
         mockService = mock(BillingShortcutPg2Service.class);
         mockLoggedInInfo = mock(LoggedInInfo.class);
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(mockResponse);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -136,7 +136,7 @@ class BillingShortcutPg2Save2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = newAction().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
     }
@@ -153,16 +153,15 @@ class BillingShortcutPg2Save2ActionUnitTest extends CarlosUnitTestBase {
         // Drives the assembler — happy-path persist + render.
         String result = newAction().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
     void shouldPropagateBVE_whenServiceThrowsValidationException() {
-        // BillingValidationException MUST propagate uncaught so the
-        // package-level <global-exception-mapping> in struts-billing.xml
-        // routes to billingValidationError.jsp. A local catch returning
-        // ERROR would hit a non-existent result mapping (Struts has no
-        // `error` result on this action) and produce a 500 page.
+        // BillingValidationException MUST propagate uncaught so the page
+        // servlet shows billingValidationError.jsp. A local catch returning
+        // ERROR would name an outcome this controller does not declare
+        // and produce a 500 page.
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
                 .thenReturn(true);
         org.mockito.Mockito.when(mockService.assemble(any(HttpServletRequest.class), any(LoggedInInfo.class)))

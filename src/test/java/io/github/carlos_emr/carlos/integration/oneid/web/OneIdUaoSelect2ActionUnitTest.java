@@ -24,7 +24,10 @@ package io.github.carlos_emr.carlos.integration.oneid.web;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
+import io.github.carlos_emr.carlos.PMmodule.web.utils.UserRoleUtils;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.integration.oneid.audit.OneIdSecurityAuditService;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdAuthorityMode;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdEnvironment;
@@ -47,6 +50,7 @@ import io.github.carlos_emr.carlos.integration.oneid.service.OneIdTokenCleanupSe
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdUaoService;
 import io.github.carlos_emr.carlos.integration.oneid.session.OneIdPickerReturn;
 import io.github.carlos_emr.carlos.integration.oneid.session.OneIdReturnDestination;
+import io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionOutcome;
 import io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionService;
 import io.github.carlos_emr.carlos.managers.MfaManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -62,13 +66,13 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
 
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -78,6 +82,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -196,7 +201,7 @@ class OneIdUaoSelect2ActionUnitTest {
 
             String result = action(scenario).execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_SEE_OTHER);
             assertThat(scenario.response.getHeader("Location")).isEqualTo("/carlos/dhdr/resume");
             verify(uaoService).bindSelectedUao(eq(grant), eq(profile), eq(config), eq(ORG_A),
@@ -369,7 +374,7 @@ class OneIdUaoSelect2ActionUnitTest {
 
             String result = action(scenario).execute();
 
-            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(result).isEqualTo(PageSupport.SUCCESS);
             // Showing the picker, or reloading it, uses nothing up.
             assertThat(OneIdPickerReturn.resolve(session, sha(STEP_UP_HANDLE), Instant.now()))
                     .isEqualTo(OneIdReturnDestination.DHDR_RESUME);
@@ -405,7 +410,7 @@ class OneIdUaoSelect2ActionUnitTest {
 
             String result = action(scenario).execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
             assertThat(scenario.response.getContentAsString())
                     .contains("http-equiv=\"refresh\"")
@@ -497,11 +502,38 @@ class OneIdUaoSelect2ActionUnitTest {
             String result = action(scenario).execute();
 
             // The sign-in finishes; the gateway's token is asked for by the first connect that needs it.
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             verify(completionService).deliverPostCommitRedirect(
                     any(), eq("/carlos/select_facility?nextPage=provider"), any());
             verify(flowService, never()).launchGatewayTokenRequest(any(), any(), any(), any(), any(), any(), any());
             verify(flowService, never()).launchAuthorization(any(), any(), any(), any(), any(), any(), any(), any());
+        }
+    }
+
+    /** CARLOS no longer has the page on which the role "Patient Intake" used to start; its address is a 404. */
+    @ParameterizedTest
+    @ValueSource(strings = {"doctor", "Patient Intake", "receptionist,Patient Intake"})
+    @DisplayName("should open the schedule when the picker completes a ONE ID sign-in, whatever roles the user has")
+    void shouldOpenTheSchedule_whenThePickerCompletesASignIn(String roles) throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.withNoSignedInUser();
+            HttpSession session = scenario.request.getSession(true);
+            session.setAttribute(OneIdDirectLoginService.SESSION_PENDING_DIRECT_HANDLE, DIRECT_HANDLE);
+            session.setAttribute(UserRoleUtils.USER_ROLE_SESSION_KEY, roles);
+            when(directLoginService.findGrantAwaitingOrganisation(scenario.request, config))
+                    .thenReturn(Optional.of(grant(DIRECT_HANDLE, "PENDING_UAO")));
+            bindRecordsTheChoice();
+            when(directLoginService.completeAfterUaoSelection(any(), any(), any(), anyBoolean(), any(), any()))
+                    .thenReturn(new OneIdDirectLoginService.DirectLoginOutcome(
+                            OneIdDirectLoginService.OutcomeStatus.COMPLETED,
+                            PrimarySessionCompletionOutcome.completed(session, new Provider(), null, "provider", "", null),
+                            null, null));
+
+            String result = action(scenario).execute();
+
+            assertThat(result).isEqualTo(PageSupport.NONE);
+            verify(completionService).deliverPostCommitRedirect(
+                    any(), startsWith("/carlos/provider/providercontrol?"), any());
         }
     }
 
@@ -534,7 +566,7 @@ class OneIdUaoSelect2ActionUnitTest {
 
                 String result = action(scenario, realDirectLoginService()).execute();
 
-                assertThat(result).as(method).isEqualTo(ActionSupport.NONE);
+                assertThat(result).as(method).isEqualTo(PageSupport.NONE);
                 assertThat(scenario.response.getHeader("Location"))
                         .isEqualTo("/carlos/oneId/status?reason=NO_ACTIVE_ONEID_GRANT");
                 assertThat(scenario.request.getAttribute("oneIdUaoOptions")).isNull();
@@ -550,7 +582,7 @@ class OneIdUaoSelect2ActionUnitTest {
             scenario.withNoSignedInUser();
             pendingDirectGrant(scenario);
 
-            assertThat(action(scenario, realDirectLoginService()).execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(action(scenario, realDirectLoginService()).execute()).isEqualTo(PageSupport.SUCCESS);
             assertThat(scenario.request.getAttribute("oneIdUaoOptions")).asInstanceOf(LIST).hasSize(1);
         }
     }
@@ -633,7 +665,7 @@ class OneIdUaoSelect2ActionUnitTest {
 
             String result = action(scenario).execute();
 
-            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(result).isEqualTo(PageSupport.SUCCESS);
             verify(uaoService).eligibleOptions(profile, direct);
             assertThat(scenario.request.getAttribute("oneIdCurrentUaoUpi")).isEqualTo(ORG_A);
         }
@@ -653,7 +685,7 @@ class OneIdUaoSelect2ActionUnitTest {
 
             String result = action(scenario).execute();
 
-            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(result).isEqualTo(PageSupport.SUCCESS);
             verify(uaoService).eligibleOptions(profile, direct);
             verify(uaoService, never()).eligibleOptions(profile, abandoned);
         }
@@ -686,7 +718,7 @@ class OneIdUaoSelect2ActionUnitTest {
 
             String result = action(scenario).execute();
 
-            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(result).isEqualTo(PageSupport.SUCCESS);
             verify(uaoService).eligibleOptions(profile, waiting);
             verify(stepUpService, never()).verifyPrimaryGrant(any(), any(), any(), anyBoolean());
         }
@@ -720,7 +752,7 @@ class OneIdUaoSelect2ActionUnitTest {
 
             String result = action(scenario).execute();
 
-            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(result).isEqualTo(PageSupport.SUCCESS);
             assertThat(scenario.request.getAttribute("oneIdAnnounceSwitch")).isEqualTo(Boolean.FALSE);
             // The privilege is not asked of a user who is not signed in yet.
             verify(scenario.securityInfoManager, never()).hasPrivilege(any(), anyString(), anyString(), any());

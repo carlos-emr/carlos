@@ -22,6 +22,9 @@
  */
 package io.github.carlos_emr.carlos.integration.olis.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -84,9 +87,9 @@ import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.hl7.fhir.r4.model.Bundle;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * {@code POST olis/query}: dispatches a clinician OLIS FHIR R4 or HL7 query via
@@ -98,7 +101,8 @@ import org.hl7.fhir.r4.model.Bundle;
  *
  * @since 2026-12-20
  */
-public class ExecuteOlisQuery2Action extends ActionSupport {
+@PageController
+public class ExecuteOlisQuery2Action extends PageSupport {
 
     private static final long serialVersionUID = 1L;
     private static final Logger LOGGER = MiscUtils.getLogger();
@@ -157,10 +161,10 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
      * @return String {@link #NONE}
      * @throws IOException if writing the JSON response fails
      */
-    @Override
+    @RequestMapping(path = "/olis/query", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         Integer demographicNo = OlisWebReplies.parsePositiveInt(request.getParameter("demographicNo"));

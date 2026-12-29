@@ -5,6 +5,8 @@ package io.github.carlos_emr.carlos.documentManager.actions;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -22,8 +24,6 @@ import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
 import org.apache.pdfbox.pdmodel.font.PDType1Font;
 import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -73,7 +73,7 @@ class DocumentTextBoxes2ActionUnitTest extends CarlosUnitTestBase {
     void shouldRejectPost_whenMethodIsNotReadOnly() throws Exception {
         request.setMethod("POST");
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
-            assertThat(execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(execute()).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(405);
             assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD");
             verifyNoInteractions(security);
@@ -93,7 +93,7 @@ class DocumentTextBoxes2ActionUnitTest extends CarlosUnitTestBase {
     void shouldReturnBadRequest_whenPageCannotParse() throws Exception {
         request.setParameter("page", "abc");
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
-            assertThat(execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(execute()).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
             documents.verifyNoInteractions();
         }
@@ -103,7 +103,7 @@ class DocumentTextBoxes2ActionUnitTest extends CarlosUnitTestBase {
     void shouldReturnNotFound_whenDocumentHasNoFilename() throws Exception {
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
             documents.when(() -> EDocUtil.getDoc("42")).thenReturn(new EDoc());
-            assertThat(execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(execute()).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(404);
         }
     }
@@ -144,7 +144,7 @@ class DocumentTextBoxes2ActionUnitTest extends CarlosUnitTestBase {
              MockedStatic<CarlosProperties> configuration = configureDocumentDir(documentDir)) {
             documents.when(() -> EDocUtil.getDoc("42")).thenReturn(document());
 
-            assertThat(execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(execute()).isEqualTo(PageSupport.NONE);
 
             JsonNode payload = mapper.readTree(response.getContentAsString());
             assertThat(response.getStatus()).isEqualTo(200);
@@ -164,7 +164,7 @@ class DocumentTextBoxes2ActionUnitTest extends CarlosUnitTestBase {
              MockedStatic<CarlosProperties> configuration = configureDocumentDir(documentDir)) {
             documents.when(() -> EDocUtil.getDoc("42")).thenReturn(document());
 
-            assertThat(execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(execute()).isEqualTo(PageSupport.NONE);
 
             JsonNode payload = mapper.readTree(response.getContentAsString());
             assertThat(payload.get("textLayerRead").asBoolean()).isTrue();
@@ -184,7 +184,7 @@ class DocumentTextBoxes2ActionUnitTest extends CarlosUnitTestBase {
              MockedStatic<CarlosProperties> configuration = configureDocumentDir(documentDir)) {
             documents.when(() -> EDocUtil.getDoc("42")).thenReturn(document());
 
-            assertThat(execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(execute()).isEqualTo(PageSupport.NONE);
 
             JsonNode payload = mapper.readTree(response.getContentAsString());
             assertThat(payload.get("textLayerRead").asBoolean()).isFalse();
@@ -200,7 +200,7 @@ class DocumentTextBoxes2ActionUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
             documents.when(() -> EDocUtil.getDoc("42")).thenReturn(document());
 
-            assertThat(execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(execute()).isEqualTo(PageSupport.NONE);
 
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(response.getContentType()).contains("application/json");
@@ -227,9 +227,9 @@ class DocumentTextBoxes2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     private String execute() throws Exception {
-        try (MockedStatic<ServletActionContext> context = mockStatic(ServletActionContext.class)) {
-            context.when(ServletActionContext::getRequest).thenReturn(request);
-            context.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> context = mockStatic(CurrentRequest.class)) {
+            context.when(CurrentRequest::getRequest).thenReturn(request);
+            context.when(CurrentRequest::getResponse).thenReturn(response);
             return new DocumentTextBoxes2Action(security, links).execute();
         }
     }

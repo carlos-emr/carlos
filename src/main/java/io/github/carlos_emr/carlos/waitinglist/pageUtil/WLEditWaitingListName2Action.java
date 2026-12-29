@@ -23,6 +23,11 @@
 
 package io.github.carlos_emr.carlos.waitinglist.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -36,22 +41,27 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import java.util.Date;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
-public final class WLEditWaitingListName2Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
+@PageController
+public final class WLEditWaitingListName2Action extends PageSupport {
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
 
+    @FormField
     private String message = "";
 
     private final SecurityInfoManager securityInfoManager =
             SpringUtils.getBean(SecurityInfoManager.class);
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @RequestMapping(path = "/waitinglist/WLEditWaitingListNameAction", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "continue", view = "/WEB-INF/jsp/waitinglist/EditWaitingListName.jsp")
+    @Outcome(name = "failure", view = "/WEB-INF/jsp/waitinglist/EditWaitingListName.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public String execute()
             throws Exception {
@@ -207,21 +217,23 @@ public final class WLEditWaitingListName2Action extends ActionSupport {
         return message;
     }
 
-    @StrutsParameter
     public void setMessage(String message) {
         this.message = message;
     }
 
+    @FormField
     private String wlNewName;
+    @FormField
     private String wlChangedName;
+    @FormField
     private String selectedWL;
+    @FormField
     private String selectedWL2;
 
     public String getWlNewName() {
         return wlNewName;
     }
 
-    @StrutsParameter
     public void setWlNewName(String wlNewName) {
         this.wlNewName = wlNewName;
     }
@@ -230,7 +242,6 @@ public final class WLEditWaitingListName2Action extends ActionSupport {
         return wlChangedName;
     }
 
-    @StrutsParameter
     public void setWlChangedName(String wlChangedName) {
         this.wlChangedName = wlChangedName;
     }
@@ -239,7 +250,6 @@ public final class WLEditWaitingListName2Action extends ActionSupport {
         return selectedWL;
     }
 
-    @StrutsParameter
     public void setSelectedWL(String selectedWL) {
         this.selectedWL = selectedWL;
     }
@@ -248,7 +258,6 @@ public final class WLEditWaitingListName2Action extends ActionSupport {
         return selectedWL2;
     }
 
-    @StrutsParameter
     public void setSelectedWL2(String selectedWL2) {
         this.selectedWL2 = selectedWL2;
     }

@@ -42,7 +42,6 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -54,6 +53,7 @@ import org.mockito.stubbing.Answer;
 
 import cds.OmdCdsDocument;
 import cds.ReportsDocument.Reports;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.OscarLog;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.utility.LegacyXmlBeans;
@@ -103,7 +103,7 @@ class DemographicExportAction42ActionDocumentCarryUnitTest extends DemographicEx
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         Map<String, byte[]> archive = streamedArchive();
         List<Exported> ann = reports(archive, patientXml(101, "FAKE-Ann"));
         // Five documents in, five reports out: none is left out by either limit.
@@ -145,7 +145,7 @@ class DemographicExportAction42ActionDocumentCarryUnitTest extends DemographicEx
         document(101, "11", "first.pdf", content('a', 100));
         document(101, "12", "second.pdf", content('b', 100));
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
         Map<String, byte[]> archive = streamedArchive();
         assertThat(reports(archive, patientXml(101, "FAKE-Ann")))
@@ -171,7 +171,7 @@ class DemographicExportAction42ActionDocumentCarryUnitTest extends DemographicEx
         String result = action.execute();
 
         // The export is not aborted: both patients' files are produced and streamed.
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         Map<String, byte[]> archive = streamedArchive();
         List<Exported> ann = reports(archive, patientXml(101, "FAKE-Ann"));
         // No empty report stands in for a document that was not exported.
@@ -211,7 +211,7 @@ class DemographicExportAction42ActionDocumentCarryUnitTest extends DemographicEx
         // document out, so it is embedded.
         document(101, "7a", "second.pdf", second);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
         Map<String, byte[]> archive = streamedArchive();
         assertThat(reports(archive, patientXml(101, "FAKE-Ann")))
@@ -243,7 +243,7 @@ class DemographicExportAction42ActionDocumentCarryUnitTest extends DemographicEx
             result = action.execute();
         }
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         Map<String, byte[]> archive = streamedArchive();
         assertThat(reports(archive, patientXml(101, "FAKE-Ann"))).containsExactly(
                 new Exported(null, "document_101_11.pdf"), new Exported(null, "document_101_13.pdf"));

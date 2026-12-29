@@ -22,6 +22,9 @@
 
 package io.github.carlos_emr.carlos.report.oscarMeasurements.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementGroupDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
@@ -38,7 +41,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -125,7 +127,7 @@ class RptInitializePatientsMetGuidelineCDMReport2ActionUnitTest extends CarlosUn
         private static final String GROUP = "FAKE-OMD-CDM";
         private static final String CURRENT = "Provided/Revised/Reviewed";
 
-        private MockedStatic<ServletActionContext> servletActionContext;
+        private MockedStatic<CurrentRequest> servletActionContext;
         private MockedStatic<LoggedInInfo> loggedInInfo;
         private org.springframework.mock.web.MockHttpServletRequest request;
         private HttpServletResponse response;
@@ -146,9 +148,9 @@ class RptInitializePatientsMetGuidelineCDMReport2ActionUnitTest extends CarlosUn
             request = org.mockito.Mockito.spy(new org.springframework.mock.web.MockHttpServletRequest());
             response = mock(HttpServletResponse.class);
             HttpSession session = request.getSession();
-            servletActionContext = mockStatic(ServletActionContext.class);
-            servletActionContext.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
+            servletActionContext = mockStatic(CurrentRequest.class);
+            servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
             LoggedInInfo loggedIn = mock(LoggedInInfo.class);
             loggedInInfo = mockStatic(LoggedInInfo.class);
             loggedInInfo.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -228,7 +230,7 @@ class RptInitializePatientsMetGuidelineCDMReport2ActionUnitTest extends CarlosUn
         @ParameterizedTest
         @ValueSource(strings = {"PatientsMetGuideline", "PatientsInAbnormalRange", "FrequencyOfRelevantTests"})
         void shouldRenderDateErrorsOnTheSameForm_withoutRunningReports(String kind) throws Exception {
-            org.apache.struts2.ActionSupport action;
+            PageSupport action;
             String suffix;
             String checkbox;
             String typePrefix;
@@ -268,7 +270,7 @@ class RptInitializePatientsMetGuidelineCDMReport2ActionUnitTest extends CarlosUn
             type.getMethod("setStartDate" + suffix, String[].class).invoke(action, (Object) new String[]{"not-a-date"});
             type.getMethod("setEndDate" + suffix, String[].class).invoke(action, (Object) new String[]{"2026-10-05"});
 
-            assertThat(action.execute()).isEqualTo("input");
+            assertThat(PageRequests.call(action, "execute")).isEqualTo("input");
             assertThat(action.getActionErrors()).containsExactly("oscarReport.CDMReport.msgInvalidDate");
             verify(request).setAttribute("actionErrors", new ArrayList<>(action.getActionErrors()));
             verify(response, never()).sendRedirect(anyString());
@@ -502,7 +504,7 @@ class RptInitializePatientsMetGuidelineCDMReport2ActionUnitTest extends CarlosUn
         }
     }
 
-    /** Resolves message keys without a Struts container. */
+    /** Answers with the key of a message instead of its text. */
     private static final class TestableAction extends RptInitializePatientsMetGuidelineCDMReport2Action {
 
         @Override

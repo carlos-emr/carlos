@@ -32,27 +32,34 @@ package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 import jakarta.servlet.http.HttpServletRequest;
 
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
-public class EditServiceCodeAssoc2Action extends ActionSupport {
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
+@PageController
+public class EditServiceCodeAssoc2Action extends PageSupport {
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
+    @FormField
     private String svcCode;
+    @FormField
     private String mode;
     private ServiceCodeAssociation serviceCodeAssociation;
-    private HttpServletRequest request = ServletActionContext.getRequest();
+    private HttpServletRequest request = CurrentRequest.getRequest();
 
     // Action properties
     public String getSvcCode() {
         return svcCode;
     }
 
-    @StrutsParameter
     public void setSvcCode(String svcCode) {
         this.svcCode = svcCode;
     }
@@ -61,7 +68,6 @@ public class EditServiceCodeAssoc2Action extends ActionSupport {
         return mode;
     }
 
-    @StrutsParameter
     public void setMode(String mode) {
         this.mode = mode;
     }
@@ -78,7 +84,9 @@ public class EditServiceCodeAssoc2Action extends ActionSupport {
      * <p>Every request used to be opened in edit mode, and an empty code failed validation into an unmapped result,
      * so the list's Create New Association link pointed back at the list (issue #4439 D14).</p>
      */
-    @Override
+    @RequestMapping(path = "/billing/CA/BC/editServiceCodeAssocAction",
+            method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/dxcode_svccode_assoc.jsp")
     public String execute() {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {

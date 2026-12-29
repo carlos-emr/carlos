@@ -39,23 +39,32 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.report.bean.RptByExampleQueryBeanHandler;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import io.github.carlos_emr.carlos.util.DateUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
-public class RptViewAllQueryByExamples2Action extends ActionSupport {
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
+@PageController
+public class RptViewAllQueryByExamples2Action extends PageSupport {
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
 
+    @RequestMapping(path = "/oscarReport/RptViewAllQueryByExamples", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/oscarReport/RptViewAllQueryByExamples.jsp")
     public String execute()
             throws ServletException, IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -76,34 +85,36 @@ public class RptViewAllQueryByExamples2Action extends ActionSupport {
     int curMonth = (now.get(Calendar.MONTH) + 1);
     int curDay = now.get(Calendar.DAY_OF_MONTH);
 
+    @FormField
     String sql;
     DateUtils dateUtils = new DateUtils();
+    @FormField
     String startDate = dateUtils.NextDay(curDay, curMonth, curYear - 1);
+    @FormField
     String endDate = dateUtils.NextDay(curDay, curMonth, curYear);
 
     public String getSql() {
         return sql;
     }
 
-    @StrutsParameter
     public void setSql(String sql) {
         this.sql = sql;
     }
 
+    @PageAttribute
     public String getStartDate() {
         return startDate;
     }
 
-    @StrutsParameter
     public void setStartDate(String startDate) {
         this.startDate = startDate;
     }
 
+    @PageAttribute
     public String getEndDate() {
         return endDate;
     }
 
-    @StrutsParameter
     public void setEndDate(String endDate) {
         this.endDate = endDate;
     }

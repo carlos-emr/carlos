@@ -15,16 +15,19 @@ package io.github.carlos_emr.carlos.prescript.gate;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.PrescriptionDao;
 import io.github.carlos_emr.carlos.commn.model.Prescription;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-
 import java.util.Objects;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Mutation gate for prescription Additional Notes. Enforces {@code _rx} w,
@@ -32,7 +35,8 @@ import java.util.Objects;
  *
  * @since 2026-04-13
  */
-public final class ViewAddRxComment2Action extends ActionSupport {
+@PageController
+public final class ViewAddRxComment2Action extends PageSupport {
     private static final String ORIGINAL_COMMENT_HASH = "originalCommentHash";
 
 
@@ -58,10 +62,11 @@ public final class ViewAddRxComment2Action extends ActionSupport {
         this.prescriptionDao = prescriptionDao;
     }
 
-    @Override
+    @RequestMapping(path = {"/carlosrx/ViewAddRxComment", "/rx/ViewAddRxComment"},
+            method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws Exception {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null) {
             throw new SecurityException("missing required sec object (_rx)");

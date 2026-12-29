@@ -23,6 +23,11 @@
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -41,10 +46,9 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.UUID;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
-import org.apache.struts2.ServletActionContext;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Clean-room Struts 7 action mapped to {@code /econsult} launching OntarioMD OTNhub eConsult
@@ -58,7 +62,8 @@ import org.springframework.beans.factory.annotation.Autowired;
  *
  * @since 2026-12-21
  */
-public class EConsult2Action extends ActionSupport {
+@PageController
+public class EConsult2Action extends PageSupport {
 
     private static final long serialVersionUID = 1L;
     private static final String RESULT_STEP_UP = "stepUp";
@@ -75,8 +80,11 @@ public class EConsult2Action extends ActionSupport {
     private transient CaseManagementManager caseManagementManager;
     private transient DemographicDao demographicDao;
 
+    @FormField
     private String demographicNo;
+    @FormField
     private String encounterId;
+    @FormField
     private String serviceRequestId;
 
     public EConsult2Action() {
@@ -122,7 +130,6 @@ public class EConsult2Action extends ActionSupport {
         return demographicNo;
     }
 
-    @StrutsParameter
     public void setDemographicNo(String demographicNo) {
         this.demographicNo = demographicNo;
     }
@@ -131,7 +138,6 @@ public class EConsult2Action extends ActionSupport {
         return encounterId;
     }
 
-    @StrutsParameter
     public void setEncounterId(String encounterId) {
         this.encounterId = encounterId;
     }
@@ -140,17 +146,20 @@ public class EConsult2Action extends ActionSupport {
         return serviceRequestId;
     }
 
-    @StrutsParameter
     public void setServiceRequestId(String serviceRequestId) {
         this.serviceRequestId = serviceRequestId;
     }
 
-    @Override
+    @RequestMapping(path = "/econsult", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "stepUp", view = "/WEB-INF/jsp/launch/econsultResume.jsp")
+    @Outcome(name = "chooseOrganisation", view = "/WEB-INF/jsp/launch/econsultResume.jsp")
+    @Outcome(name = "continueLaunch", view = "/WEB-INF/jsp/launch/econsultResume.jsp")
+    @Outcome(name = "notLaunched", view = "/WEB-INF/jsp/launch/econsultResume.jsp")
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT",
             justification = "Redirects strictly to validated HTTPS OTNhub URL from ContextualLaunchService")
     public String execute() throws IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
 
         response.setHeader("Cache-Control", "no-store");
         response.setHeader("Referrer-Policy", "no-referrer");

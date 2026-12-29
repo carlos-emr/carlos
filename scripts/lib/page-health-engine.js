@@ -73,7 +73,7 @@ const TEXT_RULES = [
   { kind: 'missing-resource-key', re: /\?\?\?[\w.\-]+\?\?\?/, why: 'a resource-bundle key is missing or its <fmt:setBundle> is not in scope' },
   { kind: 'object-object', re: /\[object [A-Za-z]+\]/, why: 'an object was string-concatenated in script' },
   { kind: 'unresolved-el', re: /\$\{[^}\n]{1,80}\}/, why: 'a JSP/EL expression was emitted verbatim (escaped, or in a context that does not evaluate it)' },
-  { kind: 'unresolved-ognl', re: /%\{[^}\n]{1,80}\}/, why: 'a Struts OGNL expression was emitted verbatim' },
+  { kind: 'unresolved-ognl', re: /%\{[^}\n]{1,80}\}/, why: 'an expression of the removed Struts tags was emitted verbatim' },
   { kind: 'unresolved-scriptlet', re: /<%[=@!]?|%>/, why: 'a JSP scriptlet delimiter reached the browser' },
   { kind: 'double-encoded-entity', re: /&(?:amp|lt|gt|quot|apos|#\d{2,5}|#x[0-9a-fA-F]{2,4});/, why: 'a value was HTML-encoded twice, so the user sees the entity text' },
   { kind: 'java-leak', re: /\b(?:java|jakarta|org\.hibernate|org\.springframework|org\.apache|io\.github\.carlos_emr)\.[A-Za-z0-9_.$]+(?:Exception|Error|@[0-9a-f]{5,})/, why: 'a Java class or exception name was rendered to the user' },

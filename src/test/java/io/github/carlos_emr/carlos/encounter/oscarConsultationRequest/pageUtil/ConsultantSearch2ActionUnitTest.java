@@ -27,6 +27,8 @@ import java.util.List;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
 import io.github.carlos_emr.carlos.consultation.dto.ConsultantOptionDto;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -35,8 +37,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -74,7 +74,7 @@ class ConsultantSearch2ActionUnitTest extends CarlosUnitTestBase {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private SecurityInfoManager securityInfoManager;
     private ConsultationRequestDao consultationRequestDao;
@@ -90,9 +90,9 @@ class ConsultantSearch2ActionUnitTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest("GET", "/encounter/consultation/searchConsultants");
         response = new MockHttpServletResponse();
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -133,7 +133,7 @@ class ConsultantSearch2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = newAction().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(401);
         verifyNoInteractions(consultationRequestDao);
     }
@@ -148,7 +148,7 @@ class ConsultantSearch2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = newAction().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getContentType()).startsWith("application/json");
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
         JsonNode json = MAPPER.readTree(response.getContentAsString());
@@ -200,7 +200,7 @@ class ConsultantSearch2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = newAction().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getContentAsString()).isEqualTo("[]");
         verifyNoInteractions(consultationRequestDao);
     }
@@ -212,7 +212,7 @@ class ConsultantSearch2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(response.getContentAsString()).isEqualTo("[]");
 
         response = new MockHttpServletResponse();
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         request.setParameter("keyword", "a".repeat(ConsultantSearch2Action.MAX_KEYWORD_LENGTH + 1));
         newAction().execute();
         assertThat(response.getContentAsString()).isEqualTo("[]");

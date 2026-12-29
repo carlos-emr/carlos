@@ -23,11 +23,15 @@ package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Read-only gate for {@code billing/CA/BC/billingAddPrivateCode.jsp}: the form that adds a BC private
@@ -40,7 +44,8 @@ import org.apache.struts2.ServletActionContext;
  *
  * @since 2026-10-16
  */
-public final class ViewBillingAddPrivateCode2Action extends ActionSupport {
+@PageController
+public final class ViewBillingAddPrivateCode2Action extends PageSupport {
 
     private final SecurityInfoManager securityInfoManager;
 
@@ -48,9 +53,10 @@ public final class ViewBillingAddPrivateCode2Action extends ActionSupport {
         this.securityInfoManager = securityInfoManager;
     }
 
-    @Override
+    @RequestMapping(path = "/billing/CA/BC/ViewBillingAddPrivateCode", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/billingAddPrivateCode.jsp")
     public String execute() throws Exception {
-        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletRequest request = CurrentRequest.getRequest();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         BcBillingAdminPageAccess.requireSession(loggedInInfo);
         BcBillingAdminPageAccess.requireAny(securityInfoManager, loggedInInfo, "r", "_billing");

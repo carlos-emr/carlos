@@ -26,7 +26,6 @@ import java.util.ArrayList;
 import java.util.List;
 
 import org.apache.logging.log4j.core.LogEvent;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -35,6 +34,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.EmailAttachment;
 import io.github.carlos_emr.carlos.commn.model.EmailLog;
@@ -120,10 +120,10 @@ class ManageEmails2ActionResendUnitTest extends CarlosUnitTestBase {
 
     /** Runs the resend, returning its result and the action's log lines (and whether any had an exception). */
     private String resend(List<String> log, boolean[] anyThrowableLogged) {
-        try (MockedStatic<ServletActionContext> servletActionContext = mockStatic(ServletActionContext.class);
+        try (MockedStatic<CurrentRequest> servletActionContext = mockStatic(CurrentRequest.class);
                 LogCapture capture = LogCapture.forLogger(ManageEmails2Action.class)) {
-            servletActionContext.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
+            servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
             try {
                 return new ManageEmails2Action().resendEmail();
             } finally {

@@ -24,13 +24,13 @@ package io.github.carlos_emr.carlos.report.pageUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.LogLettersDao;
 import io.github.carlos_emr.carlos.commn.dao.ReportLettersDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -60,7 +60,7 @@ import static org.mockito.Mockito.when;
 @Tag("report")
 class GeneratePatientLetters2ActionUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
     private SecurityInfoManager securityInfoManager;
@@ -87,9 +87,9 @@ class GeneratePatientLetters2ActionUnitTest extends CarlosUnitTestBase {
         request.getSession().setAttribute("user", "999998");
         response = new MockHttpServletResponse();
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -115,7 +115,7 @@ class GeneratePatientLetters2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = new GeneratePatientLetters2Action().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.INPUT);
+        assertThat(result).isEqualTo(PageSupport.INPUT);
         assertThat(request.getAttribute(GenerateEnvelopes2Action.NO_PATIENTS_SELECTED_ATTRIBUTE))
                 .isEqualTo(Boolean.TRUE);
         assertThat(response.getContentAsByteArray()).isEmpty();
@@ -131,7 +131,7 @@ class GeneratePatientLetters2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = new GeneratePatientLetters2Action().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         verifyNoInteractions(reportLettersDao, logLettersDao, batches);
     }
@@ -144,7 +144,7 @@ class GeneratePatientLetters2ActionUnitTest extends CarlosUnitTestBase {
 
         when(batches.generate(eq(loggedInInfo), eq("1"), any(), eq(false), isNull(), isNull(), isNull()))
                 .thenThrow(new IllegalArgumentException("Invalid selection"));
-        assertThat(new GeneratePatientLetters2Action().execute()).isEqualTo(ActionSupport.INPUT);
+        assertThat(new GeneratePatientLetters2Action().execute()).isEqualTo(PageSupport.INPUT);
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(request.getAttribute("letterGenerationFailed")).isEqualTo(Boolean.TRUE);
         verifyNoInteractions(reportLettersDao, logLettersDao);
@@ -156,7 +156,7 @@ class GeneratePatientLetters2ActionUnitTest extends CarlosUnitTestBase {
         request.addParameter("reportLetter", "7");
         when(batches.generate(eq(loggedInInfo), eq("7"), any(), eq(false), isNull(), isNull(), isNull()))
                 .thenThrow(new java.io.IOException("injected failure"));
-        assertThat(new GeneratePatientLetters2Action().execute()).isEqualTo(ActionSupport.INPUT);
+        assertThat(new GeneratePatientLetters2Action().execute()).isEqualTo(PageSupport.INPUT);
         assertThat(response.getStatus()).isEqualTo(500);
         assertThat(request.getAttribute("letterGenerationFailed")).isEqualTo(Boolean.TRUE);
         assertThat(response.getContentType()).isNull();
@@ -168,7 +168,7 @@ class GeneratePatientLetters2ActionUnitTest extends CarlosUnitTestBase {
         request.addParameter("reportLetter", "7");
         when(batches.generate(eq(loggedInInfo), eq("7"), any(), eq(false), isNull(), isNull(), isNull()))
                 .thenThrow(new io.github.carlos_emr.carlos.report.data.PatientLetterBatchService.OutcomeUncertainException(new IllegalStateException()));
-        assertThat(new GeneratePatientLetters2Action().execute()).isEqualTo(ActionSupport.INPUT);
+        assertThat(new GeneratePatientLetters2Action().execute()).isEqualTo(PageSupport.INPUT);
         assertThat(response.getStatus()).isEqualTo(500);
         assertThat(request.getAttribute("letterGenerationUncertain")).isEqualTo(Boolean.TRUE);
         assertThat(request.getAttribute("letterGenerationFailed")).isNull();
@@ -180,7 +180,7 @@ class GeneratePatientLetters2ActionUnitTest extends CarlosUnitTestBase {
         request.addParameter("reportLetter", "7");
         byte[] pdf = "%PDF-fixture".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
         when(batches.generate(eq(loggedInInfo), eq("7"), any(), eq(false), isNull(), isNull(), isNull())).thenReturn(pdf);
-        assertThat(new GeneratePatientLetters2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new GeneratePatientLetters2Action().execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getContentType()).isEqualTo("application/pdf");
         assertThat(response.getContentAsByteArray()).isEqualTo(pdf);
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
@@ -201,13 +201,13 @@ class GeneratePatientLetters2ActionUnitTest extends CarlosUnitTestBase {
                 };
             }
         };
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         request.addParameter("demos", "1");
         request.addParameter("reportLetter", "7");
         when(batches.generate(eq(loggedInInfo), eq("7"), any(), eq(false), isNull(), isNull(), isNull()))
                 .thenReturn("%PDF-fixture".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
 
-        assertThat(new GeneratePatientLetters2Action().execute()).isEqualTo(committed ? ActionSupport.NONE : ActionSupport.INPUT);
+        assertThat(new GeneratePatientLetters2Action().execute()).isEqualTo(committed ? PageSupport.NONE : PageSupport.INPUT);
         assertThat(response.getStatus()).isEqualTo(committed ? 200 : 500);
         assertThat(request.getAttribute("letterGenerationUncertain")).isEqualTo(committed ? null : Boolean.TRUE);
         assertThat(request.getAttribute("letterGenerationFailed")).isNull();
@@ -244,7 +244,7 @@ class GeneratePatientLetters2ActionUnitTest extends CarlosUnitTestBase {
         when(batches.generate(eq(loggedInInfo), eq("7"), any(), eq(false), isNull(), isNull(), isNull()))
                 .thenThrow(new io.github.carlos_emr.carlos.report.letter.PatientLetterRenderException(reason));
 
-        assertThat(new GeneratePatientLetters2Action().execute()).isEqualTo(ActionSupport.INPUT);
+        assertThat(new GeneratePatientLetters2Action().execute()).isEqualTo(PageSupport.INPUT);
         assertThat(response.getStatus()).isEqualTo(expectedStatus);
         assertThat(request.getAttribute("letterGenerationFailed")).isEqualTo(Boolean.TRUE);
         assertThat(response.getContentType()).isNull();

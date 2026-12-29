@@ -34,6 +34,11 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.InstitutitionDepartmentDao;
 import io.github.carlos_emr.carlos.commn.model.InstitutionDepartment;
 import io.github.carlos_emr.carlos.commn.model.InstitutionDepartmentPK;
@@ -41,18 +46,20 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
-public class EctConDisplayInstitution2Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+@PageController
+public class EctConDisplayInstitution2Action extends PageSupport {
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
 
     private InstitutitionDepartmentDao dao = SpringUtils.getBean(InstitutitionDepartmentDao.class);
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
+    @RequestMapping(path = "/encounter/UpdateInstitutionDepartment", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/config/ShowAllInstitutions.jsp")
     public String execute()
             throws ServletException, IOException {
 
@@ -86,7 +93,6 @@ public class EctConDisplayInstitution2Action extends ActionSupport {
         return id;
     }
 
-    @StrutsParameter
     public void setId(String id) {
         this.id = id;
     }
@@ -97,11 +103,12 @@ public class EctConDisplayInstitution2Action extends ActionSupport {
         return specialists;
     }
 
-    @StrutsParameter
     public void setSpecialists(String str[]) {
         specialists = str;
     }
 
+    @FormField
     String id;
+    @FormField
     String specialists[];
 }

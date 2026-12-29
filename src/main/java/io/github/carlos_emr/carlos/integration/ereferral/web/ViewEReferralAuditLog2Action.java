@@ -23,6 +23,11 @@
 package io.github.carlos_emr.carlos.integration.ereferral.web;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
@@ -40,9 +45,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * {@code GET /admin/ereferral/viewAuditLog}: what applications and partner systems read or changed in CARLOS, newest
@@ -53,7 +58,8 @@ import org.apache.struts2.interceptor.parameter.StrutsParameter;
  *
  * @since 2026-12-25
  */
-public class ViewEReferralAuditLog2Action extends ActionSupport {
+@PageController
+public class ViewEReferralAuditLog2Action extends PageSupport {
 
     private static final long serialVersionUID = 1L;
     private static final int PAGE_SIZE = 50;
@@ -63,7 +69,9 @@ public class ViewEReferralAuditLog2Action extends ActionSupport {
     private final transient SmartAuditLogDao auditLogDao;
     private final transient ProviderDao providerDao;
 
+    @FormField
     private String demographicNo;
+    @FormField
     private String after;
 
     /**
@@ -84,21 +92,20 @@ public class ViewEReferralAuditLog2Action extends ActionSupport {
     }
 
     /** @param demographicNo String the patient whose entries are wanted; blank for all */
-    @StrutsParameter
     public void setDemographicNo(String demographicNo) {
         this.demographicNo = demographicNo;
     }
 
     /** @param after String id of the last entry of the page before */
-    @StrutsParameter
     public void setAfter(String after) {
         this.after = after;
     }
 
-    @Override
+    @RequestMapping(path = "/admin/ereferral/viewAuditLog", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/integration/ereferral/auditLog.jsp")
     public String execute() throws IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.EREFERRAL_ADMIN, "r", null)

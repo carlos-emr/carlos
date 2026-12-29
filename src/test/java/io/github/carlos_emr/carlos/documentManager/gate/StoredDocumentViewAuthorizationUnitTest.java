@@ -2,6 +2,9 @@
 /* Copyright (c) 2026 CARLOS Contributors */
 package io.github.carlos_emr.carlos.documentManager.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
@@ -14,8 +17,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.mds.gate.ViewSplit2Action;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -26,8 +27,6 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.*;
@@ -43,16 +42,16 @@ class StoredDocumentViewAuthorizationUnitTest extends CarlosUnitTestBase {
     final DocumentDao documents = mock(DocumentDao.class);
     final MockHttpServletRequest request = new MockHttpServletRequest();
     final MockHttpServletResponse response = new MockHttpServletResponse();
-    MockedStatic<ServletActionContext> servlet;
+    MockedStatic<CurrentRequest> servlet;
 
     @BeforeEach void setup() {
         registerMock(SecurityInfoManager.class, security); registerMock(CtlDocumentDao.class, links);
         registerMock(PatientLabRoutingDao.class, patients); registerMock(QueueDocumentLinkDao.class, queues);
         registerMock(DocumentDao.class, documents);
         when(documents.find(42)).thenReturn(new io.github.carlos_emr.carlos.commn.model.Document());
-        servlet = mockStatic(ServletActionContext.class);
-        servlet.when(ServletActionContext::getRequest).thenReturn(request);
-        servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        servlet = mockStatic(CurrentRequest.class);
+        servlet.when(CurrentRequest::getRequest).thenReturn(request);
+        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         LoggedInInfo info = new LoggedInInfo();
         var provider = new io.github.carlos_emr.carlos.commn.model.Provider(); provider.setProviderNo("999998");
         info.setLoggedInProvider(provider);
@@ -103,7 +102,7 @@ class StoredDocumentViewAuthorizationUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest @ValueSource(strings = {"show", "split"})
     void globalReadIsRequiredButDocumentWriteIsNot(String view) throws Exception {
         when(queues.getQueueFromDocument(42)).thenReturn(List.of(queue(1, "A"), queue(8, "I")));
-        assertThat(open(view)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(open(view)).isEqualTo(PageSupport.SUCCESS);
         verify(security, never()).hasPrivilege(any(), anyString(), eq("w"), nullable(String.class));
         when(security.hasPrivilege(any(), eq("_edoc"), eq("r"), isNull())).thenReturn(false);
         assertThatThrownBy(() -> open(view)).isInstanceOf(SecurityException.class);
@@ -113,14 +112,13 @@ class StoredDocumentViewAuthorizationUnitTest extends CarlosUnitTestBase {
     void anAuthorizedNamedQueueAndUnfiledProviderDocumentRemainReadable(String view) throws Exception {
         when(queues.getQueueFromDocument(42)).thenReturn(List.of(queue(8, "A")));
         when(security.hasPrivilege(any(), eq("_queue.8"), eq("r"), isNull())).thenReturn(true);
-        assertThat(open(view)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(open(view)).isEqualTo(PageSupport.SUCCESS);
         verify(security, never()).isAllowedAccessToPatientRecord(any(), anyInt());
     }
 
-    @Test void actualShowDocumentRouteUsesThePatientAndQueueAwareGate() throws Exception {
-        String mapping = Files.readString(Path.of("src/main/webapp/WEB-INF/classes/struts-document.xml"));
-        assertThat(mapping).contains("<action name=\"documentManager/ViewShowDocument\" class=\""
-                + ViewStoredDocumentRead2Action.class.getName() + "\">");
+    @Test void actualShowDocumentRouteUsesThePatientAndQueueAwareGate() {
+        assertThat(PageRoutes.of("/documentManager/ViewShowDocument").controllerType())
+                .isEqualTo(ViewStoredDocumentRead2Action.class);
     }
 
     @ParameterizedTest @ValueSource(strings = {"show", "split"})

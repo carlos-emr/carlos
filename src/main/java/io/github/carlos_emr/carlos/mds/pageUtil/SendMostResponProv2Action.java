@@ -43,6 +43,9 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -58,13 +61,14 @@ import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 /**
  * @author jackson
  */
-import org.apache.struts2.ActionSupport;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
-public class SendMostResponProv2Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+@PageController
+public class SendMostResponProv2Action extends PageSupport {
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
 
     private final DemographicManager demographicManager;
@@ -86,6 +90,7 @@ public class SendMostResponProv2Action extends ActionSupport {
         this.providerDao = providerDao;
     }
 
+    @RequestMapping(path = "/oscarMDS/SendMRP", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute()
             throws ServletException, IOException {
 

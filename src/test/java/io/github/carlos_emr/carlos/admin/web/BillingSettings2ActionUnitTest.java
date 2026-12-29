@@ -1,11 +1,11 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.admin.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -27,15 +27,15 @@ import static org.mockito.Mockito.mockStatic;
 class BillingSettings2ActionUnitTest extends CarlosUnitTestBase {
 
     private final MockHttpServletRequest request = new MockHttpServletRequest();
-    private MockedStatic<ServletActionContext> context;
+    private MockedStatic<CurrentRequest> context;
     private SecurityInfoManager security;
 
     @BeforeEach
     void setUp() {
         security = authorizeEndpoint("r", "_admin");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), new LoggedInInfo());
-        context = mockStatic(ServletActionContext.class);
-        context.when(ServletActionContext::getRequest).thenReturn(request);
+        context = mockStatic(CurrentRequest.class);
+        context.when(CurrentRequest::getRequest).thenReturn(request);
     }
 
     @AfterEach
@@ -50,7 +50,7 @@ class BillingSettings2ActionUnitTest extends CarlosUnitTestBase {
         if (operation != null) {
             request.addParameter("dboperation", operation);
         }
-        assertThat(new BillingSettings2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new BillingSettings2Action().execute()).isEqualTo(PageSupport.SUCCESS);
     }
 
     @ParameterizedTest
@@ -70,7 +70,7 @@ class BillingSettings2ActionUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.addParameter("dboperation", "Save");
 
-        assertThat(new BillingSettings2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new BillingSettings2Action().execute()).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test

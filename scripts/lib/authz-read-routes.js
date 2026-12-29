@@ -356,10 +356,9 @@ const DENIED = {
 
 
 /**
- * Routes that answer a login with NO sec object with HTTP 500 and the generic "Error Page" while
- * the full-privilege login is served the same URL: the gate throws SecurityException, and the
- * Struts package of the route (struts-billing.xml, struts-eform.xml, struts-messenger.xml, ...)
- * maps no SecurityException result, so the refusal surfaces as an unexpected error instead of 403.
+ * Routes whose gate refuses a login with NO sec object by throwing a SecurityException, and which once
+ * showed that refusal as HTTP 500 with the generic "Error Page". Every module answers such a refusal
+ * with 403 now; the full-privilege login is the control, and the check asks each of these for the 403.
  */
 const ERROR_PAGE_REFUSALS = [
     'admin/GstControl',
@@ -436,8 +435,7 @@ const ERROR_PAGE_REFUSALS = [
   ];
 
 /**
- * The BC billing views of the same Struts package, which refuse the same way (HTTP 500 "Error
- * Page" instead of 403). Each is probed wherever the full-privilege control is served it: some
+ * The BC billing views, which refuse the same way and showed the same error page. Each is probed wherever the full-privilege control is served it: some
  * need the BC billing tables, so on an Ontario database they are skipped rather than counted
  * against the control ratio. Every one is read-only on a GET without its write parameters: reprocessBill
  * writes only on a POST carrying a save, ManageTeleplan's writing methods are POST-only and the

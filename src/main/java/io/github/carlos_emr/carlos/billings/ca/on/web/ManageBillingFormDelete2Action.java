@@ -24,8 +24,10 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingFormConfigurationService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -33,6 +35,9 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import java.util.Objects;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Struts2 action to delete all data associated with an Ontario billing service type.
@@ -45,12 +50,13 @@ import java.util.Objects;
  *
  * @since 2026-04-05
  */
-public class ManageBillingFormDelete2Action extends ActionSupport {
+@PageController
+public class ManageBillingFormDelete2Action extends PageSupport {
 
     private static final long serialVersionUID = 1L;
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient BillingFormConfigurationService billingFormConfigurationService;
@@ -83,7 +89,8 @@ public class ManageBillingFormDelete2Action extends ActionSupport {
      *         if the request method is not POST
      * @throws SecurityException if the user lacks {@code _admin.billing} write privilege
      */
-    @Override
+    @RequestMapping(path = "/billing/CA/ON/DbManageBillingformDelete", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/dbManageBillingform_delete.jsp")
     public String execute() throws Exception {
         if (!BillingRequestGuards.requirePost(request, response)) {
             return NONE;

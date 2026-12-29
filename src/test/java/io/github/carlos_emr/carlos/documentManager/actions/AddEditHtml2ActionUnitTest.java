@@ -12,6 +12,8 @@
  */
 package io.github.carlos_emr.carlos.documentManager.actions;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.form.FormBinder;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
@@ -25,8 +27,6 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -41,6 +41,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -59,9 +60,8 @@ import static org.mockito.Mockito.when;
  * form, and the Add Link URL handling (issue #3949).
  *
  * <p>The Add-Link and Add-HTML forms carry the same case-variant duplicate that orphaned eDocs
- * uploads: they post both {@code functionId} and {@code functionid}, Struts 7's case-insensitive
- * {@code HttpParameters} collapses the pair into the lowercase key, and the case-sensitive
- * {@code @StrutsParameter} lookup then matched no member and dropped the patient id — filing the
+ * uploads: they post both {@code functionId} (empty on a new form) and {@code functionid} (the
+ * patient). Without a setter for the lowercase name the patient id was dropped — filing the
  * document against no chart at all.
  *
  * <p>{@link AddEditDocument2Action} got both the fix and a test; this class got the fix only, so
@@ -74,7 +74,7 @@ import static org.mockito.Mockito.when;
 @Tag("document")
 class AddEditHtml2ActionUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private SecurityInfoManager securityInfoManager;
@@ -111,9 +111,9 @@ class AddEditHtml2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("contentRevision", io.github.carlos_emr.carlos.documentManager.DocumentEditRevision.digest((Object) null));
         request.setParameter("metadataRevision", io.github.carlos_emr.carlos.documentManager.DocumentEditRevision.metadata(edited));
         response = new MockHttpServletResponse();
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
     }
 
     @AfterEach
@@ -125,20 +125,17 @@ class AddEditHtml2ActionUnitTest extends CarlosUnitTestBase {
 
     @Test
     @DisplayName("should bind lowercase functionid to the same property as functionId")
-    void shouldBindLowercaseFunctionid_toSameProperty() throws NoSuchMethodException {
-        AddEditHtml2Action action = new AddEditHtml2Action();
+    void shouldBindLowercaseFunctionid_toSameProperty() {
+        for (String[] typed : new String[][] {{}, {""}}) {
+            MockHttpServletRequest form = new MockHttpServletRequest();
+            if (typed.length > 0) form.setParameter("functionId", typed);
+            form.setParameter("functionid", "42");
+            AddEditHtml2Action action = new AddEditHtml2Action();
 
-        action.setFunctionid("42");
+            assertThat(FormBinder.bind(action, form, Locale.ENGLISH)).isEmpty();
 
-        assertThat(action.getFunctionId()).isEqualTo("42");
-
-        // Delegation alone is not enough: Struts binds a request parameter only through a setter
-        // carrying @StrutsParameter, so removing just the annotation reopens the defect while
-        // leaving the delegation assertion above green. Pin the annotation too.
-        assertThat(AddEditHtml2Action.class.getMethod("setFunctionid", String.class)
-                .isAnnotationPresent(StrutsParameter.class))
-                .as("setFunctionid must be @StrutsParameter-annotated or Struts will not bind it")
-                .isTrue();
+            assertThat(action.getFunctionId()).isEqualTo("42");
+        }
     }
 
     @Test

@@ -181,7 +181,7 @@ Suppresses known false positives:
 | Exclusion | Reason |
 |-----------|--------|
 | Test classes | Not production code |
-| `SE_BAD_FIELD` / `SE_NO_SERIALVERSIONID` on `*Action` classes | Struts actions are not serialized |
+| `SE_BAD_FIELD` / `SE_NO_SERIALVERSIONID` on `*Action` classes | Page classes are not serialized |
 | `ST_WRITE_TO_STATIC_FROM_INSTANCE_METHOD` on `*2Action` | Intentional `SpringUtils.getBean()` pattern |
 | `URF_UNREAD_FIELD` on model classes | Fields set by Hibernate reflection |
 | HL7 / WS-Security vendor packages | Third-party code, not actionable |

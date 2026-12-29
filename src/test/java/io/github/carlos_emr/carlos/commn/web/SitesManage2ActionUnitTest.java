@@ -22,12 +22,12 @@
 package io.github.carlos_emr.carlos.commn.web;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -79,7 +79,7 @@ class SitesManage2ActionUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         LoggedInInfo user = org.mockito.Mockito.mock(LoggedInInfo.class);
         request.getSession().setAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY", user);
-        ActionContext.of().withServletRequest(request).withServletResponse(response).bind();
+        PageRequests.open(request, response);
         siteDao = createAndRegisterMock(SiteDao.class);
         security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(eq(user), eq("_admin"), eq("w"), any())).thenReturn(true);
@@ -96,7 +96,7 @@ class SitesManage2ActionUnitTest extends CarlosUnitTestBase {
         } else {
             CarlosProperties.getInstance().put(FORMALIZE, formalizeBefore);
         }
-        ActionContext.clear();
+        PageRequests.clear();
     }
 
     private static Site site(Integer id, String name, String shortName, String bgColor) {

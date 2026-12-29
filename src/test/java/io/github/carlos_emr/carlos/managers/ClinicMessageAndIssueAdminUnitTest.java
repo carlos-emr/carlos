@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.managers;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
@@ -36,8 +38,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.www.ClinicMessage2Action;
 import io.github.carlos_emr.carlos.www.IssueAdmin2Action;
 import jakarta.servlet.http.HttpServletResponse;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -245,14 +245,14 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
                 attachLoggedInInfo(request, loggedInInfo);
                 MockHttpServletResponse response = new MockHttpServletResponse();
 
-                try (MockedStatic<ServletActionContext> sac = mockStatic(ServletActionContext.class)) {
-                    sac.when(ServletActionContext::getRequest).thenReturn(request);
-                    sac.when(ServletActionContext::getResponse).thenReturn(response);
+                try (MockedStatic<CurrentRequest> sac = mockStatic(CurrentRequest.class)) {
+                    sac.when(CurrentRequest::getRequest).thenReturn(request);
+                    sac.when(CurrentRequest::getResponse).thenReturn(response);
 
                     ClinicMessage2Action action = new ClinicMessage2Action();
                     String result = action.execute();
 
-                    assertThat(result).isEqualTo(ActionSupport.NONE);
+                    assertThat(result).isEqualTo(PageSupport.NONE);
                     assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
                     assertThat(response.getHeader("Allow")).isEqualTo("POST");
                 }
@@ -269,10 +269,10 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
             attachLoggedInInfo(request, loggedInInfo);
             MockHttpServletResponse response = new MockHttpServletResponse();
 
-            try (MockedStatic<ServletActionContext> sac = mockStatic(ServletActionContext.class);
+            try (MockedStatic<CurrentRequest> sac = mockStatic(CurrentRequest.class);
                  MockedStatic<IsPropertiesOn> props = mockStatic(IsPropertiesOn.class)) {
-                sac.when(ServletActionContext::getRequest).thenReturn(request);
-                sac.when(ServletActionContext::getResponse).thenReturn(response);
+                sac.when(CurrentRequest::getRequest).thenReturn(request);
+                sac.when(CurrentRequest::getResponse).thenReturn(response);
                 props.when(IsPropertiesOn::isMultisitesEnable).thenReturn(false);
 
                 ClinicMessage2Action action = new ClinicMessage2Action();
@@ -296,9 +296,9 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
             attachLoggedInInfo(request, loggedInInfo);
             MockHttpServletResponse response = new MockHttpServletResponse();
 
-            try (MockedStatic<ServletActionContext> sac = mockStatic(ServletActionContext.class)) {
-                sac.when(ServletActionContext::getRequest).thenReturn(request);
-                sac.when(ServletActionContext::getResponse).thenReturn(response);
+            try (MockedStatic<CurrentRequest> sac = mockStatic(CurrentRequest.class)) {
+                sac.when(CurrentRequest::getRequest).thenReturn(request);
+                sac.when(CurrentRequest::getResponse).thenReturn(response);
 
                 IssueAdmin2Action action = new IssueAdmin2Action();
                 assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
@@ -316,14 +316,14 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
                 attachLoggedInInfo(request, loggedInInfo);
                 MockHttpServletResponse response = new MockHttpServletResponse();
 
-                try (MockedStatic<ServletActionContext> sac = mockStatic(ServletActionContext.class)) {
-                    sac.when(ServletActionContext::getRequest).thenReturn(request);
-                    sac.when(ServletActionContext::getResponse).thenReturn(response);
+                try (MockedStatic<CurrentRequest> sac = mockStatic(CurrentRequest.class)) {
+                    sac.when(CurrentRequest::getRequest).thenReturn(request);
+                    sac.when(CurrentRequest::getResponse).thenReturn(response);
 
                     IssueAdmin2Action action = new IssueAdmin2Action();
                     String result = action.execute();
 
-                    assertThat(result).isEqualTo(ActionSupport.NONE);
+                    assertThat(result).isEqualTo(PageSupport.NONE);
                     assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
                 }
             }
@@ -348,9 +348,9 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
             attachLoggedInInfo(deleteReq, loggedInInfo);
             MockHttpServletResponse deleteResp = new MockHttpServletResponse();
 
-            try (MockedStatic<ServletActionContext> sac = mockStatic(ServletActionContext.class)) {
-                sac.when(ServletActionContext::getRequest).thenReturn(deleteReq);
-                sac.when(ServletActionContext::getResponse).thenReturn(deleteResp);
+            try (MockedStatic<CurrentRequest> sac = mockStatic(CurrentRequest.class)) {
+                sac.when(CurrentRequest::getRequest).thenReturn(deleteReq);
+                sac.when(CurrentRequest::getResponse).thenReturn(deleteResp);
 
                 IssueAdmin2Action action = new IssueAdmin2Action();
                 String result = action.execute();
@@ -372,10 +372,10 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
             attachLoggedInInfo(editReq, loggedInInfo);
             MockHttpServletResponse editResp = new MockHttpServletResponse();
 
-            try (MockedStatic<ServletActionContext> sac = mockStatic(ServletActionContext.class)) {
-                sac.when(ServletActionContext::getRequest).thenReturn(editReq);
-                sac.when(ServletActionContext::getResponse).thenReturn(editResp);
-                assertThat(new IssueAdmin2Action().execute()).isEqualTo(ActionSupport.NONE);
+            try (MockedStatic<CurrentRequest> sac = mockStatic(CurrentRequest.class)) {
+                sac.when(CurrentRequest::getRequest).thenReturn(editReq);
+                sac.when(CurrentRequest::getResponse).thenReturn(editResp);
+                assertThat(new IssueAdmin2Action().execute()).isEqualTo(PageSupport.NONE);
                 assertThat(editResp.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
             }
 
@@ -385,10 +385,10 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
             attachLoggedInInfo(deleteReq, loggedInInfo);
             MockHttpServletResponse deleteResp = new MockHttpServletResponse();
 
-            try (MockedStatic<ServletActionContext> sac = mockStatic(ServletActionContext.class)) {
-                sac.when(ServletActionContext::getRequest).thenReturn(deleteReq);
-                sac.when(ServletActionContext::getResponse).thenReturn(deleteResp);
-                assertThat(new IssueAdmin2Action().execute()).isEqualTo(ActionSupport.NONE);
+            try (MockedStatic<CurrentRequest> sac = mockStatic(CurrentRequest.class)) {
+                sac.when(CurrentRequest::getRequest).thenReturn(deleteReq);
+                sac.when(CurrentRequest::getResponse).thenReturn(deleteResp);
+                assertThat(new IssueAdmin2Action().execute()).isEqualTo(PageSupport.NONE);
                 assertThat(deleteResp.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
             }
         }
@@ -412,9 +412,9 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
             attachLoggedInInfo(deleteReq, loggedInInfo);
             MockHttpServletResponse deleteResp = new MockHttpServletResponse();
 
-            try (MockedStatic<ServletActionContext> sac = mockStatic(ServletActionContext.class)) {
-                sac.when(ServletActionContext::getRequest).thenReturn(deleteReq);
-                sac.when(ServletActionContext::getResponse).thenReturn(deleteResp);
+            try (MockedStatic<CurrentRequest> sac = mockStatic(CurrentRequest.class)) {
+                sac.when(CurrentRequest::getRequest).thenReturn(deleteReq);
+                sac.when(CurrentRequest::getResponse).thenReturn(deleteResp);
                 IssueAdmin2Action action = new IssueAdmin2Action() {
                     @Override public String getText(String aTextName) { return aTextName; }
                 };
@@ -428,9 +428,9 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
             attachLoggedInInfo(saveReq, loggedInInfo);
             MockHttpServletResponse saveResp = new MockHttpServletResponse();
 
-            try (MockedStatic<ServletActionContext> sac = mockStatic(ServletActionContext.class)) {
-                sac.when(ServletActionContext::getRequest).thenReturn(saveReq);
-                sac.when(ServletActionContext::getResponse).thenReturn(saveResp);
+            try (MockedStatic<CurrentRequest> sac = mockStatic(CurrentRequest.class)) {
+                sac.when(CurrentRequest::getRequest).thenReturn(saveReq);
+                sac.when(CurrentRequest::getResponse).thenReturn(saveResp);
                 IssueAdmin2Action dupAction = new IssueAdmin2Action() {
                     @Override public String getText(String aTextName) { return aTextName; }
                 };
@@ -476,9 +476,9 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
             attachLoggedInInfo(saveReq, loggedInInfo);
             MockHttpServletResponse saveResp = new MockHttpServletResponse();
 
-            try (MockedStatic<ServletActionContext> sac = mockStatic(ServletActionContext.class)) {
-                sac.when(ServletActionContext::getRequest).thenReturn(saveReq);
-                sac.when(ServletActionContext::getResponse).thenReturn(saveResp);
+            try (MockedStatic<CurrentRequest> sac = mockStatic(CurrentRequest.class)) {
+                sac.when(CurrentRequest::getRequest).thenReturn(saveReq);
+                sac.when(CurrentRequest::getResponse).thenReturn(saveResp);
                 IssueAdmin2Action action = new IssueAdmin2Action() {
                     @Override public String getText(String aTextName) { return aTextName; }
                 };
@@ -507,9 +507,9 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
             attachLoggedInInfo(request, loggedInInfo);
             MockHttpServletResponse response = new MockHttpServletResponse();
 
-            try (MockedStatic<ServletActionContext> sac = mockStatic(ServletActionContext.class)) {
-                sac.when(ServletActionContext::getRequest).thenReturn(request);
-                sac.when(ServletActionContext::getResponse).thenReturn(response);
+            try (MockedStatic<CurrentRequest> sac = mockStatic(CurrentRequest.class)) {
+                sac.when(CurrentRequest::getRequest).thenReturn(request);
+                sac.when(CurrentRequest::getResponse).thenReturn(response);
 
                 IssueAdmin2Action action = new IssueAdmin2Action() {
                     @Override
@@ -552,9 +552,9 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
             attachLoggedInInfo(request, loggedInInfo);
             MockHttpServletResponse response = new MockHttpServletResponse();
 
-            try (MockedStatic<ServletActionContext> sac = mockStatic(ServletActionContext.class)) {
-                sac.when(ServletActionContext::getRequest).thenReturn(request);
-                sac.when(ServletActionContext::getResponse).thenReturn(response);
+            try (MockedStatic<CurrentRequest> sac = mockStatic(CurrentRequest.class)) {
+                sac.when(CurrentRequest::getRequest).thenReturn(request);
+                sac.when(CurrentRequest::getResponse).thenReturn(response);
 
                 IssueAdmin2Action action = new IssueAdmin2Action() {
                     @Override
@@ -596,11 +596,11 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
             getReq.setParameter("method", "update");
             attachLoggedInInfo(getReq, loggedInInfo);
             MockHttpServletResponse getResp = new MockHttpServletResponse();
-            try (MockedStatic<ServletActionContext> sac = mockStatic(ServletActionContext.class)) {
-                sac.when(ServletActionContext::getRequest).thenReturn(getReq);
-                sac.when(ServletActionContext::getResponse).thenReturn(getResp);
+            try (MockedStatic<CurrentRequest> sac = mockStatic(CurrentRequest.class)) {
+                sac.when(CurrentRequest::getRequest).thenReturn(getReq);
+                sac.when(CurrentRequest::getResponse).thenReturn(getResp);
                 var action = new io.github.carlos_emr.carlos.commn.web.ClinicManage2Action();
-                assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+                assertThat(action.execute()).isEqualTo(PageSupport.NONE);
                 assertThat(getResp.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
                 assertThat(getResp.getHeader("Allow")).isEqualTo("POST");
             }
@@ -616,11 +616,11 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
             conflictReq.setParameter("clinic.id", "999");
             attachLoggedInInfo(conflictReq, loggedInInfo);
             MockHttpServletResponse conflictResp = new MockHttpServletResponse();
-            try (MockedStatic<ServletActionContext> sac = mockStatic(ServletActionContext.class)) {
-                sac.when(ServletActionContext::getRequest).thenReturn(conflictReq);
-                sac.when(ServletActionContext::getResponse).thenReturn(conflictResp);
+            try (MockedStatic<CurrentRequest> sac = mockStatic(CurrentRequest.class)) {
+                sac.when(CurrentRequest::getRequest).thenReturn(conflictReq);
+                sac.when(CurrentRequest::getResponse).thenReturn(conflictResp);
                 var action = new io.github.carlos_emr.carlos.commn.web.ClinicManage2Action();
-                assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+                assertThat(action.execute()).isEqualTo(PageSupport.NONE);
                 assertThat(conflictResp.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
                 verify(clinicDao, never()).save(any());
             }
@@ -631,13 +631,13 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
             okReq.setParameter("clinic.id", "5");
             attachLoggedInInfo(okReq, loggedInInfo);
             MockHttpServletResponse okResp = new MockHttpServletResponse();
-            try (MockedStatic<ServletActionContext> sac = mockStatic(ServletActionContext.class)) {
-                sac.when(ServletActionContext::getRequest).thenReturn(okReq);
-                sac.when(ServletActionContext::getResponse).thenReturn(okResp);
+            try (MockedStatic<CurrentRequest> sac = mockStatic(CurrentRequest.class)) {
+                sac.when(CurrentRequest::getRequest).thenReturn(okReq);
+                sac.when(CurrentRequest::getResponse).thenReturn(okResp);
                 var action = new io.github.carlos_emr.carlos.commn.web.ClinicManage2Action();
                 action.getClinic().setClinicName("Updated Clinic");
                 action.getClinic().setStatus("I");
-                assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+                assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
                 verify(clinicDao).save(existing);
                 assertThat(existing.getClinicName()).isEqualTo("Updated Clinic");
                 assertThat(existing.getStatus()).isEqualTo("I");
@@ -645,7 +645,7 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
-        @DisplayName("should expose flat *FormDto types across all five admin and clinical-program Struts actions")
+        @DisplayName("should expose flat *FormDto types across all five admin and clinical-program actions")
         void shouldExposeFlatFormDtos_acrossAdminAndProgramActions() throws NoSuchMethodException {
             assertThat(io.github.carlos_emr.carlos.commn.web.ClinicManage2Action.class
                     .getMethod("getClinic").getReturnType())

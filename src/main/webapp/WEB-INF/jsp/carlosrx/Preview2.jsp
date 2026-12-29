@@ -48,7 +48,7 @@
     Parameters:
     - scriptId: optional; the saved prescription to preview.
 
-    Reached through the carlosrx/ViewPreview2 gate action (struts-prescription.xml).
+    Reached through carlosrx/ViewPreview2 (ViewPreview22Action).
 
     @since 2004-02-05
 --%>

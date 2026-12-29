@@ -37,7 +37,6 @@
 
 
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
-<%@ taglib prefix="s" uri="/struts-tags" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 
 <html>
@@ -129,16 +128,16 @@
                     <input type="hidden" name="scheduleNav" value="1"/>
                 </c:if>
 
-                <s:if test="hasActionErrors()">
+                <c:if test="${not empty actionErrors}">
                     <div class="alert alert-danger">
-                        <s:actionerror/>
+                        <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
                     </div>
-                </s:if>
-                <s:if test="hasActionMessages()">
+                </c:if>
+                <c:if test="${not empty actionMessages}">
                     <div class="alert alert-info">
-                        <s:actionmessage/>
+                        <carlos:messages value="${actionMessages}" cssClass="actionMessage"/>
                     </div>
-                </s:if>
+                </c:if>
                 <div class="mb-3">
                     <div>
                         <label class="form-label" for="zippedForm"><fmt:message key="eform.uploadimages.msgFileName"/></label>

@@ -22,6 +22,12 @@
  */
 package io.github.carlos_emr.carlos.integration.olis.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.upload.UploadReceiver;
+import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisPrivileges;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisValidationException;
@@ -42,21 +48,20 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.action.UploadedFilesAware;
-import org.apache.struts2.dispatcher.multipart.UploadedFile;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * {@code POST admin/olis/nomenclature/upload}: accepts an operator-uploaded Ontario Health OLIS
- * Test Request ({@code TR*}) or Test Result ({@code LOINC}) TSV/CSV file (&le; 20 MiB) via
- * Struts 7 {@link UploadedFilesAware} (with {@code PathValidationUtils.validateUpload} validation)
+ * Test Request ({@code TR*}) or Test Result ({@code LOINC}) TSV/CSV file (&le; 20 MiB) as an
+ * upload (checked with {@code PathValidationUtils.validateUpload})
  * or {@code nomenclatureContent} fallback, imports it idempotently via
  * {@link OlisNomenclatureLoaderService}, and redirects via PRG ({@code 303}).
  *
  * @since 2026-12-20
  */
-public class UploadOlisNomenclature2Action extends ActionSupport implements UploadedFilesAware {
+@PageController
+public class UploadOlisNomenclature2Action extends PageSupport implements UploadReceiver {
 
     private static final long serialVersionUID = 1L;
     private static final Logger LOGGER = MiscUtils.getLogger();
@@ -84,8 +89,8 @@ public class UploadOlisNomenclature2Action extends ActionSupport implements Uplo
     }
 
     /**
-     * Receives multipart uploads delivered by the Struts 7 {@code ActionFileUploadInterceptor}
-     * and validates the staged temporary file against {@link PathValidationUtils}.
+     * Receives the uploaded files and validates the staged temporary file against
+     * {@link PathValidationUtils}.
      *
      * @param uploadedFiles List&lt;UploadedFile&gt; uploaded multipart files
      */
@@ -118,10 +123,11 @@ public class UploadOlisNomenclature2Action extends ActionSupport implements Uplo
      * @return String {@link #NONE}
      * @throws IOException if reading the upload or writing an HTTP error fails
      */
-    @Override
+    @RequestMapping(path = "/admin/olis/nomenclature/upload", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "input", view = "/WEB-INF/jsp/common/uploadRejected.jsp")
     public String execute() throws IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, OlisPrivileges.ADMIN_OLIS, "w", null)) {

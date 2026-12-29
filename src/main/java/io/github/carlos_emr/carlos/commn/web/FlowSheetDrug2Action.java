@@ -38,6 +38,9 @@ import java.util.regex.Pattern;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetDrugDao;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetDxDao;
 import io.github.carlos_emr.carlos.commn.model.FlowSheetDrug;
@@ -46,10 +49,10 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Struts 2 action for managing flowsheet drug and diagnosis associations.
@@ -65,12 +68,13 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  *
  * @since 2006-04-20
  */
-public class FlowSheetDrug2Action extends ActionSupport {
+@PageController
+public class FlowSheetDrug2Action extends PageSupport {
     /** A patient number as the flowsheet page posts it. */
     private static final Pattern DEMOGRAPHIC_NO = Pattern.compile("[1-9]\\d{0,8}");
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private FlowSheetDrugDao flowSheetDrugDao = SpringUtils.getBean(FlowSheetDrugDao.class);
     private FlowSheetDxDao flowSheetDxDao = SpringUtils.getBean(FlowSheetDxDao.class);
@@ -92,8 +96,9 @@ public class FlowSheetDrug2Action extends ActionSupport {
      */
     // FindSecBugs UNVALIDATED_REDIRECT: the target is this application's flowsheet route, with a numeric patient
     // number and a URL-encoded template name, never a caller-supplied address.
+    @RequestMapping(path = "/encounter/oscarMeasurements/FlowSheetDrugAction",
+            method = {RequestMethod.GET, RequestMethod.POST})
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is this application's flowsheet route with a numeric patient and an encoded template, not a caller-supplied address")
-    @Override
     public String execute() throws Exception {
         String demographicNo = request.getParameter("demographic");
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_demographic", "w", demographicNo)) {

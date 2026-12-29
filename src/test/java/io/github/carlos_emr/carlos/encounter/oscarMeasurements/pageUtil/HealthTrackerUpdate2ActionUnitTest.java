@@ -22,6 +22,7 @@
 
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartSessionKeys;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetCustomizationDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
@@ -38,7 +39,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -84,7 +84,7 @@ class HealthTrackerUpdate2ActionUnitTest {
 
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<ServletActionContext> servletActionContext;
+    private MockedStatic<CurrentRequest> servletActionContext;
     private MockedStatic<LoggedInInfo> loggedInInfo;
     private MockedStatic<MeasurementTemplateFlowSheetConfig> flowSheetConfigStatic;
     private MeasurementTemplateFlowSheetConfig flowSheetConfig;
@@ -102,9 +102,9 @@ class HealthTrackerUpdate2ActionUnitTest {
         request.setContextPath("/carlos");
         response = new MockHttpServletResponse();
 
-        servletActionContext = mockStatic(ServletActionContext.class);
-        servletActionContext.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContext = mockStatic(CurrentRequest.class);
+        servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
 
         loggedInInfo = mockStatic(LoggedInInfo.class);
         loggedInInfo.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -268,12 +268,10 @@ class HealthTrackerUpdate2ActionUnitTest {
         String result = action.execute();
 
         assertThat(result).isEqualTo("failure");
-        // The reason line falls back to the bare message key here: a unit test has
-        // no Struts TextProvider bound, which is exactly the degradation the
-        // action's describe() guards.
         assertThat(String.valueOf(request.getAttribute("testOutput")))
                 .contains("Weight (kg): 9999")
-                .contains("errors.range");
+                .contains("Weight (kg) is not in the range 0.0 through 500.0")
+                .doesNotContain("errors.range");
         assertThat(response.getRedirectedUrl()).isNull();
     }
 
@@ -317,8 +315,9 @@ class HealthTrackerUpdate2ActionUnitTest {
                 .thenReturn(new HealthTrackerSubmissionResult(1, List.of(),
                         List.of(new ValidationFailure("oscarEncounter.healthTracker.noteSaveFailed", List.of())), ""));
         assertThat(action.execute()).isEqualTo("failure");
-        assertThat(String.valueOf(request.getAttribute("testOutput")))
-                .contains("oscarEncounter.healthTracker.noteSaveFailed");
+        assertThat(request.getAttribute("testOutput")).isEqualTo("The measurements were saved, but the progress note "
+                + "could not be confirmed. Check the chart before adding the note manually. "
+                + "Do not submit the measurements again.");
         assertThat(response.getRedirectedUrl()).isNull();
     }
 

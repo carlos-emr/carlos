@@ -29,8 +29,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -42,6 +40,8 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.lab.service.ProviderLinkingRulesService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -56,7 +56,7 @@ class ProviderLinkingRules2ActionUnitTest {
     private SecurityInfoManager security;
     private ProviderLinkingRulesService rules;
     private LoggedInInfo loggedInInfo;
-    private MockedStatic<ServletActionContext> servlet;
+    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> login;
 
     @BeforeEach
@@ -67,10 +67,10 @@ class ProviderLinkingRules2ActionUnitTest {
         security = mock(SecurityInfoManager.class);
         rules = mock(ProviderLinkingRulesService.class);
         loggedInInfo = mock(LoggedInInfo.class);
-        servlet = mockStatic(ServletActionContext.class);
+        servlet = mockStatic(CurrentRequest.class);
         login = mockStatic(LoggedInInfo.class);
-        servlet.when(ServletActionContext::getRequest).thenReturn(request);
-        servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        servlet.when(CurrentRequest::getRequest).thenReturn(request);
+        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(loggedInInfo);
     }
 
@@ -108,7 +108,7 @@ class ProviderLinkingRules2ActionUnitTest {
         when(security.hasPrivilege(loggedInInfo, "_admin", "w", null)).thenReturn(false);
         when(rules.isEnabled()).thenReturn(true);
 
-        assertThat(view().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(view().execute()).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(request.getAttribute("providerLinkingRulesEnabled")).isEqualTo(true);
         assertThat(request.getAttribute("providerLinkingRulesCanWrite")).isEqualTo(false);
@@ -120,7 +120,7 @@ class ProviderLinkingRules2ActionUnitTest {
     @DisplayName("view should answer 405 to anything but GET and HEAD")
     void shouldRejectUnsafeMethod_onViewRoute(String method) {
         request.setMethod(method);
-        assertThat(view().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(view().execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD");
         verifyNoInteractions(security, rules);
@@ -133,7 +133,7 @@ class ProviderLinkingRules2ActionUnitTest {
         request.setMethod(method);
         request.setParameter("enabled", "true");
 
-        assertThat(save().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(save().execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
@@ -163,7 +163,7 @@ class ProviderLinkingRules2ActionUnitTest {
         }
         when(security.hasPrivilege(loggedInInfo, "_admin", "w", null)).thenReturn(true);
 
-        assertThat(save().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(save().execute()).isEqualTo(PageSupport.NONE);
 
         verify(rules).setEnabled(loggedInInfo, enabled);
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/admin/providerLinkingRules?saved=true");

@@ -4,11 +4,11 @@
  */
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prevention.reports.FollowupManagement;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -38,12 +38,12 @@ class EctAddShortMeasurement2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("method", "addMeasurements");
         request.setParameter("nsp", "101,L1", "102,P1");
         request.setParameter("followUpType", "FLUF");
-        try (var servlet = mockStatic(ServletActionContext.class);
+        try (var servlet = mockStatic(CurrentRequest.class);
              var writer = mockConstruction(FollowupManagement.class, (service, context) ->
                      doNothing().doThrow(new IllegalStateException()).when(service).markFollowupProcedure(
                              anyString(), anyString(), any(String[].class), anyString(), any(), isNull()))) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
             var action = new EctAddShortMeasurement2Action();
             assertThatThrownBy(action::execute).isInstanceOf(IllegalStateException.class);
             verify(transactions).rollback(status);
@@ -76,10 +76,10 @@ class EctAddShortMeasurement2ActionUnitTest extends CarlosUnitTestBase {
             request.setParameter("followupType", "FLUF");
             request.setParameter("followupValue", "L1");
         }
-        try (var servlet = mockStatic(ServletActionContext.class);
+        try (var servlet = mockStatic(CurrentRequest.class);
              var writer = mockConstruction(FollowupManagement.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             var action = new EctAddShortMeasurement2Action();
             assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
             assertThat(writer.constructed()).isEmpty();

@@ -60,7 +60,7 @@
 <%@ page import="io.github.carlos_emr.carlos.casemgmt.model.*" %>
 
 
-<%@ taglib prefix="s" uri="/struts-tags" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%
     // The same shape ClientImage2Action accepts: one positive patient number, no leading zero.
@@ -84,13 +84,13 @@
     }
 %>
 <%-- Multipart validation can select input before the action sets a status. --%>
-<s:if test="hasActionErrors() || hasFieldErrors()">
+<c:if test="${not empty actionErrors}">
 <%
     if (response.getStatus() < 400) {
         response.setStatus(jakarta.servlet.http.HttpServletResponse.SC_BAD_REQUEST);
     }
 %>
-</s:if>
+</c:if>
 <html>
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
@@ -121,18 +121,17 @@
 </head>
 <body onload="self.focus();init_page();">
 <%-- Multipart rejections (an empty part, a file over the 50MB cap, too many
-     files, a field over struts.multipart.maxStringLength, a parse failure) are
-     produced as action or field errors by the interceptor stack BEFORE this page's action runs, and reach
+     files, a text field over 4,096 characters, a body that cannot be read) are
+     found by FormInterceptor BEFORE this page's action runs, and reach
      this page through its "input" result. The action never executed, so any
      error channel keyed off an attribute the action sets is empty here -- and
      without this block the rejection renders the ordinary form again with no
      explanation, which is indistinguishable from a page refresh. --%>
-<s:if test="hasActionErrors() || hasFieldErrors()">
+<c:if test="${not empty actionErrors}">
     <div class="alert alert-danger" role="alert">
-        <s:actionerror escape="true"/>
-        <s:fielderror escape="true"/>
+        <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
     </div>
-</s:if>
+</c:if>
 
 
 <div class="page-header-bar">

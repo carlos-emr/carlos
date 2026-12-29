@@ -40,7 +40,7 @@
 --%>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
-<%@ taglib uri="/struts-tags" prefix="s" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 
 <%@ taglib uri="carlos" prefix="carlos" %>
@@ -70,7 +70,7 @@
 
 
 <form action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/appointment/apptStatusSetting" method="post">
-    <s:actionerror/>
+    <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
     <input type="hidden" name="dispatch" value="update"/>
     <input type="hidden" name="id" value="${carlos:forHtmlAttribute(id)}"/>
     <table role="presentation">
@@ -99,7 +99,7 @@
                        maxlength="7" pattern="#[0-9A-Fa-f]{6}" required/>
             </td>
         </tr>
-        <s:if test="legacyColor">
+        <c:if test="${legacyColor}">
             <tr>
                 <td></td>
                 <td>
@@ -107,7 +107,7 @@
                     <label for="replaceLegacyColor"><fmt:message key="admin.appt.status.mgr.label.replaceLegacyColor"/></label>
                 </td>
             </tr>
-        </s:if>
+        </c:if>
         <tr>
             <td colspan="2">
                 <input type="submit"

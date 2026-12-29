@@ -21,13 +21,14 @@
  */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
-import org.apache.struts2.ServletActionContext;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -83,7 +84,7 @@ class RxPatientWriteAuthorizationUnitTest {
 
     private MockedStatic<SpringUtils> springUtilsMock;
     private MockedStatic<LogAction> logActionMock;
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private final Map<Class<?>, Object> dependencies = new HashMap<>();
 
@@ -116,9 +117,9 @@ class RxPatientWriteAuthorizationUnitTest {
         request.setMethod("POST");
         request.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO));
         MockHttpServletResponse response = new MockHttpServletResponse();
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -252,11 +253,11 @@ class RxPatientWriteAuthorizationUnitTest {
         request.setParameter("drugId", "5");
         request.setParameter("reasonId", "3");
         request.setParameter("jsonDxSearch", "250");
-        MockHttpServletResponse response = (MockHttpServletResponse) ServletActionContext.getResponse();
+        MockHttpServletResponse response = (MockHttpServletResponse) CurrentRequest.getResponse();
 
         String result = new RxReason2Action().execute();
 
-        assertThat(result).isEqualTo(org.apache.struts2.ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(securityInfoManager);
@@ -280,7 +281,7 @@ class RxPatientWriteAuthorizationUnitTest {
 
         String result = new RxReason2Action().execute();
 
-        assertThat(result).isEqualTo(org.apache.struts2.ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("drugId")).isEqualTo(5);
         assertThat(request.getAttribute("demoNo")).isEqualTo(DEMOGRAPHIC_NO);
         logActionMock.verifyNoInteractions();
@@ -359,7 +360,7 @@ class RxPatientWriteAuthorizationUnitTest {
         request.setParameter("deleteRxId", "prefix_77");
         request.setParameter("demoNo", String.valueOf(DEMOGRAPHIC_NO));
         request.setParameter("pharmacyId", "3");
-        MockHttpServletResponse response = (MockHttpServletResponse) ServletActionContext.getResponse();
+        MockHttpServletResponse response = (MockHttpServletResponse) CurrentRequest.getResponse();
 
         String result = switch (write) {
             case "rePrescribe.represcribe" -> {
@@ -390,7 +391,7 @@ class RxPatientWriteAuthorizationUnitTest {
             }
         };
 
-        assertThat(result).isEqualTo(org.apache.struts2.ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         assertThat(bean.getStashSize()).isEqualTo(2);
@@ -411,7 +412,7 @@ class RxPatientWriteAuthorizationUnitTest {
         request.removeParameter("demographicNo");
         request.setParameter("drugId", "5");
         request.setParameter("demoNo", String.valueOf(DEMOGRAPHIC_NO));
-        MockHttpServletResponse response = (MockHttpServletResponse) ServletActionContext.getResponse();
+        MockHttpServletResponse response = (MockHttpServletResponse) CurrentRequest.getResponse();
         RxRePrescribe2Action action = new RxRePrescribe2Action();
 
         String result = switch (method) {
@@ -421,7 +422,7 @@ class RxPatientWriteAuthorizationUnitTest {
             default -> action.represcribeMultiple();
         };
 
-        assertThat(result).isEqualTo(org.apache.struts2.ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getRedirectedUrl()).isNull();
         assertThat(bean.getStashSize()).isEqualTo(2);

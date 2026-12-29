@@ -105,7 +105,7 @@
     if (errorMessage == null) errorMessage = "";
 
 // NOTE: Historic GET-triggered delete / undelete / refile scriptlets
-// were removed in favor of POST-only Struts2 mutation actions:
+// were removed in favor of POST-only mutation actions:
 //   /documentManager/DocumentDelete   (_edoc w)
 //   /documentManager/DocumentUndelete (_admin.edocdelete w)
 //   /documentManager/DocumentRefile   (_edoc w)

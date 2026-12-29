@@ -1,13 +1,13 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.tickler.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
 import io.github.carlos_emr.carlos.documentManager.TicklerAttachmentService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -48,7 +48,7 @@ class ForwardDemographicTickler2ActionUnitTest {
     private static final int PROVIDER_DOCUMENT = 13;
     private static final int MISSING_DOCUMENT = 99999;
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private MockHttpServletRequest request;
     private SecurityInfoManager securityInfoManager;
@@ -58,9 +58,9 @@ class ForwardDemographicTickler2ActionUnitTest {
     @BeforeEach
     void setUp() {
         request = new MockHttpServletRequest("GET", "/tickler/ForwardDemographicTickler");
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
 
         loggedInInfo = mock(LoggedInInfo.class);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
@@ -105,7 +105,7 @@ class ForwardDemographicTickler2ActionUnitTest {
     void shouldKeepPatient_whenDocumentIsThePatients() {
         String result = forward("DOC", String.valueOf(PATIENT_DOCUMENT), String.valueOf(PATIENT));
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(dropped()).isNull();
         verify(ticklerAttachmentService).belongsToPatient(loggedInInfo, DocumentType.DOC, PATIENT_DOCUMENT, null, PATIENT);
     }
@@ -115,7 +115,7 @@ class ForwardDemographicTickler2ActionUnitTest {
     void shouldDropPatient_whenProviderDocumentSendsProviderNumber() {
         String result = forward("DOC", String.valueOf(PROVIDER_DOCUMENT), "999998");
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(dropped()).isEqualTo(Boolean.TRUE);
         verify(ticklerAttachmentService).belongsToPatient(loggedInInfo, DocumentType.DOC, PROVIDER_DOCUMENT, null, 999998);
     }
@@ -127,7 +127,7 @@ class ForwardDemographicTickler2ActionUnitTest {
 
         String result = forward("DOC", String.valueOf(PROVIDER_DOCUMENT), "999998");
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(dropped()).isEqualTo(Boolean.TRUE);
         // The legacy provider-tickler attributes are not set for a dropped patient.
         assertThat(request.getAttribute("demographic_no")).isNull();
@@ -139,7 +139,7 @@ class ForwardDemographicTickler2ActionUnitTest {
     void shouldDropPatient_whenDocumentIsAnotherPatients() {
         String result = forward("DOC", String.valueOf(PATIENT_DOCUMENT), String.valueOf(OTHER_PATIENT));
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(dropped()).isEqualTo(Boolean.TRUE);
         verify(ticklerAttachmentService).belongsToPatient(loggedInInfo, DocumentType.DOC, PATIENT_DOCUMENT, null, OTHER_PATIENT);
     }
@@ -149,7 +149,7 @@ class ForwardDemographicTickler2ActionUnitTest {
     void shouldDropPatient_whenDocumentIsMissing() {
         String result = forward("DOC", String.valueOf(MISSING_DOCUMENT), String.valueOf(PATIENT));
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(dropped()).isEqualTo(Boolean.TRUE);
     }
 
@@ -159,7 +159,7 @@ class ForwardDemographicTickler2ActionUnitTest {
     void shouldDropPatient_whenDocumentIdIsUnusable(String docId) {
         String result = forward("DOC", docId, String.valueOf(PATIENT));
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(dropped()).isEqualTo(Boolean.TRUE);
         verifyNoInteractions(ticklerAttachmentService);
     }
@@ -169,7 +169,7 @@ class ForwardDemographicTickler2ActionUnitTest {
     void shouldDropPatient_whenDocumentIdIsAbsent() {
         String result = forward("DOC", null, String.valueOf(PATIENT));
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(dropped()).isEqualTo(Boolean.TRUE);
         verifyNoInteractions(ticklerAttachmentService);
     }
@@ -179,7 +179,7 @@ class ForwardDemographicTickler2ActionUnitTest {
     void shouldDropPatient_whenPatientIsNotANumber() {
         String result = forward("DOC", String.valueOf(PATIENT_DOCUMENT), "x1001");
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(dropped()).isEqualTo(Boolean.TRUE);
         verifyNoInteractions(ticklerAttachmentService);
     }
@@ -190,7 +190,7 @@ class ForwardDemographicTickler2ActionUnitTest {
     void shouldKeepPatient_forNonDocumentTypes(String docType) {
         String result = forward(docType, "5", String.valueOf(PATIENT));
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(dropped()).isNull();
         verifyNoInteractions(ticklerAttachmentService);
     }
@@ -200,7 +200,7 @@ class ForwardDemographicTickler2ActionUnitTest {
     void shouldKeepPatient_forPlainForward() {
         String result = forward(null, null, String.valueOf(PATIENT));
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(dropped()).isNull();
         verifyNoInteractions(ticklerAttachmentService);
     }
@@ -210,7 +210,7 @@ class ForwardDemographicTickler2ActionUnitTest {
     void shouldSkipLookup_whenNoPatientIsSent() {
         String result = forward("DOC", String.valueOf(PATIENT_DOCUMENT), "");
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(dropped()).isNull();
         verifyNoInteractions(ticklerAttachmentService);
     }

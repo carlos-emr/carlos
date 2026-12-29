@@ -43,24 +43,43 @@ package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
  * @author not attributable
  * @version 1.0
  */
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
+import java.util.ArrayList;
+import java.util.List;
+
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.billings.ca.on.web.BillingRequestGuards;
 
-/** Compatibility writer for typed legacy clients and the supported association editor. */
-public class AssociateCodes2Action extends SaveAssoc2Action {
-    private transient ServiceCodeAssociation legacyAssociation;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
+/** Compatibility writer for typed legacy clients and the supported association editor. */
+@PageController
+public class AssociateCodes2Action extends SaveAssoc2Action {
+    @FormField
+    private transient ServiceCodeAssociation svcAssoc;
+
+    @RequestMapping(path = "/billing/CA/BC/associateCodesAction", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(redirect = "/billing/CA/BC/showServiceCodeAssocs")
+    @Outcome(name = "input", view = "/WEB-INF/jsp/billing/CA/BC/dxcode_svccode_assoc.jsp")
     @edu.umd.cs.findbugs.annotations.SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "Redirect uses only the deployment context path and a fixed same-origin route; no request parameter enters the destination")
     @Override
     public String execute() {
+        var request = CurrentRequest.getRequest();
+        // Typed clients repeat this field for each diagnosis. Without it the association would look empty
+        // below, and nothing would be saved.
+        String[] diagnoses = request.getParameterValues("svcAssoc.dxCodes");
+        if (diagnoses != null) {
+            getSvcAssoc().setDxCodes(new ArrayList<>(List.of(diagnoses)));
+        }
         // Preserve the old no-diagnosis no-op, after checking the same privilege and verb as the live writer.
-        if (legacyAssociation != null && !legacyAssociation.hasDXCodes()) {
-            var request = ServletActionContext.getRequest();
-            var response = ServletActionContext.getResponse();
+        if (svcAssoc != null && !svcAssoc.hasDXCodes()) {
+            var response = CurrentRequest.getResponse();
             var login = LoggedInInfo.getLoggedInInfoFromSession(request);
             if (!SpringUtils.getBean(SecurityInfoManager.class).hasPrivilege(login, "_billing", "w", null)) {
                 throw new SecurityException("missing required sec object (_billing)");
@@ -74,14 +93,12 @@ public class AssociateCodes2Action extends SaveAssoc2Action {
     }
 
     @Override
-    @StrutsParameter(depth = 1)
     public ServiceCodeAssociation getSvcAssoc() {
-        // OGNL binds nested svcAssoc.* properties through this getter. Keep that same
-        // instance until execute(), rather than discarding the fields Struts populated.
-        if (legacyAssociation == null) legacyAssociation = super.getSvcAssoc();
-        return legacyAssociation;
+        // The posted svcAssoc.* values are stored through this getter. Keep that same
+        // instance until execute(), rather than discarding the fields it was given.
+        if (svcAssoc == null) svcAssoc = super.getSvcAssoc();
+        return svcAssoc;
     }
 
-    @StrutsParameter
-    public void setSvcAssoc(ServiceCodeAssociation association) { legacyAssociation = association; }
+    public void setSvcAssoc(ServiceCodeAssociation association) { svcAssoc = association; }
 }

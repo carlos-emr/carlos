@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao;
 import io.github.carlos_emr.carlos.commn.dao.LabRoutingLookupDao;
@@ -33,15 +34,12 @@ import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
-import org.apache.struts2.ActionContext;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -89,13 +87,13 @@ class OlisHl7SearchUnitTest {
         request.setParameter("transport", "HL7_SOAP");
         request.setParameter("startDate", "2026-12-01");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(true), login);
-        ActionContext.of(new HashMap<>()).bind();
-        ServletActionContext.setRequest(request);
+        PageRequests.clear();
+        PageRequests.request(request);
     }
 
     @AfterEach
     void tearDown() {
-        ActionContext.clear();
+        PageRequests.clear();
     }
 
     /** "Nothing found" and "not carried out" are different answers, and only OLIS knows why it did not (OLIS05.01). */
@@ -551,7 +549,7 @@ class OlisHl7SearchUnitTest {
 
     private JsonNode search() throws Exception {
         response = new MockHttpServletResponse();
-        ServletActionContext.setResponse(response);
+        PageRequests.response(response);
         new ExecuteOlisQuery2Action(olis.rights, olis.availability, settings, charts, olis.gateway,
                 new OlisFhirBundleParser(), olis.coordinator, codeLists,
                 mock(OlisInboxIngestionService.class), new OlisPatientResolver(mock(LabRoutingLookupDao.class),

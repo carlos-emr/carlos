@@ -22,6 +22,8 @@
 package io.github.carlos_emr.carlos.report.gate;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.pageUtil.Obec2Action;
 import io.github.carlos_emr.carlos.report.pageUtil.RptFluBilling2Action;
@@ -29,8 +31,6 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -61,7 +61,7 @@ class OntarioOnlyReportGateUnitTest extends CarlosUnitTestBase {
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private SecurityInfoManager securityInfoManager;
-    private MockedStatic<ServletActionContext> servletMock;
+    private MockedStatic<CurrentRequest> servletMock;
     private MockedStatic<LoggedInInfo> loggedInMock;
     private String previousBillRegion;
 
@@ -73,9 +73,9 @@ class OntarioOnlyReportGateUnitTest extends CarlosUnitTestBase {
         securityInfoManager = mock(SecurityInfoManager.class);
         registerMock(SecurityInfoManager.class, securityInfoManager);
 
-        servletMock = mockStatic(ServletActionContext.class);
-        servletMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletMock = mockStatic(CurrentRequest.class);
+        servletMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletMock.when(CurrentRequest::getResponse).thenReturn(response);
 
         LoggedInInfo login = mock(LoggedInInfo.class);
         loggedInMock = mockStatic(LoggedInInfo.class);
@@ -102,7 +102,7 @@ class OntarioOnlyReportGateUnitTest extends CarlosUnitTestBase {
 
         String result = new ViewReport2Action().ontarioOnly();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
     }
 
@@ -113,7 +113,7 @@ class OntarioOnlyReportGateUnitTest extends CarlosUnitTestBase {
 
         String result = new ViewReport2Action().ontarioOnly();
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
     }
 
@@ -124,7 +124,7 @@ class OntarioOnlyReportGateUnitTest extends CarlosUnitTestBase {
 
         String result = new RptFluBilling2Action().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
     }
 
@@ -135,7 +135,7 @@ class OntarioOnlyReportGateUnitTest extends CarlosUnitTestBase {
 
         String result = new Obec2Action().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
     }
 }

@@ -36,6 +36,11 @@
 
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
 
@@ -64,21 +69,38 @@ import io.github.carlos_emr.carlos.util.StringUtils;
 /**
  * @author Jay Gallagher & Jackson Bi
  */
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.phone.PhoneColumnForm;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
-public final class RxManagePharmacy2Action extends ActionSupport {
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
+@PageController
+public final class RxManagePharmacy2Action extends PageSupport {
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 
+
+    @RequestMapping(path = {"/carlosrx/managePharmacy2", "/carlosrx/managePharmacy"},
+            method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "phoneError", view = "/WEB-INF/jsp/common/phoneFormError.jsp")
+    @Outcome(view = "/WEB-INF/jsp/carlosrx/SelectPharmacy2.jsp")
+    public String managePharmacy2() throws IOException, ServletException {
+        return execute();
+    }
+
+    @RequestMapping(path = {"/rx/managePharmacy2", "/rx/managePharmacy"},
+            method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "phoneError", view = "/WEB-INF/jsp/common/phoneFormError.jsp")
+    @Outcome(view = "/WEB-INF/jsp/rx/SelectPharmacy2.jsp")
+    public String rxManagePharmacy2() throws IOException, ServletException {
+        return execute();
+    }
 
     public String execute() throws IOException, ServletException {
         // Linking, unlinking and preferring a patient's pharmacy, and adding, editing or deleting a
@@ -451,18 +473,31 @@ public final class RxManagePharmacy2Action extends ActionSupport {
     public RxManagePharmacy2Action() {
     }
 
+    @FormField
     String pharmacyAction = null;
+    @FormField
     String ID = null;
+    @FormField
     String name = null;
+    @FormField
     String address = null;
+    @FormField
     String city = null;
+    @FormField
     String province = null;
+    @FormField
     String postalCode = null;
+    @FormField
     String phone1 = null;
+    @FormField
     String phone2 = null;
+    @FormField
     String fax = null;
+    @FormField
     String email = null;
+    @FormField
     String serviceLocationIdentifier = null;
+    @FormField
     String notes = null;
 
 
@@ -480,7 +515,6 @@ public final class RxManagePharmacy2Action extends ActionSupport {
      *
      * @param pharmacyAction New value of property pharmacyAction.
      */
-    @StrutsParameter
     public void setPharmacyAction(String pharmacyAction) {
         this.pharmacyAction = pharmacyAction;
     }
@@ -499,7 +533,6 @@ public final class RxManagePharmacy2Action extends ActionSupport {
      *
      * @param ID New value of property ID.
      */
-    @StrutsParameter
     public void setID(String ID) {
         this.ID = ID;
     }
@@ -518,7 +551,6 @@ public final class RxManagePharmacy2Action extends ActionSupport {
      *
      * @param name New value of property name.
      */
-    @StrutsParameter
     public void setName(String name) {
         this.name = name;
     }
@@ -537,7 +569,6 @@ public final class RxManagePharmacy2Action extends ActionSupport {
      *
      * @param address New value of property address.
      */
-    @StrutsParameter
     public void setAddress(String address) {
         this.address = address;
     }
@@ -556,7 +587,6 @@ public final class RxManagePharmacy2Action extends ActionSupport {
      *
      * @param city New value of property city.
      */
-    @StrutsParameter
     public void setCity(String city) {
         this.city = city;
     }
@@ -575,7 +605,6 @@ public final class RxManagePharmacy2Action extends ActionSupport {
      *
      * @param province New value of property province.
      */
-    @StrutsParameter
     public void setProvince(String province) {
         this.province = province;
     }
@@ -594,7 +623,6 @@ public final class RxManagePharmacy2Action extends ActionSupport {
      *
      * @param postalCode New value of property postalCode.
      */
-    @StrutsParameter
     public void setPostalCode(String postalCode) {
         this.postalCode = postalCode;
     }
@@ -613,7 +641,6 @@ public final class RxManagePharmacy2Action extends ActionSupport {
      *
      * @param phone1 New value of property phone1.
      */
-    @StrutsParameter
     public void setPhone1(String phone1) {
         this.phone1 = phone1;
     }
@@ -632,7 +659,6 @@ public final class RxManagePharmacy2Action extends ActionSupport {
      *
      * @param phone2 New value of property phone2.
      */
-    @StrutsParameter
     public void setPhone2(String phone2) {
         this.phone2 = phone2;
     }
@@ -651,7 +677,6 @@ public final class RxManagePharmacy2Action extends ActionSupport {
      *
      * @param fax New value of property fax.
      */
-    @StrutsParameter
     public void setFax(String fax) {
         this.fax = fax;
     }
@@ -670,7 +695,6 @@ public final class RxManagePharmacy2Action extends ActionSupport {
      *
      * @param email New value of property email.
      */
-    @StrutsParameter
     public void setEmail(String email) {
         this.email = email;
     }
@@ -690,7 +714,6 @@ public final class RxManagePharmacy2Action extends ActionSupport {
      *
      * @param serviceLocationIdentifier New value
      */
-    @StrutsParameter
     public void setServiceLocationIdentifier(String serviceLocationIdentifier) {
         this.serviceLocationIdentifier = serviceLocationIdentifier;
     }
@@ -709,7 +732,6 @@ public final class RxManagePharmacy2Action extends ActionSupport {
      *
      * @param notes New value of property notes.
      */
-    @StrutsParameter
     public void setNotes(String notes) {
         this.notes = notes;
     }

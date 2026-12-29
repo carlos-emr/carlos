@@ -36,26 +36,34 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.encounter.immunization.config.data.EctImmImmunizationSetData;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
-public class EctImmInitConfigDeleteImmuSet2Action extends ActionSupport {
+@PageController
+public class EctImmInitConfigDeleteImmuSet2Action extends PageSupport {
     private static final String OPERATION_DELETE = "delete";
     private static final String OPERATION_RESTORE = "restore";
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
 
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
+    @RequestMapping(path = "/encounter/immunization/config/deleteImmunizationSet",
+            method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/encounter/immunization/config/AdministrateImmunizationSets.jsp")
     public String execute()
             throws ServletException, IOException {
         if (!"POST".equals(request.getMethod())) {
@@ -90,7 +98,9 @@ public class EctImmInitConfigDeleteImmuSet2Action extends ActionSupport {
         return SUCCESS;
     }
 
+    @FormField
     String operation;
+    @FormField
     String[] chkSetId;
 
     public String[] getChkSetId() {
@@ -103,12 +113,10 @@ public class EctImmInitConfigDeleteImmuSet2Action extends ActionSupport {
     /**
      * @param operation {@code delete} or {@code restore}; any other value is refused
      */
-    @StrutsParameter
     public void setOperation(String operation) {
         this.operation = operation;
     }
 
-    @StrutsParameter
     public void setChkSetId(String[] str) {
         chkSetId = str;
     }

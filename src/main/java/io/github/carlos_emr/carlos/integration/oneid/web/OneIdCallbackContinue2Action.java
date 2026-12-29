@@ -22,11 +22,15 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdAuthorizationFlowService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * {@code GET /oneId/callbackContinue} — Top-level same-origin continuation endpoint reached via
@@ -36,6 +40,7 @@ import org.apache.struts2.interceptor.parameter.StrutsParameter;
  *
  * @since 2026-12-05
  */
+@PageController
 public final class OneIdCallbackContinue2Action extends OneIdActionSupport {
 
     private static final long serialVersionUID = 1L;
@@ -43,6 +48,7 @@ public final class OneIdCallbackContinue2Action extends OneIdActionSupport {
     private final transient OneIdFeatureAvailability availability;
     private final transient OneIdAuthorizationFlowService authFlowService;
 
+    @FormField
     private String ct;
 
     /**
@@ -59,12 +65,11 @@ public final class OneIdCallbackContinue2Action extends OneIdActionSupport {
         this.authFlowService = authFlowService;
     }
 
-    @StrutsParameter
     public void setCt(String ct) {
         this.ct = ct;
     }
 
-    @Override
+    @RequestMapping(path = "/oneId/callbackContinue", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws Exception {
         HttpServletRequest req = request();
         HttpServletResponse resp = response();

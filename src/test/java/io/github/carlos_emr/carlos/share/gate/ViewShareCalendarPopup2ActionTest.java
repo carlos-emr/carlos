@@ -22,14 +22,14 @@
  */
 package io.github.carlos_emr.carlos.share.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -58,7 +58,7 @@ class ViewShareCalendarPopup2ActionTest extends CarlosUnitTestBase {
     private static final String ALLOWED_OBJECTS =
             "_appointment,_report,_admin.reporting,_billing,_admin.billing,_admin";
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     @Mock private SecurityInfoManager mockSecurityInfoManager;
     @Mock private LoggedInInfo mockLoggedInInfo;
@@ -72,9 +72,9 @@ class ViewShareCalendarPopup2ActionTest extends CarlosUnitTestBase {
         mockRequest = new MockHttpServletRequest();
         mockResponse = new MockHttpServletResponse();
         mockRequest.setMethod("GET");
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(mockResponse);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mockLoggedInInfo);
@@ -95,7 +95,7 @@ class ViewShareCalendarPopup2ActionTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq(ALLOWED_OBJECTS), eq("r"), isNull()))
                 .thenReturn(true);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
@@ -104,7 +104,7 @@ class ViewShareCalendarPopup2ActionTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         mockRequest.setMethod("HEAD");
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
@@ -128,7 +128,7 @@ class ViewShareCalendarPopup2ActionTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         mockRequest.setMethod("POST");
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
     }
 
@@ -139,7 +139,7 @@ class ViewShareCalendarPopup2ActionTest extends CarlosUnitTestBase {
         mockRequest.setParameter("urlfrom", "/carlos/billing/CA/BC/ViewBillingSim");
         mockRequest.setParameter("param", "&formdatebox=document.forms[0].xml_vdate.value");
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(mockRequest.getAttribute("calendarFormDateBoxTarget"))
                 .isEqualTo(new ViewShareCalendarPopup2Action.FormDateBoxTarget(0, "xml_vdate"));
     }
@@ -150,7 +150,7 @@ class ViewShareCalendarPopup2ActionTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         mockRequest.setParameter("param", "&formdatebox=alert(document.domain);//");
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
     }
 
@@ -160,14 +160,14 @@ class ViewShareCalendarPopup2ActionTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         mockRequest.setParameter("urlfrom", "javascript:alert(1)//");
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
 
         mockResponse = new MockHttpServletResponse();
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(mockResponse);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
         mockRequest.setParameter("urlfrom", "https://evil.example/phish");
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
     }
 
@@ -178,7 +178,7 @@ class ViewShareCalendarPopup2ActionTest extends CarlosUnitTestBase {
         mockRequest.setParameter("urlfrom", "/carlos/provider/providercontrol");
         mockRequest.setParameter("param", "&view=0\";alert(1);//");
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
     }
 
@@ -189,7 +189,7 @@ class ViewShareCalendarPopup2ActionTest extends CarlosUnitTestBase {
         mockRequest.setParameter("urlfrom", "/carlos/provider/providercontrol");
         mockRequest.setParameter("param", "&view=0&displaymode=day&dboperation=searchappointmentday");
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
@@ -205,7 +205,7 @@ class ViewShareCalendarPopup2ActionTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         mockRequest.setParameter("urlfrom", "");
         mockRequest.setParameter("param", "");
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
@@ -217,7 +217,7 @@ class ViewShareCalendarPopup2ActionTest extends CarlosUnitTestBase {
                     "&formdatebox=document.forms[0]." + reserved + ".value")).isEmpty();
         }
         mockRequest.setParameter("param", "&formdatebox=document.forms[0].__proto__.value");
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
     }
 

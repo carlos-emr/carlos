@@ -21,11 +21,11 @@
  */
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.*;
 import org.mockito.MockitoAnnotations;
 
@@ -97,7 +97,7 @@ class DemographicPdfLabel2ActionTest extends CarlosWebTestBase {
 
         String result = executeAction(action);
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
@@ -116,7 +116,7 @@ class DemographicPdfLabel2ActionTest extends CarlosWebTestBase {
                 .isAllowedAccessToPatientRecord(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyInt());
 
         addRequestParameter("demographic_no", "123");
-        assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
 
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 123)).thenReturn(false);
         assertThatThrownBy(() -> executeAction(action))

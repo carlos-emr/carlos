@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.eform.actions;
 
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.eform.EFormNotice;
 import io.github.carlos_emr.carlos.eform.util.EFormPrintPDFUtil;
 import io.github.carlos_emr.carlos.eform.util.GrowthGraphUnavailableException;
@@ -30,7 +31,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.Properties;
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -113,7 +113,7 @@ class PrintPDF2ActionTest extends CarlosWebTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         assertThat(mockResponse.getErrorMessage()).isEqualTo(UNSUPPORTED_SUBMIT_MESSAGE);
         assertThat(mockResponse.getRedirectedUrl()).isNull();
@@ -127,7 +127,7 @@ class PrintPDF2ActionTest extends CarlosWebTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         assertThat(mockResponse.getErrorMessage()).isEqualTo(UNSUPPORTED_SUBMIT_MESSAGE);
         assertThat(mockResponse.getRedirectedUrl()).isNull();
@@ -142,7 +142,7 @@ class PrintPDF2ActionTest extends CarlosWebTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_FOUND);
         assertThat(mockResponse.getRedirectedUrl())
                 .isEqualTo("/carlos/eform/createpdf?demographic_no=123%26formId%3D999&formId=0");
@@ -167,7 +167,7 @@ class PrintPDF2ActionTest extends CarlosWebTestBase {
 
             // A redirect would drop both the posted __template/__cfgfile parameters and the plot
             // attributes; the OSCAR 19 Rourke Baby Record eForm's graph buttons depend on them.
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getForwardedUrl()).isEqualTo("/eform/createpdf");
             assertThat(mockResponse.getRedirectedUrl()).isNull();
             assertThat(mockRequest.getAttribute("graphScore")).isEqualTo("42");
@@ -197,9 +197,9 @@ class PrintPDF2ActionTest extends CarlosWebTestBase {
 
             String result = action.execute();
 
-            // The action answers the request itself: no Struts result, and nothing reaches the
+            // The action answers the request itself: no page of its own, and nothing reaches the
             // PDF servlet.
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(409);
             assertThat(mockResponse.getForwardedUrl()).isEqualTo(EFormNotice.VIEW);
             assertThat(mockRequest.getAttribute(EFormNotice.TITLE_KEY)).isEqualTo("eform.growthChart.title");
@@ -269,7 +269,7 @@ class PrintPDF2ActionTest extends CarlosWebTestBase {
         try (MockedStatic<EFormPrintPDFUtil> eformPrintPdfUtilMock = mockStatic(EFormPrintPDFUtil.class)) {
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
             assertThat(mockResponse.getErrorMessage()).isEqualTo("A valid demographic_no is required");
             eformPrintPdfUtilMock.verifyNoInteractions();

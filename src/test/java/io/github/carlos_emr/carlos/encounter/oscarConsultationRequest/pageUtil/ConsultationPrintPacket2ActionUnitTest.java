@@ -37,6 +37,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
@@ -66,8 +68,6 @@ import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.text.PDFTextStripper;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -160,9 +160,9 @@ class ConsultationPrintPacket2ActionUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(800)))
                 .thenReturn(false);
 
-        try (MockedStatic<ServletActionContext> struts = mockStatic(ServletActionContext.class)) {
-            struts.when(ServletActionContext::getRequest).thenReturn(req);
-            struts.when(ServletActionContext::getResponse).thenReturn(resp);
+        try (MockedStatic<CurrentRequest> current = mockStatic(CurrentRequest.class)) {
+            current.when(CurrentRequest::getRequest).thenReturn(req);
+            current.when(CurrentRequest::getResponse).thenReturn(resp);
             assertThatThrownBy(() -> action.execute()).isInstanceOf(SecurityException.class);
             verify(consultationRequestDao, times(1)).find(Integer.valueOf(55));
         }
@@ -178,10 +178,10 @@ class ConsultationPrintPacket2ActionUnitTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         when(consultationRequestDao.find(Integer.valueOf(404))).thenReturn(null);
 
-        try (MockedStatic<ServletActionContext> struts = mockStatic(ServletActionContext.class)) {
-            struts.when(ServletActionContext::getRequest).thenReturn(req);
-            struts.when(ServletActionContext::getResponse).thenReturn(resp);
-            assertThat(action.execute()).isEqualTo(ActionSupport.ERROR);
+        try (MockedStatic<CurrentRequest> current = mockStatic(CurrentRequest.class)) {
+            current.when(CurrentRequest::getRequest).thenReturn(req);
+            current.when(CurrentRequest::getResponse).thenReturn(resp);
+            assertThat(action.execute()).isEqualTo(PageSupport.ERROR);
             assertThat(req.getAttribute("printError")).isEqualTo(Boolean.TRUE);
         }
     }
@@ -196,7 +196,7 @@ class ConsultationPrintPacket2ActionUnitTest extends CarlosUnitTestBase {
         when(scan.isImage()).thenReturn(true);
         MockHttpServletRequest req = authenticatedRequest();
 
-        assertThat(printWithDocuments(req, new MockHttpServletResponse(), docDir, List.of(scan))).isEqualTo(ActionSupport.ERROR);
+        assertThat(printWithDocuments(req, new MockHttpServletResponse(), docDir, List.of(scan))).isEqualTo(PageSupport.ERROR);
         assertThat(req.getAttribute("errorMessage")).asString().contains("\"FAKE old scan\"", "JPEG 2000");
     }
 
@@ -213,7 +213,7 @@ class ConsultationPrintPacket2ActionUnitTest extends CarlosUnitTestBase {
         MockHttpServletResponse response = new MockHttpServletResponse();
 
         assertThat(printWithDocuments(authenticatedRequest(), response, docDir, unprintable ? List.of(recording) : List.of()))
-                .isEqualTo(ActionSupport.NONE);
+                .isEqualTo(PageSupport.NONE);
 
         try (PDDocument packet = Loader.loadPDF(response.getContentAsByteArray())) {
             assertThat(packet.getNumberOfPages()).isEqualTo(2);
@@ -235,7 +235,7 @@ class ConsultationPrintPacket2ActionUnitTest extends CarlosUnitTestBase {
         when(attachmentOwnershipService.retainOwned(any(), any(), any(), any())).thenAnswer(call -> call.getArgument(2));
         String previous = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
         CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", docDir.toString());
-        try (MockedStatic<ServletActionContext> struts = mockStatic(ServletActionContext.class);
+        try (MockedStatic<CurrentRequest> current = mockStatic(CurrentRequest.class);
              MockedStatic<EDocUtil> stored = mockStatic(EDocUtil.class);
              MockedConstruction<CommonLabResultData> labs = mockConstruction(CommonLabResultData.class);
              MockedConstruction<ConsultationPDFCreator> letter = mockConstruction(ConsultationPDFCreator.class,
@@ -246,8 +246,8 @@ class ConsultationPrintPacket2ActionUnitTest extends CarlosUnitTestBase {
                          }
                          return null;
                      }).when(creator).printPdf(any(LoggedInInfo.class)))) {
-            struts.when(ServletActionContext::getRequest).thenReturn(req);
-            struts.when(ServletActionContext::getResponse).thenReturn(resp);
+            current.when(CurrentRequest::getRequest).thenReturn(req);
+            current.when(CurrentRequest::getResponse).thenReturn(resp);
             stored.when(() -> EDocUtil.listDocs(any(), eq("800"), eq("55"), eq(EDocUtil.ATTACHED))).thenReturn(new ArrayList<>(documents));
             return action.execute();
         } finally {

@@ -73,7 +73,7 @@ class PatientLetterArchitectureUnitTest {
                 list.filter(Files::isRegularFile)
                         .filter(p -> {
                             String name = p.getFileName().toString();
-                            return name.contains("PatientLetter") && name.endsWith("2Action.java");
+                            return name.contains("PatientLetter") && name.endsWith(".java");
                         })
                         .sorted()
                         .forEach(files::add);
@@ -85,7 +85,10 @@ class PatientLetterArchitectureUnitTest {
     @Test
     void shouldNotReferenceJasperReports_forLetterTemplateClasses() throws IOException {
         List<String> violations = new ArrayList<>();
-        for (Path file : letterClassFiles()) {
+        List<Path> files = letterClassFiles();
+        // The controllers are found by their names: a new way of naming them must not drop them from this check.
+        assertThat(files).filteredOn(file -> file.startsWith(PAGE_UTIL)).hasSizeGreaterThanOrEqualTo(6);
+        for (Path file : files) {
             String source = Files.readString(file, StandardCharsets.UTF_8);
             if (source.contains("net.sf.jasperreports")) {
                 violations.add(PROJECT_ROOT.relativize(file).toString());

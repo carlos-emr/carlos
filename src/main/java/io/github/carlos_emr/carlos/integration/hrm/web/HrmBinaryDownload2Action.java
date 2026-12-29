@@ -22,6 +22,9 @@
  */
 package io.github.carlos_emr.carlos.integration.hrm.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReport;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportParser;
@@ -45,8 +48,9 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Clean-room Struts 7 action replacing {@code /hospitalReportManager/HRMDownloadFile} for
@@ -61,7 +65,8 @@ import org.apache.struts2.ServletActionContext;
  *
  * @since 2026-12-20
  */
-public class HrmBinaryDownload2Action extends ActionSupport {
+@PageController
+public class HrmBinaryDownload2Action extends PageSupport {
 
     private static final long serialVersionUID = 1L;
 
@@ -147,10 +152,10 @@ public class HrmBinaryDownload2Action extends ActionSupport {
         };
     }
 
-    @Override
+    @RequestMapping(path = "/hospitalReportManager/HRMDownloadFile", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null) {

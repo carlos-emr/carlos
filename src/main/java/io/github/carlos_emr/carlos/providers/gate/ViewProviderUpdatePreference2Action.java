@@ -12,6 +12,11 @@
  */
 package io.github.carlos_emr.carlos.providers.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
 /**
  * Mutation gate for {@code provider/providerupdatepreference.jsp}. The JSP
  * persists provider preferences via {@code ProviderPreferencesUIBean} and
@@ -20,6 +25,7 @@ package io.github.carlos_emr.carlos.providers.gate;
  *
  * @since 2026-04-13
  */
+@PageController
 public final class ViewProviderUpdatePreference2Action extends BaseProviderViewGate2Action {
 
     @Override
@@ -35,5 +41,11 @@ public final class ViewProviderUpdatePreference2Action extends BaseProviderViewG
     @Override
     protected boolean requirePost() {
         return true;
+    }
+
+    @RequestMapping(path = "/provider/ViewProviderUpdatePreference", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/provider/providerupdatepreference.jsp")
+    public String viewProviderUpdatePreference() throws Exception {
+        return execute();
     }
 }

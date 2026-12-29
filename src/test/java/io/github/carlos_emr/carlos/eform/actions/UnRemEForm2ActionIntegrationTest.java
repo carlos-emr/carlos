@@ -14,10 +14,10 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.eform.EFormInstanceService;
 import io.github.carlos_emr.carlos.eform.EFormInstanceService.EFormInstanceException;
 import io.github.carlos_emr.carlos.eform.EFormInstanceService.InstanceAccessDeniedException;
@@ -41,18 +41,18 @@ class UnRemEForm2ActionIntegrationTest extends CarlosWebTestBase {
             beans.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(mockSecurityInfoManager);
             beans.when(() -> SpringUtils.getBean(EFormInstanceService.class)).thenReturn(service);
             var action = new UnRemEForm2Action();
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(400);
             verifyNoInteractions(service);
 
             mockRequest.setParameter("fdid", "18");
             mockResponse.reset();
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(409);
 
             mockRequest.setParameter("fdid", "19");
             mockResponse.reset();
-            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(action.execute()).isEqualTo("redirect:/eform/efmpatientformlistdeleted");
             assertThat(mockResponse.getStatus()).isEqualTo(200);
             verify(service).restore(any(), eq(19));
         }

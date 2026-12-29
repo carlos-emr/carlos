@@ -2,13 +2,13 @@
 package io.github.carlos_emr.carlos.provider.web;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.managers.ProviderManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
-import org.apache.struts2.ServletActionContext;
 import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -37,7 +37,7 @@ class ProviderProperty2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
     private ProviderManager2 providerManager;
     private SecurityInfoManager security;
     private LoggedInInfo login;
-    private MockedStatic<ServletActionContext> servlet;
+    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> loggedIn;
 
     @BeforeEach
@@ -52,7 +52,7 @@ class ProviderProperty2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
         registerMock(ProviderDao.class, providers);
         registerMock(ProviderManager2.class, providerManager);
         registerMock(SecurityInfoManager.class, security);
-        servlet = mockStatic(ServletActionContext.class);
+        servlet = mockStatic(CurrentRequest.class);
         loggedIn = mockStatic(LoggedInInfo.class);
         loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class))).thenReturn(login);
     }
@@ -64,8 +64,8 @@ class ProviderProperty2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
     }
 
     private ProviderProperty2Action actionFor(MockHttpServletRequest request, MockHttpServletResponse response) {
-        servlet.when(ServletActionContext::getRequest).thenReturn(request);
-        servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        servlet.when(CurrentRequest::getRequest).thenReturn(request);
+        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         ProviderProperty2Action action = new ProviderProperty2Action();
         action.init();
         return action;

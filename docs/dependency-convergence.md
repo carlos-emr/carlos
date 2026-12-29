@@ -29,7 +29,7 @@ the BOM's major.minor version (`2.22`), the scheme Jackson uses since 2.20.
 
 The guarded families are those `pom.xml` keeps on one version property or BOM: Jackson
 (except `jackson-annotations`), HttpClient 5, HttpCore 5, CXF, Spring Framework, Spring
-Security, Log4j 2, Bouncy Castle, HAPI HL7 v2, HAPI FHIR, FHIR core, Drools with KIE, Struts,
+Security, Log4j 2, Bouncy Castle, HAPI HL7 v2, HAPI FHIR, FHIR core, Drools with KIE,
 JasperReports, POI and Tomcat.
 
 `dependencyConvergence` is deliberately not used: it also fails every harmless upward mediation

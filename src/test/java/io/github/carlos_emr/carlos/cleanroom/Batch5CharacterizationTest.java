@@ -26,10 +26,11 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
 import io.github.carlos_emr.carlos.commn.dao.FaxConfigDao;
@@ -63,14 +64,11 @@ import javax.imageio.stream.ImageOutputStream;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.text.PDFTextStripper;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.mockito.MockedStatic;
 import org.openpdf.text.DocumentException;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -81,8 +79,8 @@ import org.springframework.mock.web.MockHttpSession;
  * Consultation Fax, and Consultation Print).
  *
  * <p>Verifies {@link ImagePDFCreator} and {@link ConsultationPDFCreator} via their minimal
- * Tier B APIs, and resolves/instantiates the external consultation print and fax Struts routes
- * solely via {@link StrutsActionDispatchTestHarness} without referencing Tier C class names.</p>
+ * Tier B APIs, and resolves/instantiates the external consultation print and fax pages
+ * solely via {@link PageRoutes} without referencing Tier C class names.</p>
  *
  * @since 2026-12-19
  */
@@ -110,17 +108,9 @@ class Batch5CharacterizationTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldResolveStrutsRoutes_forConsultationPrintAndFax() throws Exception {
-        assertThat(StrutsActionDispatchTestHarness.resolveActionClass("struts-encounter.xml", CONSULTATION_PRINT_ACTION))
-                .isPresent()
-                .get()
-                .asString()
-                .isNotBlank();
-        assertThat(StrutsActionDispatchTestHarness.resolveActionClass("struts-encounter.xml", CONSULTATION_FAX_ACTION))
-                .isPresent()
-                .get()
-                .asString()
-                .isNotBlank();
+    void shouldResolvePageAddresses_forConsultationPrintAndFax() {
+        assertThat(PageRoutes.has("/" + CONSULTATION_PRINT_ACTION)).isTrue();
+        assertThat(PageRoutes.has("/" + CONSULTATION_FAX_ACTION)).isTrue();
     }
 
     @Test
@@ -280,14 +270,7 @@ class Batch5CharacterizationTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_con"), eq("r"), isNull()))
                 .thenReturn(false);
 
-        try (MockedStatic<ServletActionContext> struts = mockStatic(ServletActionContext.class)) {
-            struts.when(ServletActionContext::getRequest).thenReturn(unauthReq);
-            struts.when(ServletActionContext::getResponse).thenReturn(unauthResp);
-            Object action = StrutsActionDispatchTestHarness.instantiateAction(
-                    "struts-encounter.xml", CONSULTATION_FAX_ACTION);
-            assertThat(action).isInstanceOf(ActionSupport.class);
-            assertThatThrownBy(((ActionSupport) action)::execute).isInstanceOf(SecurityException.class);
-        }
+        assertThatThrownBy(() -> PageRoutes.of("/" + CONSULTATION_FAX_ACTION).call(unauthReq, unauthResp)).isInstanceOf(SecurityException.class);
 
         // 2. Non-POST with _con read + _fax read/write must return HTTP 405 + Allow: POST + NONE
         MockHttpServletRequest getReq = authenticatedRequest("GET", "/" + CONSULTATION_FAX_ACTION);
@@ -299,17 +282,10 @@ class Batch5CharacterizationTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_fax"), eq(SecurityInfoManager.WRITE), isNull()))
                 .thenReturn(true);
 
-        try (MockedStatic<ServletActionContext> struts = mockStatic(ServletActionContext.class)) {
-            struts.when(ServletActionContext::getRequest).thenReturn(getReq);
-            struts.when(ServletActionContext::getResponse).thenReturn(getResp);
-            Object action = StrutsActionDispatchTestHarness.instantiateAction(
-                    "struts-encounter.xml", CONSULTATION_FAX_ACTION);
-            assertThat(action).isInstanceOf(ActionSupport.class);
-            String result = ((ActionSupport) action).execute();
-            assertThat(result).isEqualTo(ActionSupport.NONE);
-            assertThat(getResp.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            assertThat(getResp.getHeader("Allow")).isEqualTo("POST");
-        }
+        String result = PageRoutes.of("/" + CONSULTATION_FAX_ACTION).call(getReq, getResp);
+        assertThat(result).isEqualTo(PageSupport.NONE);
+        assertThat(getResp.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+        assertThat(getResp.getHeader("Allow")).isEqualTo("POST");
     }
 
     @Test
@@ -319,14 +295,7 @@ class Batch5CharacterizationTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_con"), eq("r"), isNull()))
                 .thenReturn(false);
 
-        try (MockedStatic<ServletActionContext> struts = mockStatic(ServletActionContext.class)) {
-            struts.when(ServletActionContext::getRequest).thenReturn(req);
-            struts.when(ServletActionContext::getResponse).thenReturn(resp);
-            Object action = StrutsActionDispatchTestHarness.instantiateAction(
-                    "struts-encounter.xml", CONSULTATION_PRINT_ACTION);
-            assertThat(action).isInstanceOf(ActionSupport.class);
-            assertThatThrownBy(((ActionSupport) action)::execute).isInstanceOf(SecurityException.class);
-        }
+        assertThatThrownBy(() -> PageRoutes.of("/" + CONSULTATION_PRINT_ACTION).call(req, resp)).isInstanceOf(SecurityException.class);
     }
 
     private static ConsultationLetterDto sampleLetterDto(

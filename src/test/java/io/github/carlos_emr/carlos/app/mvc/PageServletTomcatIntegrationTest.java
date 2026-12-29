@@ -4,25 +4,19 @@
  */
 package io.github.carlos_emr.carlos.app.mvc;
 
-import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
-import java.io.InputStream;
-import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.stream.Stream;
 
-import jakarta.servlet.ServletContext;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.apache.catalina.Context;
-import org.apache.catalina.startup.Tomcat;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -46,47 +40,22 @@ class PageServletTomcatIntegrationTest {
 
     @TempDir
     private static Path directory;
-    private static Tomcat tomcat;
-    private static int port;
+    private static PageTomcat server;
 
     @BeforeAll
-    static void startTomcat() throws Exception {
-        tomcat = new Tomcat();
-        tomcat.setBaseDir(Files.createDirectories(directory.resolve("tomcat")).toString());
-        tomcat.setPort(0);
-        tomcat.getConnector().setProperty("address", "127.0.0.1");
-        Path files = Files.createDirectories(directory.resolve("webapp"));
-        Files.writeString(files.resolve("style.css"), "body {}");
-        Context application = tomcat.addContext("/carlos", files.toString());
-        application.setParentClassLoader(PageServletTomcatIntegrationTest.class.getClassLoader());
-        application.addApplicationListener(Start.class.getName());
-        addServlet(application, "pages", new PageDispatcherServlet(), "/");
-        addServlet(application, "outer", new OuterPage(), "/outer.jsp");
-        addServlet(application, "inner", new InnerPage(), "/WEB-INF/jsp/inner.jsp");
-        addServlet(application, "form", new FormPage(), "/WEB-INF/jsp/form.jsp");
-        addServlet(application, "error", new ErrorPage(), "/WEB-INF/jsp/error/errorpage.jsp");
-        tomcat.start();
-        port = tomcat.getConnector().getLocalPort();
-    }
-
-    private static void addServlet(Context application, String name, HttpServlet servlet, String address) {
-        Tomcat.addServlet(application, name, servlet);
-        application.addServletMappingDecoded(address, name);
+    static void startServer() throws Exception {
+        server = PageTomcat.in(directory).controllers(Pages.class, Upload.class)
+                .servlet("outer", new OuterPage(), "/outer.jsp")
+                .servlet("inner", new InnerPage(), "/WEB-INF/jsp/inner.jsp")
+                .servlet("form", new FormPage(), "/WEB-INF/jsp/form.jsp")
+                .servlet("error", new ErrorPage(), "/WEB-INF/jsp/error/errorpage.jsp")
+                .start();
     }
 
     @AfterAll
-    static void stopTomcat() throws Exception {
-        tomcat.stop();
-        tomcat.destroy();
-    }
-
-    /** Does what {@link PageContextListener} does, with the controllers of this test. */
-    public static class Start implements jakarta.servlet.ServletContextListener {
-        @Override
-        public void contextInitialized(jakarta.servlet.ServletContextEvent event) {
-            ServletContext application = event.getServletContext();
-            application.setAttribute(PageContextListener.CONTEXT_ATTRIBUTE,
-                    PageApplication.create(application, null, Pages.class, Upload.class));
+    static void stopServer() throws Exception {
+        if (server != null) {
+            server.close();
         }
     }
 
@@ -172,6 +141,9 @@ class PageServletTomcatIntegrationTest {
             response.getWriter().write("before " + request.getAttribute("text") + " ");
             request.getRequestDispatcher(request.getParameter("include")).include(request, response);
             response.getWriter().write(" after " + request.getAttribute("text"));
+            if (request.getAttribute(IncidentLog.STATUS_ATTRIBUTE) != null) {
+                response.getWriter().write(", status of the panel " + request.getAttribute(IncidentLog.STATUS_ATTRIBUTE));
+            }
         }
     }
 
@@ -219,7 +191,8 @@ class PageServletTomcatIntegrationTest {
     @DisplayName("should keep the page around a panel that fails")
     void shouldKeepOuterPage_whenIncludeFails() throws Exception {
         assertThat(get("/around?include=/brokenPanel")).startsWith("HTTP/1.1 200")
-                .endsWith("before outer value [half a panel]{error page, incident true} after outer value")
+                .endsWith("before outer value [half a panel]{error page, incident true} after outer value, "
+                        + "status of the panel 500")
                 .doesNotContain("FAKE detail");
     }
 
@@ -300,26 +273,13 @@ class PageServletTomcatIntegrationTest {
     }
 
     private static String get(String address) throws IOException {
-        return send("GET /carlos" + address + " HTTP/1.1\r\nHost: localhost\r\nAccept-Language: en\r\n"
+        return server.sendRaw("GET /carlos" + address + " HTTP/1.1\r\nHost: localhost\r\nAccept-Language: en\r\n"
                 + "Connection: close\r\n\r\n");
     }
 
     private static String post(String address, String type, String body) throws IOException {
-        return send("POST /carlos" + address + " HTTP/1.1\r\nHost: localhost\r\nAccept-Language: en\r\n"
+        return server.sendRaw("POST /carlos" + address + " HTTP/1.1\r\nHost: localhost\r\nAccept-Language: en\r\n"
                 + "Connection: close\r\nContent-Type: " + type + "\r\nContent-Length: "
                 + body.getBytes(StandardCharsets.UTF_8).length + "\r\n\r\n" + body);
-    }
-
-    /** The answer byte for byte, which no HTTP client shows. */
-    private static String send(String request) throws IOException {
-        try (Socket socket = new Socket("127.0.0.1", port)) {
-            socket.setSoTimeout(20_000);
-            socket.getOutputStream().write(request.getBytes(StandardCharsets.UTF_8));
-            ByteArrayOutputStream answer = new ByteArrayOutputStream();
-            try (InputStream in = socket.getInputStream()) {
-                in.transferTo(answer);
-            }
-            return answer.toString(StandardCharsets.UTF_8);
-        }
     }
 }

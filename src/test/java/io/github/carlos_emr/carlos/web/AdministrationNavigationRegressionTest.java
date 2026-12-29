@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.web;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -98,8 +99,8 @@ class AdministrationNavigationRegressionTest {
     }
 
     @Test
-    @DisplayName("Group preference link should use mapped Struts route")
-    void shouldUseMappedStrutsRoute_forGroupPreferenceLink() throws IOException {
+    @DisplayName("Group preference link should use an existing address")
+    void shouldUseExistingAddress_forGroupPreferenceLink() throws IOException {
         for (Path navFile : ADMIN_NAV_FILES) {
             String jsp = Files.readString(navFile);
 
@@ -109,8 +110,7 @@ class AdministrationNavigationRegressionTest {
                     .contains("/admin/GroupPreference");
         }
 
-        assertThat(Files.readString(Path.of("src/main/webapp/WEB-INF/classes/struts-scheduling.xml")))
-                .contains("name=\"admin/GroupPreference\"");
+        assertThat(PageRoutes.has("/admin/GroupPreference")).isTrue();
     }
 
     @Test
@@ -405,8 +405,7 @@ class AdministrationNavigationRegressionTest {
         assertLinkGuardedBy(Files.readString(LEFT_NAV), "/admin/ereferral/viewAuditLog",
                 "_admin.ereferral,_admin.smart", "r");
 
-        assertThat(Files.readString(Path.of("src/main/webapp/WEB-INF/classes/struts-integration.xml")))
-                .contains("name=\"admin/ereferral/viewAuditLog\"");
+        assertThat(PageRoutes.has("/admin/ereferral/viewAuditLog")).isTrue();
     }
 
     private static void assertLinkGuardedBy(String jsp, String link, String objectName, String rights) {

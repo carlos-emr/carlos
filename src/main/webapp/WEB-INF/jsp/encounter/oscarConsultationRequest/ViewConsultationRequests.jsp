@@ -236,8 +236,8 @@
 
         // Consultant / Provider (MRP) filters, already validated and scope-checked by the action.
         // The attribute names differ from the parameter names on purpose (see
-        // ConsultationListFilterResolver): Struts answers a missing attribute from the action's value
-        // stack. The instanceof guards keep a wrong-typed value from ever reaching a cast.
+        // ConsultationListFilterResolver). The instanceof guards keep a wrong-typed value from ever
+        // reaching a cast.
         Object consultantIdAttr = request.getAttribute("consultListConsultantId");
         Integer consultantId = consultantIdAttr instanceof Integer ? (Integer) consultantIdAttr : null;
         Object consultantLabelAttr = request.getAttribute("consultListConsultantLabel");

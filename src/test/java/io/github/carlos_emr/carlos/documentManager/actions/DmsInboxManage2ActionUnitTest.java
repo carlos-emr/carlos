@@ -22,6 +22,8 @@
 package io.github.carlos_emr.carlos.documentManager.actions;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ProviderInboxRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.QueueDao;
 import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
@@ -40,8 +42,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -107,7 +107,7 @@ class DmsInboxManage2ActionUnitTest extends CarlosUnitTestBase {
     }
 
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
 
     @Mock
     private SecurityInfoManager securityInfoManager;
@@ -142,9 +142,9 @@ class DmsInboxManage2ActionUnitTest extends CarlosUnitTestBase {
         request.setContextPath("/carlos");
         response = new MockHttpServletResponse();
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
         registerMock(SecurityInfoManager.class, securityInfoManager);
         registerMock(ProviderInboxRoutingDao.class, providerInboxRoutingDao);
@@ -178,7 +178,7 @@ class DmsInboxManage2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = new DmsInboxManage2Action().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(securityInfoManager, queueDao, secObjectNameDao);
@@ -211,7 +211,7 @@ class DmsInboxManage2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = new DmsInboxManage2Action().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(queueDao, secObjectNameDao);
     }
@@ -226,7 +226,7 @@ class DmsInboxManage2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = new DmsInboxManage2Action().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(queueDao, secObjectNameDao);
     }
@@ -248,7 +248,7 @@ class DmsInboxManage2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = new DmsInboxManage2Action().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentAsString()).isEqualTo("{\"addNewQueue\":true}");
         org.mockito.Mockito.verify(secObjectNameDao).saveOrUpdate(org.mockito.ArgumentMatchers.argThat(
@@ -330,7 +330,7 @@ class DmsInboxManage2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.prepareForIndexPage();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/logoutPage");
         verifyNoInteractions(secUserRoleDao, queueDocumentLinkDao, queueDao);
     }
@@ -395,7 +395,7 @@ class DmsInboxManage2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/logoutPage");
         verifyNoInteractions(secUserRoleDao, queueDocumentLinkDao, queueDao);
     }
@@ -407,7 +407,7 @@ class DmsInboxManage2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.prepareForContentPage();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/logoutPage");
         verifyNoInteractions(secUserRoleDao, queueDocumentLinkDao);
     }
@@ -419,7 +419,7 @@ class DmsInboxManage2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.getDocumentsInQueues();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/logoutPage");
         verifyNoInteractions(secUserRoleDao, queueDocumentLinkDao, queueDao);
     }
@@ -429,12 +429,12 @@ class DmsInboxManage2ActionUnitTest extends CarlosUnitTestBase {
     void shouldReturnNone_whenRedirectFails() throws Exception {
         HttpServletResponse failingResponse = mock(HttpServletResponse.class);
         doThrow(new IOException("already committed")).when(failingResponse).sendRedirect("/carlos/logoutPage");
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(failingResponse);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(failingResponse);
         DmsInboxManage2Action action = new DmsInboxManage2Action();
 
         String result = action.prepareForIndexPage();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         verifyNoInteractions(secUserRoleDao, queueDocumentLinkDao, queueDao);
     }
 

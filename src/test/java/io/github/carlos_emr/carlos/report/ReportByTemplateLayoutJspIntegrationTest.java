@@ -16,9 +16,9 @@ import io.github.carlos_emr.carlos.managers.RBTGroupManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.report.reportByTemplate.ReportObjectGeneric;
+import io.github.carlos_emr.carlos.report.reportByTemplate.actions.UploadTemplates2Action;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.jsp.tagext.TagSupport;
 import java.nio.file.Path;
 import java.util.List;
 import org.jsoup.nodes.Document;
@@ -47,17 +47,13 @@ import org.junit.jupiter.params.provider.ValueSource;
  * the packaged checks never looked at layout. Computed styles (the bar's {@code position},
  * {@code overflow-x}, print hiding) need a browser and are outside this render test.</p>
  *
- * <p>The fixture has no Struts, so the {@code /struts-tags} URI that {@code addEditTemplate.jsp}
- * declares is mapped by a test TLD to {@link NoActionErrorsTag}, which renders nothing, as
- * {@code <s:if test="hasActionErrors()">} does when the action reported no error. The pages' data
- * comes from a mocked {@link ReportTemplatesDao}, read through the real {@code ReportManager}, and
- * a mocked {@link RBTGroupManager}; none of the classes the pages run keeps a {@code SpringUtils}
- * bean in a static field. Public, because Jasper's generated page code names the nested tag
- * handler.</p>
+ * <p>The pages' data comes from a mocked {@link ReportTemplatesDao}, read through the real
+ * {@code ReportManager}, and a mocked {@link RBTGroupManager}; none of the classes the pages run
+ * keeps a {@code SpringUtils} bean in a static field.</p>
  */
 @Tag("integration")
 @Tag("report")
-public class ReportByTemplateLayoutJspIntegrationTest {
+class ReportByTemplateLayoutJspIntegrationTest {
     private static final String DIRECTORY = "/WEB-INF/jsp/oscarReport/reportByTemplate/";
     private static final String STYLESHEET = "/oscarReport/reportByTemplate/reportByTemplateLayout.css";
     private static final String CONTEXT = JspRenderServer.CONTEXT_PATH;
@@ -69,34 +65,6 @@ public class ReportByTemplateLayoutJspIntegrationTest {
     private static final String GROUP = "FAKE Group";
     private static final String RESULT_TABLE = "<table class=\"reportTable\"><thead><tr><th>FAKE column</th></tr></thead>"
             + "<tbody><tr><td>FAKE value</td></tr></tbody></table>";
-
-    /** Maps the {@code /struts-tags} URI of addEditTemplate.jsp to the stand-in below. */
-    private static final String STRUTS_TAGS_STAND_IN = """
-            <?xml version="1.0" encoding="UTF-8" ?>
-            <taglib xmlns="http://java.sun.com/xml/ns/javaee"
-                    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-                    xsi:schemaLocation="http://java.sun.com/xml/ns/javaee http://java.sun.com/xml/ns/javaee/web-jsptaglibrary_2_1.xsd"
-                    version="2.1">
-                <tlib-version>1.0</tlib-version>
-                <short-name>s</short-name>
-                <uri>/struts-tags</uri>
-                <tag>
-                    <name>if</name>
-                    <tag-class>%1$s</tag-class>
-                    <body-content>JSP</body-content>
-                    <attribute>
-                        <name>test</name>
-                        <required>true</required>
-                        <rtexprvalue>false</rtexprvalue>
-                    </attribute>
-                </tag>
-                <tag>
-                    <name>actionerror</name>
-                    <tag-class>%1$s</tag-class>
-                    <body-content>empty</body-content>
-                </tag>
-            </taglib>
-            """.formatted(NoActionErrorsTag.class.getName());
 
     @TempDir
     static Path directory;
@@ -154,7 +122,7 @@ public class ReportByTemplateLayoutJspIntegrationTest {
                 .jsp(DIRECTORY + "homePage.jsp", DIRECTORY + "addEditTemplate.jsp", DIRECTORY + "reportConfiguration.jsp",
                         DIRECTORY + "viewTemplate.jsp", DIRECTORY + "resultReport.jsp", DIRECTORY + "templateGroups.jsp",
                         STYLESHEET)
-                .file("/WEB-INF/struts-tags-stand-in.tld", STRUTS_TAGS_STAND_IN)
+                .controller(UploadTemplates2Action.class, UploadTemplates2Action::new)
                 .grantRole("admin", "x", security)
                 .bean(ReportTemplatesDao.class, templates)
                 .bean(RBTGroupManager.class, groups)
@@ -264,6 +232,19 @@ public class ReportByTemplateLayoutJspIntegrationTest {
         assertThat(render("templateGroups.jsp").assertOk().document().select("div.alert-danger[role=alert]")).isEmpty();
     }
 
+    /** The servlet refuses an empty file before the upload action runs; only the page can say why. */
+    @Test
+    void shouldSayWhyAFileWasRefused_onTheEditor() throws Exception {
+        Document html = server.open("/oscarReport/reportByTemplate/uploadTemplates").parameter("action", "add")
+                .file("templateFile", "FAKE <b>empty.xml", "text/xml", "")
+                .render(ReportByTemplateLayoutJspIntegrationTest::signIn).assertOk().document();
+
+        assertThat(html.select("div.alert-danger[role=alert] > ul.errorMessage > li").eachText())
+                .containsExactly("The file \"FAKE <b>empty.xml\" is empty.");
+        assertThat(html.select("ul.errorMessage b")).isEmpty();
+        assertThat(render("addEditTemplate.jsp").assertOk().document().select("ul.errorMessage")).isEmpty();
+    }
+
     /** Renders a page with the request its route's action leaves. */
     private static JspRenderServer.RenderedPage render(String page) throws Exception {
         String jsp = DIRECTORY + page;
@@ -290,23 +271,5 @@ public class ReportByTemplateLayoutJspIntegrationTest {
         request.getSession().setAttribute("userrole", "admin");
         request.getSession().setAttribute("user", "999998");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInAs("999998"));
-    }
-
-    /**
-     * Stand-in for Struts' {@code <s:if>} and {@code <s:actionerror/>} on addEditTemplate.jsp:
-     * renders nothing, as they do when the action reported no error.
-     */
-    public static final class NoActionErrorsTag extends TagSupport {
-        private static final long serialVersionUID = 1L;
-
-        /** The OGNL test, {@code hasActionErrors()}; there is no action here, so it is false. */
-        public void setTest(String test) {
-            // Nothing to evaluate without Struts.
-        }
-
-        @Override
-        public int doStartTag() {
-            return SKIP_BODY;
-        }
     }
 }

@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.BcClaimUnbillService;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.BcClaimUnbillService.Outcome;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -29,8 +31,6 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import jakarta.servlet.http.HttpServletRequest;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -65,7 +65,7 @@ class BillingDeleteWithoutNo2ActionUnitTest extends CarlosUnitTestBase {
 
     private static final String PROVIDER = "999998";
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mockitoCloseable;
 
@@ -84,9 +84,9 @@ class BillingDeleteWithoutNo2ActionUnitTest extends CarlosUnitTestBase {
         mockResponse = new MockHttpServletResponse();
         mockRequest.setMethod("POST");
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(mockResponse);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -121,7 +121,7 @@ class BillingDeleteWithoutNo2ActionUnitTest extends CarlosUnitTestBase {
         mockRequest.setMethod("GET");
         mockRequest.setParameter("appointment_no", "100");
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(405);
         verifyNoInteractions(mockUnbillService);
     }
@@ -130,7 +130,7 @@ class BillingDeleteWithoutNo2ActionUnitTest extends CarlosUnitTestBase {
     void shouldReturnError_whenAppointmentNoMissing() {
         grantBillingWrite();
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.ERROR);
+        assertThat(action.execute()).isEqualTo(PageSupport.ERROR);
         verifyNoInteractions(mockUnbillService);
     }
 
@@ -139,7 +139,7 @@ class BillingDeleteWithoutNo2ActionUnitTest extends CarlosUnitTestBase {
         grantBillingWrite();
         mockRequest.setParameter("appointment_no", "not-a-number");
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.ERROR);
+        assertThat(action.execute()).isEqualTo(PageSupport.ERROR);
         verifyNoInteractions(mockUnbillService);
     }
 
@@ -150,7 +150,7 @@ class BillingDeleteWithoutNo2ActionUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("appointment_no", "100");
         mockRequest.setParameter("status", "BS");
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         verify(mockUnbillService).unbillAppointment(100, "BS", PROVIDER);
         assertThat(mockRequest.getAttribute("cannotDelete")).isNull();
     }
@@ -187,7 +187,7 @@ class BillingDeleteWithoutNo2ActionUnitTest extends CarlosUnitTestBase {
         when(mockUnbillService.unbillAppointment(100, null, PROVIDER)).thenReturn(Outcome.NOT_FOUND);
         mockRequest.setParameter("appointment_no", "100");
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.ERROR);
+        assertThat(action.execute()).isEqualTo(PageSupport.ERROR);
         assertThat(mockRequest.getAttribute("cannotDelete")).isNull();
     }
 

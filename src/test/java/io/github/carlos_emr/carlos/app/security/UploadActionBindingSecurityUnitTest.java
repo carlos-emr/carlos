@@ -22,7 +22,9 @@
  */
 package io.github.carlos_emr.carlos.app.security;
 
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
+import io.github.carlos_emr.carlos.app.mvc.PageControllers;
+import io.github.carlos_emr.carlos.app.mvc.form.FormShape;
+import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -44,17 +46,25 @@ import static org.assertj.core.api.Assertions.assertThat;
 class UploadActionBindingSecurityUnitTest {
 
     @Test
-    @DisplayName("should not expose upload file setters to Struts parameter binding")
-    void shouldOmitStrutsParameter_fromUploadBindingSetters() throws Exception {
+    @DisplayName("should not fill what an upload brings from an ordinary field of the request")
+    void shouldLeaveUploadSetters_outOfTheForm() throws Exception {
         for (BindingMethod binding : uploadBindingMethods().toList()) {
-            Method method = Class.forName(binding.className(), false, Thread.currentThread().getContextClassLoader())
-                    .getMethod(binding.methodName(), binding.parameterType());
+            Class<?> type = Class.forName(binding.className());
+            Method method = type.getMethod(binding.methodName(), binding.parameterType());
+            String setter = method.getName();
+            String field = Character.toLowerCase(setter.charAt(3)) + setter.substring(4);
 
-            assertThat(method.getAnnotation(StrutsParameter.class))
-                    .as("%s#%s must rely on UploadedFilesAware instead of direct request binding",
-                            binding.className(), binding.methodName())
-                    .isNull();
+            assertThat(FormShape.of(type).names()).as("%s#%s", binding.className(), setter)
+                    .doesNotContainKeys(field, setter.substring(3));
         }
+    }
+
+    @Test
+    @DisplayName("should never accept a file as the value of a field")
+    void shouldFillNoFile_fromAnyRequest() {
+        assertThat(PageControllers.all()).hasSizeGreaterThan(900).allSatisfy(type ->
+                assertThat(FormShape.of(type).names().values()).as(type.getName())
+                        .doesNotContain(File.class, Path.class, UploadedFile.class));
     }
 
     @Test
@@ -137,7 +147,7 @@ class UploadActionBindingSecurityUnitTest {
                 binding("io.github.carlos_emr.carlos.eform.upload.ImageUpload2Action", "setImageFileName", String.class),
                 binding("io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctAddMeasurementStyleSheet2Action", "setFile", File.class),
                 binding("io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctAddMeasurementStyleSheet2Action", "setFileFileName", String.class),
-                // Letter template upload (issue #3963): bound through withUploadedFiles only.
+                // Letter template upload (issue #3963): set through withUploadedFiles only.
                 binding("io.github.carlos_emr.carlos.report.pageUtil.ManagePatientLetters2Action", "setReportFile", File.class),
                 binding("io.github.carlos_emr.carlos.report.pageUtil.ManagePatientLetters2Action", "setReportFileFileName", String.class),
                 binding("io.github.carlos_emr.carlos.form.pageUtil.FrmXmlUpload2Action", "setFile1", File.class),
@@ -158,9 +168,9 @@ class UploadActionBindingSecurityUnitTest {
                 binding("io.github.carlos_emr.carlos.provider.web.ProviderSignatureStamp2Action", "setImageFileContentType", String.class),
                 binding("io.github.carlos_emr.carlos.provider.web.ProviderSignatureStamp2Action", "setImageFileName", String.class),
                 binding("io.github.carlos_emr.carlos.report.reportByTemplate.actions.UploadTemplates2Action", "setTemplateFile", File.class),
-                // MCEDT Update Upload (#2212): bound through withUploadedFiles only.
+                // MCEDT Update Upload (#2212): set through withUploadedFiles only.
                 binding("io.github.carlos_emr.carlos.integration.mcedt.Update2Action", "setContent", File.class),
-                // File fields no request ever fills (#2212): Struts 7 binds no file from parameters.
+                // File fields no request ever fills (#2212).
                 binding("io.github.carlos_emr.carlos.eform.actions.HtmlEdit2Action", "setUploadFile", File.class),
                 binding("io.github.carlos_emr.carlos.documentManager.actions.AddEditHtml2Action", "setDocFile", File.class),
                 binding("io.github.carlos_emr.carlos.documentManager.actions.AddEditHtml2Action", "setFiledata", File.class),

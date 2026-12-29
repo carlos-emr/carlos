@@ -45,8 +45,14 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -56,12 +62,11 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.MeasurementM
 /**
  * @author wrighd
  */
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 
-public class EctAddMeasurementMap2Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+@PageController
+public class EctAddMeasurementMap2Action extends PageSupport {
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
 
     Logger logger = MiscUtils.getLogger();
@@ -72,6 +77,27 @@ public class EctAddMeasurementMap2Action extends ActionSupport {
      * Creates a new instance of EctEditMeasurementMapAction
      */
     public EctAddMeasurementMap2Action() {
+    }
+
+    @RequestMapping(path = "/encounter/oscarMeasurements/AddMeasurementMap",
+            method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "continue", view = "/WEB-INF/jsp/encounter/oscarMeasurements/addMeasurementMap.jsp")
+    @Outcome(view = "/WEB-INF/jsp/encounter/oscarMeasurements/addMeasurementMap.jsp?outcome=success")
+    @Outcome(name = "failure", view = "/WEB-INF/jsp/encounter/oscarMeasurements/addMeasurementMap.jsp?outcome=failure")
+    @Outcome(name = "failedcheck",
+            view = "/WEB-INF/jsp/encounter/oscarMeasurements/addMeasurementMap.jsp?outcome=failedcheck")
+    public String addMeasurementMap() throws ServletException, IOException {
+        return execute();
+    }
+
+    @RequestMapping(path = "/encounter/oscarMeasurements/NewMeasurementMap",
+            method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/encounter/oscarMeasurements/newMeasurementMap.jsp?outcome=success")
+    @Outcome(name = "failure", view = "/WEB-INF/jsp/encounter/oscarMeasurements/newMeasurementMap.jsp?outcome=failure")
+    @Outcome(name = "failedcheck",
+            view = "/WEB-INF/jsp/encounter/oscarMeasurements/newMeasurementMap.jsp?outcome=failedcheck")
+    public String newMeasurementMap() throws ServletException, IOException {
+        return execute();
     }
 
     public String execute() throws ServletException, IOException {

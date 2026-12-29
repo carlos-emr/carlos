@@ -22,14 +22,20 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
+import io.github.carlos_emr.carlos.app.mvc.BarePage;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLogoutService;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
 /**
- * Strictly passive Struts 2 action for {@code GET /oneId/logoutReturn} ({@code carlosBasicStack},
+ * Strictly passive page for {@code GET /oneId/logoutReturn} (a {@link BarePage},
  * wrapped in {@code SessionCreationForbiddenRequestWrapper}, excluded from
  * {@code LogoutBroadcastFilter} and {@code CsrfGuardScriptInjectionFilter}).
  *
@@ -40,6 +46,7 @@ import jakarta.servlet.http.HttpServletResponse;
  *
  * @since 2026-12-05
  */
+@PageController
 public class OneIdLogoutReturn2Action extends OneIdActionSupport {
 
     private static final long serialVersionUID = 1L;
@@ -70,7 +77,9 @@ public class OneIdLogoutReturn2Action extends OneIdActionSupport {
         this.profileLoader = profileLoader;
     }
 
-    @Override
+    @RequestMapping(path = "/oneId/logoutReturn", method = {RequestMethod.GET, RequestMethod.POST})
+    @BarePage
+    @Outcome(view = "/WEB-INF/jsp/login/oneIdLogoutReturn.jsp")
     public String execute() throws Exception {
         HttpServletRequest req = request();
         HttpServletResponse resp = response();

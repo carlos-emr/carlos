@@ -29,7 +29,13 @@ import java.util.Set;
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.apache.commons.text.WordUtils;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billing.CA.ON.model.Billing3rdPartyAddress;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.OnThirdPartyBillingAddressSearchViewModel;
 import io.github.carlos_emr.carlos.commn.dao.Billing3rdPartyAddressDao;
@@ -37,8 +43,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
@@ -50,7 +54,8 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  *
  * @since 2026-04-13
  */
-public class ViewOnThirdPartyBillingAddressSearch2Action extends ActionSupport {
+@PageController
+public class ViewOnThirdPartyBillingAddressSearch2Action extends PageSupport {
 
     /** Allowlist replicated from the legacy JSP — keep in sync if extended. */
     private static final Set<String> VALID_ORDER_BY_COLUMNS = Set.of(
@@ -68,9 +73,10 @@ public class ViewOnThirdPartyBillingAddressSearch2Action extends ActionSupport {
         this.securityInfoManager = securityInfoManager;
         this.billing3rdPartyAddressDao = billing3rdPartyAddressDao;
     }
-    @Override
+    @RequestMapping(path = "/billing/CA/ON/ViewOnSearch3rdBillAddr", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/onSearch3rdBillAddr.jsp")
     public String execute() throws Exception {
-        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletRequest request = CurrentRequest.getRequest();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)) {

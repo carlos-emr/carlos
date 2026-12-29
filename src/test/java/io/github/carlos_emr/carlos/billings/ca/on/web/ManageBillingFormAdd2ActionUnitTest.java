@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingFormConfigurationService;
 import io.github.carlos_emr.carlos.commn.dao.CtlBillingServiceDao;
 import io.github.carlos_emr.carlos.commn.model.CtlBillingService;
@@ -35,8 +37,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.stream.Stream;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -73,7 +73,7 @@ class ManageBillingFormAdd2ActionUnitTest extends CarlosUnitTestBase {
 
     private static final String BASE = "/billing/CA/ON/ManageBillingform";
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mockitoCloseable;
 
@@ -92,9 +92,9 @@ class ManageBillingFormAdd2ActionUnitTest extends CarlosUnitTestBase {
         response = new MockHttpServletResponse();
         request.setMethod("POST");
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -130,7 +130,7 @@ class ManageBillingFormAdd2ActionUnitTest extends CarlosUnitTestBase {
     private void assertRefusedWith(String encodedMessage) throws Exception {
         String result = action().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).startsWith(BASE + "?errorMessage=")
                 .contains("errorMessage=" + encodedMessage);
         verifyNoInteractions(billingFormConfigurationService);
@@ -173,7 +173,7 @@ class ManageBillingFormAdd2ActionUnitTest extends CarlosUnitTestBase {
     void shouldAddBillingForm_whenAllFieldsValid() throws Exception {
         String result = action().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).isEqualTo(BASE);
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<CtlBillingService>> services = ArgumentCaptor.forClass(List.class);
@@ -204,7 +204,7 @@ class ManageBillingFormAdd2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         verifyNoInteractions(billingFormConfigurationService);
     }

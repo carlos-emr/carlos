@@ -12,13 +12,12 @@
  */
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import jakarta.servlet.http.HttpServletResponse;
-import java.util.ResourceBundle;
 
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -47,12 +46,7 @@ class EctMeasurements2ActionTest extends CarlosWebTestBase {
 
     @BeforeEach
     void setUpAction() {
-        // This fixture invokes the action directly, outside the Struts text-provider interceptor.
-        action = new EctMeasurements2Action() {
-            @Override public String getText(String key) {
-                return ResourceBundle.getBundle("oscarResources", mockRequest.getLocale()).getString(key);
-            }
-        };
+        action = new EctMeasurements2Action();
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), anyString(), anyString(), any()))
                 .thenReturn(false);
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), any(Integer.class)))
@@ -77,7 +71,7 @@ class EctMeasurements2ActionTest extends CarlosWebTestBase {
 
         String result = executeAction(action);
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
         assertThat(mockResponse.isCommitted()).isTrue();
@@ -92,7 +86,7 @@ class EctMeasurements2ActionTest extends CarlosWebTestBase {
 
         String result = executeAction(action);
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
         assertThat(mockResponse.isCommitted()).isTrue();
@@ -126,7 +120,7 @@ class EctMeasurements2ActionTest extends CarlosWebTestBase {
 
         String result = executeAction(action);
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockSession.getAttribute("textOnEncounter")).isEqualTo("stale");
         assertThat(mockResponse.getContentAsString()).contains("\"errors\"");
     }

@@ -22,6 +22,10 @@
  */
 package io.github.carlos_emr.carlos.integration.olis.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisPrivileges;
 import io.github.carlos_emr.carlos.integration.olis.dao.OlisConfigDao;
@@ -35,8 +39,9 @@ import java.io.IOException;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * {@code GET olis/resume}: handles {@code OneIdReturnDestination.OLIS_RESUME} ({@code /olis/resume})
@@ -44,7 +49,8 @@ import org.apache.struts2.ServletActionContext;
  *
  * @since 2026-12-20
  */
-public class ResumeOlisSearch2Action extends ActionSupport {
+@PageController
+public class ResumeOlisSearch2Action extends PageSupport {
 
     private static final long serialVersionUID = 1L;
     private static final int DEFAULT_RESUME_MAX_AGE_MINUTES = 15;
@@ -75,10 +81,11 @@ public class ResumeOlisSearch2Action extends ActionSupport {
      * @return String Struts result
      * @throws IOException if writing an HTTP error fails
      */
-    @Override
+    @RequestMapping(path = "/olis/resume", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/olis/resume.jsp")
     public String execute() throws IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         OlisPrivileges.requireClinicalAccess(securityInfoManager, loggedInInfo, "r", null);

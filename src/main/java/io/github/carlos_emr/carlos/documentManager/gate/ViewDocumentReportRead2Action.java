@@ -27,8 +27,13 @@ import java.util.Locale;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * View gate for {@code documentManager/ViewDocumentReport}. Extends the shared
@@ -44,6 +49,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  * so Struts does not resolve the {@code success} JSP forward — per the
  * direct-response contract in CLAUDE.md.
  */
+@PageController
 public final class ViewDocumentReportRead2Action extends ViewDocumentRead2Action {
 
     @Override
@@ -158,5 +164,11 @@ public final class ViewDocumentReportRead2Action extends ViewDocumentRead2Action
         } catch (NumberFormatException e) {
             return null;
         }
+    }
+
+    @RequestMapping(path = "/documentManager/ViewDocumentReport", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/documentManager/documentReport.jsp")
+    public String viewDocumentReport() throws Exception {
+        return execute();
     }
 }

@@ -33,14 +33,18 @@ import java.util.Objects;
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
+import io.github.carlos_emr.carlos.app.mvc.upload.UploadReceiver;
+import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.action.UploadedFilesAware;
-import org.apache.struts2.dispatcher.multipart.UploadedFile;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import io.github.carlos_emr.carlos.billings.ca.on.BillingMoney;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.FeeScheduleImportRequest;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.FeeScheduleImportResult;
@@ -59,7 +63,8 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * The actual apply step is the sibling {@code ScheduleOfBenefitsUpdate2Action}.
  * Requires {@code _admin.billing w}.
  */
-public class ScheduleOfBenefitsUpload2Action extends ActionSupport implements UploadedFilesAware {
+@PageController
+public class ScheduleOfBenefitsUpload2Action extends PageSupport implements UploadReceiver {
     private final SecurityInfoManager securityInfoManager;
     private final FeeScheduleImportService feeScheduleImportService;
 
@@ -80,9 +85,15 @@ public class ScheduleOfBenefitsUpload2Action extends ActionSupport implements Up
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @RequestMapping(path = "/billing/CA/ON/benefitScheduleUpload", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "input", view = "/WEB-INF/jsp/billing/CA/ON/ScheduleOfBenefitsUpload.jsp")
+    @Outcome(name = "view", redirect = "/billing/CA/ON/ViewBenefitScheduleUpload")
+    @Outcome(name = "forceUpdate", forward = "/billing/CA/ON/benefitScheduleChange")
+    @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/ScheduleOfBenefitsUpload.jsp")
+    @Outcome(name = "exception", view = "/WEB-INF/jsp/billing/CA/ON/ScheduleOfBenefitsUpload.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public String execute() throws java.io.IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletRequest request = CurrentRequest.getRequest();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin.billing", "w", null)) {
             throw new SecurityException("missing required sec object (_admin.billing)");
@@ -170,9 +181,13 @@ public class ScheduleOfBenefitsUpload2Action extends ActionSupport implements Up
 
     private File importFile;          // 上传的文件
     private String importFileFileName; // 上传文件的名称
+    @FormField
     private boolean updateAssistantFees;
+    @FormField
     private boolean updateAnaesthetistFees;
+    @FormField
     private BigDecimal updateAssistantFeesValue;
+    @FormField
     private BigDecimal updateAnaesthetistFeesValue;
 
     // FindSecBugs PATH_TRAVERSAL_IN: path validated for directory containment via PathValidationUtils before use
@@ -198,7 +213,6 @@ public class ScheduleOfBenefitsUpload2Action extends ActionSupport implements Up
         return updateAssistantFees;
     }
 
-    @StrutsParameter
     public void setUpdateAssistantFees(boolean updateAssistantFees) {
         this.updateAssistantFees = updateAssistantFees;
     }
@@ -207,7 +221,6 @@ public class ScheduleOfBenefitsUpload2Action extends ActionSupport implements Up
         return updateAnaesthetistFees;
     }
 
-    @StrutsParameter
     public void setUpdateAnaesthetistFees(boolean updateAnaesthetistFees) {
         this.updateAnaesthetistFees = updateAnaesthetistFees;
     }
@@ -216,7 +229,6 @@ public class ScheduleOfBenefitsUpload2Action extends ActionSupport implements Up
         return updateAssistantFeesValue;
     }
 
-    @StrutsParameter
     public void setUpdateAssistantFeesValue(BigDecimal updateAssistantFeesValue) {
         this.updateAssistantFeesValue = updateAssistantFeesValue;
     }
@@ -225,7 +237,6 @@ public class ScheduleOfBenefitsUpload2Action extends ActionSupport implements Up
         return updateAnaesthetistFeesValue;
     }
 
-    @StrutsParameter
     public void setUpdateAnaesthetistFeesValue(BigDecimal updateAnaesthetistFeesValue) {
         this.updateAnaesthetistFeesValue = updateAnaesthetistFeesValue;
     }

@@ -3,12 +3,12 @@ package io.github.carlos_emr.carlos.security;
 
 import io.github.carlos_emr.carlos.admin.service.DemographicProviderReassignmentService;
 import io.github.carlos_emr.carlos.admin.web.UpdateDemographicProvider2Action;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.gate.ReportProviderRoles2Action;
 import io.github.carlos_emr.carlos.report.service.ReportProviderRoleService;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -23,7 +23,7 @@ class Alpha20RequestAuthorizationUnitTest extends CarlosUnitTestBase {
     MockHttpServletRequest request; MockHttpServletResponse response;
     SecurityInfoManager security; LoggedInInfo user;
     ReportProviderRoleService roles; DemographicProviderReassignmentService reassignments;
-    MockedStatic<ServletActionContext> servlet;
+    MockedStatic<CurrentRequest> servlet;
     @BeforeEach void prepare() {
         request=new MockHttpServletRequest("POST","/report/ViewReportonbilledvisitprovider");
         response=new MockHttpServletResponse();user=mock(LoggedInInfo.class);
@@ -34,9 +34,9 @@ class Alpha20RequestAuthorizationUnitTest extends CarlosUnitTestBase {
         registerMock(DemographicProviderReassignmentService.class,reassignments);
         when(security.hasPrivilege(user,"_report","r",null)).thenReturn(true);
         when(security.hasPrivilege(user,"_admin.misc","r",null)).thenReturn(true);
-        servlet=mockStatic(ServletActionContext.class);
-        servlet.when(ServletActionContext::getRequest).thenReturn(request);
-        servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        servlet=mockStatic(CurrentRequest.class);
+        servlet.when(CurrentRequest::getRequest).thenReturn(request);
+        servlet.when(CurrentRequest::getResponse).thenReturn(response);
     }
     @AfterEach void close() {servlet.close();}
     @ParameterizedTest @ValueSource(strings={"GET","HEAD","PUT","DELETE"})

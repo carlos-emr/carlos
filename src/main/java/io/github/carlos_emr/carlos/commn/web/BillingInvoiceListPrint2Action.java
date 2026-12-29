@@ -12,8 +12,16 @@
  */
 package io.github.carlos_emr.carlos.commn.web;
 
+import io.github.carlos_emr.carlos.app.mvc.BarePage;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
+@PageController
 public class BillingInvoiceListPrint2Action extends BillingInvoice2Action {
 
+    @RequestMapping(path = "/BillingInvoiceListPrint", method = {RequestMethod.GET, RequestMethod.POST})
+    @BarePage
     @Override
     public String execute() throws Exception {
         // Dedicated direct-response route: PDF downloads must not share JSP result dispatch.

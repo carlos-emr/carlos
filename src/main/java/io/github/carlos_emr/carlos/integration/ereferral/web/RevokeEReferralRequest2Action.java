@@ -23,6 +23,12 @@
 package io.github.carlos_emr.carlos.integration.ereferral.web;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestDao;
@@ -40,9 +46,6 @@ import java.io.IOException;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 
 /**
  * {@code POST /ereferral/revokeRequest}: POST-only clinician mutator revoking an eReferral or
@@ -50,7 +53,8 @@ import org.apache.struts2.interceptor.parameter.StrutsParameter;
  *
  * @since 2026-12-21
  */
-public class RevokeEReferralRequest2Action extends ActionSupport {
+@PageController
+public class RevokeEReferralRequest2Action extends PageSupport {
 
     private static final long serialVersionUID = 1L;
 
@@ -60,6 +64,7 @@ public class RevokeEReferralRequest2Action extends ActionSupport {
     private final transient EReferralRequestDao requestDao;
     private final transient EReferralRevocationService revocationService;
 
+    @FormField
     private String serviceRequestId;
 
     public RevokeEReferralRequest2Action(
@@ -73,15 +78,14 @@ public class RevokeEReferralRequest2Action extends ActionSupport {
         this.revocationService = Objects.requireNonNull(revocationService, "revocationService");
     }
 
-    @StrutsParameter
     public void setServiceRequestId(String serviceRequestId) {
         this.serviceRequestId = serviceRequestId;
     }
 
-    @Override
+    @RequestMapping(path = "/ereferral/revokeRequest", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         boolean hasGlobalWrite = securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.CON, SecurityInfoManager.WRITE, null)

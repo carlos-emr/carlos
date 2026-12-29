@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.messenger.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.MessageListDao;
 import io.github.carlos_emr.carlos.commn.dao.MessageTblDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarCommLocationsDao;
@@ -35,8 +37,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.Date;
 import java.util.List;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -70,7 +70,7 @@ class MsgSavedMessageAuthorizationUnitTest extends CarlosUnitTestBase {
     private LoggedInInfo login;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<ServletActionContext> servletContext;
+    private MockedStatic<CurrentRequest> servletContext;
     private MockedStatic<LoggedInInfo> loginContext;
 
     @BeforeEach
@@ -100,9 +100,9 @@ class MsgSavedMessageAuthorizationUnitTest extends CarlosUnitTestBase {
 
         request = new MockHttpServletRequest();
         response = new MockHttpServletResponse();
-        servletContext = mockStatic(ServletActionContext.class);
-        servletContext.when(ServletActionContext::getRequest).thenReturn(request);
-        servletContext.when(ServletActionContext::getResponse).thenReturn(response);
+        servletContext = mockStatic(CurrentRequest.class);
+        servletContext.when(CurrentRequest::getRequest).thenReturn(request);
+        servletContext.when(CurrentRequest::getResponse).thenReturn(response);
         loginContext = mockStatic(LoggedInInfo.class);
         loginContext.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(login);
@@ -126,7 +126,7 @@ class MsgSavedMessageAuthorizationUnitTest extends CarlosUnitTestBase {
             request.addParameter("demographic_no", "42");
         }
 
-        assertThat(execute(operation)).isEqualTo(ActionSupport.NONE);
+        assertThat(execute(operation)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(404);
         assertThat(request.getAttribute("viewMessageMessage")).isNull();
@@ -154,7 +154,7 @@ class MsgSavedMessageAuthorizationUnitTest extends CarlosUnitTestBase {
         shown.setMessageBody(message.getMessage());
         when(messaging.getInboxMessage(login, 100)).thenReturn(shown);
 
-        assertThat(execute(operation)).isEqualTo("view".equals(operation) ? ActionSupport.SUCCESS : "reply");
+        assertThat(execute(operation)).isEqualTo("view".equals(operation) ? PageSupport.SUCCESS : "reply");
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat((String) request.getAttribute("view".equals(operation) ? "viewMessageMessage" : "ReText"))
@@ -177,7 +177,7 @@ class MsgSavedMessageAuthorizationUnitTest extends CarlosUnitTestBase {
         when(createAndRegisterMock(io.github.carlos_emr.carlos.managers.DemographicManager.class)
                 .getDemographic(login, 42)).thenReturn(selected);
 
-        assertThat(execute(operation)).isEqualTo("view".equals(operation) ? ActionSupport.SUCCESS : "reply");
+        assertThat(execute(operation)).isEqualTo("view".equals(operation) ? PageSupport.SUCCESS : "reply");
 
         assertThat(request.getAttribute("chartPatientNo")).isEqualTo("42");
         assertThat(request.getAttribute("demographic_no")).isEqualTo("42");
@@ -206,7 +206,7 @@ class MsgSavedMessageAuthorizationUnitTest extends CarlosUnitTestBase {
             default -> throw new AssertionError(denial);
         }
 
-        assertThat(execute(operation)).isEqualTo(ActionSupport.NONE);
+        assertThat(execute(operation)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(404);
         verifyNoInteractions(messaging, demographics);
@@ -221,7 +221,7 @@ class MsgSavedMessageAuthorizationUnitTest extends CarlosUnitTestBase {
         request.addParameter("linkMsgDemo", "true");
         request.addParameter("demographic_no", "99");
 
-        assertThat(execute(operation)).isEqualTo(ActionSupport.NONE);
+        assertThat(execute(operation)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(404);
         verifyNoInteractions(messaging, demographics);
@@ -241,7 +241,7 @@ class MsgSavedMessageAuthorizationUnitTest extends CarlosUnitTestBase {
         String result = "dedicated".equals(route) ? new MsgDisplayDemographicMessages2Action().execute()
                 : new MsgDisplayMessages2Action().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(404);
         verifyNoInteractions(messaging, demographics);
     }
@@ -260,7 +260,7 @@ class MsgSavedMessageAuthorizationUnitTest extends CarlosUnitTestBase {
         var action = new MsgDisplayDemographicMessages2Action();
         action.setMessageNo(new String[]{"100", "999"});
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo("POST".equals(method) ? 404 : 405);
         verifyNoInteractions(messaging, demographics);

@@ -38,18 +38,8 @@ final class PageApplication {
         return pages;
     }
 
-    /** Only the given controllers, for tests. */
-    static GenericWebApplicationContext create(ServletContext servletContext, ApplicationContext root,
-                                               Class<?>... controllers) {
-        GenericWebApplicationContext pages = prepare(servletContext, root);
-        AnnotatedBeanDefinitionReader reader = new AnnotatedBeanDefinitionReader(pages);
-        reader.setBeanNameGenerator(FullyQualifiedAnnotationBeanNameGenerator.INSTANCE);
-        reader.register(controllers);
-        pages.refresh();
-        return pages;
-    }
-
-    private static GenericWebApplicationContext prepare(ServletContext servletContext, ApplicationContext root) {
+    /** The parts of the servlet without a controller, not started yet. */
+    static GenericWebApplicationContext prepare(ServletContext servletContext, ApplicationContext root) {
         GenericWebApplicationContext pages = new GenericWebApplicationContext(servletContext);
         pages.setDisplayName("CARLOS pages");
         pages.setParent(root);

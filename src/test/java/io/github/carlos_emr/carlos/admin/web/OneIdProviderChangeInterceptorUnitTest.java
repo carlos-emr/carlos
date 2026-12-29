@@ -4,35 +4,40 @@
  */
 package io.github.carlos_emr.carlos.admin.web;
 
-import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.List;
+import jakarta.servlet.RequestDispatcher;
+import jakarta.servlet.ServletRequest;
+import jakarta.servlet.ServletResponse;
 
-import javax.xml.XMLConstants;
-import javax.xml.parsers.DocumentBuilderFactory;
-
+import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.admin.gate.ViewProviderSearchResults2Action;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLifecycleInvalidationService;
+import io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 
-import org.apache.struts2.ActionInvocation;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InOrder;
 import org.mockito.MockedStatic;
+import org.mockito.stubbing.Answer;
+import org.springframework.beans.factory.BeanFactory;
 import org.springframework.mock.web.MockHttpServletRequest;
-import org.w3c.dom.Document;
-import org.w3c.dom.Element;
-import org.w3c.dom.NodeList;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockRequestDispatcher;
+import org.springframework.web.method.HandlerMethod;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -55,39 +60,25 @@ class OneIdProviderChangeInterceptorUnitTest {
     private static final String PROVIDER_NO = "999001";
     private static final String ADMIN_NO = "999998";
 
-    private MockedStatic<ServletActionContext> servletActionContext;
     private MockHttpServletRequest request;
     private OneIdLifecycleInvalidationService lifecycle;
-    private ActionInvocation invocation;
+    private ResultPage page;
 
     @BeforeEach
     void setUp() {
         request = new MockHttpServletRequest("POST", "/admin/ProviderUpdate");
         request.setRemoteAddr("192.0.2.10");
         lifecycle = mock(OneIdLifecycleInvalidationService.class);
-        invocation = mock(ActionInvocation.class);
-        servletActionContext = mockStatic(ServletActionContext.class);
-        servletActionContext.when(ServletActionContext::getRequest).thenReturn(request);
+        page = mock(ResultPage.class);
     }
 
-    @AfterEach
-    void tearDown() {
-        servletActionContext.close();
-    }
+    @ParameterizedTest
+    @ValueSource(classes = {ProviderUpdate2Action.class, ProviderRole2Action.class})
+    void shouldTellOneIdAfterTheResultPage_whenTheActionScheduledAChange(Class<? extends PageSupport> controller)
+            throws Exception {
+        MockHttpServletResponse response = answer(controller, this::scheduleAChange);
 
-    @Test
-    void shouldTellOneIdAfterTheResultPage_whenTheActionScheduledAChange() throws Exception {
-        ResultPage page = mock(ResultPage.class);
-        when(invocation.invoke()).thenAnswer(call -> {
-            OneIdProviderChangeInterceptor.schedule(request, admin(), PROVIDER_NO);
-            page.write();
-            verifyNoInteractions(lifecycle);
-            return ActionSupport.SUCCESS;
-        });
-
-        String result = new OneIdProviderChangeInterceptor(() -> lifecycle).intercept(invocation);
-
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(response.getForwardedUrl()).isEqualTo(resultPage(controller));
         InOrder order = inOrder(page, lifecycle);
         order.verify(page).write();
         order.verify(lifecycle).onProviderOrRoleChanged(PROVIDER_NO, ADMIN_NO, "192.0.2.10");
@@ -96,25 +87,18 @@ class OneIdProviderChangeInterceptorUnitTest {
 
     @Test
     void shouldSendNothing_whenTheActionScheduledNoChange() throws Exception {
-        when(invocation.invoke()).thenReturn(ActionSupport.NONE);
+        answer(ProviderUpdate2Action.class, () -> PageSupport.NONE);
 
-        assertThat(new OneIdProviderChangeInterceptor(() -> lifecycle).intercept(invocation))
-                .isEqualTo(ActionSupport.NONE);
-
-        verifyNoInteractions(lifecycle);
+        verifyNoInteractions(page, lifecycle);
     }
 
     @Test
     void shouldStillTellOneId_whenTheResultPageFailsPartWay() throws Exception {
-        IllegalStateException pageFailure = new IllegalStateException("page failed");
-        when(invocation.invoke()).thenAnswer(call -> {
-            OneIdProviderChangeInterceptor.schedule(request, admin(), PROVIDER_NO);
-            throw pageFailure;
-        });
+        doThrow(new IllegalStateException("page failed")).when(page).write();
 
-        assertThatThrownBy(() -> new OneIdProviderChangeInterceptor(() -> lifecycle).intercept(invocation))
-                .isSameAs(pageFailure);
+        MockHttpServletResponse response = answer(ProviderUpdate2Action.class, this::scheduleAChange);
 
+        assertThat(response.getStatus()).isEqualTo(500);
         verify(lifecycle).onProviderOrRoleChanged(PROVIDER_NO, ADMIN_NO, "192.0.2.10");
     }
 
@@ -122,15 +106,11 @@ class OneIdProviderChangeInterceptorUnitTest {
     void shouldLogOnlyTheFailureClass_whenOneIdRevocationFails() throws Exception {
         doThrow(new IllegalStateException("provider " + PROVIDER_NO + " could not be revoked"))
                 .when(lifecycle).onProviderOrRoleChanged(any(), any(), any());
-        when(invocation.invoke()).thenAnswer(call -> {
-            OneIdProviderChangeInterceptor.schedule(request, admin(), PROVIDER_NO);
-            return ActionSupport.SUCCESS;
-        });
 
         try (LogCapture log = LogCapture.forLogger(OneIdProviderChangeInterceptor.class)) {
-            assertThat(new OneIdProviderChangeInterceptor(() -> lifecycle).intercept(invocation))
-                    .isEqualTo(ActionSupport.SUCCESS);
+            MockHttpServletResponse response = answer(ProviderUpdate2Action.class, this::scheduleAChange);
 
+            assertThat(response.getStatus()).isEqualTo(200);
             assertThat(log.messages()).singleElement().satisfies(message -> assertThat(message)
                     .contains(IllegalStateException.class.getName())
                     .doesNotContain(PROVIDER_NO));
@@ -139,28 +119,19 @@ class OneIdProviderChangeInterceptorUnitTest {
 
     @Test
     void shouldSendNothing_whenOneIdIsNotWired() throws Exception {
-        when(invocation.invoke()).thenAnswer(call -> {
-            OneIdProviderChangeInterceptor.schedule(request, admin(), PROVIDER_NO);
-            return ActionSupport.SUCCESS;
-        });
+        scheduleAChange();
 
-        assertThat(new OneIdProviderChangeInterceptor(() -> null, () -> null).intercept(invocation))
-                .isEqualTo(ActionSupport.SUCCESS);
+        end(new OneIdProviderChangeInterceptor(() -> null, () -> null), ProviderUpdate2Action.class);
 
         assertThat(request.getAttribute(OneIdProviderChangeInterceptor.PENDING_ATTRIBUTE)).isNull();
     }
 
     @Test
     void shouldRevokeSmartGrantsAcrossAllProvinces_whenOneIdIsNotWired() throws Exception {
-        var smartRevocation = mock(
-                io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator.class);
-        when(invocation.invoke()).thenAnswer(call -> {
-            OneIdProviderChangeInterceptor.schedule(request, admin(), PROVIDER_NO);
-            return ActionSupport.SUCCESS;
-        });
+        var smartRevocation = mock(SmartGrantRevocationCollaborator.class);
+        scheduleAChange();
 
-        assertThat(new OneIdProviderChangeInterceptor(() -> null, () -> smartRevocation).intercept(invocation))
-                .isEqualTo(ActionSupport.SUCCESS);
+        end(new OneIdProviderChangeInterceptor(() -> null, () -> smartRevocation), ProviderUpdate2Action.class);
 
         verify(smartRevocation).revokeByProviderNo(PROVIDER_NO, "PROVIDER_OR_ROLE_CHANGED");
     }
@@ -168,15 +139,14 @@ class OneIdProviderChangeInterceptorUnitTest {
     @Test
     void shouldSendNothing_whenTheResultPageWithdrawsTheChange() throws Exception {
         // providerRole.jsp withdraws the notice when it refuses a change and writes nothing.
-        when(invocation.invoke()).thenAnswer(call -> {
-            OneIdProviderChangeInterceptor.schedule(request, admin(), PROVIDER_NO);
+        doAnswer(call -> {
             OneIdProviderChangeInterceptor.withdraw(request);
-            return ActionSupport.SUCCESS;
-        });
+            return null;
+        }).when(page).write();
 
-        assertThat(new OneIdProviderChangeInterceptor(() -> lifecycle).intercept(invocation))
-                .isEqualTo(ActionSupport.SUCCESS);
+        answer(ProviderRole2Action.class, this::scheduleAChange);
 
+        verify(page).write();
         verifyNoInteractions(lifecycle);
         assertThat(request.getAttribute(OneIdProviderChangeInterceptor.PENDING_ATTRIBUTE)).isNull();
     }
@@ -208,39 +178,92 @@ class OneIdProviderChangeInterceptorUnitTest {
     }
 
     @Test
-    void shouldRunAfterTheDefaultStack_onBothProviderEditActions() throws Exception {
-        Document admin = parse(Path.of(System.getProperty("basedir", System.getProperty("user.dir")))
-                .resolve("src/main/webapp/WEB-INF/classes/struts-admin.xml"));
+    void shouldScheduleNothing_whenTheServletRefusesTheRequest() throws Exception {
+        // The servlet's own refusals never reach the action.
+        request.addHeader("Sec-Fetch-Site", "cross-site");
 
-        List<String> declared = new ArrayList<>();
-        NodeList interceptors = admin.getElementsByTagName("interceptor");
-        for (int i = 0; i < interceptors.getLength(); i++) {
-            Element interceptor = (Element) interceptors.item(i);
-            if ("oneIdProviderChange".equals(interceptor.getAttribute("name"))) {
-                declared.add(interceptor.getAttribute("class"));
-            }
-        }
-        assertThat(declared).containsExactly(OneIdProviderChangeInterceptor.class.getName());
+        MockHttpServletResponse response = answer(ProviderUpdate2Action.class, this::scheduleAChange);
 
-        NodeList actions = admin.getElementsByTagName("action");
-        List<String> checked = new ArrayList<>();
-        for (int i = 0; i < actions.getLength(); i++) {
-            Element action = (Element) actions.item(i);
-            String name = action.getAttribute("name");
-            List<String> refs = new ArrayList<>();
-            NodeList refNodes = action.getElementsByTagName("interceptor-ref");
-            for (int r = 0; r < refNodes.getLength(); r++) {
-                refs.add(((Element) refNodes.item(r)).getAttribute("name"));
-            }
-            if ("admin/ProviderUpdate".equals(name) || "admin/ProviderRole".equals(name)) {
-                // Innermost, so the stack's own refusals never reach the action and schedule nothing.
-                assertThat(refs).as(name).containsExactly("carlosDefaultStack", "oneIdProviderChange");
-                checked.add(name);
-            } else {
-                assertThat(refs).as(name).doesNotContain("oneIdProviderChange");
-            }
+        assertThat(response.getStatus()).isEqualTo(403);
+        verifyNoInteractions(page, lifecycle);
+    }
+
+    @Test
+    void shouldKeepTheNotice_whenAnotherPageEndsFirst() throws Exception {
+        OneIdProviderChangeInterceptor interceptor = new OneIdProviderChangeInterceptor(() -> lifecycle, () -> null);
+        scheduleAChange();
+
+        // A page that the result page includes before it writes.
+        end(interceptor, ViewProviderSearchResults2Action.class);
+        verifyNoInteractions(lifecycle);
+
+        end(interceptor, ProviderUpdate2Action.class);
+        verify(lifecycle).onProviderOrRoleChanged(PROVIDER_NO, ADMIN_NO, "192.0.2.10");
+    }
+
+    private String scheduleAChange() {
+        OneIdProviderChangeInterceptor.schedule(request, admin(), PROVIDER_NO);
+        return PageSupport.SUCCESS;
+    }
+
+    /** The end of a request, as the page servlet tells its interceptors about it. */
+    private void end(OneIdProviderChangeInterceptor interceptor, Class<?> controller) throws Exception {
+        interceptor.afterCompletion(request, new MockHttpServletResponse(),
+                new HandlerMethod(mock(controller), "execute"), null);
+    }
+
+    /**
+     * Sends a request through the page servlet, which holds the interceptor as the application does.
+     *
+     * @param handler what the controller does instead of its own work
+     */
+    private <T extends PageSupport> MockHttpServletResponse answer(Class<T> type, Handler handler) throws Exception {
+        String address = PageRoutes.of(type).getFirst().address();
+        T controller = mock(type);
+        when(PageRequests.call(controller, "execute")).thenAnswer((Answer<String>) call -> handler.run());
+        request = withPage(resultPage(type), address, request);
+        BeanFactory beans = mock(BeanFactory.class);
+        when(beans.containsBean(OneIdProviderChangeInterceptor.LIFECYCLE_BEAN)).thenReturn(true);
+        CarlosProperties properties = CarlosProperties.getInstance();
+        String region = properties.getProperty("billregion", "");
+        properties.setProperty("billregion", "ON");
+        try (MockedStatic<SpringUtils> application = mockStatic(SpringUtils.class);
+             PageServletFixture pages = PageServletFixture.with(type, () -> controller)) {
+            application.when(SpringUtils::getBeanFactory).thenReturn(beans);
+            application.when(() -> SpringUtils.getBean(OneIdLifecycleInvalidationService.class)).thenReturn(lifecycle);
+            return pages.send(request);
+        } finally {
+            properties.setProperty("billregion", region);
         }
-        assertThat(checked).containsExactlyInAnyOrder("admin/ProviderUpdate", "admin/ProviderRole");
+    }
+
+    private static String resultPage(Class<?> controller) {
+        return PageRoutes.of(controller).getFirst().page(PageSupport.SUCCESS);
+    }
+
+    /** The same request with a result page that can be watched. */
+    private MockHttpServletRequest withPage(String shown, String address, MockHttpServletRequest original) {
+        MockHttpServletRequest watched =
+                new MockHttpServletRequest(original.getMethod(), PageServletFixture.CONTEXT_PATH + address) {
+                    @Override
+                    public RequestDispatcher getRequestDispatcher(String path) {
+                        return new MockRequestDispatcher(path) {
+                            @Override
+                            public void forward(ServletRequest forwarded, ServletResponse response) {
+                                super.forward(forwarded, response);
+                                if (path.equals(shown)) {
+                                    page.write();
+                                }
+                            }
+                        };
+                    }
+                };
+        watched.setContextPath(PageServletFixture.CONTEXT_PATH);
+        watched.setServletPath(address);
+        watched.setRemoteAddr(original.getRemoteAddr());
+        original.getHeaderNames().asIterator()
+                .forEachRemaining(name -> watched.addHeader(name, original.getHeader(name)));
+        return watched;
     }
 
     private static LoggedInInfo admin() {
@@ -249,16 +272,13 @@ class OneIdProviderChangeInterceptorUnitTest {
         return loggedInInfo;
     }
 
-    private static Document parse(Path path) throws Exception {
-        DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
-        factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
-        factory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
-        factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
-        return factory.newDocumentBuilder().parse(path.toFile());
-    }
-
     /** Stands in for the JSP that writes the provider or role change. */
     interface ResultPage {
         void write();
+    }
+
+    /** Stands in for the work of a controller; returns its outcome. */
+    interface Handler {
+        String run();
     }
 }

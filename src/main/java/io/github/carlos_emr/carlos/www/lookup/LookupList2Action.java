@@ -31,23 +31,23 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.model.LookupTableDefValue;
 import io.github.carlos_emr.carlos.model.security.NoAccessException;
 import io.github.carlos_emr.carlos.services.LookupManager;
 import io.github.carlos_emr.carlos.utils.Utility;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
-public class LookupList2Action extends ActionSupport {
+public class LookupList2Action extends PageSupport {
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private LookupManager lookupManager = SpringUtils.getBean(LookupManager.class);
 
@@ -99,12 +99,19 @@ public class LookupList2Action extends ActionSupport {
     }
 
     List lookups;
+    @FormField
     String openerForm;
+    @FormField
     String codeName;
+    @FormField
     String descName;
+    @FormField
     String keywordName;
+    @FormField
     String tableId;
+    @FormField
     String parentCode;
+    @FormField
     String grandParentCode;
     LookupTableDefValue tableDef;
 
@@ -120,7 +127,6 @@ public class LookupList2Action extends ActionSupport {
         return codeName;
     }
 
-    @StrutsParameter
     public void setCodeName(String codeName) {
         this.codeName = codeName;
     }
@@ -129,7 +135,6 @@ public class LookupList2Action extends ActionSupport {
         return descName;
     }
 
-    @StrutsParameter
     public void setDescName(String descName) {
         this.descName = descName;
     }
@@ -138,7 +143,6 @@ public class LookupList2Action extends ActionSupport {
         return openerForm;
     }
 
-    @StrutsParameter
     public void setOpenerForm(String openerForm) {
         this.openerForm = openerForm;
     }
@@ -147,7 +151,6 @@ public class LookupList2Action extends ActionSupport {
         return keywordName;
     }
 
-    @StrutsParameter
     public void setKeywordName(String keywordName) {
         this.keywordName = keywordName;
     }
@@ -156,7 +159,6 @@ public class LookupList2Action extends ActionSupport {
         return tableId;
     }
 
-    @StrutsParameter
     public void setTableId(String tableId) {
         this.tableId = tableId;
     }
@@ -173,7 +175,6 @@ public class LookupList2Action extends ActionSupport {
         return grandParentCode;
     }
 
-    @StrutsParameter
     public void setGrandParentCode(String grandParentCode) {
         this.grandParentCode = grandParentCode;
     }
@@ -182,7 +183,6 @@ public class LookupList2Action extends ActionSupport {
         return parentCode;
     }
 
-    @StrutsParameter
     public void setParentCode(String parentCode) {
         this.parentCode = parentCode;
     }

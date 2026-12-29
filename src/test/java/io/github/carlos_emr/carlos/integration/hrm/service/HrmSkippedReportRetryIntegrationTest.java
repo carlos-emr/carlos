@@ -21,6 +21,7 @@ import static org.mockito.Mockito.when;
 import com.jcraft.jsch.JSch;
 import com.jcraft.jsch.KeyPair;
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
 import io.github.carlos_emr.carlos.integration.hrm.crypto.HrmConfigUpdateRequest;
 import io.github.carlos_emr.carlos.integration.hrm.crypto.HrmCredentialVaultService;
@@ -67,7 +68,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.function.Predicate;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -888,9 +888,9 @@ class HrmSkippedReportRetryIntegrationTest {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), admin);
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(eq(admin), eq("_admin.hrm"), anyString(), isNull())).thenReturn(true);
-        try (MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+        try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
             new ViewHrmConfig2Action(security, new HrmFeatureAvailability(() -> "ON"), null, runDao, alertDao).execute();
         }
         return (HrmAdminConfigViewModel) request.getAttribute(ViewHrmConfig2Action.VIEW_MODEL_ATTR);

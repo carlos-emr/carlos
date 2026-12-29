@@ -12,6 +12,10 @@
  */
 package io.github.carlos_emr.carlos.tickler.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.demographic.PatientReadAccess;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -20,8 +24,8 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * View gate for {@code tickler/ticklerAdd.jsp} (the Add Tickler form page).
@@ -38,7 +42,8 @@ import org.apache.struts2.ServletActionContext;
  *
  * @since 2026-04-13
  */
-public final class ViewAddTickler2Action extends ActionSupport {
+@PageController
+public final class ViewAddTickler2Action extends PageSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
 
@@ -70,9 +75,10 @@ public final class ViewAddTickler2Action extends ActionSupport {
      *         declares one (not thrown by this implementation)
      * @since 2026-04-13
      */
-    @Override
+    @RequestMapping(path = "/tickler/ViewAddTickler", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/tickler/ticklerAdd.jsp")
     public String execute() throws Exception {
-        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletRequest request = CurrentRequest.getRequest();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_tickler", "w", null)) {
@@ -83,7 +89,7 @@ public final class ViewAddTickler2Action extends ActionSupport {
         try {
             patient = PatientReadAccess.requestedPatient(request, false);
         } catch (IllegalArgumentException invalid) {
-            ServletActionContext.getResponse().setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            CurrentRequest.getResponse().setStatus(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
         if (patient > 0) {

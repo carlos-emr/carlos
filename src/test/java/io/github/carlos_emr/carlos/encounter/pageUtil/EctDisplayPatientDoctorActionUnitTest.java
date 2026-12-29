@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.encounter.display.EchartPatientDoctorResolver;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
@@ -29,7 +30,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.apache.struts2.ActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -54,14 +54,13 @@ class EctDisplayPatientDoctorActionUnitTest extends CarlosUnitTestBase {
 
     /** The panels, like every left-navigation action, read the request when they are built. */
     @BeforeEach
-    void bindActionContext() {
-        ActionContext.of().withServletRequest(new MockHttpServletRequest())
-                .withServletResponse(new MockHttpServletResponse()).bind();
+    void openPageRequest() {
+        PageRequests.open(new MockHttpServletRequest(), new MockHttpServletResponse());
     }
 
     @AfterEach
-    void clearActionContext() {
-        ActionContext.clear();
+    void clearPageRequest() {
+        PageRequests.clear();
     }
 
     @Test

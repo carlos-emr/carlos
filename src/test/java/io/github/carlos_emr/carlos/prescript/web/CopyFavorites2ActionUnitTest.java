@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.prescript.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.FavoritesDao;
 import io.github.carlos_emr.carlos.commn.dao.FavoritesPrivilegeDao;
 import io.github.carlos_emr.carlos.commn.model.Favorites;
@@ -28,8 +30,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -65,7 +65,7 @@ import static org.mockito.Mockito.when;
 @Tag("security")
 @DisplayName("CopyFavorites2Action method contract")
 class CopyFavorites2ActionUnitTest extends CarlosUnitTestBase {
-    private MockedStatic<ServletActionContext> servletContext;
+    private MockedStatic<CurrentRequest> servletContext;
     private MockedStatic<LoggedInInfo> sessionInfo;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
@@ -85,9 +85,9 @@ class CopyFavorites2ActionUnitTest extends CarlosUnitTestBase {
         registerMock(io.github.carlos_emr.carlos.managers.RxFavoriteCopyService.class,
                 new io.github.carlos_emr.carlos.managers.RxFavoriteCopyService(favoritesDao, privilegeDao));
         when(security.hasPrivilege(any(), eq("_rx"), eq("w"), isNull())).thenReturn(true);
-        servletContext = mockStatic(ServletActionContext.class);
-        servletContext.when(ServletActionContext::getRequest).thenReturn(request);
-        servletContext.when(ServletActionContext::getResponse).thenReturn(response);
+        servletContext = mockStatic(CurrentRequest.class);
+        servletContext.when(CurrentRequest::getRequest).thenReturn(request);
+        servletContext.when(CurrentRequest::getResponse).thenReturn(response);
         sessionInfo = mockStatic(LoggedInInfo.class);
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
@@ -115,7 +115,7 @@ class CopyFavorites2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("selected0", "on");
         request.setParameter("fldFavoriteId0", "7");
 
-        assertThat(new CopyFavorites2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new CopyFavorites2Action().execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(favoritesDao, privilegeDao);
@@ -128,7 +128,7 @@ class CopyFavorites2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("ddl_provider", "999997");
         publicSource();
 
-        assertThat(new CopyFavorites2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new CopyFavorites2Action().execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(request.getAttribute("copyProviderNo")).isEqualTo("999997");
         verify(favoritesDao).findByProviderNo("999997");
@@ -145,7 +145,7 @@ class CopyFavorites2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("userProviderNo", "999998");
         request.setParameter("rb_share", "1");
 
-        assertThat(new CopyFavorites2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new CopyFavorites2Action().execute()).isEqualTo(PageSupport.SUCCESS);
         verify(privilegeDao).setFavoritesPrivilege("999998", true, false);
         verifyNoInteractions(favoritesDao);
     }
@@ -166,7 +166,7 @@ class CopyFavorites2ActionUnitTest extends CarlosUnitTestBase {
         when(favoritesDao.find((Object) Integer.valueOf(7))).thenReturn(source);
         publicSource();
 
-        assertThat(new CopyFavorites2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new CopyFavorites2Action().execute()).isEqualTo(PageSupport.SUCCESS);
         verify(favoritesDao).persist(argThat(model -> model instanceof Favorites copy && copy != source
                 && copy.getId() == null && "999998".equals(copy.getProviderNo())));
         assertThat(request.getAttribute("copiedFavoritesCount")).isEqualTo(1);
@@ -181,7 +181,7 @@ class CopyFavorites2ActionUnitTest extends CarlosUnitTestBase {
         source.setDispenseInternal(true);
         publicSource();
 
-        assertThat(new CopyFavorites2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new CopyFavorites2Action().execute()).isEqualTo(PageSupport.SUCCESS);
         verify(favoritesDao).persist(argThat(model -> model instanceof Favorites copy && copy != source
                 && copy.isDispenseInternal()));
     }
@@ -219,7 +219,7 @@ class CopyFavorites2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter(parameter, "999996");
         request.setParameter("rb_share", "1");
 
-        assertThat(new CopyFavorites2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new CopyFavorites2Action().execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(403);
         verifyNoInteractions(favoritesDao, privilegeDao);
     }
@@ -236,7 +236,7 @@ class CopyFavorites2ActionUnitTest extends CarlosUnitTestBase {
         privilege.setOpenToPublic(false);
         when(privilegeDao.findByProviderNo("999997")).thenReturn(privilege);
 
-        assertThat(new CopyFavorites2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new CopyFavorites2Action().execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(request.getAttribute("copyFavorites")).isNull();
         verifyNoInteractions(favoritesDao);
@@ -254,7 +254,7 @@ class CopyFavorites2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("fldFavoriteId1", "8");
         if (!"missing".equals(invalid)) favorite(8, "foreign".equals(invalid) ? "999996" : null);
 
-        assertThat(new CopyFavorites2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new CopyFavorites2Action().execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo("missing".equals(invalid) ? 404 : 403);
         verify(favoritesDao, never()).persist(any());
         assertThat(request.getAttribute("copiedFavoritesCount")).isNull();
@@ -268,7 +268,7 @@ class CopyFavorites2ActionUnitTest extends CarlosUnitTestBase {
         publicSource();
         request.setParameter("countFavorites", count);
 
-        assertThat(new CopyFavorites2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new CopyFavorites2Action().execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(favoritesDao);
     }
@@ -283,7 +283,7 @@ class CopyFavorites2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("selected1", "on");
         request.setParameter("fldFavoriteId1", "7");
 
-        assertThat(new CopyFavorites2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new CopyFavorites2Action().execute()).isEqualTo(PageSupport.SUCCESS);
         verify(favoritesDao).persist(any());
         assertThat(request.getAttribute("copiedFavoritesCount")).isEqualTo(1);
     }
@@ -304,7 +304,7 @@ class CopyFavorites2ActionUnitTest extends CarlosUnitTestBase {
             return null;
         }).when(favoritesDao).persist(any());
 
-        assertThat(new CopyFavorites2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new CopyFavorites2Action().execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(500);
         assertThat(response.getErrorMessage()).contains("could not be confirmed");
         assertThat(request.getAttribute("copiedFavoritesCount")).isNull();
@@ -320,7 +320,7 @@ class CopyFavorites2ActionUnitTest extends CarlosUnitTestBase {
         doThrow(new IllegalStateException("database unavailable")).when(privilegeDao)
                 .setFavoritesPrivilege("999998", true, false);
 
-        assertThat(new CopyFavorites2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new CopyFavorites2Action().execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(500);
         assertThat(response.getErrorMessage()).contains("not confirmed");
         verifyNoInteractions(favoritesDao);
@@ -336,7 +336,7 @@ class CopyFavorites2ActionUnitTest extends CarlosUnitTestBase {
         if (id == null) request.removeParameter("fldFavoriteId0");
         else request.setParameter("fldFavoriteId0", id);
 
-        assertThat(new CopyFavorites2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new CopyFavorites2Action().execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(favoritesDao);
     }
@@ -346,7 +346,7 @@ class CopyFavorites2ActionUnitTest extends CarlosUnitTestBase {
     void shouldRejectMissingSharing_whenSourceHasNoPrivilegeRecord() throws Exception {
         copyRequest();
 
-        assertThat(new CopyFavorites2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new CopyFavorites2Action().execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(403);
         verifyNoInteractions(favoritesDao);
     }
@@ -368,7 +368,7 @@ class CopyFavorites2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("ddl_provider", "999998");
         favorite(7, "999998");
 
-        assertThat(new CopyFavorites2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new CopyFavorites2Action().execute()).isEqualTo(PageSupport.SUCCESS);
         verify(favoritesDao).persist(argThat(model -> model instanceof Favorites copy
                 && "999998".equals(copy.getProviderNo())));
     }
@@ -384,7 +384,7 @@ class CopyFavorites2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("fldFavoriteId1", "8");
         when(favoritesDao.find((Object) Integer.valueOf(8))).thenThrow(new IllegalStateException("database unavailable"));
 
-        assertThat(new CopyFavorites2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new CopyFavorites2Action().execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(500);
         assertThat(response.getErrorMessage()).contains("Nothing was copied");
         verify(favoritesDao, never()).persist(any());
@@ -398,7 +398,7 @@ class CopyFavorites2ActionUnitTest extends CarlosUnitTestBase {
         favorite(7, "999997");
         when(privilegeDao.getProviders()).thenThrow(new IllegalStateException("database unavailable"));
 
-        assertThat(new CopyFavorites2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new CopyFavorites2Action().execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(500);
         assertThat(response.getErrorMessage()).contains("Favorites were copied", "before copying again");
         assertThat(request.getAttribute("copiedFavoritesCount")).isEqualTo(1);
@@ -413,7 +413,7 @@ class CopyFavorites2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("rb_share", "1");
         when(privilegeDao.getProviders()).thenThrow(new IllegalStateException("database unavailable"));
 
-        assertThat(new CopyFavorites2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new CopyFavorites2Action().execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(500);
         assertThat(response.getErrorMessage()).contains("Favorite sharing was saved", "review the saved preference");
         verify(privilegeDao).setFavoritesPrivilege("999998", true, false);

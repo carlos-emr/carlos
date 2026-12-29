@@ -17,8 +17,11 @@ import java.io.IOException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.util.WebUtils;
 
+import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartSessionKeys;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
@@ -47,6 +50,7 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  *
  * @since 2026-04-13
  */
+@PageController
 public final class ViewStoreApptInSession2Action extends BaseProviderViewGate2Action {
 
     private final OscarAppointmentDao appointmentDao;
@@ -119,5 +123,10 @@ public final class ViewStoreApptInSession2Action extends BaseProviderViewGate2Ac
             BoundedSessionAttributes.put(session, "appointments", key, storedAppointmentNo); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- key and value come from the appointment row
             return true;
         }
+    }
+
+    @RequestMapping(path = "/provider/ViewStoreApptInSession", method = {RequestMethod.GET, RequestMethod.POST})
+    public String viewStoreApptInSession() throws Exception {
+        return execute();
     }
 }

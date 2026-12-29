@@ -6,13 +6,13 @@
  */
 package io.github.carlos_emr.carlos.email.action;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Properties;
-import java.util.regex.Pattern;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -28,11 +28,8 @@ class EmailComposeErrorPageRegressionTest {
 
     @Test
     void shouldDisplayPreparationFailure_withoutDispatchingToEFormViewer() throws IOException {
-        String struts = Files.readString(Path.of("src/main/webapp/WEB-INF/classes/struts-provider.xml"));
-        assertThat(struts).containsPattern(Pattern.compile(
-                "<action name=\"email/emailComposeAction\"[^>]*>(?:(?!</action>).)*"
-                        + "<result name=\"eFormError\">/WEB-INF/jsp/email/emailComposeError.jsp</result>",
-                Pattern.DOTALL));
+        assertThat(PageRoutes.of("/email/emailComposeAction").page("eFormError"))
+                .isEqualTo("/WEB-INF/jsp/email/emailComposeError.jsp");
 
         String page = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/email/emailComposeError.jsp"));
         assertThat(page).contains("${carlos:forHtmlContent(requestScope.errorMessage)}",

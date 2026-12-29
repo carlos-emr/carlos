@@ -19,6 +19,7 @@
  */
 package io.github.carlos_emr.carlos.form.engine.web;
 
+import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycle;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal;
@@ -33,11 +34,15 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
 /**
  * {@code form/nativeReport}: the PDF of a saved record or, where the report allows it, of the unsaved answers of an open
  * editor. It never saves. The document is complete before the first byte is sent, so a failed print is an error message
  * and not half a page.
  */
+@PageController
 public class NativeFormReport2Action extends FormRouteAction {
     private static final Set<String> FIELDS = Set.of("token", "record", "report", "selection", "set", "rows", "refresh", "printCorrection");
     /** Several selections stand in one text, separated by commas. A report has at most 64, with names of at most 128 characters. */
@@ -91,5 +96,10 @@ public class NativeFormReport2Action extends FormRouteAction {
     private String file(String form, String report) {
         return catalog.active(form).map(FormPlan::reports).map(reports -> reports.reports().get(report)).map(Reports.Report::file)
                 .filter(name -> name != null && name.matches("[A-Za-z0-9][A-Za-z0-9_-]{0,80}")).orElse("form");
+    }
+
+    @RequestMapping(path = "/form/nativeReport", method = {RequestMethod.GET, RequestMethod.POST})
+    public String nativeReport() throws IOException {
+        return execute();
     }
 }

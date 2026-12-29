@@ -35,7 +35,7 @@
     Parameters: reportName (display name), reportFile (multipart HTML template), and goto (return target).
     Retains reportName/goto and renders letterUploadFailed / letterUploadProblems after a refused upload.
     Requires _admin or _admin.reporting write access; upload, preview, download, and deletion enforce
-    the same privilege at their respective Struts actions.
+    the same privilege at their respective actions.
     @since 2026-07-07
 --%>
 

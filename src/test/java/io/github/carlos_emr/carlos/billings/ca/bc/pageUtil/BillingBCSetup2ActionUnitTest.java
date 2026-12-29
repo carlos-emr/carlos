@@ -28,8 +28,6 @@ import java.util.List;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -42,6 +40,8 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.decisionSupport.BillingGuidelines;
 import io.github.carlos_emr.carlos.entities.WCB;
@@ -73,7 +73,7 @@ import static org.mockito.Mockito.when;
 class BillingBCSetup2ActionUnitTest extends CarlosUnitTestBase {
 
     private final MockHttpSession session = new MockHttpSession();
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private MockedStatic<BillingGuidelines> guidelinesMock;
     private SecurityInfoManager security;
@@ -93,9 +93,9 @@ class BillingBCSetup2ActionUnitTest extends CarlosUnitTestBase {
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
         when(security.hasPrivilege(eq(loggedInInfo), eq("_billing"), eq("r"), isNull())).thenReturn(true);
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenAnswer(invocation -> request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenAnswer(invocation -> response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenAnswer(invocation -> request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenAnswer(invocation -> response);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -117,7 +117,7 @@ class BillingBCSetup2ActionUnitTest extends CarlosUnitTestBase {
     void shouldRejectZeroPatient_beforeResolvingPatientOrStagingBill() throws Exception {
         request.setParameter("demographic_no", "0");
         request.setParameter("appointment_no", "1");
-        assertThat(new BillingBCSetup2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new BillingBCSetup2Action().execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         assertThat(request.getAttribute(BcBillStaging.BEAN_ATTRIBUTE)).isNull();
     }
@@ -135,7 +135,7 @@ class BillingBCSetup2ActionUnitTest extends CarlosUnitTestBase {
         newRequest();
         request.setParameter(BcBillStaging.KEY_PARAMETER, keyA);
 
-        assertThat(new BillingBCSetup2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new BillingBCSetup2Action().execute()).isEqualTo(PageSupport.SUCCESS);
 
         BillingSessionBean shown = (BillingSessionBean) request.getAttribute(BcBillStaging.BEAN_ATTRIBUTE);
         assertThat(shown.getPatientNo()).isEqualTo("101");
@@ -150,7 +150,7 @@ class BillingBCSetup2ActionUnitTest extends CarlosUnitTestBase {
         openBill("202", "22");
         newRequest();
 
-        assertThat(new BillingBCSetup2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new BillingBCSetup2Action().execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         // Told why, as the save step tells it, rather than a bare status.
@@ -176,7 +176,7 @@ class BillingBCSetup2ActionUnitTest extends CarlosUnitTestBase {
         newRequest();
         request.setParameter(BcBillStaging.KEY_PARAMETER, key);
 
-        assertThat(new BillingBCSetup2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new BillingBCSetup2Action().execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute(BcBillStaging.KEY_ATTRIBUTE)).isEqualTo(key);
     }
 
@@ -187,7 +187,7 @@ class BillingBCSetup2ActionUnitTest extends CarlosUnitTestBase {
         BcBillStaging.open(request, fromEncounter);
 
         // The forward keeps this request: no parameters, the key in its attributes.
-        assertThat(new BillingBCSetup2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new BillingBCSetup2Action().execute()).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(((BillingSessionBean) request.getAttribute(BcBillStaging.BEAN_ATTRIBUTE)).getPatientNo())
                 .isEqualTo("303");
@@ -207,7 +207,7 @@ class BillingBCSetup2ActionUnitTest extends CarlosUnitTestBase {
         newRequest();
         request.setParameter(BcBillStaging.KEY_PARAMETER, key);
         BillingBCSetup2Action returned = new BillingBCSetup2Action();
-        assertThat(returned.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(returned.execute()).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(returned.getActionErrors()).containsExactly("Service code: FAKE1 doesn't exist in database");
         assertThat(request.getAttribute("WCBFormNeeds"))
@@ -217,7 +217,7 @@ class BillingBCSetup2ActionUnitTest extends CarlosUnitTestBase {
         newRequest();
         request.setParameter(BcBillStaging.KEY_PARAMETER, key);
         BillingBCSetup2Action reloaded = new BillingBCSetup2Action();
-        assertThat(reloaded.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(reloaded.execute()).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(reloaded.getActionErrors()).isEmpty();
         assertThat(request.getAttribute("WCBFormNeeds")).isNull();
@@ -233,7 +233,7 @@ class BillingBCSetup2ActionUnitTest extends CarlosUnitTestBase {
         request.setAttribute("billingcodes", List.of("19937", "19940"));
         request.setAttribute("icd9", "780");
 
-        assertThat(new BillingBCSetup2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new BillingBCSetup2Action().execute()).isEqualTo(PageSupport.SUCCESS);
 
         // The bill form builds its own form; it reads this seed, or the bill opened as MSP and blank (#6938).
         BillingCreateBilling2Form seed =
@@ -255,7 +255,7 @@ class BillingBCSetup2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("newWCBClaim", "1");
         request.setAttribute("billingcodes", List.of("19937"));
 
-        assertThat(new BillingBCSetup2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new BillingBCSetup2Action().execute()).isEqualTo(PageSupport.SUCCESS);
 
         BillingCreateBilling2Form seed =
                 (BillingCreateBilling2Form) request.getAttribute(BillingBCSetup2Action.WCB_BILL_SEED);
@@ -269,7 +269,7 @@ class BillingBCSetup2ActionUnitTest extends CarlosUnitTestBase {
     void shouldTakeTheSavedReport_whenTheLinkOfTheFormNamesIt() throws Exception {
         openFromReport("101", "7");
 
-        assertThat(opened.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(opened.execute()).isEqualTo(PageSupport.SUCCESS);
 
         var seed = (BillingCreateBilling2Form) request.getAttribute(BillingBCSetup2Action.WCB_BILL_SEED);
         assertThat(seed.getXml_billtype()).isEqualTo("WCB");
@@ -286,7 +286,7 @@ class BillingBCSetup2ActionUnitTest extends CarlosUnitTestBase {
     void shouldOpenNoBill_forAReportThatThisPatientDoesNotHave(String demographicNo, String report) throws Exception {
         openFromReport(demographicNo, report);
 
-        assertThat(opened.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(opened.execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
         assertThat(request.getAttribute(BcBillStaging.BEAN_ATTRIBUTE)).isNull();
@@ -331,7 +331,7 @@ class BillingBCSetup2ActionUnitTest extends CarlosUnitTestBase {
     private String openBill(String demographicNo, String appointmentNo) throws Exception {
         request.setParameter("demographic_no", demographicNo);
         request.setParameter("appointment_no", appointmentNo);
-        assertThat(new BillingBCSetup2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new BillingBCSetup2Action().execute()).isEqualTo(PageSupport.SUCCESS);
         return (String) request.getAttribute(BcBillStaging.KEY_ATTRIBUTE);
     }
 

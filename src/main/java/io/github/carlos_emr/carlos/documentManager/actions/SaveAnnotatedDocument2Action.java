@@ -23,6 +23,9 @@ package io.github.carlos_emr.carlos.documentManager.actions;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.documentManager.annotation.AnnotatedDocumentComposer;
@@ -40,8 +43,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -72,7 +75,8 @@ import java.util.List;
  *
  * @since 2026-09
  */
-public class SaveAnnotatedDocument2Action extends ActionSupport {
+@PageController
+public class SaveAnnotatedDocument2Action extends PageSupport {
 
     private static final Logger logger = MiscUtils.getLogger();
 
@@ -104,14 +108,14 @@ public class SaveAnnotatedDocument2Action extends ActionSupport {
         this.injectedService = injectedService;
     }
 
-    @Override
+    @RequestMapping(path = "/documentManager/SaveAnnotatedDocument", method = {RequestMethod.GET, RequestMethod.POST})
     // IMPROPER_UNICODE: case-insensitive comparison of the HTTP verb, an ASCII protocol/domain
     // constant. String.equalsIgnoreCase is locale-independent, and the detector fires on the
     // call shape regardless of Locale, so it cannot be cleared in code.
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an ASCII protocol/domain constant; equalsIgnoreCase is locale-independent")
     public String execute() throws Exception {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
 
         // Verb gate first: nothing below may run on the wrong method, including the privilege
         // lookup. POST is the only verb this route has; allowing PUT/PATCH/DELETE/OPTIONS to

@@ -39,13 +39,13 @@ import java.util.Map;
 import cds.OmdCdsDocument;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.dao.DataAccessResourceFailureException;
 
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.OscarLog;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.prevention.PreventionData;
@@ -80,7 +80,7 @@ class DemographicExportAction42ActionPreventionSourceUnitTest extends Demographi
             for (String id : List.of("21", "22", "23")) {
                 data.when(() -> PreventionData.getPreventionById(id)).thenReturn(Map.of("name", "Vaccine " + id));
             }
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         }
         var archive = streamedArchive();
         String xml = new String(archive.get(patientXml(101, "FAKE-Ann")), StandardCharsets.UTF_8);
@@ -130,7 +130,7 @@ class DemographicExportAction42ActionPreventionSourceUnitTest extends Demographi
                         "Td".equals(type) ? Map.of("name", "FAKE product") : Map.of("din", "00" + id));
             }
             data.when(() -> PreventionData.getPreventionData(any(), eq(101))).thenReturn(rows);
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         }
         String xml = new String(streamedArchive().get(patientXml(101, "FAKE-Ann")), StandardCharsets.UTF_8);
         var entries = LegacyXmlBeans.parse(OmdCdsDocument.class, OmdCdsDocument.type, xml)
@@ -161,7 +161,7 @@ class DemographicExportAction42ActionPreventionSourceUnitTest extends Demographi
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         verify(response).setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
         verify(response).setHeader("X-Export-Status", "error");
         verify(response).setHeader("X-Export-Error",

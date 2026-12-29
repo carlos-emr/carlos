@@ -21,24 +21,27 @@
  */
 package io.github.carlos_emr.carlos.demographic.cdsimport.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsClinicalSourceService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.Set;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
-import org.springframework.beans.factory.config.ConfigurableBeanFactory;
-import org.springframework.context.annotation.Scope;
-import org.springframework.stereotype.Component;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /** Original logical value download uses exact patient/category/opaque field ownership and bounded streaming. */
-@Component("cdsSourceFieldContent2Action")
-@Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
-public class CdsSourceFieldContent2Action extends ActionSupport {
+@PageController
+public class CdsSourceFieldContent2Action extends PageSupport {
     private final transient SecurityInfoManager securityInfoManager;
     private final transient CdsClinicalSourceService source;
+    @FormField
     private int demographicNo;
+    @FormField
     private String category, fieldId;
     private final transient CdsWebService web;
 
@@ -51,10 +54,11 @@ public class CdsSourceFieldContent2Action extends ActionSupport {
         this.source = source;
     }
 
-    @Override
+    @RequestMapping(path = "/demographic/cdsSourceFieldContent", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "input", status = 400)
     public String execute() throws Exception {
-        var request = ServletActionContext.getRequest();
-        var response = ServletActionContext.getResponse();
+        var request = CurrentRequest.getRequest();
+        var response = CurrentRequest.getResponse();
         if (!("GET".equals(request.getMethod()) || "HEAD".equals(request.getMethod()))) {
             response.setHeader("Allow", "GET, HEAD");
             response.sendError(405);
@@ -87,17 +91,14 @@ public class CdsSourceFieldContent2Action extends ActionSupport {
         return NONE;
     }
 
-    @StrutsParameter
     public void setDemographicNo(int value) {
         demographicNo = value;
     }
 
-    @StrutsParameter
     public void setCategory(String value) {
         category = value;
     }
 
-    @StrutsParameter
     public void setFieldId(String value) {
         fieldId = value;
     }

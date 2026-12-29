@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdPrivileges;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdAccountLinkDao;
@@ -42,6 +44,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -71,6 +75,7 @@ import java.util.Optional;
  *
  * @since 2026-12-05
  */
+@PageController
 public class OneIdAccount2Action extends OneIdActionSupport {
 
     private static final long serialVersionUID = 1L;
@@ -108,7 +113,8 @@ public class OneIdAccount2Action extends OneIdActionSupport {
         this.clock = clock != null ? clock : Clock.systemUTC();
     }
 
-    @Override
+    @RequestMapping(path = "/provider/oneIdAccount", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/provider/oneIdAccount.jsp")
     public String execute() throws Exception {
         HttpServletRequest req = request();
         HttpServletResponse resp = response();

@@ -22,8 +22,6 @@ import java.io.IOException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -35,6 +33,8 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.decision.AntenatalRiskConfigService;
 import io.github.carlos_emr.carlos.decision.AntenatalRiskConfigService.InvalidConfigurationException;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -48,7 +48,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 @Tag("decision")
 class SaveAntenatalRiskConfig2ActionUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<ServletActionContext> servletContext;
+    private MockedStatic<CurrentRequest> servletContext;
     private MockedStatic<LoggedInInfo> loggedInContext;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
@@ -67,9 +67,9 @@ class SaveAntenatalRiskConfig2ActionUnitTest extends CarlosUnitTestBase {
         configService = mock(AntenatalRiskConfigService.class);
         loggedInInfo = mock(LoggedInInfo.class);
 
-        servletContext = mockStatic(ServletActionContext.class);
-        servletContext.when(ServletActionContext::getRequest).thenReturn(request);
-        servletContext.when(ServletActionContext::getResponse).thenReturn(response);
+        servletContext = mockStatic(CurrentRequest.class);
+        servletContext.when(CurrentRequest::getRequest).thenReturn(request);
+        servletContext.when(CurrentRequest::getResponse).thenReturn(response);
         loggedInContext = mockStatic(LoggedInInfo.class);
         loggedInContext.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -119,7 +119,7 @@ class SaveAntenatalRiskConfig2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo(PageSupport.SUCCESS);
         verify(configService).save("<riskFactors/>");
         assertThat(request.getSession().getAttribute(SaveAntenatalRiskConfig2Action.SAVED_FLASH_ATTRIBUTE))
                 .isEqualTo(Boolean.TRUE);
@@ -131,7 +131,7 @@ class SaveAntenatalRiskConfig2ActionUnitTest extends CarlosUnitTestBase {
     void shouldReject_nonPostRequest(String method) throws Exception {
         request.setMethod(method);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(securityInfoManager);
@@ -173,7 +173,7 @@ class SaveAntenatalRiskConfig2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.INPUT);
+        assertThat(result).isEqualTo(PageSupport.INPUT);
         assertThat(request.getAttribute("riskEditorError")).isEqualTo("invalid structure");
         assertThat(request.getAttribute("riskEditorChecklist")).isEqualTo("<riskFactors/>");
     }
@@ -186,7 +186,7 @@ class SaveAntenatalRiskConfig2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.INPUT);
+        assertThat(result).isEqualTo(PageSupport.INPUT);
         assertThat(request.getAttribute("riskEditorError").toString())
                 .doesNotContain("filesystem details")
                 .contains("existing configuration was not changed");

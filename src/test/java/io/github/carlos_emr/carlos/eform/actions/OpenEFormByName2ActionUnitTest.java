@@ -6,6 +6,8 @@ package io.github.carlos_emr.carlos.eform.actions;
 
 import java.util.function.Consumer;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.commn.model.EForm;
 import io.github.carlos_emr.carlos.eform.EFormNotice;
@@ -14,8 +16,6 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import jakarta.servlet.http.HttpServletResponse;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -66,9 +66,9 @@ class OpenEFormByName2ActionUnitTest extends CarlosUnitTestBase {
 
     /** Runs the action against the request and response it reads statically, then hands over its result. */
     private void execute(Consumer<String> assertions) throws Exception {
-        try (MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
 
             assertions.accept(new OpenEFormByName2Action().execute());
         }
@@ -89,7 +89,7 @@ class OpenEFormByName2ActionUnitTest extends CarlosUnitTestBase {
 
         execute(result -> {
             // NONE, not null: the redirect is the whole response.
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getRedirectedUrl())
                     .isEqualTo("/carlos/eform/efmformadd_data?fid=7&demographic_no=42");
             assertThat(request.getAttribute(EFormNotice.MESSAGE_KEY)).isNull();

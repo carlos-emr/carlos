@@ -26,6 +26,9 @@ record PageRoute(String handler, boolean bare, Map<String, OutcomeView> outcomes
     /** The name that means "the response is complete"; it can never be declared. */
     static final String HANDLED = "none";
 
+    /** Stands in front of an address computed by the handler; no name can start with it. */
+    static final String REDIRECT = "redirect:";
+
     /** A page is a file of this application: a JSP, or one of the few plain HTML files. */
     private static final Pattern PAGE_FILE = Pattern.compile("/[^/\\\\?#][^\\\\?#]*\\.(?:jsp|jspf|html|htm)(?:\\?[^#]*)?");
 
@@ -39,8 +42,8 @@ record PageRoute(String handler, boolean bare, Map<String, OutcomeView> outcomes
         OutcomeView failurePage = null;
         for (Outcome declared : method.getAnnotationsByType(Outcome.class)) {
             String name = declared.name();
-            if (name.isBlank() || HANDLED.equals(name)) {
-                throw new InvalidPageException(handler, "an outcome needs a name other than \"none\"");
+            if (name.isBlank() || HANDLED.equals(name) || name.startsWith(REDIRECT)) {
+                throw new InvalidPageException(handler, "\"" + name + "\" cannot be the name of an outcome");
             }
             OutcomeView view = view(handler, declared);
             if (outcomes.putIfAbsent(name, view) != null) {

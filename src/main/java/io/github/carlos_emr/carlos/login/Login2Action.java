@@ -30,19 +30,23 @@
 
 package io.github.carlos_emr.carlos.login;
 
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.util.WebUtils;
 import io.github.carlos_emr.carlos.app.ContainerRequestPath;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.commn.model.*;
 import io.github.carlos_emr.carlos.utility.*;
-import org.apache.struts2.ActionSupport;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ServletActionContext;
 import org.apache.commons.codec.binary.Base32;
 import javax.crypto.spec.SecretKeySpec;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.service.ProviderManager;
 import io.github.carlos_emr.carlos.managers.MfaManager;
@@ -141,12 +145,13 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * @see SecurityManager for password encoding and validation
  * @since 2026-02-10
  */
-public final class Login2Action extends ActionSupport {
+@PageController
+public final class Login2Action extends PageSupport {
     /** Servlet request from Struts2 context */
-    HttpServletRequest request = ServletActionContext.getRequest();
+    HttpServletRequest request = CurrentRequest.getRequest();
 
     /** Servlet response from Struts2 context */
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private static final Logger logger = MiscUtils.getLogger();
 
@@ -386,6 +391,11 @@ public final class Login2Action extends ActionSupport {
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
+    @RequestMapping(path = {"/login", "/forcepasswordresetSubmit", "/mfa/loginMfa"},
+            method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "provider", redirect = "/provider/providercontrol")
+    @Outcome(name = "error", view = "/WEB-INF/jsp/login/loginfailed.jsp")
+    @Outcome(name = "mfaHandler", view = "/WEB-INF/jsp/mfa/mfa_handler.jsp")
     @SuppressFBWarnings(value = {"XSS_SERVLET", "IMPROPER_UNICODE", "UNVALIDATED_REDIRECT"}, justification = "XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink. case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
     public String execute() throws ServletException, IOException {
         String result = null;
@@ -2086,36 +2096,45 @@ public final class Login2Action extends ActionSupport {
      * @return ApplicationContext the Spring application context for this web application
      */
     public ApplicationContext getAppContext() {
-        return WebApplicationContextUtils.getWebApplicationContext(ServletActionContext.getServletContext());
+        return WebApplicationContextUtils.getWebApplicationContext(CurrentRequest.getServletContext());
     }
 
     // ===== Struts2 Action Properties (populated from form parameters) =====
 
     /** Username submitted from login form (alphanumeric, max 10 characters) */
+    @FormField
     private String username;
 
     /** Password submitted from login form (plain-text, encoded before storage/comparison) */
+    @FormField
     private String password;
 
     /** Provider PIN submitted from login form (4 digits) */
+    @FormField
     private String pin;
 
     /** Property name for user property operations (legacy field) */
+    @FormField
     private String propname;
 
     /** Old password submitted from forced password reset form */
+    @FormField
     private String oldPassword;
 
     /** New password submitted from forced password reset form */
+    @FormField
     private String newPassword;
 
     /** Confirmation of new password from forced password reset form */
+    @FormField
     private String confirmPassword;
 
     /** MFA TOTP code submitted from MFA validation form (6 digits) */
+    @FormField
     private String code;
 
     /** Flag indicating whether this is MFA registration flow vs. standard MFA validation */
+    @FormField
     private boolean mfaRegistrationFlow;
 
     /**
@@ -2135,7 +2154,6 @@ public final class Login2Action extends ActionSupport {
      *
      * @param username String the username submitted from the form
      */
-    @StrutsParameter
     public void setUsername(String username) {
         this.username = username;
     }
@@ -2157,7 +2175,6 @@ public final class Login2Action extends ActionSupport {
      *
      * @param password String the plain-text password submitted from the form
      */
-    @StrutsParameter
     public void setPassword(String password) {
         this.password = password;
     }
@@ -2195,7 +2212,6 @@ public final class Login2Action extends ActionSupport {
      * @param pin String the PIN submitted from the form; {@link #loginPinOrBlank} decides
      *            whether it is passed on to the credential check
      */
-    @StrutsParameter
     public void setPin(String pin) {
         this.pin = pin;
     }
@@ -2209,7 +2225,6 @@ public final class Login2Action extends ActionSupport {
      *
      * @param propname String the property name
      */
-    @StrutsParameter
     public void setPropname(String propname) {
         this.propname = propname;
     }
@@ -2231,7 +2246,6 @@ public final class Login2Action extends ActionSupport {
      *
      * @param oldPassword String the old password for verification
      */
-    @StrutsParameter
     public void setOldPassword(String oldPassword) {
         this.oldPassword = oldPassword;
     }
@@ -2253,7 +2267,6 @@ public final class Login2Action extends ActionSupport {
      *
      * @param newPassword String the new password to be set
      */
-    @StrutsParameter
     public void setNewPassword(String newPassword) {
         this.newPassword = newPassword;
     }
@@ -2275,7 +2288,6 @@ public final class Login2Action extends ActionSupport {
      *
      * @param confirmPassword String the confirmation of the new password
      */
-    @StrutsParameter
     public void setConfirmPassword(String confirmPassword) {
         this.confirmPassword = confirmPassword;
     }
@@ -2297,7 +2309,6 @@ public final class Login2Action extends ActionSupport {
      *
      * @param code String the 6-digit TOTP code generated by the user's authenticator app
      */
-    @StrutsParameter
     public void setCode(String code) {
         this.code = code;
     }
@@ -2319,7 +2330,6 @@ public final class Login2Action extends ActionSupport {
      *
      * @param mfaRegistrationFlow boolean request hint from the MFA form
      */
-    @StrutsParameter
     public void setMfaRegistrationFlow(boolean mfaRegistrationFlow) {
         this.mfaRegistrationFlow = mfaRegistrationFlow;
     }

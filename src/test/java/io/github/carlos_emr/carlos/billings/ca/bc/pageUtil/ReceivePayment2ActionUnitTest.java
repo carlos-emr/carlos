@@ -23,6 +23,8 @@ package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
 import java.util.List;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.BcPrivatePaymentService;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.BcPrivatePaymentService.Outcome;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
@@ -36,8 +38,6 @@ import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import jakarta.servlet.http.HttpServletRequest;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -76,7 +76,7 @@ import static org.mockito.Mockito.when;
 @Tag("security")
 class ReceivePayment2ActionUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mockitoCloseable;
 
@@ -170,9 +170,9 @@ class ReceivePayment2ActionUnitTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest();
         response = new MockHttpServletResponse();
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
         registerMock(SecurityInfoManager.class, mockSecurityInfoManager);
         registerMock(BillingPaymentTypeDao.class, mockPaymentTypeDao);
@@ -240,7 +240,7 @@ class ReceivePayment2ActionUnitTest extends CarlosUnitTestBase {
         ViewReceivePayment2Action action = new ViewReceivePayment2Action();
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("receivePaymentActionForm")).isSameAs(action);
         assertThat(action.getBillingmasterNo()).isEqualTo("77");
         assertThat(action.getBillNo()).isEqualTo("55");
@@ -256,7 +256,7 @@ class ReceivePayment2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(action.payments.saves).isEqualTo(1);
         assertThat(action.payments.savedMaster).isEqualTo("77");
         assertThat(action.payments.savedAmount).isEqualTo(25.50);
@@ -279,17 +279,17 @@ class ReceivePayment2ActionUnitTest extends CarlosUnitTestBase {
     void shouldRecordOnePaymentPerForm_whenConfirmationReloadsAndAnotherInstalmentFollows() throws Exception {
         openPaymentForm();
         RecordingAction first = postAction("77", "55", "25.50", "3");
-        assertThat(first.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(first.execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(first.payments.saves).isOne();
         RecordingAction reload = postAction("77", "55", "25.50", "3");
-        assertThat(reload.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(reload.execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(reload.payments.saves).isZero();
         assertThat(reload.isPaymentReceived()).isTrue();
         assertThat(reload.getAmountReceived()).isEqualTo(first.getAmountReceived());
 
         openPaymentForm();
         RecordingAction instalment = postAction("77", "55", "25.50", "3");
-        assertThat(instalment.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(instalment.execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(instalment.payments.saves).isOne();
     }
 
@@ -302,7 +302,7 @@ class ReceivePayment2ActionUnitTest extends CarlosUnitTestBase {
         for (RecordingAction replay : List.of(postAction("77", "55", "26", "3"),
                 postAction("77", "55", "25.50", "1"), postAction("77", "55", "", "3"),
                 postAction("77", "55", "25.50", "bad"))) {
-            assertThat(replay.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(replay.execute()).isEqualTo(PageSupport.SUCCESS);
             assertThat(replay.payments.saves).isZero();
             assertThat(replay.isPaymentReceived()).isTrue();
             assertThat(replay.getAmountReceived()).isEqualTo("-25.5");
@@ -354,7 +354,7 @@ class ReceivePayment2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(transactions.commits).isZero();
 
         RecordingAction retry = postAction("77", "55", "25.50", "3");
-        assertThat(retry.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(retry.execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(retry.payments.saves).isOne();
         assertThat(retry.isPaymentReceived()).isTrue();
         assertThat(transactions.commits).isOne();
@@ -382,7 +382,7 @@ class ReceivePayment2ActionUnitTest extends CarlosUnitTestBase {
         givenBill(77, 55, "Pri", lineStatus, invoiceStatus);
         RecordingAction action = postAction("77", "55", "25.50", "3");
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(action.payments.saves).isZero();
         assertThat(action.isPaymentReceived()).isFalse();
@@ -397,7 +397,7 @@ class ReceivePayment2ActionUnitTest extends CarlosUnitTestBase {
         RecordingAction action = postAction("77", "55", "25.50", "3");
         action.payments.outcome = Outcome.BILL_DELETED;
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(action.payments.saves).isOne();
         assertThat(action.payments.savedInvoice).isEqualTo(55);
@@ -408,7 +408,7 @@ class ReceivePayment2ActionUnitTest extends CarlosUnitTestBase {
         // Nothing was written, so the form is offered again rather than marked saved.
         assertThat(request.getAttribute("formSubmissionToken")).isEqualTo(token);
         RecordingAction again = postAction("77", "55", "25.50", "3");
-        assertThat(again.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(again.execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(again.payments.saves).isOne();
     }
 
@@ -418,7 +418,7 @@ class ReceivePayment2ActionUnitTest extends CarlosUnitTestBase {
         RecordingAction action = postAction("77", "55", "25.50", "3");
         action.payments.outcome = Outcome.NOT_PRIVATE;
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(action.payments.saves).isOne();
         assertThat(action.isPaymentReceived()).isFalse();
@@ -433,7 +433,7 @@ class ReceivePayment2ActionUnitTest extends CarlosUnitTestBase {
         RecordingAction action = postAction("77", "55", "25.50", "3");
         action.payments.outcome = Outcome.NOT_FOUND;
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(action.isPaymentReceived()).isFalse();
         assertThat(action.getActionErrors()).containsExactly("That billing line was not found.");
@@ -460,7 +460,7 @@ class ReceivePayment2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(action.payments.saves).isZero();
         assertThat(action.isPaymentReceived()).isFalse();
         assertThat(action.hasActionErrors()).isTrue();
@@ -573,7 +573,7 @@ class ReceivePayment2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         assertThat(action.payments.saves).isZero();

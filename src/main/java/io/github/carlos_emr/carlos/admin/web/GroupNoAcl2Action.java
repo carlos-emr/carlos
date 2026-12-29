@@ -23,12 +23,16 @@ package io.github.carlos_emr.carlos.admin.web;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Security gate for the Group No ACL admin page.
@@ -39,7 +43,8 @@ import org.apache.struts2.ServletActionContext;
  *
  * @since 2026-04-05
  */
-public class GroupNoAcl2Action extends ActionSupport {
+@PageController
+public class GroupNoAcl2Action extends PageSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
 
@@ -59,9 +64,10 @@ public class GroupNoAcl2Action extends ActionSupport {
         this.securityInfoManager = securityInfoManager;
     }
 
-    @Override
+    @RequestMapping(path = "/admin/GroupNoAcl", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/admin/groupnoacl.jsp")
     public String execute() {
-        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletRequest request = CurrentRequest.getRequest();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)) {

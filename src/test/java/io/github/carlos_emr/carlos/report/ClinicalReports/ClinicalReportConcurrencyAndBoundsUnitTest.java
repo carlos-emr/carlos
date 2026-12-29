@@ -33,8 +33,6 @@ import static org.mockito.Mockito.when;
 import java.util.Hashtable;
 import java.util.List;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -42,6 +40,8 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.mds.data.ProviderData;
 import io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.RunClinicalReport2Action;
@@ -177,11 +177,11 @@ class ClinicalReportConcurrencyAndBoundsUnitTest extends CarlosUnitTestBase {
         }
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        try (var servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        try (var servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
 
-            assertThat(new RunClinicalReport2Action().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(new RunClinicalReport2Action().execute()).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
         }
     }

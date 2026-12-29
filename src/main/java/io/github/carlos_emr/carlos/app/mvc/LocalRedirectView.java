@@ -12,7 +12,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.app.ContainerRequestPath;
 
 /**
- * Sends the browser to a fixed address of this application.
+ * Sends the browser to an address of this application, and refuses any other.
  *
  * @param location the address within the application, starting with a single slash
  * @since 2026-12-28

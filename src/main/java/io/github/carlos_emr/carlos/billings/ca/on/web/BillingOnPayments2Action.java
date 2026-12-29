@@ -40,6 +40,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
 import io.github.carlos_emr.carlos.commn.dao.BillingONExtDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingONItemDao;
@@ -65,10 +69,10 @@ import io.github.carlos_emr.carlos.billings.ca.on.service.BillingPaymentSaveServ
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnThirdPartyPaymentsViewModel;
 
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -93,11 +97,12 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
  * later because the JSP serializes a variable-width "items" list and the
  * single-method split needs a typed command first.</p>
  */
-public class BillingOnPayments2Action extends ActionSupport {
+@PageController
+public class BillingOnPayments2Action extends PageSupport {
     private SecurityInfoManager securityInfoManager;
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private static Logger logger = MiscUtils.getLogger();
 
@@ -153,6 +158,10 @@ public class BillingOnPayments2Action extends ActionSupport {
         this.transactionManager = transactionManager;
     }
 
+    @RequestMapping(path = "/billing/CA/ON/billingON3rdPayments", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/billingON3rdPayments.jsp")
+    @Outcome(name = "failure", view = "/WEB-INF/jsp/billing/CA/ON/billingON3rdPayments.jsp")
+    @Outcome(name = "viewPayment", view = "/WEB-INF/jsp/billing/CA/ON/billingON3rdViewPayment.jsp")
     public String execute() throws Exception {
         requireBillingWritePrivilege();
 

@@ -34,6 +34,10 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ReportTemplatesDao;
 import io.github.carlos_emr.carlos.commn.model.ReportTemplates;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -43,8 +47,8 @@ import io.github.carlos_emr.carlos.report.reportByTemplate.Reporter;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Runs a Report by Template report and keeps its CSV on the server for export downloads.
@@ -55,12 +59,13 @@ import org.apache.struts2.ServletActionContext;
  *
  * @since 2006-12-21
  */
-public class GenerateReport2Action extends ActionSupport {
+@PageController
+public class GenerateReport2Action extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
     private final ReportTemplatesDao reportTemplatesDao;
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     public GenerateReport2Action() {
         this(SpringUtils.getBean(SecurityInfoManager.class), SpringUtils.getBean(ReportTemplatesDao.class));
@@ -79,7 +84,11 @@ public class GenerateReport2Action extends ActionSupport {
      * @return {@link #SUCCESS} for the result page, or {@code "fail"} when the template or reporter refused/failed
      * @throws SecurityException when the signed-in provider has neither {@code _admin} nor {@code _report} read
      */
-    @Override
+    @RequestMapping(path = "/oscarReport/reportByTemplate/GenerateReportAction",
+            method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/oscarReport/reportByTemplate/resultReport.jsp")
+    @Outcome(name = "fail", view = "/WEB-INF/jsp/oscarReport/reportByTemplate/reportConfiguration.jsp")
+    @Outcome(name = "unavailable", view = "/WEB-INF/jsp/oscarReport/reportByTemplate/resultUnavailable.jsp")
     public String execute() {
 
         HttpSession session = request.getSession(false);

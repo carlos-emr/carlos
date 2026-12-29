@@ -23,6 +23,8 @@
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.session.OneIdReturnDestination;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -31,8 +33,6 @@ import io.github.carlos_emr.carlos.utility.SafeEncode;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 
 import java.io.IOException;
 import java.io.PrintWriter;
@@ -47,7 +47,7 @@ import java.nio.charset.StandardCharsets;
  *
  * @since 2026-12-05
  */
-public abstract class OneIdActionSupport extends ActionSupport {
+public abstract class OneIdActionSupport extends PageSupport {
 
     private static final long serialVersionUID = 1L;
     private static final String TRAMPOLINE_CSP =
@@ -59,7 +59,7 @@ public abstract class OneIdActionSupport extends ActionSupport {
      * @return HttpServletRequest active request
      */
     protected HttpServletRequest request() {
-        return ServletActionContext.getRequest();
+        return CurrentRequest.getRequest();
     }
 
     /**
@@ -68,7 +68,7 @@ public abstract class OneIdActionSupport extends ActionSupport {
      * @return HttpServletResponse active response
      */
     protected HttpServletResponse response() {
-        return ServletActionContext.getResponse();
+        return CurrentRequest.getResponse();
     }
 
     /**

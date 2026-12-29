@@ -25,7 +25,9 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.provider.ValueSource;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.appointment.pageUtil.AppointmentGroupSubmission;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -44,19 +46,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 class FormSubmissionGuardWiringRegressionTest {
 
     private static final Path WEBAPP = Path.of("src", "main", "webapp");
-    private static final Path CLASSES = WEBAPP.resolve(Path.of("WEB-INF", "classes"));
     private static final Path JSP = WEBAPP.resolve(Path.of("WEB-INF", "jsp"));
 
     private static String read(Path path) throws IOException {
         return Files.readString(path, StandardCharsets.UTF_8);
-    }
-
-    /** The {@code <action>} element of {@code name} in a Struts module file. */
-    private static String actionElement(String strutsFile, String name) throws IOException {
-        Matcher matcher = Pattern.compile("<action\\s+name=\"" + Pattern.quote(name) + "\".*?</action>", Pattern.DOTALL)
-                .matcher(read(CLASSES.resolve(strutsFile)));
-        assertThat(matcher.find()).as("struts action %s in %s", name, strutsFile).isTrue();
-        return matcher.group();
     }
 
     @ParameterizedTest(name = "{0} renders a {1} token")
@@ -95,33 +88,33 @@ class FormSubmissionGuardWiringRegressionTest {
         assertThat(action).contains("request.setAttribute(\"formSubmissionToken\", FormSubmissionGuard.issue(");
     }
 
-    @ParameterizedTest(name = "{1} maps the refusal page")
-    @CsvSource({
-            "struts-scheduling.xml, appointment/AddRecord",
-            "struts-scheduling.xml, appointment/appointmentgrouprecords",
-            "struts-billing.xml, billing/CA/ON/BillingONSave",
-            "struts-billing.xml, billing/CA/ON/Add3rdPartyPayment",
-            "struts-demographic.xml, demographic/DemographicAddRecord",
-            "struts-admin.xml, admin/ProviderAddARecord",
-            "struts-encounter.xml, encounter/AddService",
-            "struts-encounter.xml, encounter/RequestConsultation",
-            "struts-clinical.xml, Pregnancy"
+    @ParameterizedTest(name = "{0} shows the refusal page")
+    @ValueSource(strings = {
+            "/appointment/AddRecord",
+            "/appointment/appointmentgrouprecords",
+            "/billing/CA/ON/BillingONSave",
+            "/billing/CA/ON/Add3rdPartyPayment",
+            "/demographic/DemographicAddRecord",
+            "/admin/ProviderAddARecord",
+            "/encounter/AddService",
+            "/encounter/RequestConsultation",
+            "/Pregnancy"
     })
-    void shouldMapTheRefusalPage_forEachGuardedAction(String strutsFile, String action) throws IOException {
-        assertThat(actionElement(strutsFile, action)).contains("<result name=\"" + FormSubmissionGuard.REFUSED_RESULT
-                + "\">/WEB-INF/jsp/common/formSubmissionRefused.jsp</result>");
+    void shouldShowTheRefusalPage_forEachGuardedAddress(String address) {
+        assertThat(PageRoutes.of(address).page(FormSubmissionGuard.REFUSED_RESULT))
+                .isEqualTo("/WEB-INF/jsp/common/formSubmissionRefused.jsp");
         assertThat(JSP.resolve(Path.of("common", "formSubmissionRefused.jsp"))).exists();
     }
 
     @Test
     void shouldReportTheGroupPagesWritesToItsClaim_onTheGroupAppointmentPage() throws IOException {
         String page = read(JSP.resolve(Path.of("appointment", "appointmentgrouprecords.jsp")));
-        String action = actionElement("struts-scheduling.xml", "appointment/appointmentgrouprecords");
+        PageRoutes.Route route = PageRoutes.of("/appointment/appointmentgrouprecords");
 
         // The gate runs the page itself for a claimed submission: the page it forwards to is the route's view.
-        assertThat(action).contains("<result name=\"success\">" + AppointmentGroupSubmission.VIEW + "</result>");
-        assertThat(action).contains("<result name=\"" + AppointmentGroupSubmission.SAVED_RESULT
-                + "\">/WEB-INF/jsp/appointment/appointmentGroupSaved.jsp</result>");
+        assertThat(route.page("success")).isEqualTo(AppointmentGroupSubmission.VIEW);
+        assertThat(route.page(AppointmentGroupSubmission.SAVED_RESULT))
+                .isEqualTo("/WEB-INF/jsp/appointment/appointmentGroupSaved.jsp");
         // The page echoes the request into its form; a token posted by the Add Appointment form must
         // not ride along beside the page's own.
         assertThat(page).contains("temp.equals(FormSubmissionGuard.PARAMETER)");
@@ -169,8 +162,8 @@ class FormSubmissionGuardWiringRegressionTest {
         assertThat(form).isPositive();
         assertThat(version).as("the version field is inside the Update Record form").isGreaterThan(form);
         assertThat(edit.substring(version)).contains("value=\"<carlos:encode value='${demographicEditVersion}' context=\"htmlAttribute\"/>\"");
-        assertThat(actionElement("struts-demographic.xml", "demographic/DemographicUpdate"))
-                .contains("<result name=\"conflict\">/WEB-INF/jsp/demographic/demographicUpdateConflict.jsp</result>");
+        assertThat(PageRoutes.of("/demographic/DemographicUpdate").page("conflict"))
+                .isEqualTo("/WEB-INF/jsp/demographic/demographicUpdateConflict.jsp");
     }
 
     @Test

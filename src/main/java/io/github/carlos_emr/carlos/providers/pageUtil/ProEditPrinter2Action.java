@@ -29,15 +29,20 @@ package io.github.carlos_emr.carlos.providers.pageUtil;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Opens or saves the session provider's printer preferences with _pref write access.
@@ -45,10 +50,11 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
  *
  * @since 2026-09-17
  */
-public class ProEditPrinter2Action extends ActionSupport {
+@PageController
+public class ProEditPrinter2Action extends PageSupport {
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
-    private HttpServletRequest request = ServletActionContext.getRequest();
+    private HttpServletRequest request = CurrentRequest.getRequest();
     private UserPropertyDAO propertyDao = SpringUtils.getBean(UserPropertyDAO.class);
 
     /**
@@ -58,7 +64,8 @@ public class ProEditPrinter2Action extends ActionSupport {
      * @throws SecurityException if the session provider lacks _pref write access
      * @throws Exception if persistence or writing the HTTP error fails
      */
-    @Override
+    @RequestMapping(path = "/EditPrinter", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/provider/providerPrinter.jsp")
     public String execute() throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_pref", "w", null)) {
@@ -70,7 +77,7 @@ public class ProEditPrinter2Action extends ActionSupport {
             return SUCCESS;
         }
         if (!"POST".equals(request.getMethod())) {
-            ServletActionContext.getResponse().sendError(405, "POST required");
+            CurrentRequest.getResponse().sendError(405, "POST required");
             return NONE;
         }
         String providerNo = loggedInInfo.getLoggedInProviderNo();
@@ -105,25 +112,36 @@ public class ProEditPrinter2Action extends ActionSupport {
         propertyDao.saveProp(prop);
     }
 
+    @FormField
     private String defaultPrinterNameAppointmentReceipt;
+    @FormField
     private String defaultPrinterNamePDFEnvelope;
+    @FormField
     private String defaultPrinterNamePDFLabel;
+    @FormField
     private String defaultPrinterNamePDFAddressLabel;
+    @FormField
     private String defaultPrinterNamePDFChartLabel;
+    @FormField
     private String defaultPrinterNameClientLabLabel;
 
+    @FormField
     private boolean silentPrintAppointmentReceipt;
+    @FormField
     private boolean silentPrintPDFEnvelope;
+    @FormField
     private boolean silentPrintPDFLabel;
+    @FormField
     private boolean silentPrintPDFAddressLabel;
+    @FormField
     private boolean silentPrintPDFChartLabel;
+    @FormField
     private boolean silentPrintClientLabLabel;
 
     public String getDefaultPrinterNameAppointmentReceipt() {
         return defaultPrinterNameAppointmentReceipt;
     }
 
-    @StrutsParameter
     public void setDefaultPrinterNameAppointmentReceipt(String defaultPrinterNameAppointmentReceipt) {
         this.defaultPrinterNameAppointmentReceipt = defaultPrinterNameAppointmentReceipt;
     }
@@ -132,7 +150,6 @@ public class ProEditPrinter2Action extends ActionSupport {
         return defaultPrinterNamePDFEnvelope;
     }
 
-    @StrutsParameter
     public void setDefaultPrinterNamePDFEnvelope(String defaultPrinterNamePDFEnvelope) {
         this.defaultPrinterNamePDFEnvelope = defaultPrinterNamePDFEnvelope;
     }
@@ -141,7 +158,6 @@ public class ProEditPrinter2Action extends ActionSupport {
         return defaultPrinterNamePDFLabel;
     }
 
-    @StrutsParameter
     public void setDefaultPrinterNamePDFLabel(String defaultPrinterNamePDFLabel) {
         this.defaultPrinterNamePDFLabel = defaultPrinterNamePDFLabel;
     }
@@ -150,7 +166,6 @@ public class ProEditPrinter2Action extends ActionSupport {
         return defaultPrinterNamePDFAddressLabel;
     }
 
-    @StrutsParameter
     public void setDefaultPrinterNamePDFAddressLabel(String defaultPrinterNamePDFAddressLabel) {
         this.defaultPrinterNamePDFAddressLabel = defaultPrinterNamePDFAddressLabel;
     }
@@ -159,7 +174,6 @@ public class ProEditPrinter2Action extends ActionSupport {
         return defaultPrinterNamePDFChartLabel;
     }
 
-    @StrutsParameter
     public void setDefaultPrinterNamePDFChartLabel(String defaultPrinterNamePDFChartLabel) {
         this.defaultPrinterNamePDFChartLabel = defaultPrinterNamePDFChartLabel;
     }
@@ -168,7 +182,6 @@ public class ProEditPrinter2Action extends ActionSupport {
         return defaultPrinterNameClientLabLabel;
     }
 
-    @StrutsParameter
     public void setDefaultPrinterNameClientLabLabel(String defaultPrinterNameClientLabLabel) {
         this.defaultPrinterNameClientLabLabel = defaultPrinterNameClientLabLabel;
     }
@@ -177,7 +190,6 @@ public class ProEditPrinter2Action extends ActionSupport {
         return silentPrintAppointmentReceipt;
     }
 
-    @StrutsParameter
     public void setSilentPrintAppointmentReceipt(boolean silentPrintAppointmentReceipt) {
         this.silentPrintAppointmentReceipt = silentPrintAppointmentReceipt;
     }
@@ -186,7 +198,6 @@ public class ProEditPrinter2Action extends ActionSupport {
         return silentPrintPDFEnvelope;
     }
 
-    @StrutsParameter
     public void setSilentPrintPDFEnvelope(boolean silentPrintPDFEnvelope) {
         this.silentPrintPDFEnvelope = silentPrintPDFEnvelope;
     }
@@ -195,7 +206,6 @@ public class ProEditPrinter2Action extends ActionSupport {
         return silentPrintPDFLabel;
     }
 
-    @StrutsParameter
     public void setSilentPrintPDFLabel(boolean silentPrintPDFLabel) {
         this.silentPrintPDFLabel = silentPrintPDFLabel;
     }
@@ -204,7 +214,6 @@ public class ProEditPrinter2Action extends ActionSupport {
         return silentPrintPDFAddressLabel;
     }
 
-    @StrutsParameter
     public void setSilentPrintPDFAddressLabel(boolean silentPrintPDFAddressLabel) {
         this.silentPrintPDFAddressLabel = silentPrintPDFAddressLabel;
     }
@@ -213,7 +222,6 @@ public class ProEditPrinter2Action extends ActionSupport {
         return silentPrintPDFChartLabel;
     }
 
-    @StrutsParameter
     public void setSilentPrintPDFChartLabel(boolean silentPrintPDFChartLabel) {
         this.silentPrintPDFChartLabel = silentPrintPDFChartLabel;
     }
@@ -222,7 +230,6 @@ public class ProEditPrinter2Action extends ActionSupport {
         return silentPrintClientLabLabel;
     }
 
-    @StrutsParameter
     public void setSilentPrintClientLabLabel(boolean silentPrintClientLabLabel) {
         this.silentPrintClientLabLabel = silentPrintClientLabLabel;
     }

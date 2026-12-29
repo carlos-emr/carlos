@@ -12,6 +12,11 @@
  */
 package io.github.carlos_emr.carlos.prevention.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
 /**
  * View gate for {@code prevention/index}, the prevention-module
  * landing page launched from the encounter left-nav popup and the demographic
@@ -25,10 +30,17 @@ package io.github.carlos_emr.carlos.prevention.gate;
  *
  * @since 2026-04-13
  */
+@PageController
 public final class ViewPreventionIndex2Action extends AbstractPreventionGate2Action {
 
     @Override
     protected String privilegeType() {
         return "r";
+    }
+
+    @RequestMapping(path = "/prevention/ViewPreventionIndex", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/prevention/index.jsp")
+    public String viewPreventionIndex() throws Exception {
+        return execute();
     }
 }

@@ -36,32 +36,38 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.casemgmt.model.ProviderExt;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.providers.data.ProSignatureData;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Saves the authenticated provider's signature using _pref write permission and POST.
  *
  * @since 2026-09-17
  */
-public class ProEditSignature2Action extends ActionSupport {
+@PageController
+public class ProEditSignature2Action extends PageSupport {
     /** Result, and request attribute with the typed text, of a signature that cannot be stored whole. */
     public static final String TOO_LONG = "tooLong";
     public static final String REFUSED_SIGNATURE = "refusedSignature";
 
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
 
     /**
@@ -73,7 +79,9 @@ public class ProEditSignature2Action extends ActionSupport {
      * @throws ServletException if servlet processing fails
      * @throws IOException if the HTTP error cannot be written
      */
-    @Override
+    @RequestMapping(path = "/EnterSignature", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/provider/providerSignature.jsp")
+    @Outcome(name = "tooLong", view = "/WEB-INF/jsp/provider/editSignature.jsp")
     public String execute()
             throws ServletException, IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -105,6 +113,7 @@ public class ProEditSignature2Action extends ActionSupport {
 
     }
 
+    @FormField
     String signature;
 
     public String getSignature() {
@@ -113,7 +122,6 @@ public class ProEditSignature2Action extends ActionSupport {
         return signature;
     }
 
-    @StrutsParameter
     public void setSignature(String str) {
         MiscUtils.getLogger().debug("signature has been set");
         signature = str;

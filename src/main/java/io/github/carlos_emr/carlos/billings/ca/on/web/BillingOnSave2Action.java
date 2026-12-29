@@ -22,6 +22,10 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.appt.ApptStatusData;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
@@ -34,10 +38,10 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.LogManager;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
@@ -67,7 +71,8 @@ import java.util.Set;
  *
  * @since 2026-04-08
  */
-public class BillingOnSave2Action extends ActionSupport {
+@PageController
+public class BillingOnSave2Action extends PageSupport {
 
     private static final Set<String> VALID_SAVE_ACTIONS = Set.of(
             "SAVE",
@@ -97,10 +102,17 @@ public class BillingOnSave2Action extends ActionSupport {
         this.correctionPrep = correctionPrep;
         this.transactionManager = transactionManager;
     }
-    @Override
+    @RequestMapping(path = "/billing/CA/ON/BillingONSave", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/billingONSave.jsp")
+    @Outcome(name = "printInvoice", view = "/WEB-INF/jsp/billing/CA/ON/billingONSavePrintInvoice.jsp")
+    @Outcome(name = "workloadRedirect", view = "/WEB-INF/jsp/billing/CA/ON/billingONSaveWorkloadRedirect.jsp")
+    @Outcome(name = "addAnother", view = "/WEB-INF/jsp/billing/CA/ON/billingONSave.jsp")
+    @Outcome(name = "backToEdit", forward = "/billing/CA/ON/billingView")
+    @Outcome(name = "failure", view = "/WEB-INF/jsp/billing/CA/ON/billingONSave.jsp")
+    @Outcome(name = "submissionRefused", view = "/WEB-INF/jsp/common/formSubmissionRefused.jsp")
     public String execute() {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
             throw new SecurityException("missing required sec object (_billing)");

@@ -11,18 +11,8 @@ import io.github.carlos_emr.carlos.managers.ProviderManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import java.net.URL;
-import java.net.URLClassLoader;
 import java.nio.file.Path;
-import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
-import org.apache.struts2.ActionContext;
-import org.apache.struts2.ActionProxy;
-import org.apache.struts2.ActionProxyFactory;
-import org.apache.struts2.dispatcher.Dispatcher;
-import org.apache.struts2.dispatcher.HttpParameters;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.AfterAll;
@@ -36,11 +26,6 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.context.annotation.AnnotationConfigUtils;
-import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.web.context.WebApplicationContext;
-import org.springframework.web.context.support.GenericWebApplicationContext;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -61,6 +46,7 @@ import static org.mockito.Mockito.when;
 @DisplayName("Rx profile view preference")
 class RxProfileViewPreferenceJspIntegrationTest {
     private static final String PAGE = "/WEB-INF/jsp/provider/setGenRxProfileViewProperty.jsp";
+    private static final String ADDRESS = "/setProviderStaleDate";
     private static final String PROVIDER = "999998";
     private static final String[] ALL_VIEWS = {"show_current", "show_all", "active", "inactive",
             "longterm_acute", "longterm_acute_inactive_external"};
@@ -76,6 +62,7 @@ class RxProfileViewPreferenceJspIntegrationTest {
     static void startServer() throws Exception {
         server = JspRenderServer.builder(directory)
                 .jsp(PAGE)
+                .controller(ProviderProperty2Action.class, ProviderProperty2Action::new)
                 .bean(ProviderManager2.class, mock(ProviderManager2.class))
                 .bean(SecurityInfoManager.class, SECURITY)
                 .bean(UserPropertyDAO.class, PROPERTIES)
@@ -148,74 +135,30 @@ class RxProfileViewPreferenceJspIntegrationTest {
 
     /** The page as the prescription page's "change profile view" link opens it. */
     private static Document open() throws Exception {
-        MockHttpServletRequest request = request("GET");
-        request.setParameter("method", "viewRxProfileView");
-        ProviderProperty2Action action = run(request);
-        return server.request(PAGE).render(page -> {
-            page.getSession().setAttribute("user", PROVIDER);
-            Collections.list(request.getAttributeNames()).stream().filter(name -> !name.startsWith("struts"))
-                    .forEach(name -> page.setAttribute(name, request.getAttribute(name)));
-            // Struts answers the page's EL from the action's properties.
-            page.setAttribute("rxProfileViewProperty", action.getRxProfileViewProperty());
-        }).assertOk().document();
+        return send(server.open(ADDRESS).parameter("method", "viewRxProfileView")).document();
     }
 
     /** Posts the form with only the named views ticked, as a browser sends it. */
     private static void save(Document page, String... views) throws Exception {
         Element form = page.selectFirst("form");
-        assertThat(form.attr("action")).isEqualTo(JspRenderServer.CONTEXT_PATH + "/setProviderStaleDate");
-        MockHttpServletRequest request = request("POST");
-        form.select("input[type=hidden]").forEach(field -> request.setParameter(field.attr("name"), field.val()));
+        assertThat(form.attr("action")).isEqualTo(JspRenderServer.CONTEXT_PATH + ADDRESS);
+        JspRenderServer.Request request = server.open(ADDRESS).post();
+        for (Element field : form.select("input[type=hidden]")) {
+            request.parameter(field.attr("name"), field.val());
+        }
         for (String view : views) {
             Element box = form.selectFirst("input[type=checkbox][value=" + view + "]");
-            request.addParameter(box.attr("name"), box.val());
+            request.parameter(box.attr("name"), box.val());
         }
-        run(request);
-        assertThat(request.getAttribute("status")).isEqualTo("success");
+        send(request);
     }
 
-    private static MockHttpServletRequest request(String httpMethod) {
-        MockHttpServletRequest request = new MockHttpServletRequest(httpMethod, "/carlos/setProviderStaleDate");
-        request.setContextPath("/carlos");
-        LoggedInInfo clinician = new LoggedInInfo();
-        clinician.setLoggedInProvider(new Provider(PROVIDER));
-        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), clinician);
-        return request;
-    }
-
-    /** Runs the packaged Struts action and its interceptors, without the result page. */
-    private static ProviderProperty2Action run(MockHttpServletRequest request) throws Exception {
-        GenericWebApplicationContext spring = new GenericWebApplicationContext();
-        // The action fills its method table in a @PostConstruct method.
-        AnnotationConfigUtils.registerAnnotationConfigProcessors(spring);
-        spring.refresh();
-        request.getServletContext().setAttribute(
-                WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE, spring);
-        ClassLoader previous = Thread.currentThread().getContextClassLoader();
-        URLClassLoader loader = new URLClassLoader(
-                new URL[] {Path.of("src/main/webapp/WEB-INF/classes").toUri().toURL()}, previous);
-        Thread.currentThread().setContextClassLoader(loader);
-        Dispatcher dispatcher = new Dispatcher(request.getServletContext(), Map.of(
-                "config", "struts-default.xml,struts-plugin.xml,struts.xml"));
-        try {
-            dispatcher.init();
-            ActionContext context = ActionContext.of(new HashMap<>())
-                    .withContainer(dispatcher.getContainer()).withServletContext(request.getServletContext())
-                    .withServletRequest(request).withServletResponse(new MockHttpServletResponse())
-                    .withSession(new HashMap<>())
-                    .withParameters(HttpParameters.create(request.getParameterMap()).build());
-            context.bind();
-            ActionProxy proxy = dispatcher.getContainer().getInstance(ActionProxyFactory.class).createActionProxy(
-                    "/", "setProviderStaleDate", null, context.getContextMap(), false, true);
-            assertThat(proxy.execute()).isEqualTo("genRxProfileView");
-            return (ProviderProperty2Action) proxy.getAction();
-        } finally {
-            dispatcher.cleanup();
-            Dispatcher.clearInstance();
-            ActionContext.clear();
-            Thread.currentThread().setContextClassLoader(previous);
-            loader.close();
-            spring.close();
-        }
+    private static JspRenderServer.RenderedPage send(JspRenderServer.Request request) throws Exception {
+        return request.render(setup -> {
+            setup.getSession().setAttribute("user", PROVIDER);
+            LoggedInInfo clinician = new LoggedInInfo();
+            clinician.setLoggedInProvider(new Provider(PROVIDER));
+            LoggedInInfo.setLoggedInInfoIntoSession(setup.getSession(), clinician);
+        }).assertOk();
     }
 }

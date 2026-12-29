@@ -28,6 +28,9 @@
  */
 package io.github.carlos_emr.carlos.fax.admin;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.fax.provider.FaxRouting;
 import io.github.carlos_emr.carlos.fax.provider.FaxNumberRefusedException;
 import java.text.ParseException;
@@ -45,6 +48,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 import org.apache.commons.lang3.time.DateUtils;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.commn.dao.FaxClientLogDao;
 import io.github.carlos_emr.carlos.commn.dao.FaxConfigDao;
 import io.github.carlos_emr.carlos.commn.dao.FaxJobDao;
@@ -60,16 +65,16 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
-import org.apache.struts2.ServletActionContext;
 import io.github.carlos_emr.carlos.form.JSONUtil;
 import io.github.carlos_emr.carlos.fax.action.Fax2Action;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
+@PageController
 public class ManageFaxes2Action extends Fax2Action {
     private static final ObjectMapper objectMapper = new ObjectMapper();
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private final Logger log = MiscUtils.getLogger();
     private final SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
@@ -77,6 +82,8 @@ public class ManageFaxes2Action extends Fax2Action {
 
     private final FaxManager faxManager = SpringUtils.getBean(FaxManager.class);
 
+    @RequestMapping(path = "/admin/ManageFaxes", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "faxstatus", view = "/WEB-INF/jsp/admin/faxStatusResults.jspf")
     @Override
     public String execute() {
         String method = request.getParameter("method");

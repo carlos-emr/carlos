@@ -27,6 +27,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanFileWriter;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanSubmission;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanBatchPublisher;
@@ -45,8 +47,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -99,7 +99,7 @@ class GenerateTeleplanFile2ActionUnitTest extends CarlosUnitTestBase {
     private SecurityInfoManager security;
     private BillingmasterDAO billingmasterDao;
     private DemographicManager demographicManager;
-    private MockedStatic<ServletActionContext> servlet;
+    private MockedStatic<CurrentRequest> servlet;
     private ProviderDataDao providerDataDao;
     private MockedConstruction<TeleplanFileWriter> writer;
     private MockedConstruction<BillActivityDAO> billActivity;
@@ -141,9 +141,9 @@ class GenerateTeleplanFile2ActionUnitTest extends CarlosUnitTestBase {
         }).when(publisher).publish(nullable(String.class), any());
         billingmasterDao = createAndRegisterMock(BillingmasterDAO.class);
         demographicManager = createAndRegisterMock(DemographicManager.class);
-        servlet = mockStatic(ServletActionContext.class);
-        servlet.when(ServletActionContext::getRequest).thenReturn(request);
-        servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        servlet = mockStatic(CurrentRequest.class);
+        servlet.when(CurrentRequest::getRequest).thenReturn(request);
+        servlet.when(CurrentRequest::getResponse).thenReturn(response);
 
         submission = mock(TeleplanSubmission.class);
         when(submission.getNumClaims()).thenReturn(1);
@@ -174,7 +174,7 @@ class GenerateTeleplanFile2ActionUnitTest extends CarlosUnitTestBase {
         request.addParameter("xml_vdate", from);
         request.addParameter("xml_appointment_date", "2026-11-01");
         when(submission.getHtmlFile()).thenReturn("preview");
-        assertThat(new SimulateTeleplanFile2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new SimulateTeleplanFile2Action().execute()).isEqualTo(PageSupport.SUCCESS);
         var providers = ArgumentCaptor.forClass(ProviderData[].class);
         var through = java.time.LocalDate.of(2026, 11, 1);
         verify(writer.constructed().getFirst()).preview(any(), providers.capture(), any(), eq(from.isEmpty() ? null : through), eq(through));
@@ -187,10 +187,10 @@ class GenerateTeleplanFile2ActionUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldSupportAnOlderSimulationBookmark_withNoDates() throws Exception {
         when(security.hasPrivilege(any(), eq("_admin"), eq("w"), nullable(String.class))).thenReturn(true);
-        assertThat(new SimulateTeleplanFile2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new SimulateTeleplanFile2Action().execute()).isEqualTo(PageSupport.SUCCESS);
         assertNothingRead();
         request.addParameter("providers", "all");
-        assertThat(new SimulateTeleplanFile2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new SimulateTeleplanFile2Action().execute()).isEqualTo(PageSupport.SUCCESS);
         var providers = ArgumentCaptor.forClass(ProviderData[].class);
         verify(writer.constructed().getFirst()).preview(any(), providers.capture(), any(), eq(null), eq(null));
         assertThat(providers.getValue()).extracting(ProviderData::getOhip_no).containsExactly(PRACTITIONER, OTHER_PRACTITIONER);
@@ -203,7 +203,7 @@ class GenerateTeleplanFile2ActionUnitTest extends CarlosUnitTestBase {
         request.addParameter("providers", PRACTITIONER);
         request.addParameter("xml_vdate", from);
         request.addParameter("curDate", "2026-11-01");
-        assertThat(new SimulateTeleplanFile2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new SimulateTeleplanFile2Action().execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         assertNothingRead();
     }
@@ -222,11 +222,11 @@ class GenerateTeleplanFile2ActionUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(any(), eq("_admin.billing"), eq("w"), nullable(String.class))).thenReturn(true);
         request.setParameter("providers", " ");
         request.setParameter("xml_vdate", "2026-11-01");
-        assertThat(new SimulateTeleplanFile2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new SimulateTeleplanFile2Action().execute()).isEqualTo(PageSupport.SUCCESS);
         assertNothingRead();
 
         request.setParameter("providers", PRACTITIONER);
-        assertThat(new SimulateTeleplanFile2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new SimulateTeleplanFile2Action().execute()).isEqualTo(PageSupport.SUCCESS);
         verify(writer.constructed().getFirst()).preview(any(), any(), any(), eq(java.time.LocalDate.of(2026, 11, 1)), eq(null));
         verify(submission, never()).prepareBatch(any(), any(), any(), any());
     }
@@ -254,7 +254,7 @@ class GenerateTeleplanFile2ActionUnitTest extends CarlosUnitTestBase {
         request.setMethod(httpMethod);
         request.addParameter("providers", PRACTITIONER);
 
-        assertThat(execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
@@ -268,7 +268,7 @@ class GenerateTeleplanFile2ActionUnitTest extends CarlosUnitTestBase {
         request.setMethod(httpMethod);
         request.addParameter("year", "2025");
 
-        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute()).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         assertNothingRead();
@@ -280,7 +280,7 @@ class GenerateTeleplanFile2ActionUnitTest extends CarlosUnitTestBase {
         request.setMethod(httpMethod);
         request.addParameter("providers", PRACTITIONER);
 
-        assertThat(execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertNothingRead();
@@ -291,7 +291,7 @@ class GenerateTeleplanFile2ActionUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.addParameter("providers", PRACTITIONER);
 
-        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute()).isEqualTo(PageSupport.SUCCESS);
 
         var providers = ArgumentCaptor.forClass(ProviderData[].class);
         verify(writer.constructed().getFirst()).getSubmission(any(), eq(false), providers.capture(), nullable(String.class));
@@ -305,7 +305,7 @@ class GenerateTeleplanFile2ActionUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.addParameter("providers", PRACTITIONER);
         hasMoreInvoices = true;
-        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("teleplanMoreInvoices")).isEqualTo(true);
         assertThat(request.getAttribute("error")).isNull();
     }
@@ -316,7 +316,7 @@ class GenerateTeleplanFile2ActionUnitTest extends CarlosUnitTestBase {
         request.addParameter("providers", PRACTITIONER);
         when(submission.getNumClaims()).thenReturn(0);
 
-        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute()).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(request.getAttribute("error")).isEqualTo("No eligible claims in the selected Teleplan batch");
@@ -330,7 +330,7 @@ class GenerateTeleplanFile2ActionUnitTest extends CarlosUnitTestBase {
                 io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanExportCoordinator.class);
         org.mockito.Mockito.doThrow(new IllegalStateException("Another Teleplan export is running; retry when it finishes"))
                 .when(coordinator).generate(any());
-        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(request.getAttribute("error")).isEqualTo("Another Teleplan export is running; retry when it finishes");
         assertThat(writer.constructed()).isEmpty(); verifyNoInteractions(submission);
@@ -344,7 +344,7 @@ class GenerateTeleplanFile2ActionUnitTest extends CarlosUnitTestBase {
                 new TeleplanExportErrors.InvoiceFailure("41",
                         new IllegalArgumentException("Teleplan records require printable ASCII characters")));
 
-        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute()).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(request.getAttribute("error"))
@@ -374,7 +374,7 @@ class GenerateTeleplanFile2ActionUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.addParameter("providers", providers);
 
-        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute()).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(request.getAttribute("error")).isNotNull();
         assertNothingRead();
@@ -385,7 +385,7 @@ class GenerateTeleplanFile2ActionUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(any(), eq("_billing"), eq("w"), nullable(String.class))).thenReturn(false);
         request.setMethod("GET");
         request.addParameter("year", "2025");
-        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute()).isEqualTo(PageSupport.SUCCESS);
         var scope = (BcTeleplanAccessValidator.Scope) request.getAttribute(
                 ViewBillingTeleplanGroupReport2Action.GENERATE_SCOPE_ATTRIBUTE);
         assertThat(scope.permitsOhipNo(PRACTITIONER)).isFalse();
@@ -464,7 +464,7 @@ class GenerateTeleplanFile2ActionUnitTest extends CarlosUnitTestBase {
     void shouldPublishTheCallersOwnScope_whenThePageOpensForABillingWriter() throws Exception {
         request.setMethod("GET");
 
-        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute()).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(request.getAttribute(ViewBillingTeleplanGroupReport2Action.CAN_GENERATE_ALL_ATTRIBUTE))
                 .isEqualTo(Boolean.FALSE);
@@ -482,7 +482,7 @@ class GenerateTeleplanFile2ActionUnitTest extends CarlosUnitTestBase {
         grantClinicWideBillingAdmin();
         request.setMethod("GET");
 
-        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute()).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(request.getAttribute(ViewBillingTeleplanGroupReport2Action.CAN_GENERATE_ALL_ATTRIBUTE))
                 .isEqualTo(Boolean.TRUE);

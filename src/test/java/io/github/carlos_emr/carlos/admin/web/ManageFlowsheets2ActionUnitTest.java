@@ -21,13 +21,13 @@
  */
 package io.github.carlos_emr.carlos.admin.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -65,7 +65,7 @@ class ManageFlowsheets2ActionUnitTest extends CarlosUnitTestBase {
 
     private static final String[] GATE_OBJECTS = {"_admin", "_admin.misc", "_admin.flowsheet"};
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private MockedStatic<MeasurementTemplateFlowSheetConfig> configStaticMock;
     private MeasurementTemplateFlowSheetConfig mockConfig;
@@ -79,9 +79,9 @@ class ManageFlowsheets2ActionUnitTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest();
         request.setMethod("GET");
         response = new MockHttpServletResponse();
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -120,7 +120,7 @@ class ManageFlowsheets2ActionUnitTest extends CarlosUnitTestBase {
         grant("_admin.flowsheet", "r");
         request.setMethod(httpMethod);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(request.getAttribute("flowsheetWriteAccess")).isEqualTo(Boolean.FALSE);
         verifyNoInteractions(mockConfig);
@@ -135,7 +135,7 @@ class ManageFlowsheets2ActionUnitTest extends CarlosUnitTestBase {
             grant(object, "r");
             request.removeAttribute("flowsheetWriteAccess");
 
-            assertThat(action.execute()).as("read on %s", object).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(action.execute()).as("read on %s", object).isEqualTo(PageSupport.SUCCESS);
             assertThat(request.getAttribute("flowsheetWriteAccess")).as("write access via %s", object)
                     .isEqualTo(Boolean.FALSE);
         }
@@ -150,7 +150,7 @@ class ManageFlowsheets2ActionUnitTest extends CarlosUnitTestBase {
             grant(object, "w");
             request.removeAttribute("flowsheetWriteAccess");
 
-            assertThat(action.execute()).as("write on %s", object).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(action.execute()).as("write on %s", object).isEqualTo(PageSupport.SUCCESS);
             assertThat(request.getAttribute("flowsheetWriteAccess")).as("write access via %s", object)
                     .isEqualTo(Boolean.TRUE);
         }
@@ -193,7 +193,7 @@ class ManageFlowsheets2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("method", "disable");
         request.setParameter("name", "diabetes");
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
         verify(mockConfig).disableFlowsheet("diabetes");
         assertThat(response.getRedirectedUrl()).endsWith("/admin/ManageFlowsheets");
@@ -207,7 +207,7 @@ class ManageFlowsheets2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("method", "enable");
         request.setParameter("name", "diabetes");
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
         verify(mockConfig).enableFlowsheet("diabetes");
         assertThat(response.getRedirectedUrl()).endsWith("/admin/ManageFlowsheets");
@@ -221,7 +221,7 @@ class ManageFlowsheets2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("method", "disable");
         request.setParameter("name", "diabetes");
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
         verifyNoInteractions(mockConfig);
     }
@@ -232,7 +232,7 @@ class ManageFlowsheets2ActionUnitTest extends CarlosUnitTestBase {
         grant("_admin.flowsheet", "r");
         request.setMethod("POST");
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(request.getAttribute("flowsheetWriteAccess")).isEqualTo(Boolean.FALSE);
         verifyNoInteractions(mockConfig);

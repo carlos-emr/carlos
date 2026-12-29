@@ -420,7 +420,7 @@ test: add TicklerDao integration tests
 
 ## Code Standards
 
-CARLOS is a healthcare EMR built with **Java 25**, Spring 7.x, Struts 7.x, Hibernate 7.x,
+CARLOS is a healthcare EMR built with **Java 25**, Spring 7.x (Spring MVC for pages and REST), Hibernate 7.x,
 and MariaDB/MySQL. It handles sensitive patient data — security and code quality are not
 optional.
 

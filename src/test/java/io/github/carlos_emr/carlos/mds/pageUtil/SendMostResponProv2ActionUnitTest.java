@@ -26,6 +26,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
@@ -35,8 +37,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -81,7 +81,7 @@ class SendMostResponProv2ActionUnitTest extends CarlosUnitTestBase {
     private SecurityInfoManager security;
     private io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao reportLinks;
     private ProviderDao providers;
-    private MockedStatic<ServletActionContext> servlet;
+    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> loggedIn;
     private MockedStatic<CommonLabResultData> routing;
 
@@ -106,9 +106,9 @@ class SendMostResponProv2ActionUnitTest extends CarlosUnitTestBase {
         createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao.class);
         createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao.class);
         createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao.class);
-        servlet = mockStatic(ServletActionContext.class);
-        servlet.when(ServletActionContext::getRequest).thenReturn(request);
-        servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        servlet = mockStatic(CurrentRequest.class);
+        servlet.when(CurrentRequest::getRequest).thenReturn(request);
+        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         loggedIn = mockStatic(LoggedInInfo.class);
         loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class))).thenReturn(info);
         routing = mockStatic(CommonLabResultData.class);
@@ -131,7 +131,7 @@ class SendMostResponProv2ActionUnitTest extends CarlosUnitTestBase {
     void shouldRouteNothing_whenNotPost(String method) throws Exception {
         request.setMethod(method);
 
-        assertThat(new SendMostResponProv2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new SendMostResponProv2Action().execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
@@ -145,7 +145,7 @@ class SendMostResponProv2ActionUnitTest extends CarlosUnitTestBase {
     void shouldRouteToMrp_onPost() throws Exception {
         request.setMethod("POST");
 
-        assertThat(new SendMostResponProv2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new SendMostResponProv2Action().execute()).isEqualTo(PageSupport.NONE);
 
         routing.verify(() -> CommonLabResultData.sendToPatientMrp(
                 argThat((ArrayList<String[]> labs) -> labs.size() == 1 && "77".equals(labs.get(0)[0]) && "DOC".equals(labs.get(0)[1])),
@@ -167,7 +167,7 @@ class SendMostResponProv2ActionUnitTest extends CarlosUnitTestBase {
         patient.setProviderNo(mrp);
         when(demographics.getDemographic(any(LoggedInInfo.class), anyInt())).thenReturn(patient);
 
-        assertThat(new SendMostResponProv2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new SendMostResponProv2Action().execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(409);
         routing.verify(() -> CommonLabResultData.sendToPatientMrp(any(ArrayList.class), any(), anyInt(), any()), never());
@@ -189,7 +189,7 @@ class SendMostResponProv2ActionUnitTest extends CarlosUnitTestBase {
         patient.setProviderNo("880404");
         when(demographics.getDemographic(any(LoggedInInfo.class), anyInt())).thenReturn(patient);
 
-        assertThat(new SendMostResponProv2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new SendMostResponProv2Action().execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(409);
         verify(providers).providerExists("880404");
@@ -236,7 +236,7 @@ class SendMostResponProv2ActionUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_hrm"), eq("w"), isNull())).thenReturn(true);
         routing.when(() -> CommonLabResultData.sendToPatientMrp(any(ArrayList.class), anyString(), anyInt(), any())).thenReturn(false);
 
-        assertThat(new SendMostResponProv2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new SendMostResponProv2Action().execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(500);
     }
@@ -249,7 +249,7 @@ class SendMostResponProv2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("demoId", demoId);
         when(demographics.getDemographic(any(LoggedInInfo.class), eq(404))).thenReturn(null);
 
-        assertThat(new SendMostResponProv2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new SendMostResponProv2Action().execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(400);
         routing.verify(() -> CommonLabResultData.sendToPatientMrp(any(ArrayList.class), any(), anyInt(), any()), never());
@@ -261,7 +261,7 @@ class SendMostResponProv2ActionUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.removeParameter("docLabId");
 
-        assertThat(new SendMostResponProv2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new SendMostResponProv2Action().execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(400);
         routing.verify(() -> CommonLabResultData.sendToPatientMrp(any(ArrayList.class), any(), anyInt(), any()), never());
@@ -289,7 +289,7 @@ class SendMostResponProv2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("docLabType", "HRM");
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_hrm"), eq("w"), isNull())).thenReturn(true);
 
-        assertThat(new SendMostResponProv2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new SendMostResponProv2Action().execute()).isEqualTo(PageSupport.NONE);
 
         routing.verify(() -> CommonLabResultData.sendToPatientMrp(
                 argThat((ArrayList<String[]> labs) -> labs.size() == 1 && "77".equals(labs.get(0)[0]) && "HRM".equals(labs.get(0)[1])),
@@ -311,7 +311,7 @@ class SendMostResponProv2ActionUnitTest extends CarlosUnitTestBase {
         when(reportLinks.findByHrmDocumentId(77)).thenReturn(
                 "no-patient".equals(filedTo) ? List.of() : List.of(reportLink(43)));
 
-        assertThat(new SendMostResponProv2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new SendMostResponProv2Action().execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(409);
         routing.verify(() -> CommonLabResultData.sendToPatientMrp(any(ArrayList.class), any(), anyInt(), any()), never());
@@ -325,7 +325,7 @@ class SendMostResponProv2ActionUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.setParameter("docLabType", "DOC");
 
-        assertThat(new SendMostResponProv2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new SendMostResponProv2Action().execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(200);
         org.mockito.Mockito.verifyNoInteractions(reportLinks);
@@ -360,7 +360,7 @@ class SendMostResponProv2ActionUnitTest extends CarlosUnitTestBase {
         routing.when(() -> CommonLabResultData.sendToPatientMrp(any(ArrayList.class), anyString(), anyInt(), any()))
                 .thenThrow(new CommonLabResultData.RoutingNotConfirmedException(new RuntimeException("commit lost")));
 
-        assertThat(new SendMostResponProv2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new SendMostResponProv2Action().execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(500);
     }
@@ -376,7 +376,7 @@ class SendMostResponProv2ActionUnitTest extends CarlosUnitTestBase {
         routing.when(() -> CommonLabResultData.sendToPatientMrp(any(ArrayList.class), anyString(), anyInt(), any()))
                 .thenThrow(new io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess.NotFiledToPatientException());
 
-        assertThat(new SendMostResponProv2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new SendMostResponProv2Action().execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(409);
         // The patient the MRP was looked up for went with the selection.
@@ -390,7 +390,7 @@ class SendMostResponProv2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("docLabType", "HRM");
         request.setParameter("docLabId", "seventy-seven");
 
-        assertThat(new SendMostResponProv2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new SendMostResponProv2Action().execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(400);
         routing.verify(() -> CommonLabResultData.sendToPatientMrp(any(ArrayList.class), any(), anyInt(), any()), never());

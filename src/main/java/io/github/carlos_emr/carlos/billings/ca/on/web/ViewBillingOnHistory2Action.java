@@ -23,15 +23,20 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnHistoryViewModel;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnHistoryViewModelAssembler;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * View gate for {@code billing/CA/ON/billingONHistory.jsp}. Enforces
@@ -42,7 +47,8 @@ import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnHistoryView
  *
  * @since 2026-04-13
  */
-public class ViewBillingOnHistory2Action extends ActionSupport {
+@PageController
+public class ViewBillingOnHistory2Action extends PageSupport {
 
     private final SecurityInfoManager securityInfoManager;
 
@@ -53,9 +59,10 @@ public class ViewBillingOnHistory2Action extends ActionSupport {
         this.securityInfoManager = securityInfoManager;
         this.billingONHistoryAssembler = billingONHistoryAssembler;
     }
-    @Override
+    @RequestMapping(path = "/billing/CA/ON/ViewBillingONHistory", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/billingONHistory.jsp")
     public String execute() throws Exception {
-        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletRequest request = CurrentRequest.getRequest();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)) {

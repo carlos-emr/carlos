@@ -22,6 +22,8 @@
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.CaisiAccessTypeDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.DefaultRoleAccessDAO;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramAccessDAO;
@@ -48,8 +50,6 @@ import io.github.carlos_emr.carlos.model.security.Secrole;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.util.LabelValueBean;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -215,7 +215,7 @@ class IncomingEncounterAttachAccessUnitTest extends CarlosUnitTestBase {
         if ("default-grant".equals(grant)) when(defaults.hasAccess("read nurse notes", 7L)).thenReturn(true);
         assertThat(manager.filterNotes(login, "999998", List.of(source), "7")).containsExactly(source);
 
-        assertThat(execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(execute()).isEqualTo(PageSupport.NONE);
 
         ArgumentCaptor<CaseManagementNote> saved = ArgumentCaptor.forClass(CaseManagementNote.class);
         verify(notes).saveNote(saved.capture());
@@ -291,7 +291,7 @@ class IncomingEncounterAttachAccessUnitTest extends CarlosUnitTestBase {
         assertThat(manager.hasAccessRight("note-read-only", "access", "999998", "101", "8")).isTrue();
         assertThat(manager.hasAccessRight("note-read-only", "access", "999998", "101", "7")).isFalse();
 
-        assertThat(execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(execute()).isEqualTo(PageSupport.NONE);
 
         ArgumentCaptor<CaseManagementNote> saved = ArgumentCaptor.forClass(CaseManagementNote.class);
         verify(notes).saveNote(saved.capture());
@@ -346,7 +346,7 @@ class IncomingEncounterAttachAccessUnitTest extends CarlosUnitTestBase {
         prepareSourceDomain("admitted");
         assertThat(manager.isClientInProgramDomain("999998", "202")).isTrue();
 
-        assertThat(execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(execute()).isEqualTo(PageSupport.NONE);
 
         ArgumentCaptor<CaseManagementNote> saved = ArgumentCaptor.forClass(CaseManagementNote.class);
         verify(notes).saveNote(saved.capture());
@@ -416,7 +416,7 @@ class IncomingEncounterAttachAccessUnitTest extends CarlosUnitTestBase {
         assertThat(manager.filterNotes(login, "999998", List.of(source), "7")).isEmpty();
         assertThat(manager.filterNotes(login, "999998", List.of(source), "8")).containsExactly(source);
 
-        assertThat(execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(execute()).isEqualTo(PageSupport.NONE);
 
         ArgumentCaptor<CaseManagementNote> saved = ArgumentCaptor.forClass(CaseManagementNote.class);
         verify(notes).saveNote(saved.capture());
@@ -433,7 +433,7 @@ class IncomingEncounterAttachAccessUnitTest extends CarlosUnitTestBase {
         assertThat(manager.filterNotes(login, "999998", List.of(source), "7")).containsExactly(source);
         assertThat(manager.filterNotes(login, "999998", List.of(source), "8")).isEmpty();
 
-        assertThat(execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(execute()).isEqualTo(PageSupport.NONE);
 
         ArgumentCaptor<CaseManagementNote> saved = ArgumentCaptor.forClass(CaseManagementNote.class);
         verify(notes).saveNote(saved.capture());
@@ -449,7 +449,7 @@ class IncomingEncounterAttachAccessUnitTest extends CarlosUnitTestBase {
         source.setProgram_no(null);
         source.setReporter_caisi_role(null);
 
-        assertThat(execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(execute()).isEqualTo(PageSupport.NONE);
 
         ArgumentCaptor<CaseManagementNote> saved = ArgumentCaptor.forClass(CaseManagementNote.class);
         verify(notes).saveNote(saved.capture());
@@ -479,9 +479,9 @@ class IncomingEncounterAttachAccessUnitTest extends CarlosUnitTestBase {
     }
 
     private String execute() throws Exception {
-        try (var servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        try (var servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             // A note attach never opens ChartSpace, so the display preferences are never read.
             return new EctIncomingEncounter2Action(notes, manager, security, appointments,
                     org.mockito.Mockito.mock(io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver.class))

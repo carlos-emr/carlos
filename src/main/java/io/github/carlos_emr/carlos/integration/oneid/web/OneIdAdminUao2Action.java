@@ -23,6 +23,8 @@
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.integration.oneid.audit.OneIdSecurityAuditService;
@@ -45,6 +47,9 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
 /**
  * Struts 2 action for managing local Under Authority Of (UAO) assignments
  * ({@code GET|POST /admin/oneId/uao}) gated by {@code _admin.oneid.config} ({@code r} for GET,
@@ -61,6 +66,7 @@ import java.util.Optional;
  *
  * @since 2026-12-05
  */
+@PageController
 public class OneIdAdminUao2Action extends OneIdActionSupport {
 
     private static final long serialVersionUID = 1L;
@@ -127,7 +133,8 @@ public class OneIdAdminUao2Action extends OneIdActionSupport {
         this.smartGrantRevocationCollaborator = collaborator;
     }
 
-    @Override
+    @RequestMapping(path = "/admin/oneId/uao", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/admin/oneid/uao.jsp")
     public String execute() throws Exception {
         HttpServletRequest req = request();
         HttpServletResponse resp = response();

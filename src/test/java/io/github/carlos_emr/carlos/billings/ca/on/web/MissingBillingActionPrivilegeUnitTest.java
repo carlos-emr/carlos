@@ -6,6 +6,8 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingCodeSearchViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingDiagCodeViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingInrReportViewModelAssembler;
@@ -44,8 +46,6 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import jakarta.servlet.http.HttpServletRequest;
-import org.apache.struts2.ActionContext;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -76,7 +76,7 @@ import static org.mockito.Mockito.when;
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class MissingBillingActionPrivilegeUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
     private MockHttpServletRequest mockRequest;
@@ -93,20 +93,20 @@ class MissingBillingActionPrivilegeUnitTest extends CarlosUnitTestBase {
         securityInfoManager = mock(SecurityInfoManager.class);
         when(securityInfoManager.hasPrivilege(any(), any(), any(), any())).thenReturn(false);
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(mockResponse);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
 
-        ActionContext.of().bind();
+        PageRequests.clear();
     }
 
     @AfterEach
     void tearDown() {
-        ActionContext.clear();
+        PageRequests.clear();
         if (loggedInInfoMock != null) {
             loggedInInfoMock.close();
         }
@@ -278,7 +278,7 @@ class MissingBillingActionPrivilegeUnitTest extends CarlosUnitTestBase {
                 Arguments.of("ViewGenRa2Action upload", "_billing",
                         (ActionHarnessFactory) security -> {
                             OnRaImportService service = mock(OnRaImportService.class);
-                            ServletActionContext.getRequest().setAttribute("documentBean", new DocumentBean());
+                            CurrentRequest.getRequest().setAttribute("documentBean", new DocumentBean());
                             return harness(() -> new ViewGenRa2Action(security, service).execute(), service);
                         }),
                 Arguments.of("ViewOnGenRaError2Action", "_billing",

@@ -27,6 +27,10 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnMriViewModel;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.sec.UnauthenticatedRejectionResolver;
@@ -35,8 +39,8 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnMriViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingDataLoadException;
 
@@ -52,7 +56,8 @@ import io.github.carlos_emr.carlos.billings.ca.on.service.BillingDataLoadExcepti
  *
  * @since 2026-04-13
  */
-public class ViewBillingOnMri2Action extends ActionSupport {
+@PageController
+public class ViewBillingOnMri2Action extends PageSupport {
     private static final Logger LOGGER = MiscUtils.getLogger();
 
     private final SecurityInfoManager securityInfoManager;
@@ -63,10 +68,11 @@ public class ViewBillingOnMri2Action extends ActionSupport {
         this.billingONMRIAssembler = billingONMRIAssembler;
     }
 
-    @Override
+    @RequestMapping(path = "/billing/CA/ON/ViewBillingONMRI", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/billingONMRI.jsp")
     public String execute() throws Exception {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         // Reject sessionless requests up front. SecurityInfoManagerImpl.hasPrivilege

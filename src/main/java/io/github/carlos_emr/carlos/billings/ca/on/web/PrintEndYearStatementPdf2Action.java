@@ -28,14 +28,17 @@ import java.util.regex.Pattern;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.billings.ca.on.service.PatientEndYearStatementService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Streams the end-year-statement PDF of the statement the page shows. Create Statement renders
@@ -56,7 +59,8 @@ import org.apache.struts2.interceptor.parameter.StrutsParameter;
  *
  * @since 2026-04-27
  */
-public class PrintEndYearStatementPdf2Action extends ActionSupport {
+@PageController
+public class PrintEndYearStatementPdf2Action extends PageSupport {
 
     private static final String PDF_FILENAME_BASE = "end_year_statement_report";
 
@@ -72,10 +76,10 @@ public class PrintEndYearStatementPdf2Action extends ActionSupport {
         this.statementService = statementService;
     }
 
-    @Override
+    @RequestMapping(path = "/billing/CA/ON/endYearStatement/pdf", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)) {
             throw new SecurityException("missing required sec object (_billing)");
@@ -128,48 +132,48 @@ public class PrintEndYearStatementPdf2Action extends ActionSupport {
         return NONE;
     }
 
+    @FormField
     private String firstNameParam;
+    @FormField
     private String lastNameParam;
+    @FormField
     private String fromDateParam;
+    @FormField
     private String toDateParam;
+    @FormField
     private String demographicNoParam;
 
     public String getFirstNameParam() { return firstNameParam; }
-    @StrutsParameter
     public void setFirstNameParam(String firstNameParam) { this.firstNameParam = firstNameParam; }
 
     public String getLastNameParam() { return lastNameParam; }
-    @StrutsParameter
     public void setLastNameParam(String lastNameParam) { this.lastNameParam = lastNameParam; }
 
     public String getFromDateParam() { return fromDateParam; }
-    @StrutsParameter
     public void setFromDateParam(String fromDateParam) { this.fromDateParam = fromDateParam; }
 
     public String getToDateParam() { return toDateParam; }
-    @StrutsParameter
     public void setToDateParam(String toDateParam) { this.toDateParam = toDateParam; }
 
     public String getDemographicNoParam() { return demographicNoParam; }
-    @StrutsParameter
     public void setDemographicNoParam(String demographicNoParam) { this.demographicNoParam = demographicNoParam; }
 
+    @FormField
     private String statementDemographicNo;
+    @FormField
     private String statementFromDate;
+    @FormField
     private String statementToDate;
 
     /** @return the patient of the statement the page shows, or null when it shows none */
     public String getStatementDemographicNo() { return statementDemographicNo; }
-    @StrutsParameter
     public void setStatementDemographicNo(String statementDemographicNo) { this.statementDemographicNo = statementDemographicNo; }
 
     /** @return the start date of the statement the page shows ({@code yyyy-MM-dd}, or empty for none) */
     public String getStatementFromDate() { return statementFromDate; }
-    @StrutsParameter
     public void setStatementFromDate(String statementFromDate) { this.statementFromDate = statementFromDate; }
 
     /** @return the end date of the statement the page shows ({@code yyyy-MM-dd}, or empty for none) */
     public String getStatementToDate() { return statementToDate; }
-    @StrutsParameter
     public void setStatementToDate(String statementToDate) { this.statementToDate = statementToDate; }
 }

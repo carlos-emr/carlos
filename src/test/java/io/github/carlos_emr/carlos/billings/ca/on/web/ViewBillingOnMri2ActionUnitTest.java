@@ -24,6 +24,8 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import java.io.IOException;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnMriViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingDataLoadException;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnMriViewModel;
@@ -35,8 +37,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.apache.logging.log4j.Level;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -63,7 +63,7 @@ import static org.mockito.Mockito.when;
  *
  * <p>The missing-session case intentionally follows the shared browser-page rejection policy before
  * privilege checks run. That keeps login/session regressions separate from billing privilege
- * failures when this view is reached through Struts, while avoiding a noisy server-side security
+ * failures when this view is opened, while avoiding a noisy server-side security
  * exception for simple session loss.</p>
  *
  * @since 2026-05-10
@@ -73,7 +73,7 @@ import static org.mockito.Mockito.when;
 @Tag("billing")
 class ViewBillingOnMri2ActionUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mockitoCloseable;
 
@@ -103,9 +103,9 @@ class ViewBillingOnMri2ActionUnitTest extends CarlosUnitTestBase {
         registerMock(SecurityInfoManager.class, mockSecurityInfoManager);
         registerMock(BillingOnMriViewModelAssembler.class, mockAssembler);
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(mockResponse);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -130,7 +130,7 @@ class ViewBillingOnMri2ActionUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should return success when assembler succeeds")
     void shouldReturnSuccess_whenAssemblerSucceeds() throws Exception {
-        assertThat(newAction().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(newAction().execute()).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
@@ -146,7 +146,7 @@ class ViewBillingOnMri2ActionUnitTest extends CarlosUnitTestBase {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(null);
 
-        assertThat(newAction().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(newAction().execute()).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getRedirectedUrl()).isEqualTo("/logoutPage");
         verify(mockSecurityInfoManager, never()).hasPrivilege(any(), any(), any(), any());
     }
@@ -157,10 +157,10 @@ class ViewBillingOnMri2ActionUnitTest extends CarlosUnitTestBase {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(null);
         RedirectFailingResponse failingResponse = new RedirectFailingResponse();
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(failingResponse);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(failingResponse);
 
         try (LogCapture capture = LogCapture.forLogger(ViewBillingOnMri2Action.class)) {
-            assertThat(newAction().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(newAction().execute()).isEqualTo(PageSupport.NONE);
             assertThat(failingResponse.getStatus()).isEqualTo(500);
 
             assertThat(capture.events()).anySatisfy(event -> {
@@ -178,10 +178,10 @@ class ViewBillingOnMri2ActionUnitTest extends CarlosUnitTestBase {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(null);
         CommittedRedirectFailingResponse failingResponse = new CommittedRedirectFailingResponse();
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(failingResponse);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(failingResponse);
 
         try (LogCapture capture = LogCapture.forLogger(ViewBillingOnMri2Action.class)) {
-            assertThat(newAction().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(newAction().execute()).isEqualTo(PageSupport.NONE);
             assertThat(failingResponse.getStatus()).isEqualTo(200);
 
             assertThat(capture.events()).anySatisfy(event -> {

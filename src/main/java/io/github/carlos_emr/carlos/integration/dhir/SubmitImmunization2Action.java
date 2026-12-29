@@ -30,22 +30,24 @@ package io.github.carlos_emr.carlos.integration.dhir;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
-
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.managers.DHIRSubmissionManager;
 import io.github.carlos_emr.carlos.commn.model.DHIRSubmissionLog;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import jakarta.servlet.http.HttpServletResponse;
-import org.apache.struts2.interceptor.httpmethod.HttpPost;
 import org.hl7.fhir.dstu3.model.Bundle;
 import org.hl7.fhir.dstu3.model.Immunization;
 import org.hl7.fhir.dstu3.model.Patient;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -53,14 +55,14 @@ import java.util.Date;
 import java.util.Map;
 
 /** Submit the consented, session-held bundle once. The result view has no transport or persistence code. */
-@HttpPost
-public class SubmitImmunization2Action extends ActionSupport {
+@PageController
+public class SubmitImmunization2Action extends PageSupport {
 
     private final transient DhirSubmissionService transport;
     private final transient SecurityInfoManager securityInfoManager;
 
     /**
-     * Creates the action with Spring-managed collaborators for Struts instantiation.
+     * Creates the action with Spring-managed collaborators.
      */
     public SubmitImmunization2Action() {
         this(SpringUtils.getBean(SecurityInfoManager.class));
@@ -80,11 +82,12 @@ public class SubmitImmunization2Action extends ActionSupport {
         this.transport = transport;
     }
 
-    @Override
+    @RequestMapping(path = "/dhir/submit", method = RequestMethod.POST)
+    @Outcome(view = "/WEB-INF/jsp/prevention/dhirSubmission.jsp")
     public String execute() throws Exception {
-        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletRequest request = CurrentRequest.getRequest();
         if (!"POST".equals(request.getMethod())) {
-            HttpServletResponse response = ServletActionContext.getResponse();
+            HttpServletResponse response = CurrentRequest.getResponse();
             response.setHeader("Allow", "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
@@ -96,7 +99,7 @@ public class SubmitImmunization2Action extends ActionSupport {
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_prevention", "w", null)) {
             throw new SecurityException("missing required sec object (_prevention)");
         }
-        ServletActionContext.getResponse().setHeader("Cache-Control", "no-store");
+        CurrentRequest.getResponse().setHeader("Cache-Control", "no-store");
         try {
             request.setAttribute("dhirSubmitted", submit(request, loggedInInfo));
         } catch (IOException | IllegalArgumentException | IllegalStateException e) {

@@ -17,7 +17,7 @@ import org.springframework.core.io.FileSystemResource;
 
 /**
  * Builds the statement action from the bean names CARLOS's own Spring configuration declares and scans. A constructor
- * argument that asks for a name nobody declares fails only when Struts builds the action, on every request.
+ * argument that asks for a name nobody declares fails only when the action is built, on every request.
  */
 @DisplayName("BC private billing statement wiring")
 @Tag("unit")

@@ -1,13 +1,14 @@
 /* Copyright (c) 2026 CARLOS Contributors. Licensed under GPL-3.0-or-later. */
 package io.github.carlos_emr.carlos.commn.web;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.PageMonitorDao;
 import io.github.carlos_emr.carlos.commn.model.PageMonitor;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -23,7 +24,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-import org.apache.struts2.ActionContext;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
@@ -80,8 +80,8 @@ class PageMonitoring2ActionUnitTest extends CarlosWebTestBase {
         addRequestParameter("method", "update");
         addRequestParameter("lock", "true");
 
-        // The JSON is written straight to the response, so no Struts result may follow it.
-        assertThat(executeAction(new PageMonitoring2Action())).isEqualTo(ActionSupport.NONE);
+        // The JSON is written straight to the response, so no page may follow it.
+        assertThat(executeAction(new PageMonitoring2Action())).isEqualTo(PageSupport.NONE);
 
         assertThat(mockResponse.getStatus()).isEqualTo(200);
         ArgumentCaptor<PageMonitor> persisted = ArgumentCaptor.forClass(PageMonitor.class);
@@ -134,8 +134,7 @@ class PageMonitoring2ActionUnitTest extends CarlosWebTestBase {
         secondRequest.setParameter("pageId", PAGE_ID);
         secondRequest.setParameter("method", "update");
         secondRequest.setParameter("lock", "true");
-        ActionContext.of().withServletRequest(secondRequest)
-                .withServletResponse(new MockHttpServletResponse()).bind();
+        PageRequests.open(secondRequest, new MockHttpServletResponse());
         PageMonitoring2Action secondAction = new PageMonitoring2Action();
 
         List<PageMonitor> persisted = new CopyOnWriteArrayList<>();
@@ -187,7 +186,7 @@ class PageMonitoring2ActionUnitTest extends CarlosWebTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_appointment"), eq("w"), isNull())).thenReturn(true);
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_admin"), anyString(), isNull())).thenReturn(false);
 
-        assertThat(executeAction(new PageMonitoring2Action())).isEqualTo(ActionSupport.NONE);
+        assertThat(executeAction(new PageMonitoring2Action())).isEqualTo(PageSupport.NONE);
 
         verify(dao).cancelPageIdForProvider("addappointment", PAGE_ID, "999998");
     }

@@ -30,6 +30,7 @@ import io.github.carlos_emr.carlos.PMmodule.model.ProgramAccess;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.PMmodule.utility.ProgramAccessCache;
 import io.github.carlos_emr.carlos.PMmodule.utility.RoleCache;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementIssueDAO;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
@@ -75,7 +76,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
-import org.apache.struts2.ActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -115,7 +115,6 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
     private DemographicDao demographics;
     private AllergyDao allergies;
     private io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService projections;
-    private ActionContext previousContext;
     private EctProgramManager defaultPrograms;
 
     @Test
@@ -195,8 +194,7 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
         allergies = createAndRegisterMock(AllergyDao.class);
         request = new MockHttpServletRequest("POST", "/CaseManagementEntry");
         response = new MockHttpServletResponse();
-        previousContext = ActionContext.getContext();
-        ActionContext.of(new HashMap<>()).withServletRequest(request).withServletResponse(response).bind();
+        PageRequests.open(request, response);
         entry = new CaseManagementEntry2Action();
         fullChart = new EChartPrint2Action();
         entry.request = request;
@@ -227,9 +225,8 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
     }
 
     @AfterEach
-    void restoreActionContext() {
-        if (previousContext == null) ActionContext.clear();
-        else previousContext.bind();
+    void leaveThePageRequest() {
+        PageRequests.clear();
     }
 
     static Stream<Arguments> deniedReads() {

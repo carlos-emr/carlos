@@ -12,6 +12,11 @@
  */
 package io.github.carlos_emr.carlos.prevention.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
 /**
  * Conditional-POST gate for {@code prevention/PreventionManager.jsp}. The JSP is
  * self-posting: initial GET renders the admin form; form submits to itself
@@ -23,6 +28,7 @@ package io.github.carlos_emr.carlos.prevention.gate;
  *
  * @since 2026-04-13
  */
+@PageController
 public final class ViewPreventionManager2Action extends AbstractPreventionGate2Action {
 
     @Override
@@ -33,5 +39,11 @@ public final class ViewPreventionManager2Action extends AbstractPreventionGate2A
     @Override
     protected boolean requireConditionalPost() {
         return true;
+    }
+
+    @RequestMapping(path = "/prevention/ViewPreventionManager", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/prevention/PreventionManager.jsp")
+    public String viewPreventionManager() throws Exception {
+        return execute();
     }
 }

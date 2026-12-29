@@ -32,10 +32,16 @@ package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
 
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -57,8 +63,6 @@ import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.providers.data.ProviderData;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 
 /**
  * Generate Teleplan File: the page that writes the MSP claim file for the chosen billing physicians (or all of
@@ -71,11 +75,12 @@ import org.apache.struts2.ServletActionContext;
  *
  * @author jay
  */
-public class GenerateTeleplanFile2Action extends ActionSupport {
+@PageController
+public class GenerateTeleplanFile2Action extends PageSupport {
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
 
     /**
@@ -84,6 +89,8 @@ public class GenerateTeleplanFile2Action extends ActionSupport {
     public GenerateTeleplanFile2Action() {
     }
 
+    @RequestMapping(path = "/billing/CA/BC/GenerateTeleplanFile", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/TeleplanSubmission.jsp")
     public String execute() throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         // A plain GET or HEAD only opens the page and its Activity List; anything else is a request to generate.

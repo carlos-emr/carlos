@@ -21,25 +21,28 @@
  */
 package io.github.carlos_emr.carlos.demographic.cdsexport.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportService;
 import java.util.Map;
 import java.util.Set;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.springframework.beans.factory.config.ConfigurableBeanFactory;
-import org.springframework.context.annotation.Scope;
-import org.springframework.stereotype.Component;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /** POST-only controls bind to an observed revision under the ledger row lock. */
-@Component("cdsExportControl2Action")
-@Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
-public class CdsExportControl2Action extends ActionSupport {
+@PageController
+public class CdsExportControl2Action extends PageSupport {
     private final transient SecurityInfoManager securityInfoManager;
     private final transient CdsExportWebService web;
     private final transient CdsExportService exports;
+    @FormField
     private String runId, operation;
+    @FormField
     private long expectedRevision = -1;
 
     public CdsExportControl2Action(
@@ -51,10 +54,11 @@ public class CdsExportControl2Action extends ActionSupport {
         this.securityInfoManager = securityInfoManager;
     }
 
-    @Override
+    @RequestMapping(path = "/form/cdsExportControl", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "input", status = 400)
     public String execute() throws Exception {
-        var request = ServletActionContext.getRequest();
-        var response = ServletActionContext.getResponse();
+        var request = CurrentRequest.getRequest();
+        var response = CurrentRequest.getResponse();
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.sendError(jakarta.servlet.http.HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -78,17 +82,14 @@ public class CdsExportControl2Action extends ActionSupport {
         return NONE;
     }
 
-    @StrutsParameter
     public void setRunId(String value) {
         runId = value;
     }
 
-    @StrutsParameter
     public void setOperation(String value) {
         operation = value;
     }
 
-    @StrutsParameter
     public void setExpectedRevision(long value) {
         expectedRevision = value;
     }

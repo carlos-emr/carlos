@@ -2,6 +2,7 @@
 package io.github.carlos_emr.carlos.admin.web;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.login.LoginCheckLogin;
@@ -11,7 +12,6 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.HashMap;
 import java.util.Map;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -77,9 +77,9 @@ class UnLock2ActionLockListIntegrationTest extends CarlosUnitTestBase {
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/admin/UnLock");
         request.setRemoteAddr(ADDRESS);
 
-        try (MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class);
+        try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class);
                 MockedStatic<LoggedInInfo> loggedIn = mockStatic(LoggedInInfo.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
             loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(login);
             UnLock2Action action = new UnLock2Action();
             LoginCheckLogin check = new LoginCheckLogin();

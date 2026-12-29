@@ -5,11 +5,11 @@ import ca.ontario.health.edt.Detail;
 import ca.ontario.health.edt.EDTDelegate;
 import ca.ontario.health.edt.ResourceResult;
 import ca.ontario.health.edt.TypeListResult;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import java.math.BigInteger;
 import java.util.List;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -38,11 +38,11 @@ class ResourceRefreshUnitTest extends CarlosUnitTestBase {
         when(delegate.getTypeList()).thenReturn(new TypeListResult());
         when(delegate.submit(List.of(resource))).thenReturn(reply);
         when(delegate.delete(List.of(resource))).thenReturn(reply);
-        try (var servlet = mockStatic(ServletActionContext.class);
+        try (var servlet = mockStatic(CurrentRequest.class);
              var factory = mockStatic(DelegateFactory.class);
              var security = mockStatic(McedtSecurity.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
             factory.when(DelegateFactory::getEDTDelegateInstance).thenReturn(delegate);
             var action = spy(new Resource2Action());
             doReturn("Updated").when(action).getText(anyString(), any(String[].class));

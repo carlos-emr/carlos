@@ -20,8 +20,12 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.login.Login2Action;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -43,6 +47,7 @@ import io.github.carlos_emr.carlos.utility.SafeEncode;
  *
  * @since 2026-04-13
  */
+@PageController
 public final class ViewProviderUpdatePassword2Action extends BaseProviderViewGate2Action {
 
     private static final Logger LOGGER = MiscUtils.getLogger();
@@ -125,5 +130,11 @@ public final class ViewProviderUpdatePassword2Action extends BaseProviderViewGat
             }
         }
         return null;
+    }
+
+    @RequestMapping(path = "/provider/ViewProviderUpdatePassword", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/provider/providerupdatepassword.jsp")
+    public String viewProviderUpdatePassword() throws Exception {
+        return execute();
     }
 }

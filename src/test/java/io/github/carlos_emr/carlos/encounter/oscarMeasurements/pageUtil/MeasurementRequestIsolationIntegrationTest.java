@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
@@ -30,7 +31,6 @@ import java.util.Collection;
 import java.util.Date;
 import java.util.List;
 import java.util.UUID;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -159,9 +159,9 @@ class MeasurementRequestIsolationIntegrationTest extends CarlosTestBase {
             spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
             for (Demographic patient : List.of(a, b, a)) {
                 MockHttpServletRequest request = request(patient);
-                try (var servlet = mockStatic(ServletActionContext.class)) {
-                    servlet.when(ServletActionContext::getRequest).thenReturn(request);
-                    servlet.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+                try (var servlet = mockStatic(CurrentRequest.class)) {
+                    servlet.when(CurrentRequest::getRequest).thenReturn(request);
+                    servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
                     assertThat(new EctSetupMeasurements2Action().execute()).isEqualTo("continue");
                 }
                 EctMeasurementTypesBeanHandler handler = (EctMeasurementTypesBeanHandler) request.getAttribute("measurementTypes");
@@ -209,10 +209,10 @@ class MeasurementRequestIsolationIntegrationTest extends CarlosTestBase {
         request.setParameter("comments-0", "A new clinical reading");
         request.setParameter("date-0", "2026-10-15");
         try (var spring = mockStatic(SpringUtils.class, CALLS_REAL_METHODS);
-             var servlet = mockStatic(ServletActionContext.class)) {
+             var servlet = mockStatic(CurrentRequest.class)) {
             spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
             assertThatThrownBy(() -> new EctMeasurements2Action().execute())
                     .isInstanceOf(SecurityException.class).hasMessage("Patient record access denied");
             verify(security).hasPrivilege(login, "_measurement", "w", patient);
@@ -262,12 +262,12 @@ class MeasurementRequestIsolationIntegrationTest extends CarlosTestBase {
         try (var spring = mockStatic(SpringUtils.class, CALLS_REAL_METHODS);
                 var programs = mockConstruction(EctProgram.class, (mock, context) ->
                         when(mock.getProgram("999998")).thenReturn("0"));
-                var servlet = mockStatic(ServletActionContext.class)) {
+                var servlet = mockStatic(CurrentRequest.class)) {
             spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
             spring.when(() -> SpringUtils.getBean(CaseManagementManager.class)).thenReturn(writer);
             spring.when(() -> SpringUtils.getBean(SecRoleDao.class)).thenReturn(secRoles);
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenAnswer(call -> new MockHttpServletResponse());
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenAnswer(call -> new MockHttpServletResponse());
 
             var before = measurementSnapshot();
             var failedSubmission = new EctMeasurements2Action();
@@ -416,9 +416,9 @@ class MeasurementRequestIsolationIntegrationTest extends CarlosTestBase {
     }
 
     private Collection<EctMeasurementsDataBean> history(Demographic patient) throws Exception {
-        try (var servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request(patient));
-            servlet.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+        try (var servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request(patient));
+            servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
             EctSetupDisplayHistory2Action action = new EctSetupDisplayHistory2Action();
             assertThat(action.execute()).isEqualTo("continue");
             return action.getMeasurementsData().getMeasurementsDataVector();
@@ -426,9 +426,9 @@ class MeasurementRequestIsolationIntegrationTest extends CarlosTestBase {
     }
 
     private Collection<EctMeasurementsDataBean> index(Demographic patient) throws Exception {
-        try (var servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request(patient));
-            servlet.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+        try (var servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request(patient));
+            servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
             EctSetupHistoryIndex2Action action = new EctSetupHistoryIndex2Action();
             assertThat(action.execute()).isEqualTo("continue");
             return action.getMeasurementsData().getMeasurementsDataVector();
@@ -436,9 +436,9 @@ class MeasurementRequestIsolationIntegrationTest extends CarlosTestBase {
     }
 
     private String delete(Demographic patient, MockHttpServletResponse response, Integer... ids) throws Exception {
-        try (var servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request(patient));
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        try (var servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request(patient));
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             EctDeleteData2Action action = new EctDeleteData2Action();
             action.setType(common.getType());
             action.setDeleteCheckbox(java.util.Arrays.stream(ids).map(String::valueOf).toArray(String[]::new));
@@ -452,9 +452,9 @@ class MeasurementRequestIsolationIntegrationTest extends CarlosTestBase {
         request.setSession(session);
         request.setContextPath("/carlos");
         request.setParameter("demographicNo", patient.getDemographicNo().toString());
-        try (var servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        try (var servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             EctDeleteData2Action action = new EctDeleteData2Action();
             action.setDeleteCheckbox(new String[] {String.valueOf(id)});
             return action.execute();

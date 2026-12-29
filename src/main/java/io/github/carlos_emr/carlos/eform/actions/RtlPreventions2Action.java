@@ -31,9 +31,12 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.Prevention;
 import io.github.carlos_emr.carlos.managers.PreventionManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -75,7 +78,8 @@ import io.github.carlos_emr.carlos.prevention.PreventionDateService;
  * @see io.github.carlos_emr.carlos.managers.PreventionManager#getPreventionsByDemographicNo
  * @since 2026-03-22
  */
-public class RtlPreventions2Action extends ActionSupport {
+@PageController
+public class RtlPreventions2Action extends PageSupport {
 
     private static final Logger logger = LogManager.getLogger(RtlPreventions2Action.class);
 
@@ -86,7 +90,7 @@ public class RtlPreventions2Action extends ActionSupport {
     private final PreventionDateService preventionDates;
 
     public RtlPreventions2Action() {
-        this(ServletActionContext.getRequest(), ServletActionContext.getResponse(),
+        this(CurrentRequest.getRequest(), CurrentRequest.getResponse(),
                 SpringUtils.getBean(SecurityInfoManager.class), SpringUtils.getBean(PreventionManager.class),
                 SpringUtils.getBean(PreventionDateService.class));
     }
@@ -110,7 +114,8 @@ public class RtlPreventions2Action extends ActionSupport {
      * @return String always {@code NONE} (response written directly)
      * @throws IOException if the response stream cannot be written to
      */
-    @Override
+    @RequestMapping(path = {"/eform/rtlPreventions", "/eform/rtlPreventions.do"},
+            method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws IOException {
         // Mandatory security check — same _eform privilege used by all eForm endpoints
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);

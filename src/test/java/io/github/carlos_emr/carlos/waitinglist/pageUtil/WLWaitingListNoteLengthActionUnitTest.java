@@ -33,7 +33,6 @@ import static org.mockito.Mockito.when;
 
 import java.util.List;
 
-import org.apache.struts2.ActionSupport;
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -48,6 +47,7 @@ import org.mockito.MockedConstruction;
 import org.mockito.MockitoAnnotations;
 import org.springframework.transaction.PlatformTransactionManager;
 
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListDao;
 import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
 import io.github.carlos_emr.carlos.commn.model.WaitingList;
@@ -130,7 +130,7 @@ class WLWaitingListNoteLengthActionUnitTest extends CarlosWebTestBase {
         void shouldRefuseALongNoteWithBadRequest_andWriteNoRow() throws Exception {
             addRequestParameter("waitingListNote", TOO_LONG);
 
-            assertThat(executeAction(action)).isEqualTo(ActionSupport.NONE);
+            assertThat(executeAction(action)).isEqualTo(PageSupport.NONE);
 
             assertThat(getMockResponse().getStatus()).isEqualTo(400);
             assertThat(getMockResponse().getErrorMessage()).isEqualTo(REFUSAL);
@@ -142,7 +142,7 @@ class WLWaitingListNoteLengthActionUnitTest extends CarlosWebTestBase {
             addRequestParameter("waitingListNote", "FAKE note");
             getMockRequest().setParameter("onListSince", "05/02/2026");
 
-            assertThat(executeAction(action)).isEqualTo(ActionSupport.NONE);
+            assertThat(executeAction(action)).isEqualTo(PageSupport.NONE);
 
             assertThat(getMockResponse().getStatus()).isEqualTo(400);
             assertThat(getMockResponse().getErrorMessage()).contains("yyyy-mm-dd");
@@ -306,7 +306,7 @@ class WLWaitingListNoteLengthActionUnitTest extends CarlosWebTestBase {
             when(mockSecurityInfoManager.readOnlySnapshot(eq(mockLoggedInInfo), any())).thenReturn(locked);
             postRowEdit("Attempted edit");
 
-            assertThat(runPage()).isEqualTo(ActionSupport.NONE);
+            assertThat(runPage()).isEqualTo(PageSupport.NONE);
             assertThat(getMockResponse().getStatus()).isEqualTo(403);
             verifyNoInteractions(mockWaitingListDao);
         }

@@ -35,13 +35,17 @@ import java.util.ArrayList;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.data.DemographicSets;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Creates a saved demographic patient set from posted demographic IDs with POST-only enforcement
@@ -49,15 +53,16 @@ import org.apache.struts2.ServletActionContext;
  *
  * @since 2005-01-01
  */
-public class RptCreateDemographicSet2Action extends ActionSupport {
+@PageController
+public class RptCreateDemographicSet2Action extends PageSupport {
 
     /** Maximum number of demographic IDs accepted in one demographic set creation request. */
     public static final int MAX_DEMOGRAPHIC_SET_SIZE = 10_000;
 
     private final SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     public RptCreateDemographicSet2Action() {
     }
@@ -68,7 +73,8 @@ public class RptCreateDemographicSet2Action extends ActionSupport {
      * @return {@link #SUCCESS} on creation, or {@link #NONE} when rejected with 400/405
      * @throws IOException if writing an error response fails
      */
-    @Override
+    @RequestMapping(path = "/report/CreateDemographicSet", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/oscarReport/ReportDemographicReport.jsp")
     public String execute() throws IOException {
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");

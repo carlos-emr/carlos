@@ -36,23 +36,21 @@ for (const [editor, parameter] of [['Specialists', 'specId'], ['Institutions', '
   });
 }
 
-test('native configuration POSTs remain behind CSRFGuard before Struts execution', () => {
+test('native configuration POSTs remain behind CSRFGuard', () => {
   const webXml = read('src/main/webapp/WEB-INF/web.xml');
   const mappings = [...webXml.matchAll(/<filter-mapping>([\s\S]*?)<\/filter-mapping>/g)]
     .map(([, text]) => text);
   const csrf = mappings.findIndex((text) => /<filter-name>CSRFGuard<\/filter-name>/.test(text));
-  const execution = mappings.findIndex((text) => /<filter-name>struts2-execute<\/filter-name>/.test(text));
-  assert.ok(csrf >= 0 && execution > csrf);
+  assert.ok(csrf >= 0);
   assert.match(mappings[csrf], /<url-pattern>\/\*<\/url-pattern>/);
   assert.doesNotMatch(mappings[csrf], /<dispatcher>/, 'default REQUEST validation must still apply');
   const injection = mappings.find((text) => /<filter-name>CsrfGuardScriptInjectionFilter<\/filter-name>/.test(text));
   assert.match(injection, /<dispatcher>FORWARD<\/dispatcher>/);
 });
 
-test('configuration privilege refusals use the existing HTTP 403 Struts result', () => {
-  const routes = read('src/main/webapp/WEB-INF/classes/struts-encounter.xml');
-  assert.match(routes, /<exception-mapping\s+exception="java\.lang\.SecurityException"\s+result="securityError"\s*\/>/);
-  assert.match(routes, /<result\s+name="securityError">\/WEB-INF\/jsp\/error\/securityError\.jsp<\/result>/);
+test('configuration privilege refusals show the HTTP 403 page', () => {
+  const failures = read('src/main/java/io/github/carlos_emr/carlos/app/mvc/PageExceptionResolver.java');
+  assert.ok(failures.includes('/WEB-INF/jsp/error/securityError.jsp'));
   assert.match(read('src/main/webapp/WEB-INF/jsp/error/securityError.jsp'), /response\.setStatus\(jakarta\.servlet\.http\.HttpServletResponse\.SC_FORBIDDEN\)/);
 });
 

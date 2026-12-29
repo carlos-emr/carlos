@@ -25,12 +25,15 @@
  */
 package io.github.carlos_emr.carlos.fax.admin;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.fax.provider.FaxDestination;
-import org.apache.struts2.ActionSupport;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.commn.dao.FaxConfigDao;
 import io.github.carlos_emr.carlos.commn.model.FaxConfig;
 import io.github.carlos_emr.carlos.fax.provider.FaxProviderClient;
@@ -66,9 +69,10 @@ import java.io.IOException;
  * the pre-existing fax admin JSP UX. Configuration writes are restricted to
  * `_admin.fax` write privilege.</p>
  */
-public class ConfigureFax2Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+@PageController
+public class ConfigureFax2Action extends PageSupport {
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
     private final FaxManager faxManager = SpringUtils.getBean(FaxManager.class);
@@ -89,6 +93,7 @@ public class ConfigureFax2Action extends ActionSupport {
     /**
      * Dispatches request methods for configure/scheduler endpoints.
      */
+    @RequestMapping(path = "/admin/ManageFax", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() {
         String method = request.getParameter("method");
 

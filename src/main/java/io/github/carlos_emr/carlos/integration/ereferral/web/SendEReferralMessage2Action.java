@@ -23,6 +23,10 @@
 package io.github.carlos_emr.carlos.integration.ereferral.web;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicationDao;
@@ -53,12 +57,11 @@ import java.time.ZoneOffset;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * {@code POST /ereferral/sendMessage}: POST-only clinician mutator recording and staging an
@@ -66,7 +69,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  *
  * @since 2026-12-21
  */
-public class SendEReferralMessage2Action extends ActionSupport {
+@PageController
+public class SendEReferralMessage2Action extends PageSupport {
 
     private static final long serialVersionUID = 1L;
 
@@ -80,7 +84,9 @@ public class SendEReferralMessage2Action extends ActionSupport {
     private final transient Clock clock;
     private transient TransactionTemplate transactionTemplate;
 
+    @FormField
     private String serviceRequestId;
+    @FormField
     private String messageText;
 
     public SendEReferralMessage2Action(
@@ -106,20 +112,18 @@ public class SendEReferralMessage2Action extends ActionSupport {
         this.transactionTemplate = transactionManager != null ? new TransactionTemplate(transactionManager) : null;
     }
 
-    @StrutsParameter
     public void setServiceRequestId(String serviceRequestId) {
         this.serviceRequestId = serviceRequestId;
     }
 
-    @StrutsParameter
     public void setMessageText(String messageText) {
         this.messageText = messageText;
     }
 
-    @Override
+    @RequestMapping(path = "/ereferral/sendMessage", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         boolean hasGlobalWrite = securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.CON, SecurityInfoManager.WRITE, null)

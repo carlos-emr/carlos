@@ -22,6 +22,11 @@
 package io.github.carlos_emr.carlos.documentManager.actions;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.documentManager.annotation.AnnotatedDocumentService;
@@ -35,9 +40,9 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.struts2.ActionSupport;
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 import java.io.IOException;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
@@ -62,7 +67,8 @@ import jakarta.servlet.http.HttpServletResponse;
  *
  * @since 2026-09
  */
-public class AnnotateDocument2Action extends ActionSupport {
+@PageController
+public class AnnotateDocument2Action extends PageSupport {
 
     private static final Logger logger = MiscUtils.getLogger();
 
@@ -85,13 +91,15 @@ public class AnnotateDocument2Action extends ActionSupport {
         this.ctlDocumentDao = ctlDocumentDao;
     }
 
-    @Override
+    @RequestMapping(path = "/documentManager/AnnotateDocument", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/documentManager/annotateDocument.jsp")
+    @Outcome(name = "noAnnotate", view = "/WEB-INF/jsp/documentManager/faxNotAvailable.jsp")
     // IMPROPER_UNICODE: case-insensitive comparison of the stored content type against "application/pdf", an ASCII protocol/domain
     // constant. String.equalsIgnoreCase is locale-independent, and the detector fires on the
     // call shape regardless of Locale, so it cannot be cleared in code.
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an ASCII protocol/domain constant; equalsIgnoreCase is locale-independent")
     public String execute() {
-        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletRequest request = CurrentRequest.getRequest();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", SecurityInfoManager.WRITE, null)) {
@@ -108,7 +116,7 @@ public class AnnotateDocument2Action extends ActionSupport {
             return unavailable("That document could not be opened for annotation.");
         }
 
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletResponse response = CurrentRequest.getResponse();
         response.setHeader("Cache-Control", "no-store");
         try {
             DocumentPatientLink.requireAccess(loggedInInfo, docId, securityInfoManager, ctlDocumentDao);
@@ -180,24 +188,30 @@ public class AnnotateDocument2Action extends ActionSupport {
         return "noAnnotate";
     }
 
+    @PageAttribute
     public int getDocId() {
         return docId;
     }
 
+    @PageAttribute
     public int getPageCount() {
         return pageCount;
     }
 
+    @PageAttribute
     public String getSourceDigest() { return sourceDigest; }
 
+    @PageAttribute
     public String getDocumentTitle() {
         return documentTitle;
     }
 
+    @PageAttribute
     public int getDemographicNo() {
         return demographicNo;
     }
 
+    @PageAttribute
     public String getMessage() {
         return message;
     }

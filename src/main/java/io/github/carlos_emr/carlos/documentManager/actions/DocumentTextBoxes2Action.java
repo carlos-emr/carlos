@@ -25,6 +25,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.documentManager.annotation.AnnotatedDocumentService;
@@ -42,8 +45,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 import java.io.File;
 import java.io.IOException;
@@ -73,7 +76,8 @@ import java.util.List;
  *
  * @since 2026-09
  */
-public class DocumentTextBoxes2Action extends ActionSupport {
+@PageController
+public class DocumentTextBoxes2Action extends PageSupport {
 
     private static final Logger logger = MiscUtils.getLogger();
 
@@ -107,15 +111,15 @@ public class DocumentTextBoxes2Action extends ActionSupport {
     // regardless of Locale, so it cannot be cleared in code.
     // PATH_TRAVERSAL_IN: the stored filename becomes a File only through
     // PathValidationUtils.validateExistingPath, which confines it to DOCUMENT_DIR.
+    @RequestMapping(path = "/documentManager/DocumentTextBoxes", method = {RequestMethod.GET, RequestMethod.POST})
     @SuppressFBWarnings(
             value = {"XSS_SERVLET", "IMPROPER_UNICODE", "PATH_TRAVERSAL_IN"},
             justification = "application/json body serialised by Jackson with no caller-supplied content; "
                     + "case-insensitive comparison of an ASCII protocol constant is locale-independent; "
                     + "the path is confined to the document directory by PathValidationUtils before any read")
-    @Override
     public String execute() throws Exception {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
 
         // Read-scope, so GET and HEAD only. This endpoint carries no CSRF token because it
         // mutates nothing; accepting POST would widen a token-free surface for no gain.

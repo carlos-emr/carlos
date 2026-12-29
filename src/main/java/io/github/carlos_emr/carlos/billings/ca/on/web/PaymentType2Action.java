@@ -26,13 +26,17 @@ import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.BillingPaymentTypeDao;
 import io.github.carlos_emr.carlos.commn.model.BillingPaymentType;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Lists all billing payment types for the admin Manage Payment Types page.
@@ -46,7 +50,8 @@ import org.apache.struts2.ServletActionContext;
  *
  * @since 2024-12-06
  */
-public class PaymentType2Action extends ActionSupport {
+@PageController
+public class PaymentType2Action extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
     private final BillingPaymentTypeDao billingPaymentTypeDao;
 
@@ -56,8 +61,10 @@ public class PaymentType2Action extends ActionSupport {
         this.billingPaymentTypeDao = billingPaymentTypeDao;
     }
 
+    @RequestMapping(path = "/billing/CA/ON/managePaymentType", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/manageBillingPaymentType.jsp")
     public String execute() {
-        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletRequest request = CurrentRequest.getRequest();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
             throw new SecurityException("missing required sec object (_billing)");

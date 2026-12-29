@@ -29,15 +29,19 @@
 package io.github.carlos_emr.carlos.integration.mcedt;
 
 import ca.ontario.health.edt.*;
-import org.apache.struts2.ActionSupport;
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.action.UploadedFilesAware;
-import org.apache.struts2.dispatcher.multipart.UploadedFile;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
+import io.github.carlos_emr.carlos.app.mvc.upload.UploadReceiver;
+import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.util.WebUtils;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -56,17 +60,22 @@ import java.util.function.Supplier;
 import static io.github.carlos_emr.carlos.integration.mcedt.ActionUtils.*;
 import static io.github.carlos_emr.carlos.integration.mcedt.McedtConstants.SESSION_KEY_UPLOAD_DETAILS;
 
-public class Update2Action extends ActionSupport implements UploadedFilesAware {
+@PageController
+public class Update2Action extends PageSupport implements UploadReceiver {
     private static final String SEND_IN_PROGRESS = Update2Action.class.getName() + ".sendInProgress";
     /** The EDT result code for an accepted resource. */
     private static final String EDT_SUCCESS = "IEDTS0001";
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private static Logger logger = MiscUtils.getLogger();
 
-    @Override
+    @RequestMapping(path = "/mcedt/update", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "cancel", forward = "/mcedt/mcedt")
+    @Outcome(forward = "/mcedt/mcedt")
+    @Outcome(name = "initial", view = "/WEB-INF/jsp/mcedt/update.jsp")
+    @Outcome(name = Outcome.INPUT, view = "/WEB-INF/jsp/mcedt/update.jsp")
     public String execute() throws Exception {
         McedtSecurity.requireRead(request);
         String method = request.getParameter("method");
@@ -254,6 +263,7 @@ public class Update2Action extends ActionSupport implements UploadedFilesAware {
         }
     }
 
+    @FormField
     private String resourceId;
     private File content;
 
@@ -261,7 +271,6 @@ public class Update2Action extends ActionSupport implements UploadedFilesAware {
         return resourceId;
     }
 
-    @StrutsParameter
     public void setResourceId(String resourceId) {
         this.resourceId = resourceId;
     }
@@ -272,18 +281,15 @@ public class Update2Action extends ActionSupport implements UploadedFilesAware {
 
     /**
      * Sets the replacement file directly (tests and {@link #withUploadedFiles}). Deliberately not a
-     * {@code @StrutsParameter}: Struts 7 never binds an uploaded file from request parameters, and a
-     * request value must never name a server-side file.
+     * form field: a request value must never name a server-side file.
      */
     public void setContent(File content) {
         this.content = content;
     }
 
     /**
-     * Receives the Update Upload form's {@code content} file. Struts 7's {@code actionFileUpload}
-     * interceptor hands uploads only to {@link UploadedFilesAware} actions; this action relied on the
-     * removed parameter binding, so every MCEDT update failed with no file (#2212). The temp file is
-     * checked against the allowed upload locations before it is kept.
+     * Receives the Update Upload form's {@code content} file. The temp file is checked against the
+     * allowed upload locations before it is kept.
      *
      * @param uploadedFiles the files of this multipart request, or {@code null} when none were sent
      */
@@ -294,8 +300,8 @@ public class Update2Action extends ActionSupport implements UploadedFilesAware {
         }
         for (UploadedFile uploaded : uploadedFiles) {
             if (uploaded != null && "content".equals(uploaded.getInputName()) && uploaded.isFile()) {
-                // The interceptor's own temp file, checked against the allowed upload locations;
-                // no path is built from a string, as in the other upload actions.
+                // The server's own temp file; no path is built from a string, as in the other
+                // upload actions.
                 this.content = PathValidationUtils.validateUploadContent(uploaded.getContent());
                 return;
             }

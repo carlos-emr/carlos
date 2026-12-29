@@ -56,6 +56,13 @@ import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.io.IOUtils;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
+import io.github.carlos_emr.carlos.app.mvc.upload.UploadReceiver;
+import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteLink;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
@@ -82,6 +89,8 @@ import io.github.carlos_emr.carlos.utility.SafeEncode;
 import io.github.carlos_emr.carlos.utility.ScheduleNav;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.context.support.WebApplicationContextUtils;
 
@@ -93,11 +102,6 @@ import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 
 import org.openpdf.text.pdf.PdfReader;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.action.UploadedFilesAware;
-import org.apache.struts2.dispatcher.multipart.UploadedFile;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
@@ -120,7 +124,8 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * @see PathValidationUtils
  * @since 2006-07-27
  */
-public class AddEditDocument2Action extends ActionSupport implements UploadedFilesAware {
+@PageController
+public class AddEditDocument2Action extends PageSupport implements UploadReceiver {
     private static final int MAX_SAFE_EXTENSION_LENGTH = 10;
     private static final String PDF_EXTENSION = "pdf";
     private static final byte[] PDF_HEADER = new byte[] {'%', 'P', 'D', 'F', '-'};
@@ -135,8 +140,8 @@ public class AddEditDocument2Action extends ActionSupport implements UploadedFil
     private static final String PARAM_APPOINTMENT_NO = "appointmentNo";
     private static final String PARAM_PARENT_AJAX_ID = "parentAjaxId";
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
 
     private final transient SecurityInfoManager securityInfoManager;
@@ -356,6 +361,11 @@ public class AddEditDocument2Action extends ActionSupport implements UploadedFil
      * @return String the Struts2 result name
      * @throws Exception if document processing fails
      */
+    @RequestMapping(path = "/documentManager/addEditDocument", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "input", view = "/WEB-INF/jsp/documentManager/uploadInput.jsp")
+    @Outcome(name = "failAdd", view = "/WEB-INF/jsp/documentManager/documentReport.jsp")
+    @Outcome(name = "failEdit", view = "/WEB-INF/jsp/documentManager/editDocument.jsp")
+    @Outcome(name = "successEdit", view = "/documentManager/closeWindow.html")
     public String execute() throws Exception {
         if ("html5MultiUpload".equals(request.getParameter("method"))) {
             return html5MultiUpload();
@@ -1277,45 +1287,70 @@ this.getSource(), 'A', this.getObservationDate(), reviewerId, reviewDateTime, th
         return (s != null && s.trim().length() > 0);
     }
 
+    @FormField
     private String function = "";
+    @FormField
     private String functionId = "";
+    @FormField
     private String docType = "";
+    @FormField
     private String docClass = "";
+    @FormField
     private String docSubClass = "";
+    @FormField
     private String docDesc = "";
+    @FormField
     private String docCreator = "";
+    @FormField
     private String responsibleId = "";
+    @FormField
     private String source = "";
+    @FormField
     private String sourceFacility = "";
     private File docFile;
 
 
+    @FormField
     private String docPublic = "";
+    @FormField
     private String mode = "";
+    @FormField
     private String observationDate = "";
+    @FormField
     private String reviewerId = "";
+    @FormField
     private String reviewDateTime = "";
+    @FormField
     private String contentDateTime = "";
+    @FormField
     private boolean reviewDoc = false;
+    @FormField
     private String html = "";
 
+    @FormField
     private String appointmentNo = "0";
 
+    @FormField
     private String curUser = "";
+    @FormField
     private String parentAjaxId = "";
 
+    @FormField
     private boolean restrictToProgram = false;
+    @FormField
     private String receivedDate = "";
+    @FormField
     private String abnormal = "";
 
+    @FormField
     private String extraReviewerId = "";
+    @FormField
     private boolean extraReviewDoc = false;
 
     public String getFunction() {
         return function;
     }
 
-    @StrutsParameter
     public void setFunction(String function) {
         this.function = function;
     }
@@ -1324,7 +1359,6 @@ this.getSource(), 'A', this.getObservationDate(), reviewerId, reviewDateTime, th
         return functionId;
     }
 
-    @StrutsParameter
     public void setFunctionId(String functionId) {
         this.functionId = functionId;
     }
@@ -1344,8 +1378,7 @@ this.getSource(), 'A', this.getObservationDate(), reviewerId, reviewDateTime, th
      * rejects with 400. The operator sees an error page, the chart shows nothing, and the
      * document exists orphaned.</p>
      */
-    @StrutsParameter
-    public void setFunctionid(String functionId) {
+    public void setFunctionid(@FormField String functionId) {
         setFunctionId(functionId);
     }
 
@@ -1353,7 +1386,6 @@ this.getSource(), 'A', this.getObservationDate(), reviewerId, reviewDateTime, th
         return docType;
     }
 
-    @StrutsParameter
     public void setDocType(String docType) {
         this.docType = docType;
     }
@@ -1362,7 +1394,6 @@ this.getSource(), 'A', this.getObservationDate(), reviewerId, reviewDateTime, th
         return docClass;
     }
 
-    @StrutsParameter
     public void setDocClass(String docClass) {
         this.docClass = docClass;
     }
@@ -1371,7 +1402,6 @@ this.getSource(), 'A', this.getObservationDate(), reviewerId, reviewDateTime, th
         return docSubClass;
     }
 
-    @StrutsParameter
     public void setDocSubClass(String docSubClass) {
         this.docSubClass = docSubClass;
     }
@@ -1380,7 +1410,6 @@ this.getSource(), 'A', this.getObservationDate(), reviewerId, reviewDateTime, th
         return docDesc;
     }
 
-    @StrutsParameter
     public void setDocDesc(String docDesc) {
         this.docDesc = docDesc;
     }
@@ -1389,7 +1418,6 @@ this.getSource(), 'A', this.getObservationDate(), reviewerId, reviewDateTime, th
         return docCreator;
     }
 
-    @StrutsParameter
     public void setDocCreator(String docCreator) {
         this.docCreator = docCreator;
     }
@@ -1398,7 +1426,6 @@ this.getSource(), 'A', this.getObservationDate(), reviewerId, reviewDateTime, th
         return responsibleId;
     }
 
-    @StrutsParameter
     public void setResponsibleId(String responsibleId) {
         this.responsibleId = responsibleId;
     }
@@ -1407,7 +1434,6 @@ this.getSource(), 'A', this.getObservationDate(), reviewerId, reviewDateTime, th
         return source;
     }
 
-    @StrutsParameter
     public void setSource(String source) {
         this.source = source;
     }
@@ -1416,7 +1442,6 @@ this.getSource(), 'A', this.getObservationDate(), reviewerId, reviewDateTime, th
         return sourceFacility;
     }
 
-    @StrutsParameter
     public void setSourceFacility(String sourceFacility) {
         this.sourceFacility = sourceFacility;
     }
@@ -1429,7 +1454,6 @@ this.getSource(), 'A', this.getObservationDate(), reviewerId, reviewDateTime, th
         return mode;
     }
 
-    @StrutsParameter
     public void setMode(String mode) {
         this.mode = mode;
     }
@@ -1438,7 +1462,6 @@ this.getSource(), 'A', this.getObservationDate(), reviewerId, reviewDateTime, th
         return docPublic;
     }
 
-    @StrutsParameter
     public void setDocPublic(String docPublic) {
         this.docPublic = docPublic;
     }
@@ -1447,7 +1470,6 @@ this.getSource(), 'A', this.getObservationDate(), reviewerId, reviewDateTime, th
         return observationDate;
     }
 
-    @StrutsParameter
     public void setObservationDate(String observationDate) {
         this.observationDate = observationDate;
     }
@@ -1456,7 +1478,6 @@ this.getSource(), 'A', this.getObservationDate(), reviewerId, reviewDateTime, th
         return reviewerId;
     }
 
-    @StrutsParameter
     public void setReviewerId(String reviewerId) {
         this.reviewerId = reviewerId;
     }
@@ -1465,7 +1486,6 @@ this.getSource(), 'A', this.getObservationDate(), reviewerId, reviewDateTime, th
         return reviewDateTime;
     }
 
-    @StrutsParameter
     public void setReviewDateTime(String reviewDateTime) {
         this.reviewDateTime = reviewDateTime;
     }
@@ -1474,7 +1494,6 @@ this.getSource(), 'A', this.getObservationDate(), reviewerId, reviewDateTime, th
         return contentDateTime;
     }
 
-    @StrutsParameter
     public void setContentDateTime(String contentDateTime) {
         this.contentDateTime = contentDateTime;
     }
@@ -1483,7 +1502,6 @@ this.getSource(), 'A', this.getObservationDate(), reviewerId, reviewDateTime, th
         return reviewDoc;
     }
 
-    @StrutsParameter
     public void setReviewDoc(boolean reviewDoc) {
         this.reviewDoc = reviewDoc;
     }
@@ -1492,7 +1510,6 @@ this.getSource(), 'A', this.getObservationDate(), reviewerId, reviewDateTime, th
         return html;
     }
 
-    @StrutsParameter
     public void setHtml(String html) {
         this.html = html;
     }
@@ -1501,7 +1518,6 @@ this.getSource(), 'A', this.getObservationDate(), reviewerId, reviewDateTime, th
         return appointmentNo;
     }
 
-    @StrutsParameter
     public void setAppointmentNo(String appointment) {
         this.appointmentNo = appointment;
     }
@@ -1518,7 +1534,6 @@ this.getSource(), 'A', this.getObservationDate(), reviewerId, reviewDateTime, th
      * Sets the current user.
      * @param curUser String the current user identifier to set
      */
-    @StrutsParameter
     public void setCurUser(String curUser) {
         this.curUser = curUser;
     }
@@ -1535,7 +1550,6 @@ this.getSource(), 'A', this.getObservationDate(), reviewerId, reviewDateTime, th
      * Sets the parent AJAX ID.
      * @param parentAjaxId String the parent AJAX ID to set
      */
-    @StrutsParameter
     public void setParentAjaxId(String parentAjaxId) {
         this.parentAjaxId = parentAjaxId;
     }
@@ -1544,7 +1558,6 @@ this.getSource(), 'A', this.getObservationDate(), reviewerId, reviewDateTime, th
         return restrictToProgram;
     }
 
-    @StrutsParameter
     public void setRestrictToProgram(boolean restrictToProgram) {
         this.restrictToProgram = restrictToProgram;
     }
@@ -1553,7 +1566,6 @@ this.getSource(), 'A', this.getObservationDate(), reviewerId, reviewDateTime, th
         return receivedDate;
     }
 
-    @StrutsParameter
     public void setReceivedDate(String receivedDate) {
         this.receivedDate = receivedDate;
     }
@@ -1562,7 +1574,6 @@ this.getSource(), 'A', this.getObservationDate(), reviewerId, reviewDateTime, th
         return abnormal;
     }
 
-    @StrutsParameter
     public void setAbnormal(String abnormal) {
         this.abnormal = abnormal;
     }
@@ -1571,7 +1582,6 @@ this.getSource(), 'A', this.getObservationDate(), reviewerId, reviewDateTime, th
         return extraReviewerId;
     }
 
-    @StrutsParameter
     public void setExtraReviewerId(String extraReviewerId) {
         this.extraReviewerId = extraReviewerId;
     }
@@ -1580,7 +1590,6 @@ this.getSource(), 'A', this.getObservationDate(), reviewerId, reviewDateTime, th
         return extraReviewDoc;
     }
 
-    @StrutsParameter
     public void setExtraReviewDoc(boolean extraReviewDoc) {
         this.extraReviewDoc = extraReviewDoc;
     }

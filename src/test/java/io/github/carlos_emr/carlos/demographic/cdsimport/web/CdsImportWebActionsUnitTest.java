@@ -25,6 +25,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.demographic.cdsimport.assembler.CdsImportViewModelAssembler;
 import io.github.carlos_emr.carlos.demographic.cdsimport.command.CdsUploadImportCommand;
@@ -42,8 +44,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
-import org.apache.struts2.ActionContext;
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -97,12 +97,12 @@ class CdsImportWebActionsUnitTest extends CarlosUnitTestBase {
         when(actor.getLoggedInProviderNo()).thenReturn("999998");
         request.getSession()
                 .setAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY", actor);
-        ActionContext.of().withServletRequest(request).withServletResponse(response).bind();
+        PageRequests.open(request, response);
     }
 
     @AfterEach
     void clear() {
-        ActionContext.clear();
+        PageRequests.clear();
     }
 
     @ParameterizedTest
@@ -131,7 +131,7 @@ class CdsImportWebActionsUnitTest extends CarlosUnitTestBase {
                         new CdsWebService(access), assembler, securityInfoManager);
         action.setDemographicNo(17);
         action.setCategory("Immunizations");
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("model")).isSameAs(model);
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
         org.mockito.Mockito.verify(assembler).assemble(actor, 17, "Immunizations", "", "");
@@ -186,7 +186,7 @@ class CdsImportWebActionsUnitTest extends CarlosUnitTestBase {
         action.setDemographicNo(17);
         action.setCategory("Immunizations");
         action.setFieldId(id);
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getHeader("Content-Disposition")).contains(id + ".bin");
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
@@ -205,24 +205,24 @@ class CdsImportWebActionsUnitTest extends CarlosUnitTestBase {
     void shouldRejectUnsafeMethods_withoutAnyMutationDependency(String method) throws Exception {
         request.setMethod(method);
         var upload = new CdsUpload2Action(new CdsWebService(access), uploads, securityInfoManager);
-        assertThat(upload.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(upload.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         verifyNoInteractions(uploads, imports);
         response = new MockHttpServletResponse();
-        ActionContext.getContext().withServletResponse(response);
+        PageRequests.response(response);
         var control =
                 new CdsImportControl2Action(
                         new CdsWebService(access), imports, securityInfoManager);
-        assertThat(control.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(control.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         verifyNoInteractions(uploads, imports);
         response = new MockHttpServletResponse();
-        ActionContext.getContext().withServletResponse(response);
+        PageRequests.response(response);
         var submissions = mock(CdsUploadSubmissionService.class);
         var submit =
                 new SubmitCdsImport2Action(
                         new CdsWebService(access), submissions, securityInfoManager);
-        assertThat(submit.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(submit.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         verifyNoInteractions(submissions);
     }
@@ -263,7 +263,7 @@ class CdsImportWebActionsUnitTest extends CarlosUnitTestBase {
         action.setSourceNamespace("clinic");
         action.setSourceProfile("omd-5.2");
         action.setDryRun(true);
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(202);
         assertThat(response.getContentAsString()).contains("\"accepted\":true", "\"apiVersion\":2");
         var options = org.mockito.ArgumentCaptor.forClass(CdsUploadImportCommand.class);
@@ -307,7 +307,7 @@ class CdsImportWebActionsUnitTest extends CarlosUnitTestBase {
                         new ViewCdsImport2Action(
                                         new CdsWebService(access), assembler, securityInfoManager)
                                 .execute())
-                .isEqualTo(ActionSupport.NONE);
+                .isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getContentAsString()).contains("IMPORT_CLIENT_REFRESH_REQUIRED");
         verifyNoInteractions(assembler, imports, uploads);
@@ -325,7 +325,7 @@ class CdsImportWebActionsUnitTest extends CarlosUnitTestBase {
                         new ViewCdsImport2Action(
                                         new CdsWebService(access), assembler, securityInfoManager)
                                 .execute())
-                .isEqualTo(ActionSupport.SUCCESS);
+                .isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("model")).isSameAs(model);
         org.mockito.Mockito.verify(assembler).assemble(actor);
         verifyNoInteractions(imports, uploads);
@@ -485,7 +485,7 @@ class CdsImportWebActionsUnitTest extends CarlosUnitTestBase {
                 new CdsImportStatus2Action(
                         new CdsWebService(access), imports, uploads, securityInfoManager);
         action.setRunId(run);
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentAsString())
                 .contains(
@@ -651,7 +651,7 @@ class CdsImportWebActionsUnitTest extends CarlosUnitTestBase {
         verifyNoInteractions(imports);
         request.setMethod("POST");
         response = new MockHttpServletResponse();
-        ActionContext.getContext().withServletResponse(response);
+        PageRequests.response(response);
         action.execute();
         assertThat(response.getStatus()).isEqualTo(405);
         verifyNoInteractions(imports);

@@ -20,6 +20,8 @@
  */
 package io.github.carlos_emr.carlos.casemgmt.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.casemgmt.model.ClientImage;
 import io.github.carlos_emr.carlos.casemgmt.service.ClientImageManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -31,14 +33,13 @@ import jakarta.persistence.PersistenceException;
 import java.io.File;
 import java.nio.file.Files;
 import java.util.List;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.dispatcher.multipart.UploadedFile;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
@@ -67,7 +68,7 @@ import static org.mockito.Mockito.when;
 @Tag("casemgmt")
 class ClientImage2ActionTest extends CarlosUnitTestBase {
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
     @Mock
@@ -99,9 +100,9 @@ class ClientImage2ActionTest extends CarlosUnitTestBase {
         registerMock(ClientImageManager.class, clientImageManager);
         registerMock(SecurityInfoManager.class, securityInfoManager);
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -129,8 +130,8 @@ class ClientImage2ActionTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should save client image when Struts 7 uploaded file is provided")
-    void shouldSaveClientImage_whenStruts7UploadedFileProvided() throws Exception {
+    @DisplayName("should save client image when a JPEG is uploaded")
+    void shouldSaveClientImage_whenJpegUploaded() throws Exception {
         tempUploadFile = File.createTempFile("client-image", ".jpeg");
         byte[] expectedBytes = new byte[]{1, 2, 3, 4};
         Files.write(tempUploadFile.toPath(), expectedBytes);
@@ -138,6 +139,7 @@ class ClientImage2ActionTest extends CarlosUnitTestBase {
         UploadedFile uploadedFile = mock(UploadedFile.class);
         when(uploadedFile.getAbsolutePath()).thenReturn(tempUploadFile.getAbsolutePath());
         when(uploadedFile.getOriginalName()).thenReturn("patient-photo.jpeg");
+        when(uploadedFile.getContentType()).thenReturn("image/jpeg");
 
         action.withUploadedFiles(List.of(uploadedFile));
 
@@ -164,6 +166,7 @@ class ClientImage2ActionTest extends CarlosUnitTestBase {
         UploadedFile uploadedFile = mock(UploadedFile.class);
         when(uploadedFile.getAbsolutePath()).thenReturn(tempUploadFile.getAbsolutePath());
         when(uploadedFile.getOriginalName()).thenReturn("patient-photo.gif");
+        when(uploadedFile.getContentType()).thenReturn("image/gif");
 
         action.withUploadedFiles(List.of(uploadedFile));
 
@@ -236,6 +239,7 @@ class ClientImage2ActionTest extends CarlosUnitTestBase {
         UploadedFile uploadedFile = mock(UploadedFile.class);
         when(uploadedFile.getAbsolutePath()).thenReturn(tempUploadFile.getAbsolutePath());
         when(uploadedFile.getOriginalName()).thenReturn("patient-photo.bmp");
+        when(uploadedFile.getContentType()).thenReturn("image/jpeg");
 
         action.withUploadedFiles(List.of(uploadedFile));
 
@@ -245,6 +249,27 @@ class ClientImage2ActionTest extends CarlosUnitTestBase {
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(request.getAttribute("success")).isNull();
         assertThat(action.getActionErrors()).contains("Only GIF and JPG image types are allowed for the client photo.");
+        verifyNoInteractions(clientImageManager);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"text/html", "image/png", "image/svg+xml"})
+    @DisplayName("should refuse a file that is not sent as a GIF or JPEG image")
+    void shouldRefuseUploadedFile_whenItsContentTypeIsNotAPhoto(String contentType) throws Exception {
+        tempUploadFile = File.createTempFile("client-image", ".jpg");
+        Files.write(tempUploadFile.toPath(), new byte[]{1, 2, 3});
+        UploadedFile uploadedFile = mock(UploadedFile.class);
+        when(uploadedFile.getAbsolutePath()).thenReturn(tempUploadFile.getAbsolutePath());
+        when(uploadedFile.getOriginalName()).thenReturn("patient-photo.jpg");
+        when(uploadedFile.getContentType()).thenReturn(contentType);
+
+        action.withUploadedFiles(List.of(uploadedFile));
+
+        assertThat(action.getActionErrors()).containsExactly("Only GIF and JPG image types are allowed for the client photo.");
+        // Even a controller that is asked in spite of the refusal does not have the file.
+        assertThat(action.execute()).isEqualTo("photoError");
+        assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(clientImageManager);
     }
 
@@ -363,6 +388,7 @@ class ClientImage2ActionTest extends CarlosUnitTestBase {
             UploadedFile uploaded = mock(UploadedFile.class);
             when(uploaded.getAbsolutePath()).thenReturn(outside.getAbsolutePath());
             when(uploaded.getOriginalName()).thenReturn("photo.jpg");
+            when(uploaded.getContentType()).thenReturn("image/jpeg");
             action.withUploadedFiles(List.of(uploaded));
         }
         if (!"framework".equals(source)) {
@@ -439,6 +465,7 @@ class ClientImage2ActionTest extends CarlosUnitTestBase {
         UploadedFile uploadedFile = mock(UploadedFile.class);
         when(uploadedFile.getAbsolutePath()).thenReturn(tempUploadFile.getAbsolutePath());
         when(uploadedFile.getOriginalName()).thenReturn("patient-photo.jpg");
+        when(uploadedFile.getContentType()).thenReturn("image/jpeg");
         action.withUploadedFiles(List.of(uploadedFile));
 
         assertThat(action.saveImage()).isEqualTo("success");

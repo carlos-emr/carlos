@@ -17,6 +17,9 @@ import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillRecipientsDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingHistoryDao;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
@@ -24,8 +27,6 @@ import io.github.carlos_emr.carlos.commn.dao.BillingDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -59,21 +60,21 @@ class BcBillingProvinceGuardUnitTest extends CarlosUnitTestBase {
 
     enum Route {
         REPROCESS(BillingReProcessBill2Action::new, "list", "w"),
-        WCB_FORMS(ViewWcbForms2Action::new, ActionSupport.SUCCESS, "r"),
-        PRIVATE_STATEMENT(ViewPrivateBillingStatement2Action::new, ActionSupport.SUCCESS, "r");
+        WCB_FORMS(ViewWcbForms2Action::new, PageSupport.SUCCESS, "r"),
+        PRIVATE_STATEMENT(ViewPrivateBillingStatement2Action::new, PageSupport.SUCCESS, "r");
 
-        final Supplier<ActionSupport> action;
+        final Supplier<PageSupport> action;
         final String result;
         final String privilege;
 
-        Route(Supplier<ActionSupport> action, String result, String privilege) {
+        Route(Supplier<PageSupport> action, String result, String privilege) {
             this.action = action;
             this.result = result;
             this.privilege = privilege;
         }
     }
 
-    private MockedStatic<ServletActionContext> servlet;
+    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<CarlosProperties> propertiesStatic;
     private CarlosProperties properties;
     private SecurityInfoManager security;
@@ -100,9 +101,9 @@ class BcBillingProvinceGuardUnitTest extends CarlosUnitTestBase {
         loggedInInfo = mock(LoggedInInfo.class);
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
         response = new MockHttpServletResponse();
-        servlet = mockStatic(ServletActionContext.class);
-        servlet.when(ServletActionContext::getRequest).thenReturn(request);
-        servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        servlet = mockStatic(CurrentRequest.class);
+        servlet.when(CurrentRequest::getRequest).thenReturn(request);
+        servlet.when(CurrentRequest::getResponse).thenReturn(response);
 
         properties = mock(CarlosProperties.class);
         when(properties.getProperty("billregion", "")).thenReturn("BC");
@@ -137,7 +138,7 @@ class BcBillingProvinceGuardUnitTest extends CarlosUnitTestBase {
         request.setParameter("billregion", "BC");
         request.setParameter("billingmasterNo", "41");
 
-        assertThat(route.action.get().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(PageRequests.call(route.action.get(), "execute")).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(404);
         assertThat(response.isCommitted()).isTrue();
         assertThat(response.getForwardedUrl()).isNull();
@@ -157,7 +158,7 @@ class BcBillingProvinceGuardUnitTest extends CarlosUnitTestBase {
         // The internal statement dispatch retains its prepared model; standalone bookmarks redirect.
         if (route == Route.PRIVATE_STATEMENT) request.setAttribute("bills", java.util.List.of());
 
-        assertThat(route.action.get().execute()).isEqualTo(route.result);
+        assertThat(PageRequests.call(route.action.get(), "execute")).isEqualTo(route.result);
         assertThat(response.getStatus()).isEqualTo(200);
         verify(security).hasPrivilege(loggedInInfo, "_billing", route.privilege, null);
         verifyNoInteractions(billingmasterDao, billingDao, historyDao, recipientsDao);
@@ -169,7 +170,7 @@ class BcBillingProvinceGuardUnitTest extends CarlosUnitTestBase {
     void shouldRejectAccess_withoutBillingPrivilege(Route route) {
         when(security.hasPrivilege(any(), eq("_billing"), anyString(), isNull())).thenReturn(false);
 
-        assertThatThrownBy(() -> route.action.get().execute())
+        assertThatThrownBy(() -> PageRequests.call(route.action.get(), "execute"))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_billing)");
         verifyNoInteractions(billingmasterDao, billingDao, historyDao, recipientsDao);

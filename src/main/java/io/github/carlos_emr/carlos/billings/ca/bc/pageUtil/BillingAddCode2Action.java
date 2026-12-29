@@ -35,25 +35,35 @@ import java.util.List;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingCodeData;
 
 import org.apache.commons.lang3.StringUtils;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.billings.ca.on.web.BillingRequestGuards;
 
-public final class BillingAddCode2Action extends ActionSupport {
+@PageController
+public final class BillingAddCode2Action extends PageSupport {
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
-    private HttpServletRequest request = ServletActionContext.getRequest();
-    private HttpServletResponse response = ServletActionContext.getResponse();
+    private HttpServletRequest request = CurrentRequest.getRequest();
+    private HttpServletResponse response = CurrentRequest.getResponse();
 
+    @RequestMapping(path = "/billing/CA/BC/billingAddCode", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/billingCodeAdjust.jsp")
+    @Outcome(name = "normalCodeError", view = "/WEB-INF/jsp/billing/CA/BC/billingAddCode.jsp")
+    @Outcome(name = "private", view = "/WEB-INF/jsp/billing/CA/BC/billingPrivateCodeAdjust.jsp")
+    @Outcome(name = "privateCodeError", view = "/WEB-INF/jsp/billing/CA/BC/billingAddPrivateCode.jsp")
     public String execute() {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
@@ -116,10 +126,15 @@ public final class BillingAddCode2Action extends ActionSupport {
 
         return retval;
     }
+    @FormField
     String codeId;
+    @FormField
     String code;
+    @FormField
     String desc;
+    @FormField
     String value;
+    @FormField
     String whereTo;
 
     /**
@@ -136,7 +151,6 @@ public final class BillingAddCode2Action extends ActionSupport {
      *
      * @param codeId New value of property codeId.
      */
-    @StrutsParameter
     public void setCodeId(String codeId) {
         this.codeId = codeId;
     }
@@ -155,7 +169,6 @@ public final class BillingAddCode2Action extends ActionSupport {
      *
      * @param code New value of property code.
      */
-    @StrutsParameter
     public void setCode(String code) {
         this.code = code;
     }
@@ -174,7 +187,6 @@ public final class BillingAddCode2Action extends ActionSupport {
      *
      * @param desc New value of property desc.
      */
-    @StrutsParameter
     public void setDesc(String desc) {
         this.desc = desc;
     }
@@ -193,7 +205,6 @@ public final class BillingAddCode2Action extends ActionSupport {
      *
      * @param value New value of property value.
      */
-    @StrutsParameter
     public void setValue(String value) {
         this.value = value;
     }
@@ -212,7 +223,6 @@ public final class BillingAddCode2Action extends ActionSupport {
      *
      * @param whereTo New value of property whereTo.
      */
-    @StrutsParameter
     public void setWhereTo(String whereTo) {
         this.whereTo = whereTo;
     }

@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
 import io.github.carlos_emr.carlos.commn.model.BillingService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -30,8 +32,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -73,16 +73,16 @@ class BillingEditCode2ActionUnitTest extends CarlosUnitTestBase {
     private final MockHttpServletResponse response = new MockHttpServletResponse();
     private final BillingServiceDao billingServices = mock(BillingServiceDao.class);
     private SecurityInfoManager security;
-    private MockedStatic<ServletActionContext> servlet;
+    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> loggedIn;
 
     @BeforeEach
     void setUp() {
         security = createAndRegisterMock(SecurityInfoManager.class);
         registerMock(BillingServiceDao.class, billingServices);
-        servlet = mockStatic(ServletActionContext.class);
-        servlet.when(ServletActionContext::getRequest).thenReturn(request);
-        servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        servlet = mockStatic(CurrentRequest.class);
+        servlet.when(CurrentRequest::getRequest).thenReturn(request);
+        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         loggedIn = mockStatic(LoggedInInfo.class);
         LoggedInInfo sessionUser = mock(LoggedInInfo.class);
         loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class))).thenReturn(sessionUser);
@@ -116,7 +116,7 @@ class BillingEditCode2ActionUnitTest extends CarlosUnitTestBase {
         grantBillingWrite(true);
         codeUpdate();
 
-        assertThat(new BillingEditCode2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new BillingEditCode2Action().execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
@@ -145,7 +145,7 @@ class BillingEditCode2ActionUnitTest extends CarlosUnitTestBase {
         code.setBillingserviceNo(12);
         when(billingServices.find(12)).thenReturn(code);
 
-        assertThat(new BillingEditCode2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new BillingEditCode2Action().execute()).isEqualTo(PageSupport.NONE);
 
         verify(billingServices).merge(code);
         assertThat(code.getValue()).isEqualTo("99.99");
@@ -168,7 +168,7 @@ class BillingEditCode2ActionUnitTest extends CarlosUnitTestBase {
         BillingEditCode2Action action = spy(new BillingEditCode2Action());
         doReturn("FAKE price message").when(action).getText("billing.bc.fee.invalidPrice");
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
         verify(billingServices, never()).merge(any());
         assertThat(response.getStatus()).isEqualTo(400);
@@ -188,7 +188,7 @@ class BillingEditCode2ActionUnitTest extends CarlosUnitTestBase {
         action.setCode("FAKE1");
         action.setValue("12,50");
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
         verify(billingServices, never()).merge(any());
         assertThat(response.getStatus()).isEqualTo(400);
@@ -235,7 +235,7 @@ class BillingEditCode2ActionUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         grantBillingWrite(true);
 
-        assertThat(new BillingEditCode2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new BillingEditCode2Action().execute()).isEqualTo(PageSupport.SUCCESS);
         verifyNoInteractions(billingServices);
     }
 }

@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.service;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.Billing3rdPartyAddressDao;
 import io.github.carlos_emr.carlos.billing.CA.ON.model.Billing3rdPartyAddress;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.OnAddEdit3rdAddr2Action;
@@ -30,7 +31,6 @@ import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.OnThirdPartyAddressE
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -56,10 +56,10 @@ abstract class ThirdPartyAddressFormPhoneTestBase {
         var security = mock(SecurityInfoManager.class);
         var actor = mock(LoggedInInfo.class);
         when(security.hasPrivilege(eq(actor), eq("_billing"), eq("w"), (String) isNull())).thenReturn(true);
-        try (var servlet = mockStatic(ServletActionContext.class); var sessions = mockStatic(LoggedInInfo.class);
+        try (var servlet = mockStatic(CurrentRequest.class); var sessions = mockStatic(LoggedInInfo.class);
              var spring = mockStatic(SpringUtils.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             sessions.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(actor);
             spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
             spring.when(() -> SpringUtils.getBean(BillingThirdPartyService.class)).thenReturn(service);

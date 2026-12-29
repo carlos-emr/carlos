@@ -22,13 +22,13 @@
  */
 package io.github.carlos_emr.carlos.admin.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -60,7 +60,7 @@ class DisplayDocumentDescriptionTemplate2ActionUnitTest {
     private MockHttpServletRequest request;
     private SecurityInfoManager security;
     private LoggedInInfo user;
-    private MockedStatic<ServletActionContext> servletContext;
+    private MockedStatic<CurrentRequest> servletContext;
     private MockedStatic<LoggedInInfo> loggedInInfoStatic;
 
     @BeforeEach
@@ -68,8 +68,8 @@ class DisplayDocumentDescriptionTemplate2ActionUnitTest {
         request = new MockHttpServletRequest("GET", "/carlos/admin/DisplayDocumentDescriptionTemplate");
         security = mock(SecurityInfoManager.class);
         user = mock(LoggedInInfo.class);
-        servletContext = mockStatic(ServletActionContext.class);
-        servletContext.when(ServletActionContext::getRequest).thenReturn(request);
+        servletContext = mockStatic(CurrentRequest.class);
+        servletContext.when(CurrentRequest::getRequest).thenReturn(request);
         loggedInInfoStatic = mockStatic(LoggedInInfo.class);
         loggedInInfoStatic.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(user);
@@ -94,7 +94,7 @@ class DisplayDocumentDescriptionTemplate2ActionUnitTest {
     void shouldOpenOwnList_forProviderWithPreferenceWrite() {
         grant("_pref", "w");
 
-        assertThat(open()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(open()).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
@@ -116,7 +116,7 @@ class DisplayDocumentDescriptionTemplate2ActionUnitTest {
         request.setParameter("setDefault", "true");
         grant(object, "r");
 
-        assertThat(open()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(open()).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
@@ -138,7 +138,7 @@ class DisplayDocumentDescriptionTemplate2ActionUnitTest {
         request.setParameter("setDefault", value);
         grant("_pref", "w");
 
-        assertThat(open()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(open()).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test

@@ -60,7 +60,7 @@ import io.github.carlos_emr.carlos.billings.ca.on.web.BillingCorrection2Action;
 /**
  * Unit tests for {@link BillingOnCorrectionViewModelAssembler}, the read-side
  * extracted from {@link BillingCorrection2Action} so the action stays a
- * mutation-only Struts gate. Same site-access/team/multisite logic as the
+ * mutation-only gate. Same site-access/team/multisite logic as the
  * pre-extraction {@code buildModel} method, now with package-private mock
  * injection on the assembler instead of static SpringUtils registration.
  *

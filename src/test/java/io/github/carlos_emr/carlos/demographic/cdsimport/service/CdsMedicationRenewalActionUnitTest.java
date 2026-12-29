@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.demographic.cdsimport.service;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsMedicationCompatibilityException;
@@ -32,8 +34,6 @@ import io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribe2Action;
 import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -90,7 +90,7 @@ class CdsMedicationRenewalActionUnitTest {
         when(cases.getPrescriptions(any(), eq(1), eq(true)))
                 .thenReturn(List.of(nativeRow, importedRow));
         try (var spring = mockStatic(SpringUtils.class);
-                var servlet = mockStatic(ServletActionContext.class);
+                var servlet = mockStatic(CurrentRequest.class);
                 var login = mockStatic(LoggedInInfo.class);
                 var access = mockStatic(RxRequestedPatientAccess.class);
                 var data =
@@ -112,8 +112,8 @@ class CdsMedicationRenewalActionUnitTest {
                                 })) {
             spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
             spring.when(() -> SpringUtils.getBean(CaseManagementManager.class)).thenReturn(cases);
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request))
                     .thenReturn(new LoggedInInfo());
             access.when(
@@ -131,7 +131,7 @@ class CdsMedicationRenewalActionUnitTest {
                         case "represcribe2" -> action.represcribe2();
                         default -> action.saveReRxDrugIdToStash();
                     };
-            assertEquals(ActionSupport.NONE, outcome);
+            assertEquals(PageSupport.NONE, outcome);
             assertEquals(409, response.getStatus());
             assertEquals("cds-reconciliation", response.getHeader("X-Carlos-Rx-Review"));
             assertTrue(

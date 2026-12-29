@@ -35,23 +35,31 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.entities.PaymentType;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
+@PageController
 public class ViewReceivePayment2Action
-        extends ActionSupport {
+        extends PageSupport {
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
+    @RequestMapping(path = "/billing/CA/BC/viewReceivePaymentAction", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/receivePayment.jsp")
     public String execute() {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)) {
@@ -82,31 +90,36 @@ public class ViewReceivePayment2Action
         return paymentTypes;
     }
 
+    @FormField
     private String amountReceived;
+    @FormField
     private String payment;
+    @FormField
     private String paymentMethod;
     private List paymentMethodList;
+    @FormField
     private String billingmasterNo;
+    @FormField
     private String billNo;
+    @FormField
     private boolean paymentReceived;
+    @FormField
     private String isRefund;
+    @FormField
     private String payeeProviderNo;
 
     public String getAmountReceived() {
         return amountReceived;
     }
 
-    @StrutsParameter
     public void setAmountReceived(String amountReceived) {
         this.amountReceived = amountReceived;
     }
 
-    @StrutsParameter
     public void setPaymentMethod(String paymentMethod) {
         this.paymentMethod = paymentMethod;
     }
 
-    @StrutsParameter
     public void setPayment(String payment) {
         this.payment = payment;
     }
@@ -115,28 +128,23 @@ public class ViewReceivePayment2Action
         this.paymentMethodList = paymentMethodList;
     }
 
-    @StrutsParameter
     public void setBillingmasterNo(String billingmasterNo) {
         this.billingmasterNo = billingmasterNo;
     }
 
-    @StrutsParameter
     public void setBillNo(String billNo) {
         this.billNo = billNo;
     }
 
-    @StrutsParameter
     public void setPaymentReceived(boolean paymentReceived) {
         this.paymentReceived = paymentReceived;
     }
 
-    @StrutsParameter
     public void setIsRefund(String isRefund) {
 
         this.isRefund = isRefund;
     }
 
-    @StrutsParameter
     public void setPayeeProviderNo(String payeeProviderNo) {
         this.payeeProviderNo = payeeProviderNo;
     }

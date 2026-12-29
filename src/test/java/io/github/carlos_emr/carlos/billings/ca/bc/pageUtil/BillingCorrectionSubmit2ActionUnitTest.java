@@ -28,6 +28,8 @@ import java.nio.file.Path;
 import io.github.carlos_emr.BillingBean;
 import io.github.carlos_emr.BillingDataBean;
 import io.github.carlos_emr.BillingPatientDataBean;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
@@ -35,8 +37,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -85,7 +85,7 @@ import static org.mockito.Mockito.when;
 @Tag("billing")
 class BillingCorrectionSubmit2ActionUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mockitoCloseable;
 
@@ -102,9 +102,9 @@ class BillingCorrectionSubmit2ActionUnitTest extends CarlosUnitTestBase {
         mockitoCloseable = MockitoAnnotations.openMocks(this);
         newRequest("POST");
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenAnswer(inv -> mockRequest);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenAnswer(inv -> mockResponse);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenAnswer(inv -> mockRequest);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenAnswer(inv -> mockResponse);
 
         registerMock(SecurityInfoManager.class, mockSecurityInfoManager);
         registerMock(BillingCorrectionSubmitService.class, mockSubmitService);
@@ -131,7 +131,7 @@ class BillingCorrectionSubmit2ActionUnitTest extends CarlosUnitTestBase {
         newRequest(method);
         post(key, review(key));
 
-        assertThat(new BillingCorrectionSubmit2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new BillingCorrectionSubmit2Action().execute()).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(mockSubmitService);
@@ -159,7 +159,7 @@ class BillingCorrectionSubmit2ActionUnitTest extends CarlosUnitTestBase {
         review(second);
 
         post(first, firstToken);
-        assertThat(new BillingCorrectionSubmit2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new BillingCorrectionSubmit2Action().execute()).isEqualTo(PageSupport.SUCCESS);
 
         ArgumentCaptor<BillingDataBean> applied = ArgumentCaptor.forClass(BillingDataBean.class);
         verify(mockSubmitService).submit(eq("999998"), applied.capture(), any(BillingBean.class),
@@ -177,11 +177,11 @@ class BillingCorrectionSubmit2ActionUnitTest extends CarlosUnitTestBase {
         String key = stage("101");
         String token = review(key);
         post(key, token);
-        assertThat(new BillingCorrectionSubmit2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new BillingCorrectionSubmit2Action().execute()).isEqualTo(PageSupport.SUCCESS);
 
         newRequest("POST");
         post(key, token);
-        assertThat(new BillingCorrectionSubmit2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new BillingCorrectionSubmit2Action().execute()).isEqualTo(PageSupport.SUCCESS);
 
         verify(mockSubmitService, times(1)).submit(anyString(), any(), any(), any(), any());
     }
@@ -211,7 +211,7 @@ class BillingCorrectionSubmit2ActionUnitTest extends CarlosUnitTestBase {
         String key = "AAAAAAAAAAAAAAAAAAAAAA";
         post(key, review(key));
 
-        assertThat(new BillingCorrectionSubmit2Action().execute()).isEqualTo(ActionSupport.ERROR);
+        assertThat(new BillingCorrectionSubmit2Action().execute()).isEqualTo(PageSupport.ERROR);
         assertThat(mockRequest.getAttribute(BillingCorrectionSubmit2Action.EXPIRED_ATTRIBUTE)).isEqualTo(Boolean.TRUE);
         assertThat(mockRequest.getAttribute("correctionError")).isEqualTo(Boolean.TRUE);
         verifyNoInteractions(mockSubmitService);
@@ -224,7 +224,7 @@ class BillingCorrectionSubmit2ActionUnitTest extends CarlosUnitTestBase {
         doThrow(new BillingCorrectionSubmitService.StaleCorrectionException())
                 .when(mockSubmitService).submit(anyString(), any(), any(), any(), any());
 
-        assertThat(new BillingCorrectionSubmit2Action().execute()).isEqualTo(ActionSupport.ERROR);
+        assertThat(new BillingCorrectionSubmit2Action().execute()).isEqualTo(PageSupport.ERROR);
         assertThat(mockRequest.getAttribute(BillingCorrectionSubmit2Action.STALE_ATTRIBUTE)).isEqualTo(Boolean.TRUE);
         assertThat(BcCorrectionStaging.find(mockRequest)).isNull();
     }
@@ -241,7 +241,7 @@ class BillingCorrectionSubmit2ActionUnitTest extends CarlosUnitTestBase {
         post(key, review(key));
         doThrow(malformed).when(mockSubmitService).submit(anyString(), any(), any(), any(), any());
 
-        assertThat(new BillingCorrectionSubmit2Action().execute()).isEqualTo(ActionSupport.ERROR);
+        assertThat(new BillingCorrectionSubmit2Action().execute()).isEqualTo(PageSupport.ERROR);
 
         assertThat(mockRequest.getAttribute("correctionError")).isEqualTo(Boolean.TRUE);
         assertThat(mockRequest.getAttribute(BillingCorrectionSubmit2Action.STALE_ATTRIBUTE)).isNull();

@@ -26,6 +26,8 @@ import org.mockito.ArgumentCaptor;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.springframework.transaction.PlatformTransactionManager;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
@@ -36,8 +38,6 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -81,12 +81,12 @@ class ProEditPhoneNum2ActionUnitTest {
         SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
         UserPropertyDAO propertyDao = mock(UserPropertyDAO.class);
 
-        try (MockedStatic<ServletActionContext> servletCtx = mockStatic(ServletActionContext.class);
+        try (MockedStatic<CurrentRequest> servletCtx = mockStatic(CurrentRequest.class);
              MockedStatic<SpringUtils> springUtils = mockStatic(SpringUtils.class);
              MockedStatic<LoggedInInfo> loggedInInfo = mockStatic(LoggedInInfo.class)) {
 
-            servletCtx.when(ServletActionContext::getRequest).thenReturn(request);
-            servletCtx.when(ServletActionContext::getResponse).thenReturn(response);
+            servletCtx.when(CurrentRequest::getRequest).thenReturn(request);
+            servletCtx.when(CurrentRequest::getResponse).thenReturn(response);
             wireBeans(springUtils, securityInfoManager, propertyDao);
             LoggedInInfo sessionInfo = grantSession(loggedInInfo, securityInfoManager);
 
@@ -111,12 +111,12 @@ class ProEditPhoneNum2ActionUnitTest {
         SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
         UserPropertyDAO propertyDao = mock(UserPropertyDAO.class);
 
-        try (MockedStatic<ServletActionContext> servletCtx = mockStatic(ServletActionContext.class);
+        try (MockedStatic<CurrentRequest> servletCtx = mockStatic(CurrentRequest.class);
              MockedStatic<SpringUtils> springUtils = mockStatic(SpringUtils.class);
              MockedStatic<LoggedInInfo> loggedInInfo = mockStatic(LoggedInInfo.class)) {
 
-            servletCtx.when(ServletActionContext::getRequest).thenReturn(request);
-            servletCtx.when(ServletActionContext::getResponse).thenReturn(response);
+            servletCtx.when(CurrentRequest::getRequest).thenReturn(request);
+            servletCtx.when(CurrentRequest::getResponse).thenReturn(response);
             wireBeans(springUtils, securityInfoManager, propertyDao);
             grantSession(loggedInInfo, securityInfoManager);
 
@@ -145,12 +145,12 @@ class ProEditPhoneNum2ActionUnitTest {
         // No existing rxPhone property: the action creates and saves a new one.
         when(propertyDao.getProp(PROVIDER_NO, "rxPhone")).thenReturn(null);
 
-        try (MockedStatic<ServletActionContext> servletCtx = mockStatic(ServletActionContext.class);
+        try (MockedStatic<CurrentRequest> servletCtx = mockStatic(CurrentRequest.class);
              MockedStatic<SpringUtils> springUtils = mockStatic(SpringUtils.class);
              MockedStatic<LoggedInInfo> loggedInInfo = mockStatic(LoggedInInfo.class)) {
 
-            servletCtx.when(ServletActionContext::getRequest).thenReturn(request);
-            servletCtx.when(ServletActionContext::getResponse).thenReturn(response);
+            servletCtx.when(CurrentRequest::getRequest).thenReturn(request);
+            servletCtx.when(CurrentRequest::getResponse).thenReturn(response);
             wireBeans(springUtils, securityInfoManager, propertyDao);
             grantSession(loggedInInfo, securityInfoManager);
 
@@ -159,7 +159,7 @@ class ProEditPhoneNum2ActionUnitTest {
 
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(result).isEqualTo(PageSupport.SUCCESS);
             assertThat(request.getAttribute("phoneError")).isNull();
             assertThat(request.getAttribute("status")).isEqualTo("complete");
             var saved = ArgumentCaptor.forClass(UserProperty.class);
@@ -181,12 +181,12 @@ class ProEditPhoneNum2ActionUnitTest {
         SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
         UserPropertyDAO propertyDao = mock(UserPropertyDAO.class);
 
-        try (MockedStatic<ServletActionContext> servletCtx = mockStatic(ServletActionContext.class);
+        try (MockedStatic<CurrentRequest> servletCtx = mockStatic(CurrentRequest.class);
              MockedStatic<SpringUtils> springUtils = mockStatic(SpringUtils.class);
              MockedStatic<LoggedInInfo> loggedInInfo = mockStatic(LoggedInInfo.class)) {
 
-            servletCtx.when(ServletActionContext::getRequest).thenReturn(request);
-            servletCtx.when(ServletActionContext::getResponse).thenReturn(response);
+            servletCtx.when(CurrentRequest::getRequest).thenReturn(request);
+            servletCtx.when(CurrentRequest::getResponse).thenReturn(response);
             wireBeans(springUtils, securityInfoManager, propertyDao);
             grantSession(loggedInInfo, securityInfoManager);
 
@@ -196,7 +196,7 @@ class ProEditPhoneNum2ActionUnitTest {
             String result = action.execute();
 
             // Rejected with 405 before any persist — the method gate runs ahead of the DAO lookup.
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             verifyNoInteractions(propertyDao);
         }
@@ -212,12 +212,12 @@ class ProEditPhoneNum2ActionUnitTest {
         SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
         UserPropertyDAO propertyDao = mock(UserPropertyDAO.class);
 
-        try (MockedStatic<ServletActionContext> servletCtx = mockStatic(ServletActionContext.class);
+        try (MockedStatic<CurrentRequest> servletCtx = mockStatic(CurrentRequest.class);
              MockedStatic<SpringUtils> springUtils = mockStatic(SpringUtils.class);
              MockedStatic<LoggedInInfo> loggedInInfo = mockStatic(LoggedInInfo.class)) {
 
-            servletCtx.when(ServletActionContext::getRequest).thenReturn(request);
-            servletCtx.when(ServletActionContext::getResponse).thenReturn(response);
+            servletCtx.when(CurrentRequest::getRequest).thenReturn(request);
+            servletCtx.when(CurrentRequest::getResponse).thenReturn(response);
             wireBeans(springUtils, securityInfoManager, propertyDao);
             grantSession(loggedInInfo, securityInfoManager);
 
@@ -226,7 +226,7 @@ class ProEditPhoneNum2ActionUnitTest {
             String result = action.execute();
 
             // GET view: forwards to providerPhone.jsp (success), sets no error/status, never persists.
-            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(result).isEqualTo(PageSupport.SUCCESS);
             assertThat(request.getAttribute("phoneError")).isNull();
             assertThat(request.getAttribute("status")).isNull();
             verifyNoInteractions(propertyDao);
@@ -273,14 +273,14 @@ class ProEditPhoneNum2ActionUnitTest {
         row.setName("rxPhone");
         row.setValue("legacy desk");
         when(dao.getProp(PROVIDER_NO, "rxPhone")).thenReturn(row);
-        try (var servlet = mockStatic(ServletActionContext.class);
+        try (var servlet = mockStatic(CurrentRequest.class);
              var spring = mockStatic(SpringUtils.class);
              var session = mockStatic(LoggedInInfo.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
             wireBeans(spring, security, dao);
             grantSession(session, security);
-            assertThat(new ProEditPhoneNum2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(new ProEditPhoneNum2Action().execute()).isEqualTo(PageSupport.SUCCESS);
             verify(dao, never()).saveProp(any(UserProperty.class));
         }
     }

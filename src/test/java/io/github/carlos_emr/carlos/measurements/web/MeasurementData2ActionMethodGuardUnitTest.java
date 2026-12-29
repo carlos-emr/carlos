@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.measurements.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
@@ -46,8 +48,6 @@ import java.util.stream.Stream;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -100,7 +100,7 @@ class MeasurementData2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
     private final ValidationsDao rules = mock(ValidationsDao.class);
     private Object previousMeasurementDao;
     private SecurityInfoManager security;
-    private MockedStatic<ServletActionContext> servlet;
+    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> loggedIn;
 
     @BeforeEach
@@ -110,9 +110,9 @@ class MeasurementData2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
         registerMock(OscarAppointmentDao.class, appointments);
         registerMock(MeasurementTypeDao.class, catalogue);
         registerMock(ValidationsDao.class, rules);
-        servlet = mockStatic(ServletActionContext.class);
-        servlet.when(ServletActionContext::getRequest).thenReturn(request);
-        servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        servlet = mockStatic(CurrentRequest.class);
+        servlet.when(CurrentRequest::getRequest).thenReturn(request);
+        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         LoggedInInfo login = mock(LoggedInInfo.class);
         when(login.getLoggedInProviderNo()).thenReturn("999998");
         loggedIn = mockStatic(LoggedInInfo.class);
@@ -151,7 +151,7 @@ class MeasurementData2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
         request.setMethod(method);
         measurement(action);
 
-        assertThat(new MeasurementData2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new MeasurementData2Action().execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
@@ -165,7 +165,7 @@ class MeasurementData2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
         measurement("saveMeasurement");
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), eq("1373"))).thenReturn(true);
 
-        assertThat(new MeasurementData2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new MeasurementData2Action().execute()).isEqualTo(PageSupport.NONE);
 
         verify(measurements).persist(any(Measurement.class));
     }
@@ -178,7 +178,7 @@ class MeasurementData2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
         request.setParameter("dateObserved", observed);
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), eq("1373"))).thenReturn(true);
 
-        assertThat(new MeasurementData2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new MeasurementData2Action().execute()).isEqualTo(PageSupport.NONE);
 
         var saved = ArgumentCaptor.forClass(Measurement.class);
         verify(measurements).persist(saved.capture());
@@ -203,7 +203,7 @@ class MeasurementData2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
         dates.forEach(date -> request.addParameter("dateObserved", date));
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), eq("1373"))).thenReturn(true);
 
-        assertThat(new MeasurementData2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new MeasurementData2Action().execute()).isEqualTo(PageSupport.NONE);
 
         verifyNoInteractions(measurements);
         assertThat(response.getStatus()).isEqualTo(400);
@@ -226,7 +226,7 @@ class MeasurementData2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
             request.setParameter("dateObserved", "2011-12-30");
             when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), eq("1373"))).thenReturn(true);
 
-            assertThat(new MeasurementData2Action().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(new MeasurementData2Action().execute()).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(response.getContentAsString()).contains("\"success\":false", "\"invalidKeys\":[\"dateObserved\"]");
             verifyNoInteractions(measurements);
@@ -241,7 +241,7 @@ class MeasurementData2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
         request.setParameter("value", "");
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), eq("1373"))).thenReturn(true);
 
-        assertThat(new MeasurementData2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new MeasurementData2Action().execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getContentAsString()).contains("\"success\":false");
         verifyNoInteractions(measurements);
     }
@@ -753,7 +753,7 @@ class MeasurementData2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
         request.setParameter("type", "WT']\");alert(1);//");
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), eq("1373"))).thenReturn(true);
 
-        assertThat(new MeasurementData2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new MeasurementData2Action().execute()).isEqualTo(PageSupport.NONE);
 
         verifyNoInteractions(measurements);
         assertThat(response.getContentAsString()).contains("\"success\":false");
@@ -772,7 +772,7 @@ class MeasurementData2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
         request.setParameter("O2/SAT", "99");
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), eq("1373"))).thenReturn(true);
 
-        assertThat(new MeasurementData2Action().execute()).isEqualTo(org.apache.struts2.ActionSupport.NONE);
+        assertThat(new MeasurementData2Action().execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(response.getContentAsString()).contains("\"success\":false", "\"invalidKeys\":[\"O2/SAT\"]");

@@ -12,6 +12,7 @@
  */
 package io.github.carlos_emr.carlos.commn.web;
 
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetCustomizationDao;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetUserCreatedDao;
 import io.github.carlos_emr.carlos.commn.model.FlowSheetCustomization;
@@ -32,7 +33,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.util.Hashtable;
 import java.util.Map;
 
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -118,7 +118,7 @@ class FlowSheetCustom2ActionTest extends CarlosWebTestBase {
 
         try (var configLookup = mockStatic(MeasurementTemplateFlowSheetConfig.class)) {
             configLookup.when(MeasurementTemplateFlowSheetConfig::getInstance).thenReturn(config);
-            assertThat(executeAction(new FlowSheetCustom2Action())).isEqualTo(ActionSupport.ERROR);
+            assertThat(executeAction(new FlowSheetCustom2Action())).isEqualTo(PageSupport.ERROR);
         }
 
         assertThat(mockRequest.getAttribute("errorMessage"))
@@ -146,7 +146,7 @@ class FlowSheetCustom2ActionTest extends CarlosWebTestBase {
 
         try (var configLookup = mockStatic(MeasurementTemplateFlowSheetConfig.class)) {
             configLookup.when(MeasurementTemplateFlowSheetConfig::getInstance).thenReturn(config);
-            assertThat(executeAction(new FlowSheetCustom2Action())).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(executeAction(new FlowSheetCustom2Action())).isEqualTo(PageSupport.SUCCESS);
         }
 
         var saved = ArgumentCaptor.forClass(FlowSheetCustomization.class);
@@ -176,7 +176,7 @@ class FlowSheetCustom2ActionTest extends CarlosWebTestBase {
         org.junit.jupiter.api.Assertions.assertThrows(SecurityException.class, action::revertUpdate);
         verify(mockFlowSheetCustomizationDao, never()).getPatientLevelCustomizations("synthetic", "42");
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 42)).thenReturn(true);
-        assertThat(action.archiveMod()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.archiveMod()).isEqualTo(PageSupport.SUCCESS);
         verify(mockFlowSheetCustomizationDao).merge(row);
     }
 
@@ -201,7 +201,7 @@ class FlowSheetCustom2ActionTest extends CarlosWebTestBase {
         when(config.getFlowSheet(eq("synthetic"), any(), any())).thenReturn(new MeasurementFlowSheet());
         try (var configLookup = mockStatic(MeasurementTemplateFlowSheetConfig.class)) {
             configLookup.when(MeasurementTemplateFlowSheetConfig::getInstance).thenReturn(config);
-            assertThat(executeAction(new FlowSheetCustom2Action())).isEqualTo(ActionSupport.ERROR);
+            assertThat(executeAction(new FlowSheetCustom2Action())).isEqualTo(PageSupport.ERROR);
         }
 
         assertThat(mockRequest.getAttribute("errorMessage")).isEqualTo("Invalid rule definition.");
@@ -228,7 +228,7 @@ class FlowSheetCustom2ActionTest extends CarlosWebTestBase {
 
         try (var configLookup = mockStatic(MeasurementTemplateFlowSheetConfig.class)) {
             configLookup.when(MeasurementTemplateFlowSheetConfig::getInstance).thenReturn(config);
-            assertThat(executeAction(new FlowSheetCustom2Action())).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(executeAction(new FlowSheetCustom2Action())).isEqualTo(PageSupport.SUCCESS);
         }
 
         var saved = ArgumentCaptor.forClass(FlowSheetCustomization.class);
@@ -268,7 +268,7 @@ class FlowSheetCustom2ActionTest extends CarlosWebTestBase {
 
         try (var configLookup = mockStatic(MeasurementTemplateFlowSheetConfig.class)) {
             configLookup.when(MeasurementTemplateFlowSheetConfig::getInstance).thenReturn(config);
-            assertThat(executeAction(new FlowSheetCustom2Action())).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(executeAction(new FlowSheetCustom2Action())).isEqualTo(PageSupport.SUCCESS);
         }
 
         var saved = ArgumentCaptor.forClass(FlowSheetCustomization.class);
@@ -298,7 +298,7 @@ class FlowSheetCustom2ActionTest extends CarlosWebTestBase {
 
         String result = executeAction(action);
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
         assertThat(mockResponse.isCommitted()).isTrue();
@@ -316,7 +316,7 @@ class FlowSheetCustom2ActionTest extends CarlosWebTestBase {
 
         String result = executeAction(action);
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
         assertThat(mockResponse.isCommitted()).isTrue();
@@ -333,7 +333,7 @@ class FlowSheetCustom2ActionTest extends CarlosWebTestBase {
 
         String result = executeAction(action);
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(action.saveCalled).isTrue();
     }
 
@@ -346,7 +346,7 @@ class FlowSheetCustom2ActionTest extends CarlosWebTestBase {
 
         String result = executeAction(action);
 
-        assertThat(result).isEqualTo(ActionSupport.ERROR);
+        assertThat(result).isEqualTo(PageSupport.ERROR);
         assertThat(action.saveCalled).isFalse();
         assertThat(mockRequest.getAttribute("errorMessage")).isEqualTo("Unknown flowsheet customization method.");
     }
@@ -359,7 +359,7 @@ class FlowSheetCustom2ActionTest extends CarlosWebTestBase {
 
         String result = executeAction(action);
 
-        assertThat(result).isEqualTo(ActionSupport.ERROR);
+        assertThat(result).isEqualTo(PageSupport.ERROR);
         assertThat(action.saveCalled).isFalse();
         assertThat(mockRequest.getAttribute("errorMessage")).isEqualTo("Unknown flowsheet customization method.");
     }
@@ -376,7 +376,7 @@ class FlowSheetCustom2ActionTest extends CarlosWebTestBase {
 
         String result = executeAction(new FlowSheetCustom2Action());
 
-        assertThat(result).isEqualTo(ActionSupport.ERROR);
+        assertThat(result).isEqualTo(PageSupport.ERROR);
         assertThat(mockRequest.getAttribute("errorMessage"))
                 .isEqualTo("Measurement is required to save a flowsheet customization.");
         verify(mockFlowSheetCustomizationDao, never()).persist(any(FlowSheetCustomization.class));
@@ -399,7 +399,7 @@ class FlowSheetCustom2ActionTest extends CarlosWebTestBase {
             templates.when(io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig::getInstance)
                     .thenReturn(config);
             String result = executeAction(new FlowSheetCustom2Action());
-            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(result).isEqualTo(PageSupport.SUCCESS);
             assertThat(mockRequest.getAttribute("flowsheet")).isEqualTo("hyptension");
             assertThat(mockRequest.getAttribute("demographic")).isNull();
             verify(mockFlowSheetCustomizationDao).persist(any(FlowSheetCustomization.class));
@@ -432,7 +432,7 @@ class FlowSheetCustom2ActionTest extends CarlosWebTestBase {
         try (var templates = mockStatic(MeasurementTemplateFlowSheetConfig.class)) {
             templates.when(MeasurementTemplateFlowSheetConfig::getInstance).thenReturn(config);
 
-            assertThat(executeAction(new FlowSheetCustom2Action())).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(executeAction(new FlowSheetCustom2Action())).isEqualTo(PageSupport.SUCCESS);
         }
 
         verify(mockSecurityInfoManager).hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), isNull());
@@ -511,7 +511,7 @@ class FlowSheetCustom2ActionTest extends CarlosWebTestBase {
         when(mockFlowSheetCustomizationDao.getProviderLevelCustomizations("tracker", "999998"))
                 .thenReturn(java.util.List.of(own));
 
-        assertThat(executeAction(new FlowSheetCustom2Action())).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(executeAction(new FlowSheetCustom2Action())).isEqualTo(PageSupport.SUCCESS);
 
         verify(mockFlowSheetCustomizationDao).getProviderLevelCustomizations("tracker", "999998");
         verify(mockFlowSheetCustomizationDao, never()).getPatientLevelCustomizations(anyString(), anyString());
@@ -551,7 +551,7 @@ class FlowSheetCustom2ActionTest extends CarlosWebTestBase {
         when(mockFlowSheetCustomizationService.checkCanArchive(refused, null, "999998", "0"))
                 .thenReturn(CascadeCheckResult.blocked(FlowSheetCustomizationService.ScopeLevel.CLINIC, refused));
 
-        assertThat(executeAction(new FlowSheetCustom2Action())).isEqualTo(ActionSupport.ERROR);
+        assertThat(executeAction(new FlowSheetCustom2Action())).isEqualTo(PageSupport.ERROR);
 
         assertThat(mockRequest.getAttribute("errorMessage")).isNotNull();
         verify(mockFlowSheetCustomizationDao, never()).remove(any(Object.class));
@@ -721,7 +721,7 @@ class FlowSheetCustom2ActionTest extends CarlosWebTestBase {
 
             String result = executeAction(new FlowSheetCustom2Action());
 
-            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(result).isEqualTo(PageSupport.SUCCESS);
             assertThat(mockRequest.getAttribute("flowsheet")).isEqualTo("U4");
             verify(mockFlowSheetUserCreatedDao).persist(any(FlowSheetUserCreated.class));
             verify(config).addFlowsheet(any(io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet.class),

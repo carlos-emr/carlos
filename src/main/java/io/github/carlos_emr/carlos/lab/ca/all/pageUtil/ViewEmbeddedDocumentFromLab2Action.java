@@ -25,11 +25,16 @@
  */
 package io.github.carlos_emr.carlos.lab.ca.all.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.lab.service.LabPdfPreviewSettings;
 import io.github.carlos_emr.carlos.lab.service.LabPdfPreviewSettingsService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+
+import java.io.IOException;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Serves the PDF embedded in an HL7 {@code ED} OBX {@code inline}, for the preview frame on the
@@ -42,6 +47,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
  *
  * @since 2026-09-30
  */
+@PageController
 public class ViewEmbeddedDocumentFromLab2Action extends AbstractEmbeddedLabDocumentAction {
 
     private final transient LabPdfPreviewSettingsService previewSettingsService;
@@ -75,5 +81,10 @@ public class ViewEmbeddedDocumentFromLab2Action extends AbstractEmbeddedLabDocum
             settings = previewSettingsService.load();
         }
         return settings;
+    }
+
+    @RequestMapping(path = "/lab/ViewEmbeddedDocumentFromLab", method = {RequestMethod.GET, RequestMethod.POST})
+    public String viewEmbeddedDocumentFromLab() throws IOException {
+        return execute();
     }
 }

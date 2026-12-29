@@ -42,6 +42,11 @@ import jakarta.servlet.http.HttpServletResponse;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
 import io.github.carlos_emr.carlos.commn.model.BillingService;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -53,15 +58,15 @@ import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingCodeData;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 
 import org.apache.commons.lang3.StringUtils;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
-public final class BillingEditCode2Action extends ActionSupport {
+@PageController
+public final class BillingEditCode2Action extends PageSupport {
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private static final ObjectMapper objectMapper = new ObjectMapper();
     private final BillingServiceDao billingServiceDao = SpringUtils.getBean(BillingServiceDao.class);
@@ -117,6 +122,9 @@ public final class BillingEditCode2Action extends ActionSupport {
     }
 
 
+    @RequestMapping(path = "/billing/CA/BC/billingEditCode", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/billingCodeAdjust.jsp")
+    @Outcome(name = "private", view = "/WEB-INF/jsp/billing/CA/BC/billingPrivateCodeAdjust.jsp")
     public String execute() throws IOException, ServletException {
         // Every form and request on the code edit page posts.
         if (!"POST".equals(request.getMethod())) {
@@ -163,11 +171,17 @@ public final class BillingEditCode2Action extends ActionSupport {
         return retval;
     }
 
+    @FormField
     String codeId;
+    @FormField
     String code;
+    @FormField
     String desc;
+    @FormField
     String value;
+    @FormField
     String whereTo;
+    @FormField
     String submitButton;
 
     /**
@@ -184,7 +198,6 @@ public final class BillingEditCode2Action extends ActionSupport {
      *
      * @param codeId New value of property codeId.
      */
-    @StrutsParameter
     public void setCodeId(String codeId) {
         this.codeId = codeId;
     }
@@ -203,7 +216,6 @@ public final class BillingEditCode2Action extends ActionSupport {
      *
      * @param code New value of property code.
      */
-    @StrutsParameter
     public void setCode(String code) {
         this.code = code;
     }
@@ -222,7 +234,6 @@ public final class BillingEditCode2Action extends ActionSupport {
      *
      * @param desc New value of property desc.
      */
-    @StrutsParameter
     public void setDesc(String desc) {
         this.desc = desc;
     }
@@ -241,7 +252,6 @@ public final class BillingEditCode2Action extends ActionSupport {
      *
      * @param value New value of property value.
      */
-    @StrutsParameter
     public void setValue(String value) {
         this.value = value;
     }
@@ -260,7 +270,6 @@ public final class BillingEditCode2Action extends ActionSupport {
      *
      * @param whereTo New value of property whereTo.
      */
-    @StrutsParameter
     public void setWhereTo(String whereTo) {
         this.whereTo = whereTo;
     }
@@ -279,7 +288,6 @@ public final class BillingEditCode2Action extends ActionSupport {
      *
      * @param submitButton New value of property submitButton.
      */
-    @StrutsParameter
     public void setSubmitButton(String submitButton) {
         this.submitButton = submitButton;
     }

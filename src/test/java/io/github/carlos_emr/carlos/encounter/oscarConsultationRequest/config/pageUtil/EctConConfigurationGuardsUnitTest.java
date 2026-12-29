@@ -2,6 +2,9 @@
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil;
 
 import io.github.carlos_emr.carlos.commn.dao.*;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.Department;
 import io.github.carlos_emr.carlos.commn.model.Institution;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
@@ -15,8 +18,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
 import java.util.Locale;
 import java.util.stream.Stream;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -39,14 +40,14 @@ import static org.mockito.Mockito.*;
 @Tag("fast")
 @Tag("consultation")
 class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
-    private static final List<Class<? extends ActionSupport>> ACTIONS = List.of(
+    private static final List<Class<? extends PageSupport>> ACTIONS = List.of(
             EctConAddService2Action.class, EctConDeleteServices2Action.class,
             EctConDisplayService2Action.class, EctConDisplayInstitution2Action.class,
             EctConEnableReqResp2Action.class, EctConAddSpecialist2Action.class,
             EctConAddInstitution2Action.class, EctConAddDepartment2Action.class,
             EctConEditSpecialists2Action.class, EctConEditInstitutions2Action.class,
             EctConEditDepartments2Action.class);
-    private MockedStatic<ServletActionContext> context;
+    private MockedStatic<CurrentRequest> context;
     private MockedStatic<LoggedInInfo> sessions;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
@@ -77,9 +78,9 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest("POST", "/carlos/encounter");
         request.setPreferredLocales(List.of(Locale.ENGLISH));
         response = new MockHttpServletResponse();
-        context = mockStatic(ServletActionContext.class);
-        context.when(ServletActionContext::getRequest).thenReturn(request);
-        context.when(ServletActionContext::getResponse).thenReturn(response);
+        context = mockStatic(CurrentRequest.class);
+        context.when(CurrentRequest::getRequest).thenReturn(request);
+        context.when(CurrentRequest::getResponse).thenReturn(response);
         sessions = mockStatic(LoggedInInfo.class);
         sessions.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(info);
@@ -101,8 +102,8 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
                 .map(method -> Arguments.of(type, method)));
     }
 
-    private ActionSupport configuredWrite(Class<? extends ActionSupport> type) throws Exception {
-        ActionSupport action = type.getDeclaredConstructor().newInstance();
+    private PageSupport configuredWrite(Class<? extends PageSupport> type) throws Exception {
+        PageSupport action = type.getDeclaredConstructor().newInstance();
         // Deliberately unusable identifiers distinguish early guards from parse/DAO failures.
         if (action instanceof EctConDeleteServices2Action a) a.setService(new String[]{"not-an-id"});
         if (action instanceof EctConDisplayService2Action a) a.setServiceId("not-an-id");
@@ -130,7 +131,7 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest(name = "{0}: {1} cannot write configuration")
     @MethodSource("deniedWriters")
-    void refusesWithoutAdminWriteBeforeParsingOrDataAccess(Class<? extends ActionSupport> type,
+    void refusesWithoutAdminWriteBeforeParsingOrDataAccess(Class<? extends PageSupport> type,
                                                            String role) throws Exception {
         when(security.hasPrivilege(info, "_admin,_admin.consult", "w", null)).thenReturn(false);
         // Consultation clinical rights and administration read rights do not confer config write.
@@ -141,8 +142,8 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
             sessions.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                     .thenReturn(null);
         }
-        ActionSupport action = configuredWrite(type);
-        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        PageSupport action = configuredWrite(type);
+        assertThatThrownBy(() -> PageRequests.call(action, "execute")).isInstanceOf(SecurityException.class);
         assertNoStoredDataAccess();
         if ("anonymous".equals(role)) verifyNoInteractions(security);
         else verify(security).hasPrivilege(info, "_admin,_admin.consult", "w", null);
@@ -150,11 +151,11 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest(name = "{0}: {1} cannot perform its write")
     @MethodSource("refusedMethods")
-    void refusesNonPostBeforeParsingOrDataAccess(Class<? extends ActionSupport> type,
+    void refusesNonPostBeforeParsingOrDataAccess(Class<? extends PageSupport> type,
                                                  String method) throws Exception {
         when(security.hasPrivilege(eq(info), eq("_con"), anyString(), isNull())).thenReturn(true);
         request.setMethod(method);
-        assertThat(configuredWrite(type).execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(PageRequests.call(configuredWrite(type), "execute")).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         assertNoStoredDataAccess();
@@ -167,7 +168,7 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
         saved.setFirstName("Owned"); saved.setLastName("Consultant");
         when(specialists.find(41)).thenReturn(saved);
         EctConEditSpecialists2Action action = new EctConEditSpecialists2Action(); action.setSpecId("41");
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("lName")).isEqualTo("Consultant");
         verify(specialists).find(41); verifyNoMoreInteractions(specialists);
         verifyNoInteractions(services, serviceLinks, institutionLinks, institutions, departments, properties);
@@ -179,7 +180,7 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
         Institution saved = new Institution(); saved.setName("Owned institution");
         when(institutions.find(42)).thenReturn(saved);
         EctConEditInstitutions2Action action = new EctConEditInstitutions2Action(); action.setId("42");
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("name")).isEqualTo("Owned institution");
         verify(institutions).find(42); verifyNoMoreInteractions(institutions);
         verifyNoInteractions(services, serviceLinks, institutionLinks, specialists, departments, properties);
@@ -191,7 +192,7 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
         Department saved = new Department(); saved.setName("Owned department");
         when(departments.find(43)).thenReturn(saved);
         EctConEditDepartments2Action action = new EctConEditDepartments2Action(); action.setId("43");
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("name")).isEqualTo("Owned department");
         verify(departments).find(43); verifyNoMoreInteractions(departments);
         verifyNoInteractions(services, serviceLinks, institutionLinks, specialists, institutions, properties);
@@ -201,7 +202,7 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
     void adminPostCreatesInstitution() throws Exception {
         EctConAddInstitution2Action action = new EctConAddInstitution2Action();
         action.setWhichType(1); action.setName("Owned institution");
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         ArgumentCaptor<Institution> stored = ArgumentCaptor.forClass(Institution.class);
         verify(institutions).persist(stored.capture());
         assertThat(stored.getValue().getName()).isEqualTo("Owned institution");
@@ -224,7 +225,7 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
     void adminPostCreatesDepartment() throws Exception {
         EctConAddDepartment2Action action = new EctConAddDepartment2Action();
         action.setWhichType(1); action.setName("Owned department");
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         ArgumentCaptor<Department> stored = ArgumentCaptor.forClass(Department.class);
         verify(departments).persist(stored.capture());
         assertThat(stored.getValue().getName()).isEqualTo("Owned department");
@@ -249,7 +250,7 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
         when(departments.find(Integer.valueOf(43))).thenReturn(saved);
         EctConAddDepartment2Action action = new EctConAddDepartment2Action();
         action.setWhichType(whichType); action.setId("43"); action.setName(name); action.setAnnotation("Second floor");
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(action.getActionErrors()).containsExactly("Please enter a name. Nothing was saved.");
         assertThat(action.getAnnotation()).isEqualTo("Second floor");
         assertThat(action.getId()).isEqualTo("43");
@@ -266,7 +267,7 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
         when(institutions.find(Integer.valueOf(42))).thenReturn(saved);
         EctConAddInstitution2Action action = new EctConAddInstitution2Action();
         action.setWhichType(whichType); action.setId("42"); action.setName(name); action.setAddress("123 Synthetic Street");
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(action.getActionErrors()).containsExactly("Please enter a name. Nothing was saved.");
         assertThat(action.getAddress()).isEqualTo("123 Synthetic Street");
         assertThat(action.getId()).isEqualTo("42");
@@ -280,7 +281,7 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
     void shouldAnswerNotFound_whenDepartmentToEditIsGone() throws Exception {
         EctConAddDepartment2Action action = new EctConAddDepartment2Action();
         action.setWhichType(2); action.setId("43"); action.setName("After");
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(404);
         verify(departments, never()).merge(any());
     }
@@ -289,7 +290,7 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
     void adminPostEnablesRequestResponseAndReferringDoctor() throws Exception {
         EctConEnableReqResp2Action action = new EctConEnableReqResp2Action();
         action.setConsultRequestEnabled(true); action.setConsultResponseEnabled(true);
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         ArgumentCaptor<Property> flags = ArgumentCaptor.forClass(Property.class);
         verify(properties, times(2)).merge(flags.capture());
         assertThat(flags.getAllValues()).allSatisfy(flag -> assertThat(flag.getValue()).isEqualTo("Y"));
@@ -301,7 +302,7 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRejectNonPostWithRawDeleteParamAndPreservePostWithDeleteParam_onEditActions() throws Exception {
-        for (Class<? extends ActionSupport> type : List.of(
+        for (Class<? extends PageSupport> type : List.of(
                 EctConEditSpecialists2Action.class,
                 EctConEditInstitutions2Action.class,
                 EctConEditDepartments2Action.class)) {
@@ -309,7 +310,7 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
             request.removeAllParameters();
             request.setMethod("GET");
             request.setParameter("delete", "");
-            assertThat(type.getDeclaredConstructor().newInstance().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(PageRequests.call(type.getDeclaredConstructor().newInstance(), "execute")).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(405);
             assertThat(response.getHeader("Allow")).isEqualTo("POST");
         }
@@ -325,7 +326,7 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
         dept.setName("KeepDept");
         when(departments.find(43)).thenReturn(dept);
 
-        for (Class<? extends ActionSupport> type : List.of(
+        for (Class<? extends PageSupport> type : List.of(
                 EctConEditSpecialists2Action.class,
                 EctConEditInstitutions2Action.class,
                 EctConEditDepartments2Action.class)) {
@@ -333,7 +334,7 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
             request.setMethod("POST");
             request.removeAllParameters();
             request.setParameter("delete", "");
-            ActionSupport postAction = type.getDeclaredConstructor().newInstance();
+            PageSupport postAction = type.getDeclaredConstructor().newInstance();
             if (postAction instanceof EctConEditSpecialists2Action a) {
                 a.setSpecialists(new String[0]);
                 a.setSpecId("41");
@@ -346,7 +347,7 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
                 a.setSpecialists(new String[0]);
                 a.setId("43");
             }
-            assertThat(postAction.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(PageRequests.call(postAction, "execute")).isEqualTo(PageSupport.SUCCESS);
         }
     }
 }

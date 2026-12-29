@@ -19,9 +19,13 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.commn.model.EForm;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Read-only gate for {@code /eform/visualEformEditor}, the Visual eForm Editor.
@@ -38,6 +42,7 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  *
  * @since 2026-10-22
  */
+@PageController
 public class ViewVisualEFormEditor2Action extends BaseEFormView2Action {
 
     /** Request attribute carrying the validated id of the template to pre-load. */
@@ -82,5 +87,10 @@ public class ViewVisualEFormEditor2Action extends BaseEFormView2Action {
             request.setAttribute(INITIAL_FID_ATTRIBUTE, fid);
         }
         return forwardToInternalView(request, response, route.internalView());
+    }
+
+    @RequestMapping(path = "/eform/visualEformEditor", method = {RequestMethod.GET, RequestMethod.POST})
+    public String visualEformEditor() throws ServletException, IOException {
+        return execute();
     }
 }

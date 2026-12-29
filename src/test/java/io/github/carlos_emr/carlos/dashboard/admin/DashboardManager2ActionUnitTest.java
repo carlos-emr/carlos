@@ -30,8 +30,6 @@ import static org.mockito.Mockito.*;
 import java.util.List;
 import java.io.IOException;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -45,6 +43,8 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.transaction.TransactionSystemException;
 import org.springframework.transaction.support.TransactionTemplate;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager;
 
 import io.github.carlos_emr.carlos.commn.model.Dashboard;
@@ -62,7 +62,7 @@ class DashboardManager2ActionUnitTest {
     private DashboardManager manager;
     private SecurityInfoManager security;
     private LoggedInInfo info;
-    private MockedStatic<ServletActionContext> servlet;
+    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> login;
     private Dashboard existing;
     private RecordingTransactionManager transactions;
@@ -77,9 +77,9 @@ class DashboardManager2ActionUnitTest {
         transactions = new RecordingTransactionManager();
         security = mock(SecurityInfoManager.class);
         info = mock(LoggedInInfo.class);
-        servlet = mockStatic(ServletActionContext.class);
-        servlet.when(ServletActionContext::getRequest).thenReturn(request);
-        servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        servlet = mockStatic(CurrentRequest.class);
+        servlet.when(CurrentRequest::getRequest).thenReturn(request);
+        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         login = mockStatic(LoggedInInfo.class);
         login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(info);
         when(security.hasPrivilege(info, "_dashboardManager", "r", null)).thenReturn(true);
@@ -123,7 +123,7 @@ class DashboardManager2ActionUnitTest {
         } else {
             issueCreateToken();
         }
-        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getStatus()).isEqualTo("existing".equals(kind) ? 409 : 500);
         assertThat(request.getAttribute("dashboardName")).isEqualTo("Submitted");
         assertThat(request.getAttribute("dashboardManagerError")).isEqualTo("existing".equals(kind)
@@ -137,7 +137,7 @@ class DashboardManager2ActionUnitTest {
     void shouldListDashboards_whenReader(String method) throws Exception {
         request.setMethod(method);
         when(security.hasPrivilege(info, "_dashboardManager", "w", null)).thenReturn(false);
-        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("dashboards")).isEqualTo(List.of(existing));
         assertThat(request.getAttribute("dashboardCanWrite")).isEqualTo(false);
     }
@@ -148,7 +148,7 @@ class DashboardManager2ActionUnitTest {
     void shouldRefuseMutation_whenNotPost(String method) throws Exception {
         request.setMethod(method);
         request.setParameter("operation", "save");
-        assertThat(execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         verifyNoInteractions(manager);
     }
@@ -165,7 +165,7 @@ class DashboardManager2ActionUnitTest {
             audit.verify(() -> LogAction.addLog(info, "DashboardManager2Action", "Dashboard", null, null,
                     "Dashboard write access denied"));
         }
-        servlet.verify(ServletActionContext::getResponse, never());
+        servlet.verify(CurrentRequest::getResponse, never());
         verifyNoInteractions(manager);
     }
 
@@ -179,7 +179,7 @@ class DashboardManager2ActionUnitTest {
             audit.verify(() -> LogAction.addLog(info, "DashboardManager2Action", "Dashboard", null, null,
                     "Dashboard read access denied"));
         }
-        servlet.verify(ServletActionContext::getResponse, never());
+        servlet.verify(CurrentRequest::getResponse, never());
         verifyNoInteractions(manager);
     }
 
@@ -192,7 +192,7 @@ class DashboardManager2ActionUnitTest {
         request.setParameter("name", "  New <dashboard> & name  ");
         request.setParameter("description", " Description ");
         when(manager.addDashboard(eq(info), any())).thenReturn(true);
-        assertThat(execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(execute()).isEqualTo(PageSupport.NONE);
         ArgumentCaptor<Dashboard> captured = ArgumentCaptor.forClass(Dashboard.class);
         verify(manager).addDashboard(eq(info), captured.capture());
         assertThat(captured.getValue().getId()).isNull();
@@ -213,7 +213,7 @@ class DashboardManager2ActionUnitTest {
         request.setParameter("description", firstLine + lineEnding + secondLine);
         when(manager.addDashboard(eq(info), any())).thenReturn(true);
 
-        assertThat(execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(302);
         ArgumentCaptor<Dashboard> captured = ArgumentCaptor.forClass(Dashboard.class);
         verify(manager).addDashboard(eq(info), captured.capture());
@@ -228,11 +228,11 @@ class DashboardManager2ActionUnitTest {
         issueCreateToken();
         when(manager.addDashboard(eq(info), any())).thenReturn(true);
 
-        assertThat(execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(execute()).isEqualTo(PageSupport.NONE);
         String redirect = response.getRedirectedUrl();
         response = new MockHttpServletResponse();
-        servlet.when(ServletActionContext::getResponse).thenReturn(response);
-        assertThat(execute()).isEqualTo(ActionSupport.NONE);
+        servlet.when(CurrentRequest::getResponse).thenReturn(response);
+        assertThat(execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).isEqualTo(redirect);
         verify(manager, times(1)).addDashboard(eq(info), any());
     }
@@ -254,14 +254,14 @@ class DashboardManager2ActionUnitTest {
         request.setMethod("POST");
         request.setParameter("operation", "save");
         issueCreateToken();
-        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getStatus()).isEqualTo(400);
 
         request.setParameter("name", "FAKE corrected name");
         when(manager.addDashboard(eq(info), any())).thenReturn(true);
         response = new MockHttpServletResponse();
-        servlet.when(ServletActionContext::getResponse).thenReturn(response);
-        assertThat(execute()).isEqualTo(ActionSupport.NONE);
+        servlet.when(CurrentRequest::getResponse).thenReturn(response);
+        assertThat(execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(302);
         verify(manager, times(1)).addDashboard(eq(info), any());
     }
@@ -294,7 +294,7 @@ class DashboardManager2ActionUnitTest {
         assertThat(transactions.rollbacks).isEqualTo(1);
 
         transactions.rollBackOnCommit = false;
-        assertThat(execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(302);
         assertThat(transactions.commits).isEqualTo(1);
     }
@@ -308,12 +308,12 @@ class DashboardManager2ActionUnitTest {
         when(manager.addDashboard(eq(info), any())).thenReturn(true);
         response = spy(response);
         doThrow(new IOException("Disconnected client")).when(response).sendRedirect(anyString());
-        servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         assertThatThrownBy(this::execute).isInstanceOf(IOException.class);
 
         response = new MockHttpServletResponse();
-        servlet.when(ServletActionContext::getResponse).thenReturn(response);
-        assertThat(execute()).isEqualTo(ActionSupport.NONE);
+        servlet.when(CurrentRequest::getResponse).thenReturn(response);
+        assertThat(execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/web/dashboard/admin/DashboardManager");
         verify(manager, times(1)).addDashboard(eq(info), any());
     }
@@ -355,7 +355,7 @@ class DashboardManager2ActionUnitTest {
         request.setParameter("operation", "save");
         request.setParameter("name", "oversize".equals(name) ? "x".repeat(256) : name);
         issueCreateToken();
-        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(request.getAttribute("dashboardManagerError")).isNotNull();
         verify(manager, never()).addDashboard(any(), any());
@@ -390,7 +390,7 @@ class DashboardManager2ActionUnitTest {
         request.setParameter("dashboardId", "17");
         request.setParameter("name", "Renamed");
 
-        assertThat(execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         verify(manager, never()).addDashboard(any(), any(), any());
     }
@@ -403,7 +403,7 @@ class DashboardManager2ActionUnitTest {
         request.setParameter("dashboardRevision", existing.getAdministrationRevision());
         request.setParameter("active", "unknown");
 
-        assertThat(execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         verify(manager, never()).toggleDashboardActive(any(), anyInt(), any(), any());
     }

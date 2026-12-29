@@ -2,6 +2,7 @@
 package io.github.carlos_emr.carlos.admin.web;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Security;
@@ -13,7 +14,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Vector;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -35,7 +35,7 @@ class UnLock2ActionUnitTest extends CarlosUnitTestBase {
     private SecurityDao accounts;
     private LoggedInInfo login;
     private MockHttpServletRequest request;
-    private MockedStatic<ServletActionContext> servlet;
+    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> loggedIn;
     private MockedStatic<IsPropertiesOn> features;
     private MockedConstruction<LoginCheckLogin> loginChecks;
@@ -59,8 +59,8 @@ class UnLock2ActionUnitTest extends CarlosUnitTestBase {
         request.setRemoteAddr("192.0.2.1");
         request.setParameter("submit", "Unlock");
         request.setParameter("userName", "permitted");
-        servlet = mockStatic(ServletActionContext.class);
-        servlet.when(ServletActionContext::getRequest).thenReturn(request);
+        servlet = mockStatic(CurrentRequest.class);
+        servlet.when(CurrentRequest::getRequest).thenReturn(request);
         loggedIn = mockStatic(LoggedInInfo.class);
         loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(login);
         loginChecks = mockConstruction(LoginCheckLogin.class, (check, context) -> {

@@ -15,6 +15,10 @@ package io.github.carlos_emr.carlos.documentManager.actions;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormBinder;
+import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteLinkDAO;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
@@ -52,10 +56,6 @@ import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.io.FilenameUtils;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.dispatcher.multipart.UploadedFile;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import org.openpdf.text.Document;
 import org.openpdf.text.Paragraph;
 import org.openpdf.text.pdf.PdfWriter;
@@ -123,7 +123,7 @@ import static org.mockito.Mockito.when;
 @Tag("documentManager")
 class AddEditDocument2ActionUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
     @Mock
@@ -191,9 +191,9 @@ class AddEditDocument2ActionUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         response = new MockHttpServletResponse();
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -733,8 +733,8 @@ class AddEditDocument2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should capture Struts 7 docFile upload metadata")
-    void shouldCaptureMetadata_whenStruts7DocFileUploaded() throws Exception {
+    @DisplayName("should capture docFile upload metadata")
+    void shouldCaptureMetadata_whenDocFileUploaded() throws Exception {
         tempUploadFile = File.createTempFile("add-edit-document", ".pdf");
 
         UploadedFile uploadedFile = mock(UploadedFile.class);
@@ -752,8 +752,8 @@ class AddEditDocument2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should capture Struts 7 filedata upload metadata when docFile is absent")
-    void shouldCaptureStruts7FiledataUploadMetadata_whenDocFileAbsent() throws Exception {
+    @DisplayName("should capture filedata upload metadata when docFile is absent")
+    void shouldCaptureFiledataUploadMetadata_whenDocFileAbsent() throws Exception {
         tempUploadFile = File.createTempFile("add-edit-document", ".pdf");
 
         UploadedFile uploadedFile = mock(UploadedFile.class);
@@ -771,8 +771,8 @@ class AddEditDocument2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should fall back to temp filename when Struts 7 original name is null")
-    void shouldFallBackToTempFilename_whenStruts7OriginalNameIsNull() throws Exception {
+    @DisplayName("should fall back to temp filename when original name is null")
+    void shouldFallBackToTempFilename_whenOriginalNameIsNull() throws Exception {
         tempUploadFile = File.createTempFile("add-edit-document", ".pdf");
 
         UploadedFile uploadedFile = mock(UploadedFile.class);
@@ -829,8 +829,8 @@ class AddEditDocument2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should fall back to temp filename when Struts 7 original name is only a path")
-    void shouldFallBackToTempFilename_whenStruts7OriginalNameIsOnlyAPath() throws Exception {
+    @DisplayName("should fall back to temp filename when original name is only a path")
+    void shouldFallBackToTempFilename_whenOriginalNameIsOnlyAPath() throws Exception {
         tempUploadFile = File.createTempFile("add-edit-document", ".pdf");
 
         UploadedFile uploadedFile = mock(UploadedFile.class);
@@ -867,7 +867,7 @@ class AddEditDocument2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should normalize Struts 7 original names containing path traversal")
+    @DisplayName("should normalize original names containing path traversal")
     void shouldNormalizeFilename_whenOriginalNameContainsPathTraversal() throws Exception {
         tempUploadFile = File.createTempFile("add-edit-document", ".pdf");
 
@@ -884,11 +884,11 @@ class AddEditDocument2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should reject Struts 7 uploads when content is not file backed")
+    @DisplayName("should reject uploads when content is not file backed")
     void shouldRejectUpload_whenContentIsNotFileBacked() {
         UploadedFile uploadedFile = mock(UploadedFile.class);
         when(uploadedFile.getInputName()).thenReturn("docFile");
-        when(uploadedFile.getContent()).thenReturn("not-a-file");
+        when(uploadedFile.getContent()).thenReturn(null);
         List<UploadedFile> uploads = List.of(uploadedFile);
 
         assertThatThrownBy(() -> action.withUploadedFiles(uploads))
@@ -897,7 +897,7 @@ class AddEditDocument2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should reject Struts 7 uploads outside allowed temp directories")
+    @DisplayName("should reject uploads outside allowed temp directories")
     void shouldRejectUpload_whenSourceIsOutsideAllowedTempDirectory() throws Exception {
         Path outsideUploadDir = createTempDirectoryOutsideAllowedTemp();
         org.junit.jupiter.api.Assumptions.assumeTrue(outsideUploadDir != null,
@@ -944,24 +944,20 @@ class AddEditDocument2ActionUnitTest extends CarlosUnitTestBase {
 
     @Test
     @DisplayName("should bind the lowercase functionid spelling to the same property")
-    void shouldBindLowercaseFunctionid_toSameProperty() throws NoSuchMethodException {
-        // addDocument.jsp posts BOTH functionId and functionid; Struts 7's case-insensitive
-        // parameter map collapses them into one entry keyed by the lowercase spelling, and the
-        // case-sensitive @StrutsParameter lookup then found no member and dropped the patient id.
-        // The document saved with module_id=0 — attached to no patient — and the post-save
-        // redirect 400ed. The lowercase alias is what makes the surviving key bind; this pins
-        // both its existence and its delegation.
-        action.setFunctionid("42");
+    void shouldBindLowercaseFunctionid_toSameProperty() {
+        // addDocument.jsp posts BOTH functionId (empty on a new form) and functionid (the patient).
+        // Without the lower-case alias the document was once saved with module_id=0, attached to no
+        // patient, and the post-save redirect answered 400.
+        for (String[] typed : new String[][] {{}, {""}}) {
+            MockHttpServletRequest form = new MockHttpServletRequest();
+            if (typed.length > 0) form.setParameter("functionId", typed);
+            form.setParameter("functionid", "42");
+            AddEditDocument2Action bound = new AddEditDocument2Action();
 
-        assertThat(action.getFunctionId()).isEqualTo("42");
+            assertThat(FormBinder.bind(bound, form, Locale.ENGLISH)).isEmpty();
 
-        // Delegation alone is not enough: Struts only binds a request param through a setter that
-        // carries @StrutsParameter, so deleting just the annotation re-opens the exact defect while
-        // leaving this delegation green. Pin the annotation too.
-        assertThat(AddEditDocument2Action.class.getMethod("setFunctionid", String.class)
-                .isAnnotationPresent(StrutsParameter.class))
-                .as("setFunctionid must be @StrutsParameter-annotated or Struts will not bind it")
-                .isTrue();
+            assertThat(bound.getFunctionId()).isEqualTo("42");
+        }
     }
 
     @Test
@@ -986,7 +982,7 @@ class AddEditDocument2ActionUnitTest extends CarlosUnitTestBase {
 
             String result = action.html5MultiUpload();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(409);
             assertThat(response.getHeader("oscar_error")).isEqualTo(expectedHeaderFor("dms.addDocument.errorDuplicate"));
         }
@@ -1014,7 +1010,7 @@ class AddEditDocument2ActionUnitTest extends CarlosUnitTestBase {
                     any(InputStream.class),
                     argThat(fileName -> isGeneratedStoredName(fileName, "echart-upload.pdf")),
                     eq(false)));
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(500);
             assertThat(response.getHeader("oscar_error")).isEqualTo(expectedHeaderFor("dms.addDocument.errorNoWrite"));
         }
@@ -1025,7 +1021,7 @@ class AddEditDocument2ActionUnitTest extends CarlosUnitTestBase {
     void shouldReturnBadRequest_whenHtml5UploadMissing() throws Exception {
         String result = action.html5MultiUpload();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         assertThat(response.getHeader("oscar_error")).isEqualTo(expectedHeaderFor("dms.addDocument.errorZeroSize"));
     }
@@ -1049,7 +1045,7 @@ class AddEditDocument2ActionUnitTest extends CarlosUnitTestBase {
 
             String result = action.html5MultiUpload();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getHeader("oscar_error"))
                     .doesNotMatch(".*[^\\x20-\\x7E].*")
                     .isEqualTo(localized.replaceAll("[^\\x20-\\x7E]", "?"));
@@ -1070,7 +1066,7 @@ class AddEditDocument2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.html5MultiUpload();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         assertThat(response.getHeader("oscar_error")).isEqualTo(expectedHeaderFor("dms.addDocument.errorZeroSize"));
     }
@@ -1098,7 +1094,7 @@ class AddEditDocument2ActionUnitTest extends CarlosUnitTestBase {
 
             String result = action.html5MultiUpload();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(500);
             assertThat(partialFile).doesNotExist();
         } finally {
@@ -1133,7 +1129,7 @@ class AddEditDocument2ActionUnitTest extends CarlosUnitTestBase {
 
             String result = action.html5MultiUpload();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(savedDocument.get()).isNotNull();
             try (var files = Files.list(documentDir)) {
                 List<String> writtenFileNames = files.map(path -> path.getFileName().toString()).toList();
@@ -1181,7 +1177,7 @@ class AddEditDocument2ActionUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<EDocUtil> eDocUtilMock = mockStatic(EDocUtil.class, CALLS_REAL_METHODS)) {
             eDocUtilMock.when(() -> EDocUtil.addDocumentSQL(any(EDoc.class))).thenReturn("321");
 
-            assertThat(action.html5MultiUpload()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.html5MultiUpload()).isEqualTo(PageSupport.NONE);
         } finally {
             if (originalDocumentDir == null) {
                 CarlosProperties.getInstance().remove("DOCUMENT_DIR");
@@ -1205,7 +1201,7 @@ class AddEditDocument2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.html5MultiUpload();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(500);
         assertThat(response.getHeader("oscar_error")).isEqualTo(expectedHeaderFor("dms.addDocument.errorNoWrite"));
     }
@@ -1226,7 +1222,7 @@ class AddEditDocument2ActionUnitTest extends CarlosUnitTestBase {
 
             String result = action.html5MultiUpload();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(500);
             assertThat(response.getHeader("oscar_error")).isEqualTo(expectedHeaderFor("dms.addDocument.errorNoWrite"));
         }
@@ -1356,7 +1352,7 @@ class AddEditDocument2ActionUnitTest extends CarlosUnitTestBase {
 
             String result = action.execute2();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getRedirectedUrl())
                     .contains("/documentManager/ViewDocumentReport?docerrors=docerrors")
                     .contains("&function=provider")
@@ -1488,7 +1484,7 @@ class AddEditDocument2ActionUnitTest extends CarlosUnitTestBase {
             eDocUtilMock.when(() -> EDocUtil.addCaseMgmtNoteLink(any(CaseManagementNoteLink.class)))
                     .thenAnswer(call -> null);
 
-            assertThat(action.execute2()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute2()).isEqualTo(PageSupport.NONE);
 
             ArgumentCaptor<CaseManagementNoteLink> link = ArgumentCaptor.forClass(CaseManagementNoteLink.class);
             eDocUtilMock.verify(() -> EDocUtil.addCaseMgmtNoteLink(link.capture()));
@@ -1579,7 +1575,7 @@ class AddEditDocument2ActionUnitTest extends CarlosUnitTestBase {
                     .thenReturn(new ArrayList<>(List.of("Consultant Report")));
             eDocUtilMock.when(() -> EDocUtil.addDocumentSQL(any(EDoc.class))).thenReturn("321");
 
-            assertThat(action.execute2()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute2()).isEqualTo(PageSupport.NONE);
             return response.getRedirectedUrl();
         } finally {
             if (originalDocumentDir == null) {
@@ -1598,16 +1594,25 @@ class AddEditDocument2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should not expose direct upload file setters as Struts parameters")
-    void shouldNotExposeDirectUploadFileSetters_asStrutsParameters() throws Exception {
+    @DisplayName("should not let a request parameter set an upload")
+    void shouldNotExposeDirectUploadFileSetters_asRequestParameters() {
         assertThatThrownBy(() -> AddEditDocument2Action.class.getMethod("setDocFile", File.class))
                 .isInstanceOf(NoSuchMethodException.class);
         assertThatThrownBy(() -> AddEditDocument2Action.class.getMethod("setFiledata", File.class))
                 .isInstanceOf(NoSuchMethodException.class);
-        assertThat(AddEditDocument2Action.class.getMethod("setDocFileFileName", String.class)
-                .isAnnotationPresent(StrutsParameter.class)).isFalse();
-        assertThat(AddEditDocument2Action.class.getMethod("setDocFileContentType", String.class)
-                .isAnnotationPresent(StrutsParameter.class)).isFalse();
+        MockHttpServletRequest form = new MockHttpServletRequest();
+        form.setParameter("function", "demographic");
+        for (String upload : List.of("docFile", "filedata", "docFileFileName", "docFileContentType")) {
+            form.setParameter(upload, "/etc/passwd");
+        }
+        AddEditDocument2Action bound = new AddEditDocument2Action();
+
+        assertThat(FormBinder.bind(bound, form, Locale.ENGLISH)).isEmpty();
+
+        assertThat(bound.getFunction()).isEqualTo("demographic");
+        assertThat(bound.getDocFile()).isNull();
+        assertThat(bound.getDocFileFileName()).isNull();
+        assertThat(bound.getDocFileContentType()).isNull();
     }
 
     /** document.docdesc: a utf8mb4 VARCHAR(255), counted in code points. */
@@ -1669,7 +1674,7 @@ class AddEditDocument2ActionUnitTest extends CarlosUnitTestBase {
                     .thenReturn(new ArrayList<>(List.of("Consultant Report")));
             eDocUtilMock.when(() -> EDocUtil.addDocumentSQL(any(EDoc.class))).thenReturn("321");
 
-            assertThat(action.execute2()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute2()).isEqualTo(PageSupport.NONE);
 
             eDocUtilMock.verify(() -> EDocUtil.addDocumentSQL(stored.capture()));
         } finally {
@@ -1849,7 +1854,7 @@ class AddEditDocument2ActionUnitTest extends CarlosUnitTestBase {
 
     /**
      * Binds a temporary file through the same {@link AddEditDocument2Action#withUploadedFiles(List)}
-     * path used by Struts 7 so tests do not reintroduce direct {@code File} upload setters.
+     * path the page servlet uses so tests do not reintroduce direct {@code File} upload setters.
      *
      * @param uploadFile File the temp upload content to expose through the mocked upload
      * @param originalName String the client filename to expose through the mocked upload

@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdDeploymentTrustRoots;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdEnvironment;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdRegistrationProfile;
@@ -36,7 +37,6 @@ import io.github.carlos_emr.carlos.integration.oneid.session.OneIdLoginPageBoots
 import io.github.carlos_emr.carlos.integration.oneid.session.OneIdReturnDestination;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletResponse;
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -63,7 +63,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * Unit tests for public Ontario ONE ID Struts2 endpoints: {@link OneIdJwks2Action},
+ * Unit tests for public Ontario ONE ID endpoints: {@link OneIdJwks2Action},
  * {@link OneIdLogin2Action}, {@link OneIdCallback2Action}, {@link OneIdCallbackContinue2Action},
  * and {@link OneIdLogoutReturn2Action}.
  *
@@ -100,7 +100,7 @@ class OneIdPublicEndpoints2ActionUnitTest {
 
         try (OneIdActionScenario post = new OneIdActionScenario("POST")) {
             assertThat(new OneIdJwks2Action(OneIdActionScenario.ontario(), loader, ksAccess, limiter).execute())
-                    .isEqualTo(ActionSupport.NONE);
+                    .isEqualTo(PageSupport.NONE);
             assertThat(post.response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             assertThat(post.response.getHeader("Allow")).isEqualTo("GET, HEAD");
         }
@@ -453,7 +453,7 @@ class OneIdPublicEndpoints2ActionUnitTest {
         try (OneIdActionScenario active = new OneIdActionScenario("GET")) {
             active.request.setParameter("state", "state-123");
             String result = new OneIdLogoutReturn2Action(OneIdActionScenario.ontario(), logoutService, loader).execute();
-            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(result).isEqualTo(PageSupport.SUCCESS);
             assertThat(active.request.getAttribute("oneIdLogoutState")).isSameAs(state);
             assertThat(active.request.getSession(false)).isNull();
             verify(logoutService).inspectLogoutReturn("state-123");
@@ -464,7 +464,7 @@ class OneIdPublicEndpoints2ActionUnitTest {
              MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class)) {
             spring.when(() -> SpringUtils.getBean(OneIdProfileRuntimeLoader.class)).thenReturn(loader);
             String result = new OneIdLogoutReturn2Action(OneIdActionScenario.ontario(), logoutService).execute();
-            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(result).isEqualTo(PageSupport.SUCCESS);
         }
     }
 
@@ -491,7 +491,7 @@ class OneIdPublicEndpoints2ActionUnitTest {
                     () -> OneIdActionSupport.redirectExternalNavigation(scenario.response, "https://oneid.example.invalid/a\0b"))
                     .isInstanceOf(IllegalArgumentException.class);
             assertThat(OneIdActionSupport.redirectExternalNavigation(scenario.response, "http://oneid.example.invalid/ok"))
-                    .isEqualTo(ActionSupport.NONE);
+                    .isEqualTo(PageSupport.NONE);
         }
     }
 }

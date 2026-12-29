@@ -68,7 +68,7 @@ test('an unknown province value is an error of the run, not a default', () => {
 test('the BC routes this check treats as province-gated are the ones the interceptor refuses', () => {
   const interceptor = fs.readFileSync(path.join(__dirname, '..', 'src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos',
     'billings', 'ca', 'bc', 'pageUtil', 'BcBillingProvinceInterceptor.java'), 'utf8');
-  assert.match(interceptor, /actionName\.startsWith\("billing\/CA\/BC\/"\)/);
+  assert.match(interceptor, /address\.startsWith\("\/billing\/CA\/BC\/"\)/);
   for (const screen of SCREENS) {
     assert.equal(Boolean(screen.bcOnly), screen.path.startsWith('/billing/CA/BC/'), screen.path);
   }

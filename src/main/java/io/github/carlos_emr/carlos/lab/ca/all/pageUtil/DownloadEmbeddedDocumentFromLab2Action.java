@@ -32,9 +32,14 @@
  */
 package io.github.carlos_emr.carlos.lab.ca.all.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+
+import java.io.IOException;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Serves the PDF embedded in an HL7 {@code ED} OBX as an {@code attachment}
@@ -45,6 +50,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
  * access, the {@code %PDF-} check and the read audit, is the contract of
  * {@link AbstractEmbeddedLabDocumentAction}.</p>
  */
+@PageController
 public class DownloadEmbeddedDocumentFromLab2Action extends AbstractEmbeddedLabDocumentAction {
 
     public DownloadEmbeddedDocumentFromLab2Action(SecurityInfoManager securityInfoManager,
@@ -60,5 +66,10 @@ public class DownloadEmbeddedDocumentFromLab2Action extends AbstractEmbeddedLabD
     @Override
     protected long maxBytes() {
         return 0;
+    }
+
+    @RequestMapping(path = "/lab/DownloadEmbeddedDocumentFromLab", method = {RequestMethod.GET, RequestMethod.POST})
+    public String downloadEmbeddedDocumentFromLab() throws IOException {
+        return execute();
     }
 }

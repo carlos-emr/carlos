@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.casemgmt.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDaoBaseIntegrationTest;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
@@ -41,7 +42,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -154,13 +154,14 @@ class GroupNoteSelectionConcurrencyIntegrationTest extends CaseManagementNoteDao
                 LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(),login);
                 var form=new CaseManagementEntryFormBean();form.setCaseNote(source);
                 String key=ChartProgramContext.formKey(request,"1");request.getSession().setAttribute(key,form);
-                try(MockedStatic<SpringUtils> beans=mockStatic(SpringUtils.class);MockedStatic<ServletActionContext> servlet=mockStatic(ServletActionContext.class)){
+                try(MockedStatic<SpringUtils> beans=mockStatic(SpringUtils.class);MockedStatic<CurrentRequest> servlet=mockStatic(CurrentRequest.class)){
                     beans.when(()->SpringUtils.getBean(PlatformTransactionManager.class)).thenReturn(transactions);beans.when(()->SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
                     beans.when(()->SpringUtils.getBean(CaseManagementManager.class)).thenReturn(manager);
                     beans.when(()->SpringUtils.getBean(DemographicDao.class)).thenReturn(demographics);beans.when(()->SpringUtils.getBean(SystemPreferencesDao.class)).thenReturn(sysPrefs);
                 beans.when(()->SpringUtils.getBean(GroupNoteDao.class)).thenReturn(observed);
-                    servlet.when(ServletActionContext::getRequest).thenReturn(request);servlet.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
-                    assertThat(new GroupNoteSelect2Action().save()).isEqualTo("success");return new Result(request,key,form);
+                    var response=new MockHttpServletResponse();
+                    servlet.when(CurrentRequest::getRequest).thenReturn(request);servlet.when(CurrentRequest::getResponse).thenReturn(response);
+                    assertThat(new GroupNoteSelect2Action().save()).isEqualTo("none");assertThat(response.getStatus()).isEqualTo(303);return new Result(request,key,form);
                 } finally {label.remove();}
             };
             futures.add(executor.submit(operation.apply("X","202")));await(xPlan,"first real transaction reads its initially empty plan");

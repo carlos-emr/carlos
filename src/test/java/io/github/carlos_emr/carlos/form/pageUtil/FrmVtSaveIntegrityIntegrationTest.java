@@ -36,6 +36,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import javax.sql.DataSource;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -48,8 +50,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.h2.api.Trigger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -238,23 +238,23 @@ class FrmVtSaveIntegrityIntegrationTest {
         if (keeper != null) keeper.close(); // Last connection closes and destroys this test's DB.
     }
 
-    /** The action under test, with the redisplay and message lookups (which need a running Struts container) stubbed. */
+    /** The action under test, with the redisplay and message lookups (which need the running application) stubbed. */
     private FrmForm2Action action() throws Exception {
         FrmForm2Action action = spy(new FrmForm2Action());
         doAnswer(invocation -> invocation.getArgument(0) + ":" + String.join("|", (String[]) invocation.getArgument(1)))
                 .when(action).getText(anyString(), any(String[].class));
         doAnswer(invocation -> invocation.getArgument(0)).when(action).getText(anyString());
-        doReturn(ActionSupport.NONE).when(action).redisplayInvalid(anyString(), anyString(), anyString(), any());
+        doReturn(PageSupport.NONE).when(action).redisplayInvalid(anyString(), anyString(), anyString(), any());
         return action;
     }
 
     private FrmForm2Action submit(String submit) throws Exception {
         request.setParameter("submit", submit);
-        try (var servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        try (var servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             FrmForm2Action action = action();
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
             return action;
         }
     }

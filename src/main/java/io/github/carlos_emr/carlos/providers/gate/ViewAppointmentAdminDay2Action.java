@@ -12,7 +12,12 @@
  */
 package io.github.carlos_emr.carlos.providers.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * View gate for {@code provider/appointmentprovideradminday.jsp}. Enforces
@@ -24,6 +29,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
  *
  * @since 2026-04-13
  */
+@PageController
 public final class ViewAppointmentAdminDay2Action extends BaseProviderViewGate2Action {
 
     public ViewAppointmentAdminDay2Action() {
@@ -42,5 +48,11 @@ public final class ViewAppointmentAdminDay2Action extends BaseProviderViewGate2A
     @Override
     protected String getAccessRight() {
         return ProviderAppointmentReadGate.ACCESS_RIGHT;
+    }
+
+    @RequestMapping(path = "/provider/ViewAppointmentAdminDay", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/provider/appointmentprovideradminday.jsp")
+    public String viewAppointmentAdminDay() throws Exception {
+        return execute();
     }
 }

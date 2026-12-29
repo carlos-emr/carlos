@@ -21,27 +21,28 @@
  */
 package io.github.carlos_emr.carlos.demographic.cdsexport.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import java.util.Map;
 import java.util.Set;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
-import org.springframework.beans.factory.config.ConfigurableBeanFactory;
-import org.springframework.context.annotation.Scope;
-import org.springframework.stereotype.Component;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Authorized metadata diagnostics for every saved outcome, including failed and review-required
  * jobs.
  */
-@Component("cdsExportReport2Action")
-@Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
-public class CdsExportReport2Action extends ActionSupport {
+@PageController
+public class CdsExportReport2Action extends PageSupport {
     private final transient SecurityInfoManager securityInfoManager;
     private final transient CdsExportWebService web;
     private final transient CdsExportService exports;
+    @FormField
     private String runId;
 
     public CdsExportReport2Action(
@@ -53,10 +54,10 @@ public class CdsExportReport2Action extends ActionSupport {
         this.exports = exports;
     }
 
-    @Override
+    @RequestMapping(path = "/form/cdsExportReport", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws Exception {
-        var request = ServletActionContext.getRequest();
-        var response = ServletActionContext.getResponse();
+        var request = CurrentRequest.getRequest();
+        var response = CurrentRequest.getResponse();
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.sendError(jakarta.servlet.http.HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -75,7 +76,6 @@ public class CdsExportReport2Action extends ActionSupport {
         return NONE;
     }
 
-    @StrutsParameter
     public void setRunId(String value) {
         runId = value;
     }

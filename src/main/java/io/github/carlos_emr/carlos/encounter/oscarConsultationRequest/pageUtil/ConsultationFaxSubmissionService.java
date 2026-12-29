@@ -27,6 +27,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
 import io.github.carlos_emr.carlos.commn.dao.FaxConfigDao;
@@ -70,7 +71,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ActionSupport;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -86,8 +86,8 @@ public class ConsultationFaxSubmissionService {
     static final int MAX_RECIPIENTS_PER_SUBMISSION = 50;
     static final String RESULT_PREVIEW = "preview";
     static final String RESULT_FAX_UNCERTAIN = "faxUncertain";
-    static final String RESULT_ERROR = ActionSupport.ERROR;
-    static final String RESULT_SUCCESS = ActionSupport.SUCCESS;
+    static final String RESULT_ERROR = PageSupport.ERROR;
+    static final String RESULT_SUCCESS = PageSupport.SUCCESS;
 
     private static final Logger logger = MiscUtils.getLogger();
     private static final ObjectMapper JSON_MAPPER = new ObjectMapper();
@@ -208,7 +208,7 @@ public class ConsultationFaxSubmissionService {
         if (!"POST".equalsIgnoreCase(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return ActionSupport.NONE;
+            return PageSupport.NONE;
         }
 
         if (!CarlosProperties.getInstance().isConsultationFaxEnabled()) {

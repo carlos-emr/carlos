@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.inboxhub.inboxdata;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.InboxResultsDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
@@ -300,7 +301,7 @@ class LabDataControllerUnitTest extends CarlosUnitTestBase {
         }
         springUtilsMock.when(() -> SpringUtils.getBean("inboxResultsDao")).thenReturn(documents);
         var request = new org.springframework.mock.web.MockHttpServletRequest();
-        try (var servlet = org.mockito.Mockito.mockStatic(org.apache.struts2.ServletActionContext.class);
+        try (var servlet = org.mockito.Mockito.mockStatic(CurrentRequest.class);
              var labs = mockConstruction(CommonLabResultData.class, (mock, context) -> {
                  if (!documentsOnly) {
                      when(mock.populateLabResultsData(any(), anyString(), any(), anyString(), anyString(),
@@ -308,7 +309,7 @@ class LabDataControllerUnitTest extends CarlosUnitTestBase {
                              any(), any(), any(), any())).thenReturn(new ArrayList<>(List.of(hidden)));
                  }
              })) {
-            servlet.when(org.apache.struts2.ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
             var query = allTypesQuery("N");
             query.setDoc(documentsOnly);
             query.setLab(!documentsOnly);
@@ -338,11 +339,11 @@ class LabDataControllerUnitTest extends CarlosUnitTestBase {
 
         org.springframework.mock.web.MockHttpServletRequest request =
                 new org.springframework.mock.web.MockHttpServletRequest();
-        try (var servletContext = org.mockito.Mockito.mockStatic(org.apache.struts2.ServletActionContext.class);
+        try (var servletContext = org.mockito.Mockito.mockStatic(CurrentRequest.class);
              var permission = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.documentManager.DocumentListAccess.class)) {
             permission.when(() -> io.github.carlos_emr.carlos.documentManager.DocumentListAccess
                     .readableStoredDocuments(any(), eq(security), eq(List.of(stored)))).thenReturn(List.of(stored));
-            servletContext.when(org.apache.struts2.ServletActionContext::getRequest).thenReturn(request);
+            servletContext.when(CurrentRequest::getRequest).thenReturn(request);
 
             InboxhubQuery query = new InboxhubQuery();
             query.setDoc(true);

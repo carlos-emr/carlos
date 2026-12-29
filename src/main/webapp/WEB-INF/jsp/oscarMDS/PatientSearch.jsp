@@ -28,7 +28,7 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
     @since 2001-01-01
-    @see oscarMDS/ViewPatientSearch (Struts action that renders this page)
+    @see oscarMDS/ViewPatientSearch (the address that renders this page)
     @see io.github.carlos_emr.carlos.mds.pageUtil.SearchPatient2Action
     @see io.github.carlos_emr.carlos.mds.pageUtil.PatientMatch2Action
 

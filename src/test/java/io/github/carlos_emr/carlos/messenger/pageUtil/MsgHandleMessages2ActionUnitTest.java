@@ -35,8 +35,6 @@ import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -49,6 +47,8 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.MessageTbl;
 import io.github.carlos_emr.carlos.managers.MessagingManager;
 import io.github.carlos_emr.carlos.managers.MessengerDemographicManager;
@@ -72,7 +72,7 @@ class MsgHandleMessages2ActionUnitTest extends CarlosUnitTestBase {
     private static final int MESSAGE_ID = 100;
 
     private final MockHttpSession session = new MockHttpSession();
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private MockHttpServletRequest request;
     private MessageTbl message;
@@ -105,9 +105,9 @@ class MsgHandleMessages2ActionUnitTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest("POST", "/carlos/messenger/HandleMessages");
         request.setSession(session);
         MockHttpServletResponse response = new MockHttpServletResponse();
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -226,7 +226,7 @@ class MsgHandleMessages2ActionUnitTest extends CarlosUnitTestBase {
     void shouldHandOverNoComposeKey_whenDeleting() throws Exception {
         request.addParameter("delete", "pressed");
 
-        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute()).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(request.getAttribute(MsgAttachmentStaging.KEY_ATTRIBUTE)).isNull();
     }

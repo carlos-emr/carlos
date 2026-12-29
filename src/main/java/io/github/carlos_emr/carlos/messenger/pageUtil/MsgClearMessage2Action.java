@@ -39,11 +39,16 @@ import jakarta.servlet.http.HttpServletResponse;
 
 
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Struts2 action behind the compose page's "Clear New Message" button: drops what that compose
@@ -69,7 +74,8 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
  * @see MsgSessionBean
  * @see MsgAttachPDF2Action
  */
-public final class MsgClearMessage2Action extends ActionSupport {
+@PageController
+public final class MsgClearMessage2Action extends PageSupport {
     private final transient SecurityInfoManager securityInfoManager;
 
     /**
@@ -91,12 +97,12 @@ public final class MsgClearMessage2Action extends ActionSupport {
     /**
      * HTTP request object used to access the session containing the message bean.
      */
-    HttpServletRequest request = ServletActionContext.getRequest();
+    HttpServletRequest request = CurrentRequest.getRequest();
     
     /**
      * HTTP response object used to redirect when the message session bean is unavailable.
      */
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
 
 
@@ -112,6 +118,8 @@ public final class MsgClearMessage2Action extends ActionSupport {
      * @throws IOException if there's an I/O error (declared but not typically thrown)
      * @throws ServletException if there's a servlet processing error (declared but not typically thrown)
      */
+    @RequestMapping(path = "/messenger/ClearMessage", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/messenger/CreateMessage.jsp")
     public String execute() throws IOException, ServletException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_msg", "w", null)) {

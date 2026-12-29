@@ -4,6 +4,8 @@
  */
 package io.github.carlos_emr.carlos.admin.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -21,8 +23,6 @@ import java.util.Date;
 
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -67,7 +67,7 @@ class SecurityUpdate2ActionUnitTest extends CarlosUnitTestBase {
     private final CarlosMethodSecurity methodSecurity = mock(CarlosMethodSecurity.class);
     private final AccountAccessRevocationService revocationService = mock(AccountAccessRevocationService.class);
     private final UserAdminTargetValidator targetValidator = mock(UserAdminTargetValidator.class);
-    private MockedStatic<ServletActionContext> servletActionContext;
+    private MockedStatic<CurrentRequest> servletActionContext;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private Security login;
@@ -92,9 +92,9 @@ class SecurityUpdate2ActionUnitTest extends CarlosUnitTestBase {
         login.setPassword("stored-password-hash");
         login.setPin("stored-pin");
         when(securityDao.findForUpdate(41)).thenReturn(login);
-        servletActionContext = mockStatic(ServletActionContext.class);
-        servletActionContext.when(ServletActionContext::getRequest).thenAnswer(invocation -> request);
-        servletActionContext.when(ServletActionContext::getResponse).thenAnswer(invocation -> response);
+        servletActionContext = mockStatic(CurrentRequest.class);
+        servletActionContext.when(CurrentRequest::getRequest).thenAnswer(invocation -> request);
+        servletActionContext.when(CurrentRequest::getResponse).thenAnswer(invocation -> response);
         renderAndPost(SecurityEditVersion.of(login));
     }
 
@@ -140,7 +140,7 @@ class SecurityUpdate2ActionUnitTest extends CarlosUnitTestBase {
     @org.junit.jupiter.params.provider.ValueSource(strings = {"123", "1234567", "12ab"})
     void shouldRefuseInvalidPinBeforeUpdatingTheLogin(String pin) throws Exception {
         request.setParameter("pin", pin);
-        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute(SecurityUpdate2Action.OUTCOME_ATTRIBUTE)).isEqualTo(SecurityUpdate2Action.OUTCOME_PIN_INVALID);
         verifyNoInteractions(securityDao, securityManager);
     }
@@ -159,7 +159,7 @@ class SecurityUpdate2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = execute();
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
         assertThat(request.getAttribute(SecurityUpdate2Action.OUTCOME_ATTRIBUTE)).isEqualTo(SecurityUpdate2Action.OUTCOME_EDIT_CONFLICT);
@@ -175,7 +175,7 @@ class SecurityUpdate2ActionUnitTest extends CarlosUnitTestBase {
     void shouldSaveAndAudit_whenTheFormVersionIsCurrent() throws Exception {
         String result = execute();
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         assertThat(request.getAttribute(SecurityUpdate2Action.OUTCOME_ATTRIBUTE)).isEqualTo(SecurityUpdate2Action.OUTCOME_SAVED);
         assertThat(login.getBExpireset()).isEqualTo(1);
@@ -190,7 +190,7 @@ class SecurityUpdate2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = execute();
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         assertThat(request.getAttribute(SecurityUpdate2Action.OUTCOME_ATTRIBUTE)).isEqualTo(SecurityUpdate2Action.OUTCOME_SAVED);
         assertThat(login.getBExpireset()).isEqualTo(1);
@@ -201,13 +201,13 @@ class SecurityUpdate2ActionUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldReportTheFirstSave_whenTheSameFormIsPostedTwice() throws Exception {
         String rendered = SecurityEditVersion.of(login);
-        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute()).isEqualTo(PageSupport.SUCCESS);
 
         // The second click of the same form: its version predates its own first save.
         renderAndPost(rendered);
         String result = execute();
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         assertThat(request.getAttribute(SecurityUpdate2Action.OUTCOME_ATTRIBUTE)).isEqualTo(SecurityUpdate2Action.OUTCOME_SAVED);
         verify(securityDao, times(1)).saveEntity(login);
@@ -221,7 +221,7 @@ class SecurityUpdate2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = execute();
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute(SecurityUpdate2Action.OUTCOME_ATTRIBUTE)).isEqualTo(SecurityUpdate2Action.OUTCOME_PASSWORD_INVALID);
         assertThat(request.getAttribute(SecurityUpdate2Action.PASSWORD_ERROR_ATTRIBUTE)).isEqualTo("admin.securityrecord.msgPasswordNotConfirmed");
         verifyNoInteractions(securityDao, securityManager);
@@ -257,7 +257,7 @@ class SecurityUpdate2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = execute();
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute(SecurityUpdate2Action.OUTCOME_ATTRIBUTE)).isEqualTo(SecurityUpdate2Action.OUTCOME_SAVED);
         verify(revocationService).revokeAfterAdminEdit(
                 any(),
@@ -271,7 +271,7 @@ class SecurityUpdate2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = execute();
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo(PageSupport.SUCCESS);
         verify(revocationService).revokeAfterAdminEdit(
                 any(),
                 org.mockito.ArgumentMatchers.eq(41),
@@ -286,7 +286,7 @@ class SecurityUpdate2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = execute();
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getStatus()).isEqualTo(500);
         assertThat(request.getAttribute(SecurityUpdate2Action.OUTCOME_ATTRIBUTE)).isEqualTo(SecurityUpdate2Action.OUTCOME_FAILED);
         logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLog(any(), any(), any(), any(), any()), never());
@@ -307,7 +307,7 @@ class SecurityUpdate2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = execute();
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo(PageSupport.SUCCESS);
         verify(revocationService).revokeAfterAdminEdit(
                 any(),
                 org.mockito.ArgumentMatchers.eq(41),
@@ -319,7 +319,7 @@ class SecurityUpdate2ActionUnitTest extends CarlosUnitTestBase {
         // Default fixture only sets future expiry (2100-01-01) with b_ExpireSet=1; login remains live.
         String result = execute();
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo(PageSupport.SUCCESS);
         verifyNoInteractions(revocationService);
     }
 
@@ -402,7 +402,7 @@ class SecurityUpdate2ActionUnitTest extends CarlosUnitTestBase {
         renderAndPost(SecurityEditVersion.of(login));
         request.removeParameter("b_ExpireSet");
 
-        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute()).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(request.getAttribute(SecurityUpdate2Action.OUTCOME_ATTRIBUTE)).isEqualTo(SecurityUpdate2Action.OUTCOME_SAVED);
         assertThat(login.getBExpireset()).isZero();
@@ -413,7 +413,7 @@ class SecurityUpdate2ActionUnitTest extends CarlosUnitTestBase {
     void shouldReportFailureWithoutReadingAnyLogin_whenSecurityNoIsMissing() throws Exception {
         request.removeParameter("security_no");
 
-        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute()).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(request.getAttribute(SecurityUpdate2Action.OUTCOME_ATTRIBUTE)).isEqualTo(SecurityUpdate2Action.OUTCOME_FAILED);
         verify(targetValidator, never()).mayAdministerLogin(any(), any());

@@ -16,6 +16,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.ClinicalReports.ClinicalReportManager;
 import io.github.carlos_emr.carlos.report.ClinicalReports.Denominator;
@@ -24,8 +26,6 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import java.util.Hashtable;
 import java.util.List;
 import java.util.Map;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -49,7 +49,7 @@ class RunClinicalReport2ActionPostedValuesUnitTest extends CarlosUnitTestBase {
         var request = new MockHttpServletRequest("GET", "/RunClinicalReport");
         var reports = mock(ClinicalReportManager.class);
 
-        assertThat(run(request, reports)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(run(request, reports)).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(request.getAttribute("clinicalReportUnknown")).isNull();
         assertThat(request.getSession().getAttribute("ClinicalReports")).isNull();
@@ -70,7 +70,7 @@ class RunClinicalReport2ActionPostedValuesUnitTest extends CarlosUnitTestBase {
         var request = runnableRequest();
         var reports = mock(ClinicalReportManager.class);
 
-        assertThat(run(request, reports)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(run(request, reports)).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(request.getAttribute("clinicalReportUnknown")).isEqualTo(Boolean.TRUE);
         assertThat(request.getSession().getAttribute("ClinicalReports")).isNull();
@@ -83,7 +83,7 @@ class RunClinicalReport2ActionPostedValuesUnitTest extends CarlosUnitTestBase {
         var reports = mock(ClinicalReportManager.class);
         when(reports.getDenominatorById("d")).thenReturn(mock(Denominator.class));
 
-        assertThat(run(request, reports)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(run(request, reports)).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(request.getAttribute("clinicalReportUnknown")).isEqualTo(Boolean.TRUE);
         assertThat(request.getSession().getAttribute("ClinicalReports")).isNull();
@@ -97,7 +97,7 @@ class RunClinicalReport2ActionPostedValuesUnitTest extends CarlosUnitTestBase {
         var reports = mock(ClinicalReportManager.class);
         when(reports.getDenominatorById("d")).thenReturn(mock(Denominator.class));
 
-        assertThat(run(request, reports)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(run(request, reports)).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(request.getAttribute("clinicalReportUnknown")).isEqualTo(Boolean.TRUE);
     }
@@ -112,7 +112,7 @@ class RunClinicalReport2ActionPostedValuesUnitTest extends CarlosUnitTestBase {
         when(reports.getDenominatorById("d")).thenReturn(denominator);
         when(reports.getNumeratorById("n")).thenReturn(mock(Numerator.class));
 
-        assertThat(run(request, reports)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(run(request, reports)).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(request.getAttribute("clinicalReportUnknown")).isEqualTo(Boolean.TRUE);
         verify(denominator, never()).getDenominatorList();
@@ -124,7 +124,7 @@ class RunClinicalReport2ActionPostedValuesUnitTest extends CarlosUnitTestBase {
         var request = runnableRequest();
         request.setParameter("numerator1", ""); // an extra numerator left at "Select Below"
 
-        assertThat(run(request, listedReports())).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(run(request, listedReports())).isEqualTo(PageSupport.SUCCESS);
 
         assertThat((String[]) request.getAttribute("showfields")).isEmpty();
         assertThat(request.getAttribute("clinicalReportUnknown")).isNull();
@@ -136,7 +136,7 @@ class RunClinicalReport2ActionPostedValuesUnitTest extends CarlosUnitTestBase {
         var request = runnableRequest();
         request.setParameter("numerator2", "n");
 
-        assertThat(run(request, listedReports())).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(run(request, listedReports())).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(request.getAttribute("clinicalReportUnknown")).isNull();
         assertThat(request.getAttribute("max_numerator")).isEqualTo(2);
@@ -162,7 +162,7 @@ class RunClinicalReport2ActionPostedValuesUnitTest extends CarlosUnitTestBase {
         when(denominator.getDenominatorList()).thenReturn(List.of());
         createAndRegisterMock(ProviderDao.class);
 
-        assertThat(run(request, reports)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(run(request, reports)).isEqualTo(PageSupport.SUCCESS);
 
         verify(denominator).setReplaceableValues(criteria);
         assertThat(request.getAttribute("denominator_provider_no")).isEqualTo("FAKE-provider");
@@ -181,7 +181,7 @@ class RunClinicalReport2ActionPostedValuesUnitTest extends CarlosUnitTestBase {
         when(numerator.hasReplaceableValues()).thenReturn(true);
         when(numerator.getReplaceableKeys()).thenReturn(null);
 
-        assertThat(run(request, reports)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(run(request, reports)).isEqualTo(PageSupport.SUCCESS);
 
         verify(numerator).setReplaceableValues(new Hashtable<>());
     }
@@ -219,9 +219,9 @@ class RunClinicalReport2ActionPostedValuesUnitTest extends CarlosUnitTestBase {
     private String run(MockHttpServletRequest request, ClinicalReportManager reports) throws Exception {
         var security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), eq("_report"), eq("r"), isNull())).thenReturn(true);
-        try (var servlet = mockStatic(ServletActionContext.class); var manager = mockStatic(ClinicalReportManager.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+        try (var servlet = mockStatic(CurrentRequest.class); var manager = mockStatic(ClinicalReportManager.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
             manager.when(ClinicalReportManager::getInstance).thenReturn(reports);
             return new RunClinicalReport2Action().execute();
         }

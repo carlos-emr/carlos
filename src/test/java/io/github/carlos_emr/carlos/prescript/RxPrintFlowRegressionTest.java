@@ -13,6 +13,8 @@
  */
 package io.github.carlos_emr.carlos.prescript;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
+import io.github.carlos_emr.carlos.prescript.pageUtil.RxSearchPatient2Action;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -31,8 +33,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("prescript")
 class RxPrintFlowRegressionTest {
 
-    private static final Path STRUTS_PRESCRIPTION_XML =
-            Path.of("src/main/webapp/WEB-INF/classes/struts-prescription.xml");
     private static final Path PRINT_JSP =
             Path.of("src/main/webapp/WEB-INF/jsp/rx/Print.jsp");
     private static final Path CHOOSE_DRUG_JSP =
@@ -41,7 +41,6 @@ class RxPrintFlowRegressionTest {
     @Test
     void shouldRoutePrintSearchAgainThroughRxSearchPatient() throws Exception {
         String printJsp = Files.readString(PRINT_JSP, StandardCharsets.UTF_8);
-        String struts = Files.readString(STRUTS_PRESCRIPTION_XML, StandardCharsets.UTF_8);
 
         assertThat(printJsp)
                 .contains("${pageContext.request.contextPath}/rx/searchPatient")
@@ -51,9 +50,9 @@ class RxPrintFlowRegressionTest {
                 .doesNotContain("type=\"checkbox\" name=\"surname\"")
                 .doesNotContain("${pageContext.request.contextPath}/rx/choosePatient\" method=\"post\"");
 
-        assertThat(struts)
-                .contains("<action name=\"rx/searchPatient\" class=\"io.github.carlos_emr.carlos.prescript.pageUtil.RxSearchPatient2Action\">")
-                .contains("<result name=\"success\">/WEB-INF/jsp/rx/Print.jsp</result>");
+        PageRoutes.Route searchPatient = PageRoutes.of("/rx/searchPatient");
+        assertThat(searchPatient.controllerType()).isEqualTo(RxSearchPatient2Action.class);
+        assertThat(searchPatient.page("success")).isEqualTo("/WEB-INF/jsp/rx/Print.jsp");
     }
 
     @Test

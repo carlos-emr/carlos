@@ -24,12 +24,16 @@ package io.github.carlos_emr.carlos.schedule.web;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Gate action for the holiday settings page.
@@ -39,7 +43,8 @@ import org.apache.struts2.ServletActionContext;
  *
  * @since 2026-04-05
  */
-public final class ScheduleHolidaySetting2Action extends ActionSupport {
+@PageController
+public final class ScheduleHolidaySetting2Action extends PageSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
 
@@ -67,9 +72,10 @@ public final class ScheduleHolidaySetting2Action extends ActionSupport {
      * @throws Exception if writing the 405 response fails
      * @since 2026-04-05
      */
-    @Override
+    @RequestMapping(path = "/schedule/HolidaySetting", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/schedule/scheduleholidaysetting.jsp")
     public String execute() throws Exception {
-        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletRequest request = CurrentRequest.getRequest();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin.schedule", "w", null)) {
@@ -81,7 +87,7 @@ public final class ScheduleHolidaySetting2Action extends ActionSupport {
         // is not: a list of the writing words is wrong as soon as the page names one of them differently.
         boolean reads = op == null || op.isBlank() || "Edit".equals(op);
         if (!reads && !"POST".equals(request.getMethod())) {
-            HttpServletResponse response = ServletActionContext.getResponse();
+            HttpServletResponse response = CurrentRequest.getResponse();
             response.setHeader("Allow", "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;

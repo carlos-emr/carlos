@@ -23,13 +23,18 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.EditBillingPaymentTypeViewModel;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.EditBillingPaymentTypeViewModelAssembler;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * View-scope gate for {@code billing/CA/ON/editBillingPaymentType.jsp}. Enforces
@@ -47,7 +52,8 @@ import io.github.carlos_emr.carlos.billings.ca.on.assembler.EditBillingPaymentTy
  *
  * @since 2026-04-13
  */
-public class EditBillingPaymentType2Action extends ActionSupport {
+@PageController
+public class EditBillingPaymentType2Action extends PageSupport {
 
     private final SecurityInfoManager securityInfoManager;
     private final EditBillingPaymentTypeViewModelAssembler assembler;
@@ -58,9 +64,10 @@ public class EditBillingPaymentType2Action extends ActionSupport {
         this.assembler = assembler;
     }
 
-    @Override
+    @RequestMapping(path = "/billing/CA/ON/EditBillingPaymentType", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/editBillingPaymentType.jsp")
     public String execute() throws Exception {
-        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletRequest request = CurrentRequest.getRequest();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin.billing", "w", null)) {

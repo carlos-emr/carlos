@@ -22,6 +22,10 @@
  */
 package io.github.carlos_emr.carlos.integration.smart.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAdminService;
@@ -34,8 +38,9 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.List;
 import java.util.Objects;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * {@code GET /admin/smart/viewClients}: read-only SMART-on-FHIR v2.0 client registry and key
@@ -43,7 +48,8 @@ import org.apache.struts2.ServletActionContext;
  *
  * @since 2026-12-21
  */
-public class ViewSmartClients2Action extends ActionSupport {
+@PageController
+public class ViewSmartClients2Action extends PageSupport {
 
     private static final long serialVersionUID = 1L;
 
@@ -63,10 +69,11 @@ public class ViewSmartClients2Action extends ActionSupport {
         this.adminService = Objects.requireNonNull(adminService, "adminService");
     }
 
-    @Override
+    @RequestMapping(path = "/admin/smart/viewClients", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/integration/smart/adminClients.jsp")
     public String execute() throws IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.SMART_ADMIN, "r", null)) {

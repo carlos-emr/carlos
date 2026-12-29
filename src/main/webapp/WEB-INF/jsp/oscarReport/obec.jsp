@@ -29,7 +29,7 @@
 
 --%>
 
-<%@ taglib uri="/struts-tags" prefix="s" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 
 <%@ taglib uri="carlos" prefix="carlos" %>
@@ -108,11 +108,11 @@
 </div>
 
 
-<s:if test="hasActionErrors()">
+<c:if test="${not empty actionErrors}">
 <div class="alert alert-danger">
-    <s:actionerror/>
+    <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
 </div>
-</s:if>
+</c:if>
 
 <form action="${ctx}/oscarReport/obec" method="post" class="card card-body bg-body-tertiary"
       id="obecForm">

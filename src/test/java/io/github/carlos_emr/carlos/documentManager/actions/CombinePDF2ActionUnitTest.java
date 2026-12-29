@@ -35,8 +35,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -49,6 +47,8 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
 import io.github.carlos_emr.carlos.commn.model.Document;
@@ -79,7 +79,7 @@ class CombinePDF2ActionUnitTest extends CarlosUnitTestBase {
     @TempDir
     Path documentDir;
 
-    private MockedStatic<ServletActionContext> servletActionContext;
+    private MockedStatic<CurrentRequest> servletActionContext;
     private MockedStatic<LoggedInInfo> loggedInInfo;
     private MockedStatic<CarlosProperties> carlosProperties;
     private MockedStatic<ConcatPDF> concatPdf;
@@ -94,9 +94,9 @@ class CombinePDF2ActionUnitTest extends CarlosUnitTestBase {
     void setUp() throws Exception {
         request = new MockHttpServletRequest("GET", "/documentManager/combinePDFs");
         response = new MockHttpServletResponse();
-        servletActionContext = mockStatic(ServletActionContext.class);
-        servletActionContext.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContext = mockStatic(CurrentRequest.class);
+        servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
 
         LoggedInInfo user = mock(LoggedInInfo.class);
         loggedInInfo = mockStatic(LoggedInInfo.class);
@@ -150,7 +150,7 @@ class CombinePDF2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = new CombinePDF2Action().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getHeader("Transfer-Encoding")).isNull();
         assertThat(response.getContentLengthLong()).isEqualTo(PDF.length);
         assertThat(response.getContentAsByteArray()).isEqualTo(PDF);
@@ -166,7 +166,7 @@ class CombinePDF2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = new CombinePDF2Action().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getHeader("Transfer-Encoding")).isNull();
         assertThat(response.getContentLengthLong()).isEqualTo(PDF.length);
         assertThat(response.getHeader("Content-Disposition")).startsWith("attachment;");
@@ -189,7 +189,7 @@ class CombinePDF2ActionUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRejectInvalidDocumentNumbers_beforeLookingUpPaths() {
         request.setParameter("docNo", "x");
-        assertThat(new CombinePDF2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new CombinePDF2Action().execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         concatPdf.verifyNoInteractions();
     }

@@ -91,6 +91,7 @@ class HtmlPdfArchitectureUnitTest {
     /** Whether the module may not import the type: the web layer, the data layer, the managers and the legacy facades. */
     private static boolean isForbiddenImport(String imported) {
         return imported.startsWith("jakarta.servlet.") || imported.startsWith("javax.servlet.")
+                || imported.startsWith("org.springframework.web.") || imported.startsWith("io.github.carlos_emr.carlos.app.mvc.")
                 || imported.startsWith("org.apache.struts2.") || imported.startsWith("com.opensymphony.")
                 || imported.contains(".dao.") || imported.contains(".commn.dao.")
                 || imported.endsWith("Dao") || imported.endsWith("Manager") || imported.endsWith("ManagerImpl")
@@ -141,8 +142,8 @@ class HtmlPdfArchitectureUnitTest {
     }
 
     @Test
-    @DisplayName("should import no servlet, Struts, DAO, manager or legacy facade type")
-    void shouldImportNoServletStrutsDaoOrFacade_inModule() throws IOException {
+    @DisplayName("should import no servlet, web framework, DAO, manager or legacy facade type")
+    void shouldImportNoWebDaoOrFacade_inModule() throws IOException {
         List<String> violations = new ArrayList<>();
         for (SourceLine line : lines(allJavaFiles())) {
             String imported = importedName(line);

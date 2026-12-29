@@ -5,14 +5,14 @@
     Shared "input" result for file-upload actions that have no page of their own
     able to report a rejection.
 
-    Struts' multipart layer rejects a request -- an empty part,
-    struts.multipart.maxStringLength (default 4096), maxFiles, the 50MB maxSize,
-    or a parse failure -- BEFORE the action runs, and the workflow interceptor
-    answers with the "input" result. An action with no "input" mapping falls
-    through to errorpage.jsp as a raw HTTP 500.
+    The multipart layer (MultipartReader) rejects a request -- an empty file, a
+    text field over 4,096 characters, too many files or fields, more than 50 MB,
+    or a body it cannot read -- BEFORE the action runs, and FormInterceptor
+    answers with the "input" result. An action without one answers with HTTP 400
+    and the general error page.
 
     The obvious fix, pointing "input" at the action's own success page, is worse
-    than the 500: those pages are written for a request the action completed, so
+    than that: those pages are written for a request the action completed, so
     they either say nothing (their error blocks key off attributes only the
     action sets) or, for pages like uploadComplete.jsp, actively report a
     rejected upload as finished. Rendering the multipart layer's own messages
@@ -31,7 +31,7 @@
 
     When this page was written, a 4xx set here plus a body came back as a raw
     500: Tomcat 11's suspendWrappedResponseAfterForward default finished the
-    response when the Struts dispatcher forward returned, and
+    response when the forward to this page returned, and
     ResponseSanitizationFilter's replay of the captured 4xx body then failed
     ("Cannot reset buffer after response has been committed"). That root cause
     is fixed -- the context descriptors pin the attribute false and the filter

@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.documentManager.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -13,11 +14,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 class MultiPageDocDisplayAccessPolicyUnitTest {
 
     @Test
-    void shouldUseStoredDocumentReadGate_forTheDirectPopupRoute() throws Exception {
-        String config = Files.readString(Path.of("src/main/webapp/WEB-INF/classes/struts-document.xml"));
-        assertThat(config).contains(
-                "name=\"documentManager/ViewMultiPageDocDisplay\" class=\"" + ViewStoredDocumentRead2Action.class.getName() + "\"",
-                "<result name=\"closePopup\">/WEB-INF/jsp/common/closenreload.jsp</result>");
+    void shouldUseStoredDocumentReadGate_forTheDirectPopupRoute() {
+        assertThat(PageRoutes.of("/documentManager/ViewMultiPageDocDisplay").controllerType())
+                .isEqualTo(ViewStoredDocumentRead2Action.class);
+        assertThat(PageRoutes.of("/documentManager/DocumentDelete").page("closePopup"))
+                .isEqualTo("/WEB-INF/jsp/common/closenreload.jsp");
     }
 
     @Test

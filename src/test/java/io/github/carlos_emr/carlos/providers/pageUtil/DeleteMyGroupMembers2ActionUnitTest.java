@@ -28,10 +28,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
 
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.service.MyGroupMembershipService;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -97,7 +97,7 @@ class DeleteMyGroupMembers2ActionUnitTest extends CarlosWebTestBase {
         mockRequest.setMethod("POST");
         tickMember();
 
-        assertThat(executeAction(action())).isEqualTo(ActionSupport.NONE);
+        assertThat(executeAction(action())).isEqualTo(PageSupport.NONE);
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<Map<String, String[]>> posted = ArgumentCaptor.forClass(Map.class);
@@ -114,7 +114,7 @@ class DeleteMyGroupMembers2ActionUnitTest extends CarlosWebTestBase {
         mockRequest.setMethod(method);
         tickMember();
 
-        assertThat(executeAction(action())).isEqualTo(ActionSupport.NONE);
+        assertThat(executeAction(action())).isEqualTo(PageSupport.NONE);
 
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");

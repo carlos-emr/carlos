@@ -23,13 +23,13 @@ package io.github.carlos_emr.carlos.chartspace;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.model.Allergy;
 import io.github.carlos_emr.carlos.managers.AllergyManager;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -99,7 +99,7 @@ class ChartSpaceBlockActionIntegrationTest extends CarlosWebTestBase {
     void shouldReturnNoAccessJson_whenEChartGrantedButAllergyDenied() throws Exception {
         allowPrivilege("_eChart", "r");
 
-        assertThat(executeAction(action)).isEqualTo(ActionSupport.NONE);
+        assertThat(executeAction(action)).isEqualTo(PageSupport.NONE);
 
         assertThat(status()).isEqualTo("NO_ACCESS");
         verifyNoInteractions(allergyManager);
@@ -113,7 +113,7 @@ class ChartSpaceBlockActionIntegrationTest extends CarlosWebTestBase {
         when(allergyManager.getActiveAllergies(any(LoggedInInfo.class), org.mockito.ArgumentMatchers.eq(2)))
                 .thenReturn(List.of());
 
-        assertThat(executeAction(action)).isEqualTo(ActionSupport.NONE);
+        assertThat(executeAction(action)).isEqualTo(PageSupport.NONE);
 
         assertThat(status()).isEqualTo("EMPTY");
         assertThat(mockResponse.getHeader("Cache-Control")).isEqualTo("no-store");
@@ -129,7 +129,7 @@ class ChartSpaceBlockActionIntegrationTest extends CarlosWebTestBase {
         when(allergyManager.getActiveAllergies(any(LoggedInInfo.class), org.mockito.ArgumentMatchers.eq(2)))
                 .thenReturn(List.of(latex));
 
-        assertThat(executeAction(action)).isEqualTo(ActionSupport.NONE);
+        assertThat(executeAction(action)).isEqualTo(PageSupport.NONE);
 
         JsonNode body = JSON.readTree(mockResponse.getContentAsString());
         assertThat(body.get("status").asText()).isEqualTo("OK");
@@ -154,7 +154,7 @@ class ChartSpaceBlockActionIntegrationTest extends CarlosWebTestBase {
         allowPrivilege("_allergy", "r");
         mockRequest.setMethod("POST");
 
-        assertThat(executeAction(action)).isEqualTo(ActionSupport.NONE);
+        assertThat(executeAction(action)).isEqualTo(PageSupport.NONE);
 
         assertThat(mockResponse.getStatus()).isEqualTo(405);
         verifyNoInteractions(allergyManager);

@@ -45,15 +45,19 @@ import java.util.function.Supplier;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.reportByTemplate.ReportManager;
 import io.github.carlos_emr.carlos.report.reportByTemplate.ReportTemplateAuthoring;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Saves, edits and deletes Report by Template definitions from the template editor's
@@ -67,14 +71,15 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  *
  * @since 2007-03-02
  */
-public class ManageTemplates2Action extends ActionSupport {
+@PageController
+public class ManageTemplates2Action extends PageSupport {
     private static final Set<String> MUTATING_ACTIONS = Set.of("add", "edit", "delete");
 
     private final SecurityInfoManager securityInfoManager;
     private final Supplier<ReportManager> reportManagerFactory;
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     public ManageTemplates2Action() {
         this(SpringUtils.getBean(SecurityInfoManager.class), ReportManager::new);
@@ -93,6 +98,11 @@ public class ManageTemplates2Action extends ActionSupport {
      * @throws SecurityException if the user lacks {@code _report} read or the administrator privilege for a mutation
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @RequestMapping(path = "/oscarReport/reportByTemplate/addEditTemplatesAction",
+            method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "done", view = "/WEB-INF/jsp/oscarReport/reportByTemplate/reportConfiguration.jsp")
+    @Outcome(view = "/WEB-INF/jsp/oscarReport/reportByTemplate/addEditTemplate.jsp")
+    @Outcome(name = "deleted", view = "/WEB-INF/jsp/oscarReport/reportByTemplate/homePage.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public String execute() throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);

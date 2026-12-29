@@ -41,21 +41,28 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import ca.ontario.health.edt.*;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
-public class Resource2Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+@PageController
+public class Resource2Action extends PageSupport {
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private static Logger logger = MiscUtils.getLogger();
 
-    @Override
+    @RequestMapping(path = "/mcedt/mcedt", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/mcedt/index.jsp")
     public String execute() throws Exception {
         McedtSecurity.requireRead(request);
         String method = request.getParameter("method");
@@ -201,12 +208,16 @@ public class Resource2Action extends ActionSupport {
         return NONE;
     }
 
+    @FormField
     private String resourceType;
+    @FormField
     private String status;
+    @FormField
     private Integer pageNo;
 
     private TypeListResult typeListResult;
     private Detail detail;
+    @FormField
     private String serviceIdSent;
 
     public TypeListResult getTypeListResult() {
@@ -217,6 +228,7 @@ public class Resource2Action extends ActionSupport {
         this.typeListResult = typeListResult;
     }
 
+    @PageAttribute
     public Detail getDetail() {
         return detail;
     }
@@ -229,7 +241,6 @@ public class Resource2Action extends ActionSupport {
         return resourceType;
     }
 
-    @StrutsParameter
     public void setResourceType(String resourceType) {
         this.resourceType = resourceType;
     }
@@ -238,7 +249,6 @@ public class Resource2Action extends ActionSupport {
         return status;
     }
 
-    @StrutsParameter
     public void setStatus(String status) {
         this.status = status;
     }
@@ -247,11 +257,11 @@ public class Resource2Action extends ActionSupport {
         return pageNo;
     }
 
-    @StrutsParameter
     public void setPageNo(Integer pageNo) {
         this.pageNo = pageNo;
     }
 
+    @PageAttribute
     public List<String> getResourceStatusValues() {
         List<String> result = new ArrayList<String>();
         for (ResourceStatus r : ResourceStatus.values()) {
@@ -289,7 +299,6 @@ public class Resource2Action extends ActionSupport {
         return serviceIdSent;
     }
 
-    @StrutsParameter
     public void setServiceIdSent(String serviceId) {
         this.serviceIdSent = serviceId;
     }

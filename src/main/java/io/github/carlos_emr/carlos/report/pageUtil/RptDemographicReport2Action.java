@@ -39,6 +39,10 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.report.data.AgeMonthsParser;
@@ -50,29 +54,26 @@ import io.github.carlos_emr.carlos.report.data.RptDemographicQuery2Saver;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ModelDriven;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
-import org.apache.struts2.ServletActionContext;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
-public class RptDemographicReport2Action extends ActionSupport implements ModelDriven<RptDemographicReport2Form> {
+@PageController
+public class RptDemographicReport2Action extends PageSupport {
     private static final Set<String> QUERY_CRITERIA_INTENTS = Set.of(
             "Run Query", "Save Query", "Add to Study", "Run Query And Save to Patient Set");
 
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
-    private RptDemographicReport2Form form = new RptDemographicReport2Form();
+    private RptDemographicReport2Form form = submittedForm(request);
 
-    @Override
-    public RptDemographicReport2Form getModel() {
-        return form;
-    }
-
+    @RequestMapping(path = "/report/DemographicReport", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/oscarReport/ReportDemographicReport.jsp")
     public String execute() throws IOException, ServletException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_report", "r", null)) {
@@ -96,6 +97,36 @@ public class RptDemographicReport2Action extends ActionSupport implements ModelD
             }
         }
         return executeQuery(loggedInInfo, query);
+    }
+
+    private static RptDemographicReport2Form submittedForm(HttpServletRequest request) {
+        RptDemographicReport2Form form = new RptDemographicReport2Form();
+        form.setAge(text(request, "age"));
+        form.setAgeStyle(text(request, "ageStyle"));
+        form.setAsofDate(text(request, "asofDate"));
+        form.setDemoIds(text(request, "demoIds"));
+        form.setEndYear(text(request, "endYear"));
+        form.setFirstName(text(request, "firstName"));
+        form.setLastName(text(request, "lastName"));
+        form.setOrderBy(text(request, "orderBy"));
+        form.setPatientStatus(request.getParameterValues("patientStatus"));
+        form.setProviderNo(request.getParameterValues("providerNo"));
+        form.setQuery(text(request, "query"));
+        form.setQueryName(text(request, "queryName"));
+        form.setResultNum(text(request, "resultNum"));
+        form.setRosterStatus(request.getParameterValues("rosterStatus"));
+        form.setSavedQuery(text(request, "savedQuery"));
+        form.setSelect(request.getParameterValues("select"));
+        form.setSetName(text(request, "setName"));
+        form.setSex(text(request, "sex"));
+        form.setStartYear(text(request, "startYear"));
+        form.setStudyId(text(request, "studyId"));
+        return form;
+    }
+
+    private static String text(HttpServletRequest request, String name) {
+        String[] values = request.getParameterValues(name);
+        return values == null ? null : String.join(", ", values);
     }
 
     private String executeQuery(LoggedInInfo loggedInInfo, String query) {

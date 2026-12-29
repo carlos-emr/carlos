@@ -37,14 +37,18 @@ import java.util.List;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementGroupCreationService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * First step of Customize Measurements ▸ Add Measurement Group: checks the new group's name
@@ -58,7 +62,8 @@ import org.apache.struts2.interceptor.parameter.StrutsParameter;
  *
  * <p>POST only: it is the target of the Define form.</p>
  */
-public class EctDefineNewMeasurementGroup2Action extends ActionSupport {
+@PageController
+public class EctDefineNewMeasurementGroup2Action extends PageSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient MeasurementGroupCreationService creationService;
@@ -69,10 +74,13 @@ public class EctDefineNewMeasurementGroup2Action extends ActionSupport {
         this.creationService = creationService;
     }
 
-    @Override
+    @RequestMapping(path = "/encounter/oscarMeasurements/DefineNewMeasurementGroup",
+            method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "continue", view = "/WEB-INF/jsp/encounter/oscarMeasurements/ProcessAddMeasurementGroupAction.jsp")
+    @Outcome(name = "error", forward = "/encounter/oscarMeasurements/SetupStyleSheetList", onFailure = true)
     public String execute() throws IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
 
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
@@ -112,24 +120,24 @@ public class EctDefineNewMeasurementGroup2Action extends ActionSupport {
         return "error";
     }
 
+    @FormField
     private String groupName;
 
     public String getGroupName() {
         return this.groupName;
     }
 
-    @StrutsParameter
     public void setGroupName(String groupName) {
         this.groupName = groupName;
     }
 
+    @FormField
     private String styleSheet;
 
     public String getStyleSheet() {
         return this.styleSheet;
     }
 
-    @StrutsParameter
     public void setStyleSheet(String styleSheet) {
         this.styleSheet = styleSheet;
     }

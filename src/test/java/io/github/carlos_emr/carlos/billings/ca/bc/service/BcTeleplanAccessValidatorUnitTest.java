@@ -23,7 +23,6 @@ package io.github.carlos_emr.carlos.billings.ca.bc.service;
 
 import java.util.List;
 
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -34,6 +33,7 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.billing.CA.model.BillActivity;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewBillingTeleplanGroupReport2Action;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
@@ -105,8 +105,8 @@ class BcTeleplanAccessValidatorUnitTest extends CarlosUnitTestBase {
         var request = new MockHttpServletRequest("GET", "/billing/CA/BC/ViewBillingTeleplanGroupReport");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
 
-        try (MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+        try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
 
             assertThatThrownBy(() -> new ViewBillingTeleplanGroupReport2Action().execute())
                     .isInstanceOf(SecurityException.class)
@@ -121,8 +121,8 @@ class BcTeleplanAccessValidatorUnitTest extends CarlosUnitTestBase {
         var request = new MockHttpServletRequest("GET", "/billing/CA/BC/ViewBillingTeleplanGroupReport");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
 
-        try (MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+        try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
 
             assertThat(new ViewBillingTeleplanGroupReport2Action().execute()).isEqualTo("success");
         }
@@ -140,8 +140,8 @@ class BcTeleplanAccessValidatorUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(login, "_billing", "w", null)).thenReturn(true);
         var writerRequest = new MockHttpServletRequest("GET", "/billing/CA/BC/ViewBillingTeleplanGroupReport");
         LoggedInInfo.setLoggedInInfoIntoSession(writerRequest.getSession(), login);
-        try (MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(writerRequest);
+        try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(writerRequest);
 
             assertThat(new ViewBillingTeleplanGroupReport2Action().execute()).isEqualTo("success");
         }

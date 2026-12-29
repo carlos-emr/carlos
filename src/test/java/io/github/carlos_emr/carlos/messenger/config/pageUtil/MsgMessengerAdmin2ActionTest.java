@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.messenger.config.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.GroupsDao;
 import io.github.carlos_emr.carlos.managers.MessengerGroupManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -29,7 +30,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -142,7 +142,7 @@ class MsgMessengerAdmin2ActionTest extends CarlosWebTestBase {
 
         String result = executeAction(action);
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(getMockResponse().getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(getMockResponse().getHeader("Allow")).isEqualTo("POST");
     }
@@ -168,7 +168,7 @@ class MsgMessengerAdmin2ActionTest extends CarlosWebTestBase {
 
         String result = executeAction(action);
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(getMockRequest().getAttribute("groups")).isSameAs(groups);
         assertThat(getMockRequest().getAttribute("localContacts")).isSameAs(contacts);
     }
@@ -186,7 +186,7 @@ class MsgMessengerAdmin2ActionTest extends CarlosWebTestBase {
                 .thenReturn(new MessengerGroupManager.AddMemberResult(1, true));
         String result = executeAction(action);
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         verify(mockGroupManager).addMemberIfAbsent(any(), any(), eq(7));
         assertThat(getMockResponse().getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         assertThat(getMockResponse().getContentType()).startsWith("application/json");
@@ -206,7 +206,7 @@ class MsgMessengerAdmin2ActionTest extends CarlosWebTestBase {
 
         String result = executeAction(action);
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(getMockResponse().getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
         assertThat(getMockResponse().getContentAsString()).contains("\"reason\":\"duplicate\"");
         verify(mockGroupManager).addMemberIfAbsent(any(), any(), eq(7));
@@ -224,7 +224,7 @@ class MsgMessengerAdmin2ActionTest extends CarlosWebTestBase {
 
         String result = executeAction(action);
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(getMockResponse().getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         verifyNoInteractions(mockGroupManager);
     }
@@ -238,7 +238,7 @@ class MsgMessengerAdmin2ActionTest extends CarlosWebTestBase {
         addRequestParameter("method", "add");
         addRequestParameter("member", member);
         addRequestParameter("group", "7");
-        assertThat(executeAction(action)).isEqualTo(ActionSupport.NONE);
+        assertThat(executeAction(action)).isEqualTo(PageSupport.NONE);
         assertThat(getMockResponse().getStatus()).isEqualTo(400);
         assertThat(getMockResponse().getContentAsString()).contains("\"reason\":\"invalid\"");
         verifyNoInteractions(mockGroupManager);
@@ -253,7 +253,7 @@ class MsgMessengerAdmin2ActionTest extends CarlosWebTestBase {
         addRequestParameter("group", "7");
         when(mockGroupManager.addMemberIfAbsent(any(), any(), eq(7)))
                 .thenThrow(new MessengerGroupManager.UnknownGroupException());
-        assertThat(executeAction(action)).isEqualTo(ActionSupport.NONE);
+        assertThat(executeAction(action)).isEqualTo(PageSupport.NONE);
         assertThat(getMockResponse().getStatus()).isEqualTo(400);
     }
 
@@ -334,7 +334,7 @@ class MsgMessengerAdmin2ActionTest extends CarlosWebTestBase {
         action.setGrpNo(group);
         action.setUpdate(java.util.ResourceBundle.getBundle("oscarResources", getMockRequest().getLocale())
                 .getString("messenger.config.MessengerAdmin.btnUpdateGroupMembers"));
-        assertThat(executeAction(action)).isEqualTo(ActionSupport.NONE);
+        assertThat(executeAction(action)).isEqualTo(PageSupport.NONE);
         assertThat(getMockResponse().getStatus()).isEqualTo(400);
         verifyNoInteractions(mockGroupManager, mockGroupsDao);
     }
@@ -346,7 +346,7 @@ class MsgMessengerAdmin2ActionTest extends CarlosWebTestBase {
         getMockRequest().setMethod("POST");
         addRequestParameter("method", "remove");
         addRequestParameter("member", member);
-        assertThat(executeAction(action)).isEqualTo(ActionSupport.NONE);
+        assertThat(executeAction(action)).isEqualTo(PageSupport.NONE);
         assertThat(getMockResponse().getStatus()).isEqualTo(400);
         verifyNoInteractions(mockGroupManager);
     }
@@ -361,7 +361,7 @@ class MsgMessengerAdmin2ActionTest extends CarlosWebTestBase {
                 .getString("messenger.config.MessengerAdmin.btnUpdateGroupMembers"));
         doThrow(new MessengerGroupManager.UnknownGroupException()).when(mockGroupManager)
                 .replaceGroupMembers(any(), eq(7), any());
-        assertThat(executeAction(action)).isEqualTo(ActionSupport.NONE);
+        assertThat(executeAction(action)).isEqualTo(PageSupport.NONE);
         assertThat(getMockResponse().getStatus()).isEqualTo(400);
     }
 
@@ -370,7 +370,7 @@ class MsgMessengerAdmin2ActionTest extends CarlosWebTestBase {
         allowPrivilege("_admin", "w");
         getMockRequest().setMethod("POST");
         addRequestParameter("method", "update");
-        assertThat(executeAction(action)).isEqualTo(ActionSupport.NONE);
+        assertThat(executeAction(action)).isEqualTo(PageSupport.NONE);
         assertThat(getMockResponse().getStatus()).isEqualTo(400);
         verifyNoInteractions(mockGroupManager);
     }
@@ -384,7 +384,7 @@ class MsgMessengerAdmin2ActionTest extends CarlosWebTestBase {
         var bundle = java.util.ResourceBundle.getBundle("oscarResources", getMockRequest().getLocale());
         action.setUpdate(bundle.getString("messenger.config.MessengerAdmin.btnUpdateGroupMembers"));
         action.setDelete(bundle.getString("messenger.config.MessengerAdmin.btnDeleteThisGroup"));
-        assertThat(executeAction(action)).isEqualTo(ActionSupport.NONE);
+        assertThat(executeAction(action)).isEqualTo(PageSupport.NONE);
         assertThat(getMockResponse().getStatus()).isEqualTo(400);
         verifyNoInteractions(mockGroupManager, mockGroupsDao);
     }
@@ -396,7 +396,7 @@ class MsgMessengerAdmin2ActionTest extends CarlosWebTestBase {
         addRequestParameter("method", "remove");
         addRequestParameter("group", "7");
         when(mockGroupManager.removeGroup(any(), eq(7))).thenThrow(new MessengerGroupManager.GroupHasChildrenException());
-        assertThat(executeAction(action)).isEqualTo(ActionSupport.NONE);
+        assertThat(executeAction(action)).isEqualTo(PageSupport.NONE);
         assertThat(getMockResponse().getStatus()).isEqualTo(409);
         assertThat(getMockResponse().getContentAsString()).contains("\"reason\":\"children\"");
     }
@@ -410,7 +410,7 @@ class MsgMessengerAdmin2ActionTest extends CarlosWebTestBase {
         legacy.setGroupName("Child");
         legacy.setParentID("7");
         legacy.setType2("1");
-        assertThat(legacy.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(legacy.execute()).isEqualTo(PageSupport.NONE);
         assertThat(getMockResponse().getStatus()).isEqualTo(405);
         verifyNoInteractions(mockGroupManager);
     }
@@ -429,7 +429,7 @@ class MsgMessengerAdmin2ActionTest extends CarlosWebTestBase {
         } else {
             doThrow(new MessengerGroupManager.UnknownGroupException()).when(mockGroupManager).renameGroup(any(), eq(7), any());
         }
-        assertThat(legacy.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(legacy.execute()).isEqualTo(PageSupport.NONE);
         assertThat(getMockResponse().getStatus()).isEqualTo(400);
     }
 }

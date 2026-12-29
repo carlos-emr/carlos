@@ -21,14 +21,15 @@
  */
 package io.github.carlos_emr.carlos.prescript.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean;
 import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanResolver;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -74,7 +75,7 @@ class RxRequestedPatientAccessUnitTest extends CarlosUnitTestBase {
     private MockHttpServletRequest request;
     private SecurityInfoManager securityInfoManager;
     private LoggedInInfo loggedInInfo;
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
     /** Every gate whose JSP resolves its Rx patient per request: {class, security object, privilege}. */
@@ -107,8 +108,8 @@ class RxRequestedPatientAccessUnitTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, DEMOGRAPHIC_NO)).thenReturn(true);
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -144,16 +145,16 @@ class RxRequestedPatientAccessUnitTest extends CarlosUnitTestBase {
         verify(securityInfoManager, never()).hasPrivilege(loggedInInfo, "_rx", "r", 99);
     }
 
-    private static String run(Class<? extends ActionSupport> gate) throws Exception {
-        return gate.getDeclaredConstructor().newInstance().execute();
+    private static String run(Class<? extends PageSupport> gate) throws Exception {
+        return PageRequests.call(gate.getDeclaredConstructor().newInstance(), "execute");
     }
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("patientResolvingGates")
     @DisplayName("should forward when the caller may access the named patient")
-    void shouldForward_whenNamedPatientIsAuthorised(Class<? extends ActionSupport> gate, String object,
+    void shouldForward_whenNamedPatientIsAuthorised(Class<? extends PageSupport> gate, String object,
                                                    String privilege) throws Exception {
-        assertThat(run(gate)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(run(gate)).isEqualTo(PageSupport.SUCCESS);
         verify(securityInfoManager).hasPrivilege(loggedInInfo, object, privilege, DEMOGRAPHIC_NO);
         verify(securityInfoManager).isAllowedAccessToPatientRecord(loggedInInfo, DEMOGRAPHIC_NO);
     }
@@ -161,7 +162,7 @@ class RxRequestedPatientAccessUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest(name = "{0}")
     @MethodSource("patientResolvingGates")
     @DisplayName("should refuse a patient the caller may not access at patient level, despite the global privilege")
-    void shouldThrow_whenPatientLevelPrivilegeIsDenied(Class<? extends ActionSupport> gate, String object,
+    void shouldThrow_whenPatientLevelPrivilegeIsDenied(Class<? extends PageSupport> gate, String object,
                                                       String privilege) {
         when(securityInfoManager.hasPrivilege(loggedInInfo, object, privilege, DEMOGRAPHIC_NO)).thenReturn(false);
 
@@ -173,7 +174,7 @@ class RxRequestedPatientAccessUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest(name = "{0}")
     @MethodSource("patientResolvingGates")
     @DisplayName("should refuse a patient whose record the caller may not open")
-    void shouldThrow_whenPatientRecordAccessIsDenied(Class<? extends ActionSupport> gate, String object,
+    void shouldThrow_whenPatientRecordAccessIsDenied(Class<? extends PageSupport> gate, String object,
                                                     String privilege) {
         when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, DEMOGRAPHIC_NO)).thenReturn(false);
 
@@ -185,7 +186,7 @@ class RxRequestedPatientAccessUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest(name = "{0}")
     @MethodSource("patientResolvingGates")
     @DisplayName("should read the legacy demographic_no parameter as the named patient too")
-    void shouldThrow_whenLegacyParameterNamesDeniedPatient(Class<? extends ActionSupport> gate, String object,
+    void shouldThrow_whenLegacyParameterNamesDeniedPatient(Class<? extends PageSupport> gate, String object,
                                                           String privilege) {
         request.removeParameter("demographicNo");
         request.addParameter("demographic_no", String.valueOf(DEMOGRAPHIC_NO));
@@ -197,11 +198,11 @@ class RxRequestedPatientAccessUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest(name = "{0}")
     @MethodSource("patientResolvingGates")
     @DisplayName("patient-specific pages refuse requests that name no patient")
-    void shouldRefusePatientPage_whenNoPatientNamed(Class<? extends ActionSupport> gate, String object,
+    void shouldRefusePatientPage_whenNoPatientNamed(Class<? extends PageSupport> gate, String object,
                                                    String privilege) throws Exception {
         request.removeParameter("demographicNo");
 
-        if (gate == ViewPrint2Action.class) assertThat(run(gate)).isEqualTo(ActionSupport.SUCCESS);
+        if (gate == ViewPrint2Action.class) assertThat(run(gate)).isEqualTo(PageSupport.SUCCESS);
         else assertThatThrownBy(() -> run(gate)).isInstanceOf(SecurityException.class);
         verify(securityInfoManager, never()).isAllowedAccessToPatientRecord(any(), anyInt());
     }
@@ -209,7 +210,7 @@ class RxRequestedPatientAccessUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest(name = "{0}")
     @MethodSource("patientResolvingGates")
     @DisplayName("should authorise an unnamed active patient only when the page renders that patient")
-    void shouldApplyPagePatientPolicy_whenUnnamedActivePatientIsDenied(Class<? extends ActionSupport> gate,
+    void shouldApplyPagePatientPolicy_whenUnnamedActivePatientIsDenied(Class<? extends PageSupport> gate,
                                                                       String object, String privilege) throws Exception {
         request.removeParameter("demographicNo");
         RxSessionBean active = new RxSessionBean();
@@ -219,7 +220,7 @@ class RxRequestedPatientAccessUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, DEMOGRAPHIC_NO)).thenReturn(false);
 
         if (gate == ViewPrint2Action.class) {
-            assertThat(run(gate)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(run(gate)).isEqualTo(PageSupport.SUCCESS);
             verify(securityInfoManager, never()).hasPrivilege(loggedInInfo, object, privilege, DEMOGRAPHIC_NO);
             verify(securityInfoManager, never()).isAllowedAccessToPatientRecord(any(), anyInt());
             assertThat(RxSessionBeanResolver.find(request.getSession(), DEMOGRAPHIC_NO)).isSameAs(active);
@@ -250,7 +251,7 @@ class RxRequestedPatientAccessUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest(name = "{0}")
     @MethodSource("patientResolvingGates")
     @DisplayName("should refuse a malformed or conflicting patient instead of treating it as none")
-    void shouldThrow_whenRequestedPatientIsInvalid(Class<? extends ActionSupport> gate, String object,
+    void shouldThrow_whenRequestedPatientIsInvalid(Class<? extends PageSupport> gate, String object,
                                                   String privilege) {
         request.removeParameter("demographicNo");
         request.addParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO));

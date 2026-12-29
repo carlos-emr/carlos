@@ -22,6 +22,10 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.command.BillingCorrectionSubmitCommand;
 import io.github.carlos_emr.carlos.billings.ca.on.command.BillingCorrectionSubmitItemCommand;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionSubmissionService;
@@ -32,16 +36,18 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 
 import java.util.ArrayList;
 import java.util.List;
 
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
 /**
  * Struts boundary for committing a reviewed Ontario billing correction.
  */
-public class BillingCorrectionSubmit2Action extends ActionSupport {
+@PageController
+public class BillingCorrectionSubmit2Action extends PageSupport {
 
     private final SecurityInfoManager securityInfoManager;
     private final BillingCorrectionSubmissionService submissionService;
@@ -52,10 +58,12 @@ public class BillingCorrectionSubmit2Action extends ActionSupport {
         this.submissionService = submissionService;
     }
 
-    @Override
+    @RequestMapping(path = "/billing/CA/ON/BillingCorrectionSubmit", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/billingCorrectionSubmit.jsp")
+    @Outcome(name = "error", view = "/WEB-INF/jsp/billing/CA/ON/billingCorrectionSubmit.jsp")
     public String execute() {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
             throw new SecurityException("missing required sec object (_billing)");

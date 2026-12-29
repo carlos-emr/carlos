@@ -4,7 +4,7 @@
 // Issue #4132: <rewrite:reWrite> built its link from request.getRequestURI(), which after a
 // gate forward is the internal /WEB-INF/jsp/... view path, so Prevention Print and eDoc
 // Combine PDF posted to /carlos/WEB-INF/jsp/... and answered 404. This check drives both
-// buttons the way a clinician does and proves each one now posts to its Struts route and
+// buttons the way a clinician does and proves each one now posts to its route and
 // returns a real PDF.
 //
 // Owns a synthetic FAKE-PW patient, one prevention and one PDF document; all are removed.

@@ -4,6 +4,8 @@
  */
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetCustomizationDao;
@@ -28,14 +30,10 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 
-import org.apache.struts2.ActionContext;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.jsoup.nodes.Document;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -115,7 +113,7 @@ class UpdateFlowsheetJspIntegrationTest {
 
     @AfterEach
     void stopClinic() throws Exception {
-        ActionContext.clear();
+        PageRequests.clear();
         if (server != null) {
             MeasurementTemplateFlowSheetConfig.INSTANCE.set(previousConfiguration);
             server.close();
@@ -127,7 +125,7 @@ class UpdateFlowsheetJspIntegrationTest {
     void shouldKeepTheShippedRules_whenTheyAreNotTouched(String item) throws Exception {
         use(periodicHealthVisit());
 
-        assertThat(update("phv", item)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(update("phv", item)).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(rules(storedItem().getRecommendations())).isNotEmpty()
                 .isEqualTo(rules(shippedItem("phv", item).getRecommendations()));
@@ -140,7 +138,7 @@ class UpdateFlowsheetJspIntegrationTest {
         Document page = open("fakesheet", "WT");
         assertThat(page.select("select[name=type1c1] option[selected]").eachText()).containsExactly(kind);
 
-        assertThat(send(page)).as("another kind of rule must not take its place").isEqualTo(ActionSupport.ERROR);
+        assertThat(send(page)).as("another kind of rule must not take its place").isEqualTo(PageSupport.ERROR);
         verify(stored, never()).persist(any());
     }
 
@@ -148,7 +146,7 @@ class UpdateFlowsheetJspIntegrationTest {
     void shouldRefuseTheUpdate_whenTheStrengthIsUnknown() throws Exception {
         use(Files.writeString(files.resolve("fakesheet.xml"), CUSTOM_ITEM.formatted("urgent", "monthrange")));
 
-        assertThat(update("fakesheet", "WT")).isEqualTo(ActionSupport.ERROR);
+        assertThat(update("fakesheet", "WT")).isEqualTo(PageSupport.ERROR);
         verify(stored, never()).persist(any());
     }
 
@@ -158,7 +156,7 @@ class UpdateFlowsheetJspIntegrationTest {
         Document page = open("phv", "BCTR");
 
         choose(page, "type1c1", "-1");
-        assertThat(send(page)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(send(page)).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(storedItem().getRecommendations()).isEmpty();
     }
@@ -170,7 +168,7 @@ class UpdateFlowsheetJspIntegrationTest {
 
         choose(page, "strength2", "hidden");
         choose(page, "type2c1", "isMale");
-        assertThat(send(page)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(send(page)).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(rules(storedItem().getRecommendations())).containsExactly("hidden/: patientAge//>49", "hidden/: isMale//");
     }
@@ -199,7 +197,7 @@ class UpdateFlowsheetJspIntegrationTest {
         Document page = open(flowsheet, item);
 
         page.expectFirst("input[name=display_name]").val("FAKE label");
-        assertThat(send(page)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(send(page)).isEqualTo(PageSupport.SUCCESS);
 
         MeasurementFlowSheet updated = updated(flowsheet);
         assertThat(updated.getFlowSheetItem(item).getDisplayName()).isEqualTo("FAKE label");
@@ -217,7 +215,7 @@ class UpdateFlowsheetJspIntegrationTest {
         choose(page, "targettype1c1", "getNumberFromSplit");
         page.expectFirst("input[name=targetvalue1c1]").val(">160/");
         page.expectFirst("input[name=col1][value=HIGH]").attr("checked", "checked");
-        assertThat(send(page)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(send(page)).isEqualTo(PageSupport.SUCCESS);
 
         MeasurementFlowSheet updated = updated("diab2");
         assertThat(mark(updated, "BP", "165/100")).isEqualTo("HIGH");
@@ -228,7 +226,7 @@ class UpdateFlowsheetJspIntegrationTest {
     void shouldKeepTheGuidelineEmpty_whenTheItemHasNone() throws Exception {
         use(shipped("omdDiabetesFlowsheet.xml"));
 
-        assertThat(update("diab2", "ECG")).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(update("diab2", "ECG")).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(storedItem().getGuideline()).isEmpty();
     }
@@ -309,9 +307,9 @@ class UpdateFlowsheetJspIntegrationTest {
         }
         request.addPreferredLocale(Locale.ENGLISH);
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
-        ActionContext.of(new HashMap<>()).bind();
-        ServletActionContext.setRequest(request);
-        ServletActionContext.setResponse(new MockHttpServletResponse());
+        PageRequests.clear();
+        PageRequests.request(request);
+        PageRequests.response(new MockHttpServletResponse());
         return new FlowSheetCustom2Action().update();
     }
 

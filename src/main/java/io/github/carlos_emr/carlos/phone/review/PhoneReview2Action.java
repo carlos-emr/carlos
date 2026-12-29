@@ -4,6 +4,10 @@
  */
 package io.github.carlos_emr.carlos.phone.review;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -16,11 +20,13 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.Objects;
 import java.util.UUID;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /** Administration review and the sole mutator, a per-list acknowledgment. */
-public class PhoneReview2Action extends ActionSupport {
+@PageController
+public class PhoneReview2Action extends PageSupport {
     private final transient SecurityInfoManager security;
     private final transient PhoneReviewDao dao;
     private final transient ClinicDAO clinics;
@@ -36,10 +42,11 @@ public class PhoneReview2Action extends ActionSupport {
         this.clinics = clinics;
     }
 
-    @Override
+    @RequestMapping(path = "/admin/phoneReview", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/admin/phoneReview.jsp")
     public String execute() throws IOException {
-        var request = ServletActionContext.getRequest();
-        var response = ServletActionContext.getResponse();
+        var request = CurrentRequest.getRequest();
+        var response = CurrentRequest.getResponse();
         var login = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!security.hasPrivilege(login, "_admin", "r", null)) {
             throw new SecurityException("missing required sec object (_admin)");

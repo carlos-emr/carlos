@@ -4,6 +4,8 @@ package io.github.carlos_emr.carlos.tickler.gate;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.demographic.PatientReadAccess;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -11,8 +13,6 @@ import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.model.security.Secobjprivilege;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -43,7 +43,7 @@ class ViewTicklerDemoMainPatientLockUnitTest extends CarlosUnitTestBase {
     private LoggedInInfo user;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<ServletActionContext> servlet;
+    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> sessions;
 
     @BeforeEach
@@ -61,9 +61,9 @@ class ViewTicklerDemoMainPatientLockUnitTest extends CarlosUnitTestBase {
         registerMock(DemographicDao.class, demographics);
         request = new MockHttpServletRequest("GET", "/tickler/ViewTicklerDemoMain");
         response = new MockHttpServletResponse();
-        servlet = mockStatic(ServletActionContext.class);
-        servlet.when(ServletActionContext::getRequest).thenReturn(request);
-        servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        servlet = mockStatic(CurrentRequest.class);
+        servlet.when(CurrentRequest::getRequest).thenReturn(request);
+        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         sessions = mockStatic(LoggedInInfo.class);
         sessions.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(user);
     }
@@ -94,7 +94,7 @@ class ViewTicklerDemoMainPatientLockUnitTest extends CarlosUnitTestBase {
     void shouldForwardWithAuthorizedPatient_whenDemoviewPatientIsUnlocked() throws Exception {
         request.setParameter("demoview", "8");
 
-        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute()).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(request.getAttribute(PatientReadAccess.AUTHORIZED_PATIENT_ATTRIBUTE)).isEqualTo("8");
         verify(security).hasPrivilege(user, "_tickler", "w", null);
@@ -106,7 +106,7 @@ class ViewTicklerDemoMainPatientLockUnitTest extends CarlosUnitTestBase {
     void shouldForwardCanonicalPatient_whenDemoviewHasLeadingZeros() throws Exception {
         request.setParameter("demoview", "0008");
 
-        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute()).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(request.getAttribute(PatientReadAccess.AUTHORIZED_PATIENT_ATTRIBUTE)).isEqualTo("8");
         verify(security).isAllowedAccessToPatientRecord(user, 8);
@@ -136,7 +136,7 @@ class ViewTicklerDemoMainPatientLockUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldForwardWithoutPatient_whenDemoviewIsAbsent() throws Exception {
-        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute()).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(request.getAttribute(PatientReadAccess.AUTHORIZED_PATIENT_ATTRIBUTE)).isNull();
         verify(security, never()).isAllowedAccessToPatientRecord(any(), anyInt());
@@ -148,7 +148,7 @@ class ViewTicklerDemoMainPatientLockUnitTest extends CarlosUnitTestBase {
         request.setParameter("demoview", demoview);
         lockPatientSeven();
 
-        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute()).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(request.getAttribute(PatientReadAccess.AUTHORIZED_PATIENT_ATTRIBUTE)).isNull();
         verify(security, never()).isAllowedAccessToPatientRecord(any(), anyInt());
@@ -159,7 +159,7 @@ class ViewTicklerDemoMainPatientLockUnitTest extends CarlosUnitTestBase {
     void shouldReturnBadRequest_whenDemoviewIsMalformed(String demoview) throws Exception {
         request.setParameter("demoview", demoview);
 
-        assertThat(execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(400);
         assertNothingRendered();
@@ -170,7 +170,7 @@ class ViewTicklerDemoMainPatientLockUnitTest extends CarlosUnitTestBase {
     void shouldReturnBadRequest_whenRepeatedDemoviewValuesConflict() throws Exception {
         request.setParameter("demoview", "8", "7");
 
-        assertThat(execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(400);
         assertNothingRendered();
@@ -181,7 +181,7 @@ class ViewTicklerDemoMainPatientLockUnitTest extends CarlosUnitTestBase {
     void shouldReturnBadRequest_whenNoPatientSelectionIsPairedWithAPatient() throws Exception {
         request.setParameter("demoview", "all", "7");
 
-        assertThat(execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(400);
         verify(security, never()).isAllowedAccessToPatientRecord(any(), anyInt());

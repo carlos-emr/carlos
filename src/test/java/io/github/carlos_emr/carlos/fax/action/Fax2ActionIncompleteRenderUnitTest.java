@@ -6,6 +6,7 @@
  */
 package io.github.carlos_emr.carlos.fax.action;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.commn.model.FaxConfig;
@@ -18,7 +19,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletResponse;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -87,10 +87,10 @@ class Fax2ActionIncompleteRenderUnitTest extends CarlosUnitTestBase {
         registerMock(EFormRenderApprovalService.class, approvalService);
 
         registerMock(EFormDataDao.class, eFormDataDao);
-        try (MockedStatic<ServletActionContext> servletActionContext =
-                     mockStatic(ServletActionContext.class)) {
-            servletActionContext.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContext =
+                     mockStatic(CurrentRequest.class)) {
+            servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
 
             Fax2Action action = eFormAction();
 
@@ -145,10 +145,10 @@ class Fax2ActionIncompleteRenderUnitTest extends CarlosUnitTestBase {
         registerMock(EFormRenderApprovalService.class, approvalService);
 
         registerMock(EFormDataDao.class, eFormDataDao);
-        try (MockedStatic<ServletActionContext> servletActionContext =
-                     mockStatic(ServletActionContext.class)) {
-            servletActionContext.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContext =
+                     mockStatic(CurrentRequest.class)) {
+            servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
 
             Fax2Action action = eFormAction();
 
@@ -190,10 +190,10 @@ class Fax2ActionIncompleteRenderUnitTest extends CarlosUnitTestBase {
         registerMock(EFormRenderApprovalService.class, approvalService);
         registerMock(EFormDataDao.class, eFormDataDao);
 
-        try (MockedStatic<ServletActionContext> servletActionContext =
-                     mockStatic(ServletActionContext.class)) {
-            servletActionContext.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContext =
+                     mockStatic(CurrentRequest.class)) {
+            servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
 
             assertThat(eFormAction().prepareFax()).isEqualTo(Fax2Action.NONE);
         }
@@ -230,10 +230,10 @@ class Fax2ActionIncompleteRenderUnitTest extends CarlosUnitTestBase {
         registerMock(EFormRenderApprovalService.class, approvalService);
         registerMock(EFormDataDao.class, eFormDataDao);
 
-        try (MockedStatic<ServletActionContext> servletActionContext =
-                     mockStatic(ServletActionContext.class)) {
-            servletActionContext.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContext =
+                     mockStatic(CurrentRequest.class)) {
+            servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
 
             assertThat(eFormAction().execute()).isEqualTo(Fax2Action.NONE);
         }
@@ -288,10 +288,10 @@ class Fax2ActionIncompleteRenderUnitTest extends CarlosUnitTestBase {
             registerMock(EFormRenderApprovalService.class, approvalService);
             registerMock(EFormDataDao.class, eFormDataDao);
 
-            try (MockedStatic<ServletActionContext> servletActionContext =
-                         mockStatic(ServletActionContext.class)) {
-                servletActionContext.when(ServletActionContext::getRequest).thenReturn(request);
-                servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
+            try (MockedStatic<CurrentRequest> servletActionContext =
+                         mockStatic(CurrentRequest.class)) {
+                servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
+                servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
 
                 Fax2Action action = eFormAction();
                 assertThatThrownBy(action::prepareFax)
@@ -340,11 +340,11 @@ class Fax2ActionIncompleteRenderUnitTest extends CarlosUnitTestBase {
         registerMock(SecurityInfoManager.class, security);
         registerMock(EFormRenderApprovalService.class, approvals);
         registerMock(EFormDataDao.class, dao);
-        try (MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class);
+        try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class);
              io.github.carlos_emr.carlos.test.logging.LogCapture capture =
                      io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(Fax2Action.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             assertThat(eFormAction().prepareFax()).isEqualTo("eFormError");
             assertThat(request.getAttribute("errorMessage")).asString().contains("No fax was queued")
                     .doesNotContain("SensitiveFixturePatient", "/private/", "attachment.pdf", "fixture-secret");
@@ -378,9 +378,9 @@ class Fax2ActionIncompleteRenderUnitTest extends CarlosUnitTestBase {
         registerMock(SecurityInfoManager.class, security);
         registerMock(EFormRenderApprovalService.class, approvals);
         registerMock(EFormDataDao.class, dao);
-        try (MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             Fax2Action action = eFormAction();
             action.setRecipient("Owned <recipient>");
             action.setRecipientFaxNumber("5550100");

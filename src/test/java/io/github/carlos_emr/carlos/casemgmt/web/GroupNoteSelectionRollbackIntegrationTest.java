@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.casemgmt.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDaoBaseIntegrationTest;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
@@ -38,7 +39,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import java.util.List;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
@@ -126,14 +126,14 @@ class GroupNoteSelectionRollbackIntegrationTest extends CaseManagementNoteDaoBas
             when(demographics.getDemographicNosByProvider("999998", true)).thenReturn(List.of(203));
             when(demographics.getDemographic("203")).thenReturn(recipient);
             var response=new MockHttpServletResponse();
-            try(MockedStatic<SpringUtils> beans=mockStatic(SpringUtils.class);MockedStatic<ServletActionContext> servlet=mockStatic(ServletActionContext.class)) {
+            try(MockedStatic<SpringUtils> beans=mockStatic(SpringUtils.class);MockedStatic<CurrentRequest> servlet=mockStatic(CurrentRequest.class)) {
                 beans.when(()->SpringUtils.getBean(PlatformTransactionManager.class)).thenReturn(transactions);
                 beans.when(()->SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
                 beans.when(()->SpringUtils.getBean(CaseManagementManager.class)).thenReturn(manager);
                 beans.when(()->SpringUtils.getBean(DemographicDao.class)).thenReturn(demographics);
                 beans.when(()->SpringUtils.getBean(SystemPreferencesDao.class)).thenReturn(sysPrefs);
                 beans.when(()->SpringUtils.getBean(GroupNoteDao.class)).thenReturn(observed);
-                servlet.when(ServletActionContext::getRequest).thenReturn(request);servlet.when(ServletActionContext::getResponse).thenReturn(response);
+                servlet.when(CurrentRequest::getRequest).thenReturn(request);servlet.when(CurrentRequest::getResponse).thenReturn(response);
                 Object oldGroups=ReflectionTestUtils.getField(GroupNoteAction.class,"groupNoteDao");
                 Object oldDemographics=ReflectionTestUtils.getField(GroupNoteAction.class,"demographicDao");
                 try {

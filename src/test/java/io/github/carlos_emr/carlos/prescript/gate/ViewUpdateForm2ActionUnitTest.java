@@ -21,13 +21,13 @@
  */
 package io.github.carlos_emr.carlos.prescript.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -74,7 +74,7 @@ class ViewUpdateForm2ActionUnitTest extends CarlosUnitTestBase {
     private DrugDao drugDao;
     private LoggedInInfo loggedInInfo;
     private Drug drug;
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
     @BeforeEach
@@ -96,9 +96,9 @@ class ViewUpdateForm2ActionUnitTest extends CarlosUnitTestBase {
         drug.setDrugForm("Tablet");
         when(drugDao.find(DRUG_ID)).thenReturn(drug);
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(jakarta.servlet.http.HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -113,7 +113,7 @@ class ViewUpdateForm2ActionUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should render the drug's form for a patient the caller may read")
     void shouldRenderDrugForm_whenPatientReadable() throws Exception {
-        assertThat(new ViewUpdateForm2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new ViewUpdateForm2Action().execute()).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(request.getAttribute("drugId")).isEqualTo(DRUG_ID);
         assertThat(request.getAttribute("drugForm")).isEqualTo("Tablet");
@@ -146,7 +146,7 @@ class ViewUpdateForm2ActionUnitTest extends CarlosUnitTestBase {
         request.addParameter("action", "update");
         request.addParameter("drugForm", "Capsule");
 
-        assertThat(new ViewUpdateForm2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new ViewUpdateForm2Action().execute()).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(drug.getDrugForm()).isEqualTo("Capsule");
         verify(drugDao).merge(drug);
@@ -162,7 +162,7 @@ class ViewUpdateForm2ActionUnitTest extends CarlosUnitTestBase {
         request.addParameter("action", "update");
         request.addParameter("drugForm", "Capsule");
 
-        assertThat(new ViewUpdateForm2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new ViewUpdateForm2Action().execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(405);
         verifyNoInteractions(drugDao, securityInfoManager);
@@ -187,7 +187,7 @@ class ViewUpdateForm2ActionUnitTest extends CarlosUnitTestBase {
     void shouldReturnBadRequest_whenDrugIdMalformed(String id) throws Exception {
         request.setParameter("id", id);
 
-        assertThat(new ViewUpdateForm2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new ViewUpdateForm2Action().execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(drugDao);
     }
@@ -197,13 +197,13 @@ class ViewUpdateForm2ActionUnitTest extends CarlosUnitTestBase {
     void shouldReturnNotFound_whenDrugMissing() throws Exception {
         when(drugDao.find(DRUG_ID)).thenReturn(null);
 
-        assertThat(new ViewUpdateForm2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new ViewUpdateForm2Action().execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(404);
     }
 
     @Test
     void shouldShowTheCheckedRecord_whenItsPatientIsReadable() throws Exception {
-        assertThat(new ViewDisplayRxRecord2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new ViewDisplayRxRecord2Action().execute()).isEqualTo(PageSupport.SUCCESS);
         verify(securityInfoManager).isAllowedAccessToPatientRecord(loggedInInfo, DEMOGRAPHIC_NO);
         assertThat(request.getAttribute("reviewedDrug")).isSameAs(drug);
     }
@@ -214,7 +214,7 @@ class ViewUpdateForm2ActionUnitTest extends CarlosUnitTestBase {
         drug.setId(Integer.MAX_VALUE);
         when(drugDao.find(Integer.MAX_VALUE)).thenReturn(drug);
 
-        assertThat(new ViewDisplayRxRecord2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new ViewDisplayRxRecord2Action().execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("reviewedDrug")).isSameAs(drug);
         verify(securityInfoManager).isAllowedAccessToPatientRecord(loggedInInfo, DEMOGRAPHIC_NO);
     }
@@ -232,7 +232,7 @@ class ViewUpdateForm2ActionUnitTest extends CarlosUnitTestBase {
     void shouldRejectAmbiguousIds_beforeRenderingDetails() throws Exception {
         request.addParameter("id", "3");
         ViewDisplayRxRecord2Action action = new ViewDisplayRxRecord2Action();
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(drugDao);
         assertThat(request.getAttribute("reviewedDrug")).isNull();
@@ -241,7 +241,7 @@ class ViewUpdateForm2ActionUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldReturnNotFound_whenTheRequestedRecordIsMissing() throws Exception {
         request.setParameter("id", "3");
-        assertThat(new ViewDisplayRxRecord2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new ViewDisplayRxRecord2Action().execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(404);
         assertThat(request.getAttribute("reviewedDrug")).isNull();
     }
@@ -260,7 +260,7 @@ class ViewUpdateForm2ActionUnitTest extends CarlosUnitTestBase {
     void shouldRejectMissingOrInvalidIds_beforeLookingUpDetails(String value) throws Exception {
         if (value == null) request.removeParameter("id");
         else request.setParameter("id", value);
-        assertThat(new ViewDisplayRxRecord2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new ViewDisplayRxRecord2Action().execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(drugDao);
     }
@@ -268,7 +268,7 @@ class ViewUpdateForm2ActionUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldReturnNotFound_whenTheMedicationHasNoOwner() throws Exception {
         drug.setDemographicId(null);
-        assertThat(new ViewDisplayRxRecord2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new ViewDisplayRxRecord2Action().execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(404);
         assertThat(request.getAttribute("reviewedDrug")).isNull();
     }

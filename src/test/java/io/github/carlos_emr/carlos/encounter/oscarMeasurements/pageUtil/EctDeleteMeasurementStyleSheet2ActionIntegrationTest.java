@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementCSSLocationDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementGroupStyleDao;
 import io.github.carlos_emr.carlos.commn.model.MeasurementCSSLocation;
@@ -10,7 +11,6 @@ import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import java.util.UUID;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -69,7 +69,7 @@ class EctDeleteMeasurementStyleSheet2ActionIntegrationTest extends CarlosTestBas
         try {
             assertThat(execute("POST", unused.getId(), new MockHttpServletResponse())).isEqualTo("success");
             assertThat(locations.find(unused.getId())).isNull();
-            // The in-use refusal needs a Struts ActionContext for getText; the unit test covers it.
+            assertThat(execute("POST", inUse.getId(), new MockHttpServletResponse())).isEqualTo("error");
             assertThat(locations.find(inUse.getId())).isNotNull();
             assertThat(styles.find(mapping.getId())).isNotNull();
         } finally {
@@ -118,13 +118,13 @@ class EctDeleteMeasurementStyleSheet2ActionIntegrationTest extends CarlosTestBas
         LoggedInInfo login = mock(LoggedInInfo.class);
         when(security.hasPrivilege(login, "_admin", "w", null)).thenReturn(true);
         try (var spring = mockStatic(SpringUtils.class);
-             var servlet = mockStatic(ServletActionContext.class);
+             var servlet = mockStatic(CurrentRequest.class);
              var loggedIn = mockStatic(LoggedInInfo.class)) {
             spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
             spring.when(() -> SpringUtils.getBean(MeasurementGroupStyleDao.class)).thenReturn(styles);
             spring.when(() -> SpringUtils.getBean(MeasurementCSSLocationDao.class)).thenReturn(locations);
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(login);
             EctDeleteMeasurementStyleSheet2Action action = new EctDeleteMeasurementStyleSheet2Action();
             action.setDeleteCheckbox(new String[]{String.valueOf(cssId)});

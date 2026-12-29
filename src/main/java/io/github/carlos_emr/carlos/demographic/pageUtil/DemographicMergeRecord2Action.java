@@ -50,6 +50,10 @@ import java.util.TreeSet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
@@ -62,20 +66,15 @@ import io.github.carlos_emr.carlos.demographic.data.DemographicMerged;
 /**
  * @author wrighd
  */
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.springframework.beans.factory.config.ConfigurableBeanFactory;
-import org.springframework.context.annotation.Scope;
-import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
-@Component(DemographicMergeRecord2Action.SPRING_BEAN_NAME)
-@Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
-public class DemographicMergeRecord2Action extends ActionSupport {
-    public static final String SPRING_BEAN_NAME = "demographicMergeMutation2Action";
+@PageController
+public class DemographicMergeRecord2Action extends PageSupport {
     private static final String FAILURE = "failure";
     private static final String UNMERGE_FAILURE = "failureUnMerge";
 
@@ -94,12 +93,17 @@ public class DemographicMergeRecord2Action extends ActionSupport {
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @RequestMapping(path = "/admin/MergeRecords", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(redirect = "/admin/DemographicMergeRecord?outcome=success")
+    @Outcome(name = "failure", redirect = "/admin/DemographicMergeRecord?outcome=failure")
+    @Outcome(name = "successUnMerge", redirect = "/admin/DemographicMergeRecord?outcome=successUnMerge")
+    @Outcome(name = "failureUnMerge", redirect = "/admin/DemographicMergeRecord?outcome=failureUnMerge")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public String execute() {
 
-        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletRequest request = CurrentRequest.getRequest();
         if (!"POST".equals(request.getMethod())) {
-            HttpServletResponse response = ServletActionContext.getResponse();
+            HttpServletResponse response = CurrentRequest.getResponse();
             response.setHeader("Allow", "POST");
             response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;

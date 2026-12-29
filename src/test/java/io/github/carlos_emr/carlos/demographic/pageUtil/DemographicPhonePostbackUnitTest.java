@@ -22,9 +22,9 @@
  */
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import java.io.StringWriter;
-import java.nio.file.Files;
-import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import jakarta.servlet.jsp.PageContext;
 import org.jsoup.Jsoup;
@@ -141,12 +141,17 @@ class DemographicPhonePostbackUnitTest {
     }
 
     @Test
-    void shouldRenderTheOriginalEditors_whenTheBrowserCannotKeepAutocompleteOffFields() throws Exception {
-        String mappings = Files.readString(Path.of("src/main/webapp/WEB-INF/classes/struts-demographic.xml"));
-        assertThat(mappings).contains("name=\"phoneError\" type=\"chain\">demographic/DemographicEdit",
-                "name=\"phoneError\" type=\"chain\">demographic/DemographicAdd",
-                "name=\"duplicate\" type=\"chain\">demographic/DemographicAdd",
-                "name=\"validationError\" type=\"chain\">demographic/DemographicAdd");
+    void shouldRenderTheOriginalEditors_whenTheBrowserCannotKeepAutocompleteOffFields() {
+        // Forwards, not redirects: the editor finds the refused entries in the same request.
+        assertThat(PageRoutes.of("/demographic/DemographicUpdate").outcomes())
+                .containsEntry("phoneError", "forward:/demographic/DemographicEdit");
+        assertThat(PageRoutes.of("/demographic/DemographicAddRecord").outcomes())
+                .containsEntry("phoneError", "forward:/demographic/DemographicAdd")
+                .containsEntry("duplicate", "forward:/demographic/DemographicAdd")
+                .containsEntry("validationError", "forward:/demographic/DemographicAdd");
+        for (String editor : List.of("/demographic/DemographicEdit", "/demographic/DemographicAdd")) {
+            assertThat(PageRoutes.of(editor).page("phonePostback")).isEqualTo("/WEB-INF/jsp/demographic/phonePostback.jsp");
+        }
     }
     @ParameterizedTest
     @ValueSource(booleans = {false, true})

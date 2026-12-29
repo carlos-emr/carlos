@@ -35,6 +35,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
@@ -44,8 +46,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.List;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -100,7 +100,7 @@ class CreateHl7LabLabel2ActionUnitTest {
         req.setParameter("lab_no", "invalid");
         MockHttpServletResponse resp = new MockHttpServletResponse();
 
-        assertThat(invoke(req, resp)).isEqualTo(ActionSupport.NONE);
+        assertThat(invoke(req, resp)).isEqualTo(PageSupport.NONE);
         assertThat(resp.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(resp.getHeader("Allow")).isEqualTo("POST");
         verify(patientLabRoutingDao, never()).findByLabNoAndLabType(anyInt(), anyString());
@@ -116,7 +116,7 @@ class CreateHl7LabLabel2ActionUnitTest {
             req.setParameter("label", "HbA1c");
             MockHttpServletResponse resp = new MockHttpServletResponse();
 
-            assertThat(invoke(req, resp)).isEqualTo(ActionSupport.NONE);
+            assertThat(invoke(req, resp)).isEqualTo(PageSupport.NONE);
             assertThat(resp.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         }
         verify(patientLabRoutingDao, never()).findByLabNoAndLabType(anyInt(), anyString());
@@ -148,7 +148,7 @@ class CreateHl7LabLabel2ActionUnitTest {
         ajaxReq.addHeader("X-Requested-With", "XMLHttpRequest, OWASP CSRFGuard Project");
         MockHttpServletResponse ajaxResp = new MockHttpServletResponse();
 
-        assertThat(invoke(ajaxReq, ajaxResp)).isEqualTo(ActionSupport.NONE);
+        assertThat(invoke(ajaxReq, ajaxResp)).isEqualTo(PageSupport.NONE);
         assertThat(ajaxResp.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
 
         MockHttpServletRequest formReq = new MockHttpServletRequest("POST", "/lab/CA/ALL/createLabLabel");
@@ -170,7 +170,7 @@ class CreateHl7LabLabel2ActionUnitTest {
         req.setParameter("ajaxcall", "true");
         MockHttpServletResponse resp = new MockHttpServletResponse();
 
-        assertThat(invoke(req, resp)).isEqualTo(ActionSupport.NONE);
+        assertThat(invoke(req, resp)).isEqualTo(PageSupport.NONE);
         assertThat(resp.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         verify(hl7TextInfoDao).createUpdateLabelByLabNumber("", 42);
     }
@@ -185,7 +185,7 @@ class CreateHl7LabLabel2ActionUnitTest {
             req.setParameter("ajaxcall", "true");
             MockHttpServletResponse resp = new MockHttpServletResponse();
 
-            assertThat(invoke(req, resp)).isEqualTo(ActionSupport.NONE);
+            assertThat(invoke(req, resp)).isEqualTo(PageSupport.NONE);
             assertThat(resp.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         }
         verify(hl7TextInfoDao, never()).createUpdateLabelByLabNumber(anyString(), anyInt());
@@ -212,7 +212,7 @@ class CreateHl7LabLabel2ActionUnitTest {
         ajaxReq.setParameter("ajaxcall", "true");
         MockHttpServletResponse ajaxResp = new MockHttpServletResponse();
 
-        assertThat(invoke(ajaxReq, ajaxResp)).isEqualTo(ActionSupport.NONE);
+        assertThat(invoke(ajaxReq, ajaxResp)).isEqualTo(PageSupport.NONE);
         assertThat(ajaxResp.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         assertThat(ajaxResp.getContentAsString()).isEmpty();
         verify(hl7TextInfoDao).createUpdateLabelByLabNumber("CBC Panel", 42);
@@ -238,7 +238,7 @@ class CreateHl7LabLabel2ActionUnitTest {
         ajaxReq.setParameter("ajaxcall", "1");
         MockHttpServletResponse ajaxResp = new MockHttpServletResponse();
 
-        assertThat(invoke(ajaxReq, ajaxResp)).isEqualTo(ActionSupport.NONE);
+        assertThat(invoke(ajaxReq, ajaxResp)).isEqualTo(PageSupport.NONE);
         assertThat(ajaxResp.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
 
         MockHttpServletRequest formReq = new MockHttpServletRequest("POST", "/lab/CA/ALL/createLabLabel");
@@ -251,10 +251,10 @@ class CreateHl7LabLabel2ActionUnitTest {
     }
 
     private String invoke(MockHttpServletRequest req, MockHttpServletResponse resp) throws Exception {
-        try (MockedStatic<ServletActionContext> servletMock = mockStatic(ServletActionContext.class);
+        try (MockedStatic<CurrentRequest> servletMock = mockStatic(CurrentRequest.class);
              MockedStatic<LoggedInInfo> loginMock = mockStatic(LoggedInInfo.class)) {
-            servletMock.when(ServletActionContext::getRequest).thenReturn(req);
-            servletMock.when(ServletActionContext::getResponse).thenReturn(resp);
+            servletMock.when(CurrentRequest::getRequest).thenReturn(req);
+            servletMock.when(CurrentRequest::getResponse).thenReturn(resp);
             loginMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                     .thenReturn(loggedInInfo);
             CreateHl7LabLabel2Action action =

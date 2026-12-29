@@ -35,6 +35,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Properties;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -68,7 +69,7 @@ class ResponseDefaultsFilterUnitTest {
 
     /**
      * Tomcat strips a path parameter before mapping, so {@code consultationClinicalData;.png} runs
-     * the clinical-data action (Struts 7.5 dispatches it). The cache decision must follow the path
+     * the clinical-data page (the container picks the page by the decoded path). The cache decision must follow the path
      * that runs, not the raw URI's static-looking suffix.
      */
     @Test
@@ -122,7 +123,7 @@ class ResponseDefaultsFilterUnitTest {
             "/common/OntarioMDRedirectEvil",
             "/ws/oauth/authorizeEvil"
     })
-    @DisplayName("should enforce baseline Content-Security-Policy across Struts, basic-stack, non-Struts and static routes")
+    @DisplayName("should enforce baseline Content-Security-Policy across pages, bare pages, other servlets and static files")
     void shouldEnforceBaselineCsp_forStandardApplicationRoutes(String servletPath) throws Exception {
         ResponseDefaultsFilter filter = new ResponseDefaultsFilter();
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos" + servletPath);
@@ -399,16 +400,19 @@ class ResponseDefaultsFilterUnitTest {
     }
 
     @Test
-    @DisplayName("should map ResponseDefaultsFilter ahead of Struts on REQUEST and ERROR dispatches in web.xml")
-    void shouldMapResponseDefaultsFilterBeforeStrutsOnRequestAndError_inWebXml() throws Exception {
+    @DisplayName("should map ResponseDefaultsFilter ahead of every filter that answers by itself, on REQUEST and ERROR dispatches")
+    void shouldMapResponseDefaultsFilterBeforeAnyAnswer_inWebXml() throws Exception {
         String webXml = Files.readString(Path.of("src/main/webapp/WEB-INF/web.xml"), StandardCharsets.UTF_8);
         java.util.regex.Matcher matcher = java.util.regex.Pattern
                 .compile("<filter-name>ResponseDefaultsFilter</filter-name>\\s*<url-pattern>/\\*</url-pattern>")
                 .matcher(webXml);
         assertThat(matcher.find()).isTrue();
         int filterMappingIdx = matcher.start();
-        int strutsMappingIdx = webXml.indexOf("<filter-name>struts2-execute</filter-name>");
-        assertThat(filterMappingIdx).isLessThan(strutsMappingIdx);
+        List<WebXmlFilterMappings.Mapping> mappings = WebXmlFilterMappings.production();
+        assertThat(List.of("RateLimitFilter", "CanonicalRequestPath", "RootEntryRedirectFilter", "CSRFGuard",
+                "HttpMethodGuardFilter", "LoginFilter")).allSatisfy(answering -> assertThat(
+                WebXmlFilterMappings.indexOf(mappings, answering)).as(answering)
+                .isGreaterThan(WebXmlFilterMappings.indexOf(mappings, "ResponseDefaultsFilter")));
         int mappingEnd = webXml.indexOf("</filter-mapping>", filterMappingIdx);
         String mappingBlock = webXml.substring(filterMappingIdx, mappingEnd);
         assertThat(mappingBlock)

@@ -21,6 +21,12 @@
  */
 package io.github.carlos_emr.carlos.www;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.dto.ClinicMessageFormDto;
@@ -33,9 +39,8 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
@@ -50,21 +55,26 @@ import java.util.Map;
  *
  * @since 2026-12-13
  */
-public class ClinicMessage2Action extends ActionSupport {
+@PageController
+public class ClinicMessage2Action extends PageSupport {
 
     private static final String RESULT_LIST = "list";
     private static final String RESULT_EDIT = "edit";
 
-    private HttpServletRequest request = ServletActionContext.getRequest();
-    private HttpServletResponse response = ServletActionContext.getResponse();
+    private HttpServletRequest request = CurrentRequest.getRequest();
+    private HttpServletResponse response = CurrentRequest.getResponse();
 
     private ClinicMessageManager clinicMessageManager = SpringUtils.getBean(ClinicMessageManager.class);
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
     private SiteDao siteDao = SpringUtils.getBean(SiteDao.class);
 
+    @FormField
     private ClinicMessageFormDto clinicMessage = new ClinicMessageFormDto();
 
-    @Override
+    @RequestMapping(path = "/ClinicMessage", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "list", view = "/WEB-INF/jsp/admin/messages/clinicMessageList.jsp")
+    @Outcome(name = "edit", view = "/WEB-INF/jsp/admin/messages/clinicMessageForm.jsp")
+    @Outcome(name = "input", status = 400)
     public String execute() {
         String method = StringUtils.trimToEmpty(request.getParameter("method"));
         return switch (method) {
@@ -209,7 +219,7 @@ public class ClinicMessage2Action extends ActionSupport {
         return list();
     }
 
-    @StrutsParameter(depth = 1)
+    @PageAttribute
     public ClinicMessageFormDto getClinicMessage() {
         return clinicMessage;
     }

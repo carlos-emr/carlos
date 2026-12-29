@@ -188,7 +188,7 @@ class CaseManagementCppSaveRegressionTest {
     void shouldEncodeNoteBody_inLegacyEntryTextarea() throws IOException {
         // Exclusion 1010 stops the WAF scoring ARGS:caseNote_note for XSS, so the
         // application's output encoding is the whole stored-XSS defence for that text. The
-        // Struts "view" result of the note route renders CaseManagementEntry.jsp, which used
+        // "view" outcome of the note route renders CaseManagementEntry.jsp, which used
         // to write ${caseNote.note} raw inside its <textarea>: a note containing
         // "</textarea><script>" would have run on the next open of that legacy view.
         String jsp = Files.readString(CASE_MGMT_ENTRY_JSP, StandardCharsets.UTF_8);

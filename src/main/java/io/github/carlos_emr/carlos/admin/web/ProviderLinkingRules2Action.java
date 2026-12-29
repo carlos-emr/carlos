@@ -28,12 +28,16 @@ package io.github.carlos_emr.carlos.admin.web;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.lab.service.ProviderLinkingRulesService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * View gate for Administration &rarr; Labs/Inbox &rarr; Provider Linking Rules.
@@ -45,7 +49,8 @@ import org.apache.struts2.ServletActionContext;
  *
  * @since 2026-09-26
  */
-public class ProviderLinkingRules2Action extends ActionSupport {
+@PageController
+public class ProviderLinkingRules2Action extends PageSupport {
 
     // transient: ActionSupport implements Serializable; Spring-managed beans are not serializable.
     private final transient SecurityInfoManager securityInfoManager;
@@ -57,12 +62,13 @@ public class ProviderLinkingRules2Action extends ActionSupport {
         this.providerLinkingRulesService = providerLinkingRulesService;
     }
 
-    @Override
+    @RequestMapping(path = "/admin/providerLinkingRules", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/admin/providerLinkingRules.jsp")
     public String execute() {
-        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletRequest request = CurrentRequest.getRequest();
         String method = request.getMethod();
         if (!"GET".equals(method) && !"HEAD".equals(method)) {
-            HttpServletResponse response = ServletActionContext.getResponse();
+            HttpServletResponse response = CurrentRequest.getResponse();
             response.setHeader("Allow", "GET, HEAD");
             response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;

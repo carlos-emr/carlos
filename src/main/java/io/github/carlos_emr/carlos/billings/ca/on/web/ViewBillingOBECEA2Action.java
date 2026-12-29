@@ -12,7 +12,12 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.providers.gate.BaseProviderViewGate2Action;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * View gate for {@code billing/CA/ON/billingOBECEA.jsp}. Enforces
@@ -20,6 +25,7 @@ import io.github.carlos_emr.carlos.providers.gate.BaseProviderViewGate2Action;
  *
  * @since 2026-05-05
  */
+@PageController
 public class ViewBillingOBECEA2Action extends BaseProviderViewGate2Action {
     @Override
     protected String getSecurityObject() {
@@ -29,5 +35,11 @@ public class ViewBillingOBECEA2Action extends BaseProviderViewGate2Action {
     @Override
     protected String getAccessRight() {
         return "w";
+    }
+
+    @RequestMapping(path = "/billing/CA/ON/ViewBillingOBECEA", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/billingOBECEA.jsp")
+    public String viewBillingOBECEA() throws Exception {
+        return execute();
     }
 }

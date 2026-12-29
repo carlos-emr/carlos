@@ -2,6 +2,8 @@
 package io.github.carlos_emr.carlos.commn.web;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.model.DemographicExt;
@@ -13,8 +15,6 @@ import static org.mockito.Mockito.doAnswer;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -44,7 +44,7 @@ class DemographicExtService2ActionUnitTest extends CarlosUnitTestBase {
     private final MockHttpServletRequest request = new MockHttpServletRequest();
     private final MockHttpServletResponse response = new MockHttpServletResponse();
     private final LoggedInInfo info = mock(LoggedInInfo.class);
-    private MockedStatic<ServletActionContext> context;
+    private MockedStatic<CurrentRequest> context;
     private SecurityInfoManager security;
     private DemographicExtDao dao;
     private DemographicDao demographics;
@@ -54,9 +54,9 @@ class DemographicExtService2ActionUnitTest extends CarlosUnitTestBase {
         security = createAndRegisterMock(SecurityInfoManager.class);
         when(info.getLoggedInProviderNo()).thenReturn(PROVIDER);
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), info);
-        context = mockStatic(ServletActionContext.class);
-        context.when(ServletActionContext::getRequest).thenReturn(request);
-        context.when(ServletActionContext::getResponse).thenReturn(response);
+        context = mockStatic(CurrentRequest.class);
+        context.when(CurrentRequest::getRequest).thenReturn(request);
+        context.when(CurrentRequest::getResponse).thenReturn(response);
         dao = createAndRegisterMock(DemographicExtDao.class);
         var transactions = createAndRegisterMock(org.springframework.transaction.PlatformTransactionManager.class);
         org.mockito.Mockito.lenient().when(transactions.getTransaction(org.mockito.ArgumentMatchers.any()))
@@ -82,7 +82,7 @@ class DemographicExtService2ActionUnitTest extends CarlosUnitTestBase {
     void shouldRefuseWrite_whenRequestIsNotPost(String verb) throws Exception {
         request.setMethod(verb);
 
-        assertThat(new DemographicExtService2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new DemographicExtService2Action().execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(dao);
@@ -104,7 +104,7 @@ class DemographicExtService2ActionUnitTest extends CarlosUnitTestBase {
             return null;
         }).when(dao).persist(any(DemographicExt.class));
 
-        assertThat(new DemographicExtService2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new DemographicExtService2Action().execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getContentType()).startsWith("application/json");
         assertThat(new ObjectMapper().readTree(response.getContentAsString()).path("value").asText())
                 .isEqualTo("7");
@@ -121,7 +121,7 @@ class DemographicExtService2ActionUnitTest extends CarlosUnitTestBase {
         existing.setValue("old-value");
         when(dao.getDemographicExt(42, "test-key")).thenReturn(existing);
 
-        assertThat(new DemographicExtService2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new DemographicExtService2Action().execute()).isEqualTo(PageSupport.NONE);
         assertThat(existing.getValue()).isEqualTo("test-value");
         verify(dao).merge(existing);
         logActionMock.verify(() -> LogAction.addLog(PROVIDER, "write", "7", "demographicExt.value"));
@@ -136,7 +136,7 @@ class DemographicExtService2ActionUnitTest extends CarlosUnitTestBase {
         DemographicExt existing = new DemographicExt(7, PROVIDER, 42, "demo_cell", "(604) 555-0129");
         when(dao.getDemographicExt(42, requestedKey)).thenReturn(existing);
 
-        assertThat(new DemographicExtService2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new DemographicExtService2Action().execute()).isEqualTo(PageSupport.NONE);
         assertThat(existing.getValue()).isEqualTo("604-555-0129");
         assertThat(new ObjectMapper().readTree(response.getContentAsString()).path("value").asText()).isEqualTo("7");
         verify(dao, never()).merge(any());
@@ -155,7 +155,7 @@ class DemographicExtService2ActionUnitTest extends CarlosUnitTestBase {
             request.addParameter("value", blank);
         }
 
-        assertThat(new DemographicExtService2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new DemographicExtService2Action().execute()).isEqualTo(PageSupport.NONE);
         verify(dao, never()).persist(any());
         logActionMock.verifyNoInteractions();
         assertThat(new ObjectMapper().readTree(response.getContentAsString()).path("value").asText()).isEmpty();
@@ -169,7 +169,7 @@ class DemographicExtService2ActionUnitTest extends CarlosUnitTestBase {
         DemographicExt existing = new DemographicExt(7, PROVIDER, 42, "hPhoneExt", "22");
         when(dao.getDemographicExt(42, "hPhoneExt")).thenReturn(existing);
 
-        assertThat(new DemographicExtService2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new DemographicExtService2Action().execute()).isEqualTo(PageSupport.NONE);
         assertThat(existing.getValue()).isEmpty();
         verify(dao).merge(existing);
         logActionMock.verify(() -> LogAction.addLog(PROVIDER, "write", "7", "hPhoneExt"));
@@ -184,7 +184,7 @@ class DemographicExtService2ActionUnitTest extends CarlosUnitTestBase {
         DemographicExt existing = new DemographicExt(7, PROVIDER, 42, "informedConsent", "");
         when(dao.getDemographicExt(42, "informedConsent")).thenReturn(existing);
 
-        assertThat(new DemographicExtService2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new DemographicExtService2Action().execute()).isEqualTo(PageSupport.NONE);
         assertThat(existing.getValue()).isEqualTo(typed);
         verify(dao).merge(existing);
         String expected = typed.equals("other") ? "demographicExt.value" : typed;
@@ -197,7 +197,7 @@ class DemographicExtService2ActionUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         when(demographics.findForUpdate(42)).thenReturn(null);
 
-        assertThat(new DemographicExtService2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new DemographicExtService2Action().execute()).isEqualTo(PageSupport.NONE);
         verifyNoInteractions(dao);
         logActionMock.verifyNoInteractions();
         assertThat(new ObjectMapper().readTree(response.getContentAsString()).path("value").asText()).isEmpty();
@@ -212,7 +212,7 @@ class DemographicExtService2ActionUnitTest extends CarlosUnitTestBase {
         DemographicExt existing = new DemographicExt(7, PROVIDER, 42, "demo_cell", "");
         when(dao.getDemographicExt(42, requestedKey)).thenReturn(existing);
 
-        assertThat(new DemographicExtService2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new DemographicExtService2Action().execute()).isEqualTo(PageSupport.NONE);
         assertThat(existing.getValue()).isEqualTo("604-555-0129");
         var order = org.mockito.Mockito.inOrder(demographics, dao);
         order.verify(demographics).findForUpdate(42);
@@ -232,7 +232,7 @@ class DemographicExtService2ActionUnitTest extends CarlosUnitTestBase {
         DemographicExt existing = new DemographicExt(7, PROVIDER, 42, storedKey, "no");
         when(dao.getDemographicExt(42, requestedKey)).thenReturn(existing);
 
-        assertThat(new DemographicExtService2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new DemographicExtService2Action().execute()).isEqualTo(PageSupport.NONE);
         verify(dao).merge(existing);
         logActionMock.verify(() -> LogAction.addLog(PROVIDER, "write", "7", expectedDetail));
         logActionMock.verifyNoMoreInteractions();
@@ -362,7 +362,7 @@ class DemographicExtService2ActionUnitTest extends CarlosUnitTestBase {
         DemographicExt existing = new DemographicExt(7, PROVIDER, 42, "demo_cell", "(604) 555-0129");
         when(dao.getDemographicExt(42, "demo_cell")).thenReturn(existing);
 
-        assertThat(new DemographicExtService2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new DemographicExtService2Action().execute()).isEqualTo(PageSupport.NONE);
         verify(dao, never()).merge(any());
         logActionMock.verifyNoInteractions();
     }
@@ -375,7 +375,7 @@ class DemographicExtService2ActionUnitTest extends CarlosUnitTestBase {
         DemographicExt existing = new DemographicExt(7, PROVIDER, 42, "demo_cell", null);
         when(dao.getDemographicExt(42, "demo_cell")).thenReturn(existing);
 
-        assertThat(new DemographicExtService2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new DemographicExtService2Action().execute()).isEqualTo(PageSupport.NONE);
         assertThat(existing.getValue()).isNull();
         verify(dao, never()).merge(any());
         logActionMock.verifyNoInteractions();

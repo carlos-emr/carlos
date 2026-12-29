@@ -24,12 +24,16 @@ package io.github.carlos_emr.carlos.lab.gate;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * View gate for {@code lab/CA/ALL/testUploader.jsp} (the HL7 Lab Upload
@@ -46,7 +50,8 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  *
  * @since 2026-05-03
  */
-public final class ViewInsideLabUpload2Action extends ActionSupport {
+@PageController
+public final class ViewInsideLabUpload2Action extends PageSupport {
 
     static final String VIEW_ROUTE = "lab/CA/ALL/ViewInsideLabUpload";
     private static final String HTTP_GET = "GET";
@@ -84,10 +89,11 @@ public final class ViewInsideLabUpload2Action extends ActionSupport {
      *         the request is not GET/HEAD
      * @throws Exception when action processing fails
      */
-    @Override
+    @RequestMapping(path = "/lab/CA/ALL/ViewInsideLabUpload", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/lab/CA/ALL/testUploader.jsp")
     public String execute() throws Exception {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
 
         requireLabUploadAccess(request);
 

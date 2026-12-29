@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.AdmissionDao;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetUserCreatedDao;
 import io.github.carlos_emr.carlos.commn.dao.FlowsheetDao;
@@ -58,7 +59,6 @@ import java.util.Set;
 import java.util.Vector;
 import java.util.function.Function;
 
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -907,13 +907,13 @@ class UserCreatedFlowsheetScopeUnitTest extends CarlosUnitTestBase {
         when(chart.getDemographicNo()).thenReturn(String.valueOf(patient));
         chart.appointmentNo = "0";
         var panel = new NavBarDisplayDAO();
-        try (var servlet = mockStatic(ServletActionContext.class);
+        try (var servlet = mockStatic(CurrentRequest.class);
                 var config = mockStatic(MeasurementTemplateFlowSheetConfig.class);
                 var _ = mockConstruction(dxResearchBeanHandler.class, (problems, context) ->
                         when(problems.getActiveCodeListWithCodingSystem()).thenReturn(new Vector<>(List.of(DIABETES))));
                 var _ = mockConstruction(EctMeasurementsDataBeanHandler.class, (readings, context) ->
                         when(readings.getMeasurementsDataVector()).thenReturn(new Vector<>()))) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
             config.when(MeasurementTemplateFlowSheetConfig::getInstance).thenReturn(configuration);
             var action = spy(new EctDisplayMeasurements2Action(security, settings));
             doReturn("Measurements").when(action).getText(anyString());

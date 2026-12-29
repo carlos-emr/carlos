@@ -40,7 +40,7 @@ class GenericDownloadUnitTest {
         Files.write(tempDir.resolve("report.bin"), content);
         TrackingResponse response = new TrackingResponse();
 
-        new GenericDownload().download(true, response, tempDir.toString(), "report.bin");
+        new Download().download(true, response, tempDir.toString(), "report.bin");
 
         assertThat(response.getContentType()).isEqualTo("application/octet-stream");
         assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
@@ -60,10 +60,14 @@ class GenericDownloadUnitTest {
         var response = new MockHttpServletResponse() {
             @Override public ServletOutputStream getOutputStream() { return output; }
         };
-        assertThatThrownBy(() -> new GenericDownload().download(true, response, tempDir.toString(), "report.bin"))
+        assertThatThrownBy(() -> new Download().download(true, response, tempDir.toString(), "report.bin"))
                 .isSameAs(failure);
         assertThat(response.getStatus()).isEqualTo(200);
         verify(output, never()).close();
+    }
+
+    /** The base class as a servlet has it. */
+    private static final class Download extends GenericDownload {
     }
 
     private static final class TrackingResponse extends MockHttpServletResponse {

@@ -10,7 +10,7 @@
  * POST-only (405 on GET/HEAD before any read or write) since issue #3682. Before that only the
  * first two were: the route "Contact" has no mutator prefix, HttpMethodGuardFilter's method list
  * is matched EXACTLY (saveContact is not "save"), and the class is outside the GET-rejection
- * contract, so a replayed saveContact rewrote any Contact row named by contact.id (Struts binds
+ * contract, so a replayed saveContact rewrote any Contact row named by contact.id (Spring binds
  * contact.* from a query string). The check creates a directory contact and, through the External
  * row's professional search and its "Add/Edit Professional Contact" form (method=saveProContact),
  * an external professional contact (a Contact row since #5020; before it the form always made a

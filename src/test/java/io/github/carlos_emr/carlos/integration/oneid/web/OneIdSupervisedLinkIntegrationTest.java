@@ -23,6 +23,7 @@
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
@@ -64,7 +65,6 @@ import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -399,7 +399,7 @@ class OneIdSupervisedLinkIntegrationTest extends CarlosTestBase {
             page.signInAs(clinician);
             page.grantOnly("_oneid.use", "w");
             page.request.setSession(cliniciansSession);
-            assertThat(confirmAction(page).execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(confirmAction(page).execute()).isEqualTo(PageSupport.SUCCESS);
             return page;
         } catch (Exception | AssertionError failure) {
             page.close();
@@ -415,7 +415,7 @@ class OneIdSupervisedLinkIntegrationTest extends CarlosTestBase {
             page.request.setParameter(FormSubmissionGuard.PARAMETER, token);
             OneIdLinkConfirm2Action action = confirmAction(page);
             action.setDecision("confirm");
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
             assertThat(page.response.getStatus()).isEqualTo(303);
             return page.response.getHeader("Location");
         }
@@ -460,7 +460,7 @@ class OneIdSupervisedLinkIntegrationTest extends CarlosTestBase {
             assertThat(new OneIdAdminRecovery2Action(OneIdActionScenario.ontario(), page.securityInfoManager, loader,
                     linkDao, linkService, mock(OneIdLifecycleInvalidationService.class), supervisedLinkService,
                     new OneIdAccountNameResolver(securityDao, providerDao))
-                    .execute()).isEqualTo(ActionSupport.SUCCESS);
+                    .execute()).isEqualTo(PageSupport.SUCCESS);
             return page;
         } catch (Exception | AssertionError failure) {
             // The static mocks left open would fail every later test of the thread.

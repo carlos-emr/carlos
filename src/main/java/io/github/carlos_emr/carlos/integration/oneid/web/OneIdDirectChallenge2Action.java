@@ -22,7 +22,9 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
-import io.github.carlos_emr.carlos.PMmodule.web.utils.UserRoleUtils;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdDirectLoginService;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLocalProofReservation;
@@ -33,9 +35,11 @@ import io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompl
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 
 import java.util.Optional;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * {@code GET|POST /oneId/directChallenge} — Pre-authentication local proof (forced password reset,
@@ -48,6 +52,7 @@ import java.util.Optional;
  *
  * @since 2026-12-05
  */
+@PageController
 public final class OneIdDirectChallenge2Action extends OneIdActionSupport {
 
     private static final long serialVersionUID = 1L;
@@ -57,13 +62,21 @@ public final class OneIdDirectChallenge2Action extends OneIdActionSupport {
     private final transient OneIdDirectLoginService directLoginService;
     private final transient PrimarySessionCompletionService completionService;
 
+    @FormField
     private String localPassword;
+    @FormField
     private String newPassword;
+    @FormField
     private String confirmNewPassword;
+    @FormField
     private String pin;
+    @FormField
     private String mfaCode;
+    @FormField
     private String auaAccepted;
+    @FormField
     private String submitType;
+    @FormField
     private boolean mobileOptimized;
 
     /**
@@ -84,47 +97,40 @@ public final class OneIdDirectChallenge2Action extends OneIdActionSupport {
         this.completionService = completionService;
     }
 
-    @StrutsParameter
     public void setLocalPassword(String localPassword) {
         this.localPassword = localPassword;
     }
 
-    @StrutsParameter
     public void setNewPassword(String newPassword) {
         this.newPassword = newPassword;
     }
 
-    @StrutsParameter
     public void setConfirmNewPassword(String confirmNewPassword) {
         this.confirmNewPassword = confirmNewPassword;
     }
 
-    @StrutsParameter
     public void setPin(String pin) {
         this.pin = pin;
     }
 
-    @StrutsParameter
     public void setMfaCode(String mfaCode) {
         this.mfaCode = mfaCode;
     }
 
-    @StrutsParameter
     public void setAuaAccepted(String auaAccepted) {
         this.auaAccepted = auaAccepted;
     }
 
-    @StrutsParameter
     public void setSubmitType(String submitType) {
         this.submitType = submitType;
     }
 
-    @StrutsParameter
     public void setMobileOptimized(boolean mobileOptimized) {
         this.mobileOptimized = mobileOptimized;
     }
 
-    @Override
+    @RequestMapping(path = "/oneId/directChallenge", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/login/oneIdDirectChallenge.jsp")
     public String execute() throws Exception {
         HttpServletRequest req = request();
         HttpServletResponse resp = response();
@@ -226,9 +232,6 @@ public final class OneIdDirectChallenge2Action extends OneIdActionSupport {
                 return NONE;
             case COMPLETED:
                 PrimarySessionCompletionOutcome done = outcome.sessionOutcome();
-                if (UserRoleUtils.hasRole(req, "Patient Intake")) {
-                    return "patientIntake";
-                }
                 String where = done != null && done.getLandingTarget() != null ? done.getLandingTarget() : "provider";
                 if ("provider".equals(where)) {
                     PrimarySessionCompletionService compSvc =

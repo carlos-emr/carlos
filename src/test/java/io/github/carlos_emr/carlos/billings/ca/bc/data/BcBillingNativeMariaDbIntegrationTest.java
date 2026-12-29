@@ -2,6 +2,7 @@
 package io.github.carlos_emr.carlos.billings.ca.bc.data;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanC12Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS21Dao;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.GenTa2Action;
@@ -12,7 +13,6 @@ import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.providers.data.ProviderData;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.Mockito;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -270,10 +270,10 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
         var response = new MockHttpServletResponse();
         var security = Mockito.mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
         Mockito.when(security.hasPrivilege(Mockito.any(), Mockito.eq("_billing"), Mockito.eq("r"), Mockito.isNull())).thenReturn(true);
-        try (var context = Mockito.mockStatic(ServletActionContext.class)) {
-            context.when(ServletActionContext::getRequest).thenReturn(request);
-            context.when(ServletActionContext::getResponse).thenReturn(response);
-            context.when(ServletActionContext::getServletContext).thenReturn(request.getServletContext());
+        try (var context = Mockito.mockStatic(CurrentRequest.class)) {
+            context.when(CurrentRequest::getRequest).thenReturn(request);
+            context.when(CurrentRequest::getResponse).thenReturn(response);
+            context.when(CurrentRequest::getServletContext).thenReturn(request.getServletContext());
             var action = new io.github.carlos_emr.carlos.billings.ca.bc.MSP.CreateBillingReport2Action();
             org.springframework.test.util.ReflectionTestUtils.setField(action, "securityInfoManager", security);
             action.setDocFormat("pdf");
@@ -353,9 +353,9 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
         request.setAttribute("filename", filename);
         var properties = CarlosProperties.getInstance();
         Object previous = properties.setProperty("DOCUMENT_DIR", documents.toString());
-        try (var context = Mockito.mockStatic(ServletActionContext.class)) {
-            context.when(ServletActionContext::getRequest).thenReturn(request);
-            context.when(ServletActionContext::getResponse).thenReturn(response);
+        try (var context = Mockito.mockStatic(CurrentRequest.class)) {
+            context.when(CurrentRequest::getRequest).thenReturn(request);
+            context.when(CurrentRequest::getResponse).thenReturn(response);
             var importer = new GenTa2Action();
             org.springframework.test.util.ReflectionTestUtils.setField(importer, "s21Dao", headers);
             importer.execute();

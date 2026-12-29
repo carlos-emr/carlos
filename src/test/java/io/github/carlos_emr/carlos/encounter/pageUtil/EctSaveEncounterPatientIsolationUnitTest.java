@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.EncounterWindowDao;
 import io.github.carlos_emr.carlos.commn.model.EChart;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EChartRevisionPersister.Outcome;
@@ -28,8 +30,6 @@ import io.github.carlos_emr.carlos.encounter.pageUtil.EChartRevisionPersister.Re
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -135,7 +135,7 @@ class EctSaveEncounterPatientIsolationUnitTest {
     void shouldRejectGet_beforeAnyWrite() throws Exception {
         request.setMethod("GET");
 
-        assertThat(execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertRefusedWithoutWrites();
@@ -159,7 +159,7 @@ class EctSaveEncounterPatientIsolationUnitTest {
             }
         }
 
-        assertThat(execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(400);
         assertRefusedWithoutWrites();
@@ -229,7 +229,7 @@ class EctSaveEncounterPatientIsolationUnitTest {
     void shouldRejectButton_whenUnknown(String button) throws Exception {
         request.setParameter("btnPressed", button);
 
-        assertThat(execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(400);
         assertRefusedWithoutWrites();
@@ -240,7 +240,7 @@ class EctSaveEncounterPatientIsolationUnitTest {
     void shouldRejectButton_whenMissing() throws Exception {
         request.removeParameter("btnPressed");
 
-        assertThat(execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(400);
         assertRefusedWithoutWrites();
@@ -252,7 +252,7 @@ class EctSaveEncounterPatientIsolationUnitTest {
     void shouldRejectIdentifier_whenMalformed(String parameter, String value) throws Exception {
         request.setParameter(parameter, value);
 
-        assertThat(execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(400);
         assertRefusedWithoutWrites();
@@ -268,7 +268,7 @@ class EctSaveEncounterPatientIsolationUnitTest {
         else request.setParameter("eChartId", revision);
         if (ajax) request.setParameter("submitMethod", "ajax");
 
-        assertThat(execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(410);
         assertThat(response.getErrorMessage()).contains("modern chart");
@@ -347,10 +347,10 @@ class EctSaveEncounterPatientIsolationUnitTest {
     }
 
     private String execute() throws Exception {
-        try (var servlet = mockStatic(ServletActionContext.class);
+        try (var servlet = mockStatic(CurrentRequest.class);
              var _ = mockStatic(LogAction.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             return new EctSaveEncounter2Action(security, persister, windows).execute();
         }
     }

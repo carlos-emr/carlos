@@ -30,6 +30,11 @@
 
 package io.github.carlos_emr.carlos.commn.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.phone.PhoneColumnForm;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -45,22 +50,26 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import java.util.EnumMap;
 import java.util.Map;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
-public class ClinicManage2Action extends ActionSupport {
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
+@PageController
+public class ClinicManage2Action extends PageSupport {
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private ClinicDAO clinicDAO = SpringUtils.getBean(ClinicDAO.class);
     private SystemPreferencesDao systemPreferencesDao = SpringUtils.getBean(SystemPreferencesDao.class);
 
-    @Override
+    @RequestMapping(path = "/admin/ManageClinic", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "phoneError", view = "/WEB-INF/jsp/common/phoneFormError.jsp")
+    @Outcome(view = "/WEB-INF/jsp/admin/clinicAdmin.jsp")
+    @Outcome(name = "input", status = 400)
     public String execute() throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
@@ -193,7 +202,9 @@ public class ClinicManage2Action extends ActionSupport {
         dto.setEnableEncounterTime(systemPreferencesDao.isReadBooleanPreference(CLINIC_SETTINGS_KEYS.enable_encounter_time));
     }
 
+    @FormField
     private ClinicFormDto clinic = new ClinicFormDto();
+    @FormField
     private boolean clinicSettingsSubmitted;
 
     private static boolean matchesManagedClinic(Clinic clinic, String expected) {
@@ -201,17 +212,14 @@ public class ClinicManage2Action extends ActionSupport {
                 && clinic.getId().toString().equals(expected);
     }
 
-    @StrutsParameter(depth = 1)
     public ClinicFormDto getClinic() {
         return clinic;
     }
 
-    @StrutsParameter
     public void setClinic(ClinicFormDto clinic) {
         this.clinic = clinic;
     }
 
-    @StrutsParameter
     public void setClinicSettingsSubmitted(boolean clinicSettingsSubmitted) {
         this.clinicSettingsSubmitted = clinicSettingsSubmitted;
     }

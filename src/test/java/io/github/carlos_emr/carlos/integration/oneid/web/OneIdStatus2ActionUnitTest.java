@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.integration.oneid.filter.OneIdProtocolBoundaryFilter;
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdErrorCatalog;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdAccountLinkException;
@@ -29,7 +30,6 @@ import io.github.carlos_emr.carlos.integration.oneid.service.OneIdUaoService;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -152,7 +152,7 @@ class OneIdStatus2ActionUnitTest extends CarlosUnitTestBase {
             action.setReason("UAO_TOKEN_CLAIMS_DISAGREE");
             action.setRef("ONEID-0123456789ABCDEF");
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
             assertThat(scenario.request.getAttribute("oneIdStatusMessageKey")).isEqualTo(TOKEN_MISMATCH);
             assertThat(scenario.request.getAttribute("oneIdSupportRef")).isEqualTo("ONEID-0123456789ABCDEF");
@@ -208,7 +208,7 @@ class OneIdStatus2ActionUnitTest extends CarlosUnitTestBase {
                     OneIdActionScenario.ontario(), scenario.securityInfoManager);
             action.setReason("UAO_TOKEN_CLAIMS_DISAGREE");
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
             assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             assertThat(scenario.response.getHeader("Allow")).isEqualTo("GET, HEAD");
@@ -224,7 +224,7 @@ class OneIdStatus2ActionUnitTest extends CarlosUnitTestBase {
                     OneIdActionScenario.notOntario(), scenario.securityInfoManager);
             action.setReason("UAO_TOKEN_CLAIMS_DISAGREE");
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
             assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
             assertThat(scenario.request.getAttribute("oneIdStatusMessageKey")).isNull();
@@ -285,7 +285,7 @@ class OneIdStatus2ActionUnitTest extends CarlosUnitTestBase {
             try {
                 assertThat(new OneIdStatus2Action(
                     OneIdActionScenario.ontario(), scenario.securityInfoManager).execute())
-                        .isEqualTo(ActionSupport.SUCCESS);
+                        .isEqualTo(PageSupport.SUCCESS);
             } catch (Exception e) {
                 throw new AssertionError("the status page failed", e);
             }

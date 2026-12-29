@@ -16,6 +16,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.olis.crypto.OlisConfigUpdateRequest;
@@ -45,9 +47,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.ResourceBundle;
-import org.apache.struts2.ActionContext;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.jsoup.Connection;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.FormElement;
@@ -118,12 +117,12 @@ class OlisPollingSettingsIntegrationTest {
                 new Provider("102", "FAKE-<Brown>", "nurse", "F", "", "Bea"),
                 new Provider("101", "FAKE-Smith", "doctor", "M", "", "Al")));
         administrator.setLoggedInProvider(new Provider("999998"));
-        ActionContext.of().bind();
+        PageRequests.clear();
     }
 
     @AfterEach
     void clearTheRequest() {
-        ActionContext.clear();
+        PageRequests.clear();
     }
 
     @Test
@@ -526,9 +525,9 @@ class OlisPollingSettingsIntegrationTest {
         parameters.put("alertId", alertId);
         request(method, parameters);
         MockHttpServletResponse response = new MockHttpServletResponse();
-        ServletActionContext.setResponse(response);
+        PageRequests.response(response);
         assertThat(new AcknowledgeOlisAlert2Action(rights, offered, alerts, clock).execute())
-                .isEqualTo(ActionSupport.NONE);
+                .isEqualTo(PageSupport.NONE);
         return response;
     }
 
@@ -598,7 +597,7 @@ class OlisPollingSettingsIntegrationTest {
         MockHttpServletRequest request = request("GET", parameters);
         assertThat(new ViewOlisSettings2Action(rights, offered, vault, targets, runs, alerts,
                 mock(OlisRequestNomenclatureDao.class), mock(OlisResultNomenclatureDao.class), providers).execute())
-                .isEqualTo(ActionSupport.SUCCESS);
+                .isEqualTo(PageSupport.SUCCESS);
         Document page = server.request(SETTINGS).header("Accept-Language", tag).render(shown ->
                 Collections.list(request.getAttributeNames())
                         .forEach(name -> shown.setAttribute(name, request.getAttribute(name)))).assertOk().document();
@@ -625,9 +624,9 @@ class OlisPollingSettingsIntegrationTest {
     private String save(Map<String, String> form) throws Exception {
         request("POST", form);
         MockHttpServletResponse response = new MockHttpServletResponse();
-        ServletActionContext.setResponse(response);
+        PageRequests.response(response);
         assertThat(new SaveOlisSettings2Action(rights, offered, vault, targets, providers, clock).execute())
-                .isEqualTo(ActionSupport.NONE);
+                .isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(303);
         return response.getHeader("Location").substring("/carlos/admin/olis/settings?outcome=".length());
     }
@@ -643,8 +642,8 @@ class OlisPollingSettingsIntegrationTest {
         request.setContextPath("/carlos");
         request.getSession(true).setAttribute(administrator.LOGGED_IN_INFO_KEY, administrator);
         parameters.forEach(request::setParameter);
-        ServletActionContext.setRequest(request);
-        ServletActionContext.setResponse(new MockHttpServletResponse());
+        PageRequests.request(request);
+        PageRequests.response(new MockHttpServletResponse());
         return request;
     }
 

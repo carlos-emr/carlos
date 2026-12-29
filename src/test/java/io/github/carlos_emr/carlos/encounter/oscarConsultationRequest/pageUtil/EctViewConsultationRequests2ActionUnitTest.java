@@ -25,6 +25,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
@@ -35,8 +37,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -74,7 +74,7 @@ class EctViewConsultationRequests2ActionUnitTest extends CarlosUnitTestBase {
     private static final ConsultationMrpOptionDto MRP_IN_SCOPE = new ConsultationMrpOptionDto("101", "Lovelace", "Ada");
     private static final ConsultationMrpOptionDto MRP_OUT_OF_SCOPE = new ConsultationMrpOptionDto("202", "Hopper", "Grace");
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private SecurityInfoManager securityInfoManager;
     private ConsultationRequestDao consultationRequestDao;
@@ -92,9 +92,9 @@ class EctViewConsultationRequests2ActionUnitTest extends CarlosUnitTestBase {
         loggedInInfo = mock(LoggedInInfo.class);
         request = new MockHttpServletRequest("GET", "/encounter/ViewConsultation");
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -146,7 +146,7 @@ class EctViewConsultationRequests2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("consultListConsultantId")).isEqualTo(5);
         assertThat(request.getAttribute("consultListConsultantLabel")).isEqualTo("Smith, Brian");
     }
@@ -171,7 +171,7 @@ class EctViewConsultationRequests2ActionUnitTest extends CarlosUnitTestBase {
         EctViewConsultationRequests2Action action = newAction();
         action.setConsultantId(consultantId);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(request.getAttribute("consultListConsultantId")).isNull();
         verify(professionalSpecialistDao, never()).find(any());
@@ -223,7 +223,7 @@ class EctViewConsultationRequests2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = new EctIncomingConsultation2Action(securityInfoManager, filterResolver()).execute();
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("consultListMrpOptions")).isEqualTo(List.of(MRP_OUT_OF_SCOPE));
         assertThat(request.getAttribute("consultListFilterProviderNo")).isNull();
         assertThat(request.getAttribute("consultListConsultantId")).isNull();
@@ -251,9 +251,9 @@ class EctViewConsultationRequests2ActionUnitTest extends CarlosUnitTestBase {
 
     @Test
     @DisplayName("should expose no getter that would leak raw filter parameters to the JSP")
-    void shouldNotExposeRawFilterGetters_forValueStackFallback() {
-        // StrutsRequestWrapper.getAttribute falls back to the value stack, so a getter named after
-        // a parameter would hand the JSP the unvalidated value.
+    void shouldNotExposeRawFilterGetters_toThePage() {
+        // The page reads the action's getters by name, so a getter named after a parameter would
+        // hand the JSP the unvalidated value.
         for (java.lang.reflect.Method method : EctViewConsultationRequests2Action.class.getMethods()) {
             assertThat(method.getName()).isNotIn("getConsultantId", "getFilterProviderNo",
                     "getConsultListConsultantId", "getConsultListConsultantLabel",

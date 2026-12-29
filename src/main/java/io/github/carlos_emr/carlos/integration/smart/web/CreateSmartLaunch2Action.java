@@ -24,6 +24,11 @@ package io.github.carlos_emr.carlos.integration.smart.web;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartEhrLaunchService;
@@ -34,22 +39,25 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.Map;
 import java.util.Objects;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Issues the one-time EHR launch parameters to the same-origin CARLOS chart.
  * Direct ONE ID launches must go through the Ontario contextual launch service.
  */
-public class CreateSmartLaunch2Action extends ActionSupport {
+@PageController
+public class CreateSmartLaunch2Action extends PageSupport {
 
     private static final long serialVersionUID = 1L;
     private static final ObjectMapper JSON = new ObjectMapper();
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient SmartEhrLaunchService launchService;
+    @FormField
     private int demographicNo;
+    @FormField
     private String clientId;
 
     public CreateSmartLaunch2Action(SecurityInfoManager securityInfoManager, SmartEhrLaunchService launchService) {
@@ -57,23 +65,22 @@ public class CreateSmartLaunch2Action extends ActionSupport {
         this.launchService = Objects.requireNonNull(launchService, "launchService");
     }
 
-    @StrutsParameter
     public void setDemographicNo(int demographicNo) {
         this.demographicNo = demographicNo;
     }
 
-    @StrutsParameter
     public void setClientId(String clientId) {
         this.clientId = clientId;
     }
 
-    @Override
+    @RequestMapping(path = "/smart/launch", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "input", error = 400)
     @SuppressFBWarnings(
             value = "SERVLET_QUERY_STRING",
             justification = "Strictly checks for presence of any query string only to reject the request with 403; never parses or trusts query parameters")
     public String execute() throws IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         response.setHeader("Cache-Control", "no-store");
         response.setHeader("X-Content-Type-Options", "nosniff");
         if (!"POST".equals(request.getMethod())) {

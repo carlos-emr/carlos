@@ -22,6 +22,9 @@
  */
 package io.github.carlos_emr.carlos.integration.dhdr.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.integration.dhdr.command.DhdrSearchDefaultCommand;
 import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrSearchDefault;
 import io.github.carlos_emr.carlos.integration.dhdr.service.DhdrAvailabilityResolver;
@@ -35,13 +38,14 @@ import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 
 import java.io.IOException;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.ResourceBundle;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * {@code POST dhdr/searchDefault}: saves the period on the DHDR page as the user's own default
@@ -53,7 +57,8 @@ import java.util.ResourceBundle;
  *
  * @since 2026-12-08
  */
-public class SaveDhdrSearchDefault2Action extends ActionSupport {
+@PageController
+public class SaveDhdrSearchDefault2Action extends PageSupport {
 
     private static final long serialVersionUID = 1L;
 
@@ -82,10 +87,10 @@ public class SaveDhdrSearchDefault2Action extends ActionSupport {
         this.persister = persister;
     }
 
-    @Override
+    @RequestMapping(path = "/dhdr/searchDefault", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "r", null)) {
             throw new SecurityException("missing required sec object (_rx)");

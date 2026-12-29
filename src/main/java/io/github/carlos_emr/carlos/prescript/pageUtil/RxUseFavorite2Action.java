@@ -30,6 +30,11 @@
 
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
 
 import java.io.IOException;
@@ -49,15 +54,30 @@ import io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter;
 import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 
-public final class RxUseFavorite2Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
+@PageController
+public final class RxUseFavorite2Action extends PageSupport {
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+
+    @RequestMapping(path = "/carlosrx/useFavorite", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/carlosrx/SearchDrug.jsp")
+    @Outcome(name = "useFav2", view = "/WEB-INF/jsp/carlosrx/prescribe.jsp")
+    public String useFavorite() throws IOException, ServletException {
+        return execute();
+    }
+
+    @RequestMapping(path = "/rx/useFavorite", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/rx/SearchDrug3.jsp")
+    @Outcome(name = "useFav2", view = "/WEB-INF/jsp/rx/prescribe.jsp")
+    public String rxUseFavorite() throws IOException, ServletException {
+        return execute();
+    }
 
     /**
      * Changes the staged Rx state of the patient the request names ({@code demographicNo}); never the
@@ -211,13 +231,13 @@ public final class RxUseFavorite2Action extends ActionSupport {
         return null;
     }
 
+    @FormField
     private String favoriteId = null;
 
     public String getFavoriteId() {
         return (this.favoriteId);
     }
 
-    @StrutsParameter
     public void setFavoriteId(String favoriteId) {
         this.favoriteId = favoriteId;
     }

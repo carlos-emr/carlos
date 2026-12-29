@@ -791,7 +791,7 @@ class ResponseSanitizationFilterUnitTest {
         @Test
         @DisplayName("should pass through successful PDF output stream")
         void shouldPassThroughSuccessfulPdf_whenWrittenThroughOutputStream() throws Exception {
-            MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/Download/report.pdf");
+            MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/servlet/OscarDownload/report.pdf");
             MockHttpServletResponse response = new MockHttpServletResponse();
             byte[] pdfBytes = "%PDF-1.7\nbody".getBytes(StandardCharsets.UTF_8);
 
@@ -861,7 +861,7 @@ class ResponseSanitizationFilterUnitTest {
         @Test
         @DisplayName("should drop entity headers when replacing stack trace body")
         void shouldDropEntityHeaders_whenReplacingStackTraceBody() throws Exception {
-            MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/Download/report.pdf");
+            MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/servlet/OscarDownload/report.pdf");
             MockHttpServletResponse response = new MockHttpServletResponse();
             FilterChain chain = (req, res) -> {
                 HttpServletResponse httpRes = (HttpServletResponse) res;

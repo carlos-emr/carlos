@@ -36,11 +36,11 @@ import java.util.Map;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.apache.struts2.ServletActionContext;
-
-import org.apache.struts2.ActionSupport;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationServiceDao;
 import io.github.carlos_emr.carlos.commn.dao.ServiceSpecialistsDao;
 import io.github.carlos_emr.carlos.commn.model.ConsultationServices;
@@ -54,6 +54,9 @@ import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Struts2 action providing AJAX endpoints for consultation service and specialist lookups.
@@ -72,10 +75,11 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  *
  * @since 2025-11-20
  */
-public class ConsultationLookup2Action extends ActionSupport {
+@PageController
+public class ConsultationLookup2Action extends PageSupport {
 
-    private HttpServletRequest request = ServletActionContext.getRequest();
-    private HttpServletResponse response = ServletActionContext.getResponse();
+    private HttpServletRequest request = CurrentRequest.getRequest();
+    private HttpServletResponse response = CurrentRequest.getResponse();
 
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
     private ConsultationServiceDao consultationServiceDao = SpringUtils.getBean(ConsultationServiceDao.class);
@@ -88,7 +92,7 @@ public class ConsultationLookup2Action extends ActionSupport {
      *
      * @return String action result (null if response already written, ERROR on failure)
      */
-    @Override
+    @RequestMapping(path = "/encounter/ConsultationLookup2Action", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() {
         // Security check - user must have consultation read access
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_con", "r", null)) {

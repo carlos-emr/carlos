@@ -27,7 +27,6 @@ import java.nio.file.Path;
 import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilderFactory;
 
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -38,6 +37,7 @@ import org.w3c.dom.Document;
 import org.w3c.dom.NodeList;
 import org.xml.sax.InputSource;
 
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 
@@ -63,7 +63,7 @@ class MsgClearMessage2ActionTest extends CarlosWebTestBase {
         replaceSpringUtilsBean(SecurityInfoManager.class, mockSecurityInfoManager);
 
         mockResponse = spy(new MockHttpServletResponse());
-        setUpActionContext();
+        setUpPageRequest();
         action = new MsgClearMessage2Action();
     }
 
@@ -79,7 +79,7 @@ class MsgClearMessage2ActionTest extends CarlosWebTestBase {
 
         String result = executeAction(action);
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         String redirect = getMockResponse().getRedirectedUrl();
         assertThat(redirect)
                 .isEqualTo("DisplayMessages")
@@ -103,7 +103,7 @@ class MsgClearMessage2ActionTest extends CarlosWebTestBase {
 
         String result = executeAction(action);
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(MsgAttachmentStaging.peek(getMockSession(), thisWindow)).isNull();
         // Issue #4673: Clear in one compose window used to empty the login-wide bean, discarding
         // what another window, for another patient, had attached.
@@ -120,7 +120,7 @@ class MsgClearMessage2ActionTest extends CarlosWebTestBase {
         String otherWindow = MsgAttachmentStaging.newKey();
         MsgAttachmentStaging.stagePdfs(getMockSession(), otherWindow, 202, "<PDF>FAKE other patient</PDF>");
 
-        assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(MsgAttachmentStaging.peek(getMockSession(), otherWindow)).isNotNull();
     }

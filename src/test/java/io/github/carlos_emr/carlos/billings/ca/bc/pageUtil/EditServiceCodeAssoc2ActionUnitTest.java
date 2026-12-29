@@ -28,12 +28,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -76,7 +76,7 @@ class EditServiceCodeAssoc2ActionUnitTest extends CarlosUnitTestBase {
 
     private MockHttpServletRequest request;
     private SecurityInfoManager security;
-    private MockedStatic<ServletActionContext> servlet;
+    private MockedStatic<CurrentRequest> servlet;
     private MockedConstruction<BillingAssociationPersistence> persistence;
 
     @BeforeEach
@@ -86,9 +86,9 @@ class EditServiceCodeAssoc2ActionUnitTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), info);
         security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(info, "_billing", "w", null)).thenReturn(true);
-        servlet = mockStatic(ServletActionContext.class);
-        servlet.when(ServletActionContext::getRequest).thenReturn(request);
-        servlet.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+        servlet = mockStatic(CurrentRequest.class);
+        servlet.when(CurrentRequest::getRequest).thenReturn(request);
+        servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
         persistence = mockConstruction(BillingAssociationPersistence.class, (mock, context) -> {
             ServiceCodeAssociation existing = new ServiceCodeAssociation();
             existing.setServiceCode(CODE);
@@ -108,7 +108,7 @@ class EditServiceCodeAssoc2ActionUnitTest extends CarlosUnitTestBase {
     private EditServiceCodeAssoc2Action open(String svcCode) {
         EditServiceCodeAssoc2Action action = new EditServiceCodeAssoc2Action();
         action.setSvcCode(svcCode);
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         return action;
     }
 
@@ -141,7 +141,7 @@ class EditServiceCodeAssoc2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldReadTheServiceCode_fromTheRequestWhenStrutsDidNotBindIt() {
+    void shouldReadTheServiceCode_fromTheRequestWhenNotBound() {
         request.addParameter("svcCode", CODE);
 
         open(null);

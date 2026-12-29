@@ -27,9 +27,10 @@
 
 package io.github.carlos_emr.carlos.security;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.SecurityManager;
@@ -40,15 +41,19 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
 /**
  * This class handles actions related to Multi-Factor Authentication (MFA).
  * It provides functionality to reset the MFA secret for a user within the
  * acting administrator's privilege and site scope.
  */
-public final class MfaActions2Action extends ActionSupport {
+@PageController
+public final class MfaActions2Action extends PageSupport {
 
-    private HttpServletRequest request = ServletActionContext.getRequest();
-    private HttpServletResponse response = ServletActionContext.getResponse();
+    private HttpServletRequest request = CurrentRequest.getRequest();
+    private HttpServletResponse response = CurrentRequest.getResponse();
 
     public static final String METHOD_RESET_MFA = "resetMfa";
 
@@ -85,6 +90,7 @@ public final class MfaActions2Action extends ActionSupport {
         this.targetValidator = targetValidator;
     }
 
+    @RequestMapping(path = "/securityRecord/mfa", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() {
         String method = request.getParameter("method");
         if (METHOD_RESET_MFA.equals(method)) {

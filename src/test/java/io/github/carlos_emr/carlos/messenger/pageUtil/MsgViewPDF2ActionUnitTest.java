@@ -27,8 +27,6 @@ import java.util.Base64;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -40,6 +38,8 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.MessageTblDao;
 import io.github.carlos_emr.carlos.commn.dao.MessageListDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarCommLocationsDao;
@@ -71,7 +71,7 @@ import static org.mockito.Mockito.when;
 @DisplayName("Messenger PDF attachment download")
 class MsgViewPDF2ActionUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private SecurityInfoManager securityInfoManager;
     private MessageTblDao messageTblDao;
@@ -90,9 +90,9 @@ class MsgViewPDF2ActionUnitTest extends CarlosUnitTestBase {
 
         request = new MockHttpServletRequest("POST", "/carlos/messenger/ViewPDFFile");
         response = new MockHttpServletResponse();
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -118,7 +118,7 @@ class MsgViewPDF2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(response.getContentType()).isEqualTo("application/pdf");
         assertThat(response.getContentAsString(StandardCharsets.US_ASCII)).isEqualTo("%PDF-1.4 FAKEPATIENTASECOND");
         // The action streamed the bytes itself: no result page may follow them.
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
     }
 
     @Test
@@ -128,7 +128,7 @@ class MsgViewPDF2ActionUnitTest extends CarlosUnitTestBase {
         String result = download(null, "0");
 
         assertThat(response.getContentAsByteArray()).isEmpty();
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(404);
     }
 
@@ -141,7 +141,7 @@ class MsgViewPDF2ActionUnitTest extends CarlosUnitTestBase {
         String result = download("200", "0");
 
         assertThat(response.getContentAsByteArray()).isEmpty();
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(404);
     }
 
@@ -150,7 +150,7 @@ class MsgViewPDF2ActionUnitTest extends CarlosUnitTestBase {
         String result = download("100", "2");
 
         assertThat(response.getContentAsByteArray()).isEmpty();
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(404);
     }
 
@@ -159,7 +159,7 @@ class MsgViewPDF2ActionUnitTest extends CarlosUnitTestBase {
         String result = download("100", "first");
 
         assertThat(response.getContentAsByteArray()).isEmpty();
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(messageTblDao);
     }
@@ -175,7 +175,7 @@ class MsgViewPDF2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = download("300", "1");
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(422);
         assertThat(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE))
                 .isEqualTo("error.refusal.messageAttachmentNotPdf");

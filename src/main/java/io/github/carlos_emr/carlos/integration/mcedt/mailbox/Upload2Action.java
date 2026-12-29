@@ -28,15 +28,20 @@
  */
 package io.github.carlos_emr.carlos.integration.mcedt.mailbox;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
+import io.github.carlos_emr.carlos.app.mvc.upload.UploadReceiver;
+import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 
 import ca.ontario.health.edt.*;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.action.UploadedFilesAware;
-import org.apache.struts2.dispatcher.multipart.UploadedFile;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.integration.mcedt.DelegateFactory;
 import io.github.carlos_emr.carlos.integration.mcedt.McedtMessageCreator;
 import io.github.carlos_emr.carlos.integration.mcedt.McedtSecurity;
@@ -58,14 +63,42 @@ import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
 
-public class Upload2Action extends ActionSupport implements UploadedFilesAware {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+@PageController
+public class Upload2Action extends PageSupport implements UploadReceiver {
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
 
     private static Logger logger = MiscUtils.getLogger();
 
-    @Override
+    @RequestMapping(path = "/mcedt/autoUpload", method = {RequestMethod.GET, RequestMethod.POST})
+    // Not the page of this address: it reports a finished upload.
+    @Outcome(name = "input", view = "/WEB-INF/jsp/common/uploadRejected.jsp")
+    @Outcome(view = "/WEB-INF/jsp/mcedt/mailbox/autoUpload.jsp")
+    @Outcome(name = "failure", view = "/WEB-INF/jsp/mcedt/mailbox/autoUpload.jsp?connection=failed")
+    @Outcome(name = "cancel", forward = "/mcedt/kaimcedt")
+    public String autoUpload() throws Exception {
+        return execute();
+    }
+
+    @RequestMapping(path = "/mcedt/upload", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "input", view = "/WEB-INF/jsp/common/uploadRejected.jsp")
+    @Outcome(view = "/WEB-INF/jsp/mcedt/mailbox/index.jsp?tab=upload")
+    @Outcome(name = "failure", view = "/WEB-INF/jsp/mcedt/mailbox/index.jsp?tab=upload")
+    @Outcome(name = "cancel", forward = "/mcedt/kaimcedt")
+    public String upload() throws Exception {
+        return execute();
+    }
+
+    @RequestMapping(path = "/mcedt/addUpload", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "input", view = "/WEB-INF/jsp/mcedt/mailbox/addUpload.jsp")
+    @Outcome(view = "/WEB-INF/jsp/mcedt/mailbox/index.jsp?tab=upload")
+    @Outcome(name = "failure", view = "/WEB-INF/jsp/mcedt/mailbox/addUpload.jsp")
+    @Outcome(name = "cancel", forward = "/mcedt/kaimcedt")
+    public String mcedtAddUpload() throws Exception {
+        return execute();
+    }
+
     public String execute() throws Exception {
         McedtSecurity.requireRead(request);
         String method = request.getParameter("method");
@@ -486,9 +519,12 @@ public class Upload2Action extends ActionSupport implements UploadedFilesAware {
         return PathValidationUtils.validatePath(safeFileName, outboxDir);
     }
 
+    @FormField
     private String description;
+    @FormField
     private String resourceType;
     private String fileName;
+    @FormField
     private BigInteger resourceId;
     private File addUploadFile;
     private String addUploadFileFileName;
@@ -517,16 +553,15 @@ public class Upload2Action extends ActionSupport implements UploadedFilesAware {
         return description;
     }
 
-    @StrutsParameter
     public void setDescription(String description) {
         this.description = description;
     }
 
+    @PageAttribute
     public String getResourceType() {
         return resourceType;
     }
 
-    @StrutsParameter
     public void setResourceType(String resourceType) {
         this.resourceType = resourceType;
     }
@@ -547,7 +582,6 @@ public class Upload2Action extends ActionSupport implements UploadedFilesAware {
         return resourceId;
     }
 
-    @StrutsParameter
     public void setResourceId(BigInteger resourceId) {
         this.resourceId = resourceId;
     }

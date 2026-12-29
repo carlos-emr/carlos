@@ -25,6 +25,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.SecurityManager;
@@ -33,7 +35,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -86,9 +87,9 @@ class MfaActions2ActionUnitTest extends CarlosUnitTestBase {
     @DisplayName("should reject GET with 405 and not reset MFA")
     void shouldRejectGet_andNotResetMfa() {
         request.setMethod("GET");
-        try (MockedStatic<ServletActionContext> sac = mockStatic(ServletActionContext.class)) {
-            sac.when(ServletActionContext::getRequest).thenReturn(request);
-            sac.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> sac = mockStatic(CurrentRequest.class)) {
+            sac.when(CurrentRequest::getRequest).thenReturn(request);
+            sac.when(CurrentRequest::getResponse).thenReturn(response);
 
             MfaActions2Action action = new MfaActions2Action();
             action.execute();
@@ -103,9 +104,9 @@ class MfaActions2ActionUnitTest extends CarlosUnitTestBase {
     void shouldThrowSecurityException_whenNotAdmin() {
         request.setMethod("POST");
         when(securityInfoManager.hasPrivilege(any(), anyString(), anyString(), any())).thenReturn(false);
-        try (MockedStatic<ServletActionContext> sac = mockStatic(ServletActionContext.class)) {
-            sac.when(ServletActionContext::getRequest).thenReturn(request);
-            sac.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> sac = mockStatic(CurrentRequest.class)) {
+            sac.when(CurrentRequest::getRequest).thenReturn(request);
+            sac.when(CurrentRequest::getResponse).thenReturn(response);
 
             MfaActions2Action action = new MfaActions2Action();
 
@@ -124,9 +125,9 @@ class MfaActions2ActionUnitTest extends CarlosUnitTestBase {
         when(security.getProviderNo()).thenReturn("200");
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)).thenReturn(true);
         when(securityManager.find(any(), any())).thenReturn(security);
-        try (MockedStatic<ServletActionContext> sac = mockStatic(ServletActionContext.class)) {
-            sac.when(ServletActionContext::getRequest).thenReturn(request);
-            sac.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> sac = mockStatic(CurrentRequest.class)) {
+            sac.when(CurrentRequest::getRequest).thenReturn(request);
+            sac.when(CurrentRequest::getResponse).thenReturn(response);
 
             MfaActions2Action action = new MfaActions2Action();
             action.execute();
@@ -146,9 +147,9 @@ class MfaActions2ActionUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)).thenReturn(true);
         when(securityManager.find(any(), any())).thenReturn(security);
         when(accountAccessRevocationService.resetMfaAndRevoke(any(), any(), any())).thenReturn(false);
-        try (MockedStatic<ServletActionContext> sac = mockStatic(ServletActionContext.class)) {
-            sac.when(ServletActionContext::getRequest).thenReturn(request);
-            sac.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> sac = mockStatic(CurrentRequest.class)) {
+            sac.when(CurrentRequest::getRequest).thenReturn(request);
+            sac.when(CurrentRequest::getResponse).thenReturn(response);
 
             new MfaActions2Action().execute();
 
@@ -162,13 +163,13 @@ class MfaActions2ActionUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)).thenReturn(true);
         when(securityManager.find(any(), any())).thenReturn(null);
-        try (MockedStatic<ServletActionContext> sac = mockStatic(ServletActionContext.class)) {
-            sac.when(ServletActionContext::getRequest).thenReturn(request);
-            sac.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> sac = mockStatic(CurrentRequest.class)) {
+            sac.when(CurrentRequest::getRequest).thenReturn(request);
+            sac.when(CurrentRequest::getResponse).thenReturn(response);
 
             String result = new MfaActions2Action().execute();
 
-            assertThat(result).isEqualTo(org.apache.struts2.ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
             verify(accountAccessRevocationService, never()).resetMfaAndRevoke(any(), any(), any());
             verify(targetValidator, never()).mayAdministerProvider(any(), any());
@@ -184,9 +185,9 @@ class MfaActions2ActionUnitTest extends CarlosUnitTestBase {
         when(securityManager.find(any(), any())).thenReturn(security);
         when(accountAccessRevocationService.resetMfaAndRevoke(any(), any(), any()))
                 .thenThrow(new IllegalStateException("grant deletion failed"));
-        try (MockedStatic<ServletActionContext> sac = mockStatic(ServletActionContext.class)) {
-            sac.when(ServletActionContext::getRequest).thenReturn(request);
-            sac.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> sac = mockStatic(CurrentRequest.class)) {
+            sac.when(CurrentRequest::getRequest).thenReturn(request);
+            sac.when(CurrentRequest::getResponse).thenReturn(response);
 
             MfaActions2Action action = new MfaActions2Action();
             assertThatThrownBy(action::execute).isInstanceOf(IllegalStateException.class);
@@ -203,9 +204,9 @@ class MfaActions2ActionUnitTest extends CarlosUnitTestBase {
         when(security.getProviderNo()).thenReturn("200");
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)).thenReturn(true);
         when(securityManager.find(any(), any())).thenReturn(security);
-        try (MockedStatic<ServletActionContext> sac = mockStatic(ServletActionContext.class)) {
-            sac.when(ServletActionContext::getRequest).thenReturn(request);
-            sac.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> sac = mockStatic(CurrentRequest.class)) {
+            sac.when(CurrentRequest::getRequest).thenReturn(request);
+            sac.when(CurrentRequest::getResponse).thenReturn(response);
 
             new MfaActions2Action().execute();
 
@@ -215,7 +216,7 @@ class MfaActions2ActionUnitTest extends CarlosUnitTestBase {
             MockHttpServletRequest noSessionReq = new MockHttpServletRequest("POST", "/mfa/resetMfa");
             noSessionReq.setParameter("method", "resetMfa");
             noSessionReq.setParameter("securityId", "42");
-            sac.when(ServletActionContext::getRequest).thenReturn(noSessionReq);
+            sac.when(CurrentRequest::getRequest).thenReturn(noSessionReq);
             try (MockedStatic<LoggedInInfo> lii = mockStatic(LoggedInInfo.class)) {
                 lii.when(() -> LoggedInInfo.getLoggedInInfoFromSession(noSessionReq)).thenReturn(loggedInInfo);
                 new MfaActions2Action().execute();

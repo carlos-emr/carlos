@@ -9,6 +9,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.Dashboard;
 import io.github.carlos_emr.carlos.managers.DashboardManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -19,8 +21,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.nio.file.Path;
 import java.util.Date;
 import java.util.List;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.jsoup.nodes.Document;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -142,12 +142,12 @@ class DashboardManagerJspIntegrationTest {
 
     private void runAction(HttpServletRequest request, int expectedStatus) throws Exception {
         var response = new MockHttpServletResponse();
-        try (var servlet = mockStatic(ServletActionContext.class); var login = mockStatic(LoggedInInfo.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        try (var servlet = mockStatic(CurrentRequest.class); var login = mockStatic(LoggedInInfo.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(info);
             var writes = org.springframework.transaction.support.TransactionOperations.withoutTransaction();
-            assertThat(new DashboardManager2Action(manager, security, writes).execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(new DashboardManager2Action(manager, security, writes).execute()).isEqualTo(PageSupport.SUCCESS);
         }
         assertThat(response.getStatus()).isEqualTo(expectedStatus);
     }

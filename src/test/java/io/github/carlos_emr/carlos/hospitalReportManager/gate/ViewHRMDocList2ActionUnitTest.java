@@ -37,8 +37,6 @@ import java.util.Map;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -49,6 +47,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMUtil;
 import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmDocumentListViewModel;
 import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmDocumentListViewModel.HrmDocumentListRow;
@@ -72,7 +72,7 @@ class ViewHRMDocList2ActionUnitTest extends CarlosUnitTestBase {
 
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
     private final LoggedInInfo user = mock(LoggedInInfo.class);
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private MockHttpServletRequest request;
 
@@ -80,8 +80,8 @@ class ViewHRMDocList2ActionUnitTest extends CarlosUnitTestBase {
     void setUp() {
         registerMock(SecurityInfoManager.class, security);
         request = new MockHttpServletRequest("GET", "/hospitalReportManager/ViewDocList");
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class))).thenReturn(user);
         when(security.hasPrivilege(user, "_hrm", "r", null)).thenReturn(true);
@@ -105,7 +105,7 @@ class ViewHRMDocList2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographic_no", Integer.toString(PATIENT));
         permitPatient();
 
-        assertThat(new ViewHRMDocList2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new ViewHRMDocList2Action().execute()).isEqualTo(PageSupport.SUCCESS);
         Object vmAttr = request.getAttribute(ViewHRMDocList2Action.VIEW_MODEL_ATTR);
         assertThat(vmAttr).isInstanceOf(io.github.carlos_emr.carlos.hospitalReportManager.view.HrmDocumentListViewModel.class);
         var vm = (io.github.carlos_emr.carlos.hospitalReportManager.view.HrmDocumentListViewModel) vmAttr;
@@ -146,7 +146,7 @@ class ViewHRMDocList2ActionUnitTest extends CarlosUnitTestBase {
             hrmUtilMock.when(() -> io.github.carlos_emr.carlos.hospitalReportManager.HRMUtil.listHRMDocumentsWithUnreadable(
                     user, "time_received", true, Integer.toString(PATIENT))).thenReturn(docs);
 
-            assertThat(new ViewHRMDocList2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(new ViewHRMDocList2Action().execute()).isEqualTo(PageSupport.SUCCESS);
         }
 
         var vm = (io.github.carlos_emr.carlos.hospitalReportManager.view.HrmDocumentListViewModel)
@@ -189,7 +189,7 @@ class ViewHRMDocList2ActionUnitTest extends CarlosUnitTestBase {
             documents.when(() -> HRMUtil.listHRMDocumentsWithUnreadable(
                             user, "report_date", false, Integer.toString(PATIENT)))
                     .thenReturn(docs);
-            assertThat(new ViewHRMDocList2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(new ViewHRMDocList2Action().execute()).isEqualTo(PageSupport.SUCCESS);
         }
 
         var view = (HrmDocumentListViewModel) request.getAttribute(ViewHRMDocList2Action.VIEW_MODEL_ATTR);
@@ -230,9 +230,9 @@ class ViewHRMDocList2ActionUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should leave a request that names no patient to the page, as before")
     void shouldForwardToList_whenNoPatientIsNamed() throws Exception {
-        assertThat(new ViewHRMDocList2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new ViewHRMDocList2Action().execute()).isEqualTo(PageSupport.SUCCESS);
         request.setParameter("demographic_no", "0");
-        assertThat(new ViewHRMDocList2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new ViewHRMDocList2Action().execute()).isEqualTo(PageSupport.SUCCESS);
 
         verify(security, never()).isAllowedAccessToPatientRecord(any(LoggedInInfo.class), anyInt());
     }

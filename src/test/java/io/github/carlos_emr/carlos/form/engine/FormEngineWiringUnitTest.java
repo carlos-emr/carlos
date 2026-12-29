@@ -21,27 +21,18 @@ package io.github.carlos_emr.carlos.form.engine;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.io.IOException;
 import java.lang.reflect.Constructor;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collection;
 import java.util.List;
-import java.util.Map;
-import java.util.Optional;
+import io.github.carlos_emr.carlos.test.support.ApplicationBeans;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.config.DependencyDescriptor;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
-import org.springframework.beans.factory.xml.XmlBeanDefinitionReader;
-import org.springframework.context.annotation.ConfigurationClassPostProcessor;
-import org.springframework.core.DefaultParameterNameDiscoverer;
 import org.springframework.core.MethodParameter;
-import org.springframework.core.io.Resource;
-import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 
 /**
  * Asks the start-up configuration of CARLOS, which web.xml names, whether every constructor argument of the form engine
@@ -57,7 +48,8 @@ class FormEngineWiringUnitTest {
     @Test
     @DisplayName("every constructor argument has exactly one bean in the real configuration")
     void shouldFindOneBean_forEveryConstructorArgument() throws Exception {
-        DefaultListableBeanFactory beans = configuration();
+        ApplicationBeans application = ApplicationBeans.read(FormEngineWiringUnitTest.class);
+        DefaultListableBeanFactory beans = application.definitions();
         var checked = new ArrayList<String>();
         var problems = new ArrayList<String>();
         for (String name : beans.getBeanDefinitionNames()) {
@@ -68,48 +60,12 @@ class FormEngineWiringUnitTest {
             checked.add(name);
             Constructor<?> constructor = constructor(type);
             for (int index = 0; index < constructor.getParameterCount(); index++) {
-                problem(beans, name, new MethodParameter(constructor, index)).ifPresent(problems::add);
+                application.problem(name, new DependencyDescriptor(new MethodParameter(constructor, index), true)).ifPresent(problems::add);
             }
         }
         assertThat(problems).isEmpty();
         // An empty scan would pass without having looked at anything.
         assertThat(checked).hasSizeGreaterThan(FEWEST_BEANS);
-    }
-
-    private static DefaultListableBeanFactory configuration() throws Exception {
-        var beans = new DefaultListableBeanFactory();
-        // The files of the application, not the ones of the test classpath. They declare annotation support themselves, so qualifiers and @Value are understood as at a real start.
-        var application = new ApplicationResources();
-        var reader = new XmlBeanDefinitionReader(beans);
-        reader.setResourceLoader(application);
-        reader.loadBeanDefinitions(application.getResources("file:src/main/resources/applicationContext*.xml"));
-        var annotations = new ConfigurationClassPostProcessor();
-        annotations.setResourceLoader(application);
-        annotations.postProcessBeanDefinitionRegistry(beans);
-        return beans;
-    }
-
-    /** The application scans its whole package, which contains the {@code @Configuration} classes of other tests when tests run. */
-    private static final class ApplicationResources extends PathMatchingResourcePatternResolver {
-        /** Where compiled tests are. The engine's tests can be compiled to a place of their own. */
-        private final List<String> tests = new ArrayList<>();
-
-        ApplicationResources() throws IOException {
-            for (String test : List.of(FormEngineWiringUnitTest.class.getName(), "io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase")) {
-                String file = test.replace('.', '/') + ".class";
-                for (var found : super.getResources("classpath*:" + file)) tests.add(found.getURL().toString().replace(file, ""));
-            }
-        }
-
-        @Override
-        public Resource[] getResources(String pattern) throws IOException {
-            var result = new ArrayList<Resource>();
-            for (var resource : super.getResources(pattern)) {
-                String place = resource.getURL().toString();
-                if (tests.stream().noneMatch(place::startsWith)) result.add(resource);
-            }
-            return result.toArray(Resource[]::new);
-        }
     }
 
     private static Constructor<?> constructor(Class<?> type) {
@@ -118,25 +74,5 @@ class FormEngineWiringUnitTest {
         List<Constructor<?>> marked = Arrays.stream(all).filter(one -> one.isAnnotationPresent(Autowired.class)).toList();
         assertThat(marked).as("@Autowired constructors of %s, which has %d constructors", type.getSimpleName(), all.length).hasSize(1);
         return marked.get(0);
-    }
-
-    private static Optional<String> problem(DefaultListableBeanFactory beans, String bean, MethodParameter parameter) {
-        parameter.initParameterNameDiscovery(new DefaultParameterNameDiscoverer());
-        var wanted = new DependencyDescriptor(parameter, true);
-        if (beans.getAutowireCandidateResolver().getSuggestedValue(wanted) != null) return Optional.empty();
-        Class<?> type = parameter.getParameterType();
-        // These take any number of beans, also none.
-        if (Collection.class.isAssignableFrom(type) || Map.class.isAssignableFrom(type) || ObjectProvider.class.isAssignableFrom(type) || type == Optional.class) {
-            return Optional.empty();
-        }
-        // CARLOS and Spring add these to the factory itself.
-        if (type.getName().startsWith("org.springframework.context.") || type.isInstance(beans)) return Optional.empty();
-        List<String> found = Arrays.stream(beans.getBeanNamesForType(wanted.getResolvableType(), true, true))
-                .filter(candidate -> beans.isAutowireCandidate(candidate, wanted)).toList();
-        if (found.size() == 1) return Optional.empty();
-        long primary = found.stream().filter(candidate -> beans.containsBeanDefinition(candidate) && beans.getBeanDefinition(candidate).isPrimary()).count();
-        // Spring takes the only primary bean, and without one the bean that is called like the argument.
-        if (primary == 1 || primary == 0 && found.contains(parameter.getParameterName())) return Optional.empty();
-        return Optional.of(bean + " needs one " + type.getSimpleName() + " \"" + parameter.getParameterName() + "\" but finds " + found);
     }
 }

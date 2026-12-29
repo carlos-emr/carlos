@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao;
 import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
@@ -11,7 +12,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.stream.Stream;
-import org.apache.struts2.ServletActionContext;
 import io.github.carlos_emr.carlos.eform.util.BrowserChartRenderer;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -64,12 +64,12 @@ class GraphMeasurementRequestIsolationUnitTest extends CarlosUnitTestBase {
     void shouldReturn400BeforeAuthorizationOrAnyClinicalLookup(String description, String[] camel, String[] snake) throws Exception {
         if (camel != null) request.setParameter("demographicNo", camel);
         if (snake != null) request.setParameter("demographic_no", snake);
-        try (var servlet = mockStatic(ServletActionContext.class);
+        try (var servlet = mockStatic(CurrentRequest.class);
              var names = mockStatic(DemographicNameAgeString.class);
              var jdbc = mockStatic(LegacyJdbcQuery.class);
              var handlers = mockConstruction(EctMeasurementsDataBeanHandler.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
 
             assertThat(new MeasurementGraphAction22Action().execute()).isEqualTo("none");
 
@@ -107,12 +107,12 @@ class GraphMeasurementRequestIsolationUnitTest extends CarlosUnitTestBase {
         request.setParameter(alias, "00101", "101");
         request.setParameter(alias.equals("demographicNo") ? "demographic_no" : "demographicNo", "101");
         when(security.hasPrivilege(login, "_measurement", "r", "202")).thenReturn(true);
-        try (var servlet = mockStatic(ServletActionContext.class);
+        try (var servlet = mockStatic(CurrentRequest.class);
              var names = mockStatic(DemographicNameAgeString.class);
              var jdbc = mockStatic(LegacyJdbcQuery.class);
              var handlers = mockConstruction(EctMeasurementsDataBeanHandler.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
 
             assertThatThrownBy(() -> new MeasurementGraphAction22Action().execute())
                     .isInstanceOf(SecurityException.class).hasMessageContaining("_measurement");
@@ -140,12 +140,12 @@ class GraphMeasurementRequestIsolationUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographicNo", "000101");
         when(security.hasPrivilege(login, "_measurement", "r", "101")).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(login, 101)).thenReturn(false);
-        try (var servlet = mockStatic(ServletActionContext.class);
+        try (var servlet = mockStatic(CurrentRequest.class);
              var names = mockStatic(DemographicNameAgeString.class);
              var jdbc = mockStatic(LegacyJdbcQuery.class);
              var handlers = mockConstruction(EctMeasurementsDataBeanHandler.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             assertThatThrownBy(() -> new MeasurementGraphAction22Action().execute())
                     .isInstanceOf(SecurityException.class).hasMessage("Patient record access denied");
             verify(security).isAllowedAccessToPatientRecord(login, 101);
@@ -165,11 +165,11 @@ class GraphMeasurementRequestIsolationUnitTest extends CarlosUnitTestBase {
         DemographicNameAgeString nameLookup = mock(DemographicNameAgeString.class);
         when(nameLookup.getNameAgeString(login, 101)).thenReturn("Allowed patient");
         MeasurementChart graph = mock(MeasurementChart.class);
-        try (var servlet = mockStatic(ServletActionContext.class);
+        try (var servlet = mockStatic(CurrentRequest.class);
              var names = mockStatic(DemographicNameAgeString.class);
              var images = mockStatic(BrowserChartRenderer.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             names.when(DemographicNameAgeString::getInstance).thenReturn(nameLookup);
             MeasurementGraphAction22Action action = new MeasurementGraphAction22Action() {
                 @Override

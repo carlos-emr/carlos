@@ -31,12 +31,12 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.EForm;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.List;
-import org.apache.struts2.ActionContext;
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -75,7 +75,7 @@ class ChartSpaceWidgetOptionsActionUnitTest {
         request.setSession(session);
         request.setMethod("GET");
         session.setAttribute(SESSION_KEY, mock(LoggedInInfo.class));
-        ActionContext.of().withServletRequest(request).withServletResponse(response).bind();
+        PageRequests.open(request, response);
         securityInfoManager = mock(SecurityInfoManager.class);
         when(securityInfoManager.hasPrivilege(any(), eq("_pref"), eq("w"), eq(null))).thenReturn(true);
         measurements = mock(MeasurementReadingLoader.class);
@@ -85,7 +85,7 @@ class ChartSpaceWidgetOptionsActionUnitTest {
 
     @AfterEach
     void tearDown() {
-        ActionContext.clear();
+        PageRequests.clear();
     }
 
     private static EForm form(Integer id, String name) {
@@ -101,7 +101,7 @@ class ChartSpaceWidgetOptionsActionUnitTest {
         request.setParameter("list", "measurements");
         when(measurements.types()).thenReturn(List.of(new MeasurementReadingLoader.TypeOption("ECG", "Electrocardiogram")));
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentType()).startsWith("application/json");
@@ -119,7 +119,7 @@ class ChartSpaceWidgetOptionsActionUnitTest {
         List<EForm> forms = List.of(form(3, "FAKE Rourke"), form(null, "FAKE unsaved"), form(5, null));
         when(links.activeForms()).thenReturn(forms);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
         JsonNode options = JSON.readTree(response.getContentAsByteArray());
         assertThat(options).hasSize(2);
@@ -134,7 +134,7 @@ class ChartSpaceWidgetOptionsActionUnitTest {
     void shouldRefuseUnknownList_withBadRequest() throws Exception {
         request.setParameter("list", "demographics");
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(measurements, links);
@@ -147,7 +147,7 @@ class ChartSpaceWidgetOptionsActionUnitTest {
         request.setMethod(method);
         request.setParameter("list", "measurements");
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD");

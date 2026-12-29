@@ -30,18 +30,21 @@
 
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.commn.model.*;
 import io.github.carlos_emr.carlos.managers.*;
 import io.github.carlos_emr.carlos.utility.*;
-import org.apache.struts2.ActionSupport;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.time.DateUtils;
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
 import io.github.carlos_emr.carlos.commn.model.enumerator.ModuleType;
 import io.github.carlos_emr.carlos.documentManager.AttachmentOwnershipService;
@@ -67,6 +70,8 @@ import java.util.*;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.springframework.dao.DataAccessException;
 import org.springframework.transaction.TransactionException;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Struts2 action that handles creating, updating, printing, faxing, and electronically
@@ -97,10 +102,11 @@ import org.springframework.transaction.TransactionException;
  * @see ConsultationManager
  * @since 2003-07-21
  */
+@PageController
 @SuppressWarnings("java:S2629")
-public class EctConsultationFormRequest2Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+public class EctConsultationFormRequest2Action extends PageSupport {
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
 
     private static final Logger logger = MiscUtils.getLogger();
@@ -620,11 +626,16 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
+    @RequestMapping(path = "/encounter/RequestConsultation", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/ConfirmConsultationRequest.jsp")
+    @Outcome(name = "error", forward = "/encounter/ViewRequest?error=true", onFailure = true)
+    @Outcome(name = "input", forward = "/encounter/ViewRequest?error=true")
+    @Outcome(name = "fax", view = "/WEB-INF/jsp/fax/CoverPage.jsp")
+    @Outcome(name = "submissionRefused", view = "/WEB-INF/jsp/common/formSubmissionRefused.jsp")
     @SuppressFBWarnings(value = {"IMPROPER_UNICODE", "UNVALIDATED_REDIRECT"}, justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
-    @Override
     public String execute() throws ServletException, IOException {
-        request = ServletActionContext.getRequest();
-        response = ServletActionContext.getResponse();
+        request = CurrentRequest.getRequest();
+        response = CurrentRequest.getResponse();
 
         // Mutator: every legitimate entry (form submit and the AJAX print-preview fetch) is a POST.
         // Reject every other verb before any side effect. See MutatorActionGetRejectionContractUnitTest.
@@ -1422,93 +1433,150 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
         return formattedDate + "_" + demographicLastName + ".pdf";
     }
 
+    @FormField
     String allergies;
 
+    @FormField
     String appointmentDate;
 
+    @FormField
     String appointmentHour;
 
+    @FormField
     String appointmentMinute;
 
+    @FormField
     String appointmentNotes;
 
+    @FormField
     String appointmentPm;
 
+    @FormField
     String appointmentTime;
 
+    @FormField
     String clinicalInformation;
 
+    @FormField
     String concurrentProblems;
 
+    @FormField
     String currentMedications;
 
+    @FormField
     String demographicNo;
 
     // Patient Will Book Field, can be either "1" or "0"
+    @FormField
     String patientWillBook;
 
+    @FormField
     String providerNo;
 
+    @FormField
     String reasonForConsultation;
 
+    @FormField
     String referalDate;
 
+    @FormField
     String requestId;
 
+    @FormField
     String sendTo;
 
+    @FormField
     String service;
 
+    @FormField
     String specialist;
 
+    @FormField
     String status;
 
+    @FormField
     String submission;
 
+    @FormField
     String urgency;
 
     //multi-site
+    @FormField
     String siteName;
 
+    @FormField
     private String signatureImg;
+    @FormField
     private String patientFirstName;
+    @FormField
     private String patientLastName;
+    @FormField
     private String patientAddress;
+    @FormField
     private String patientPhone;
+    @FormField
     private String patientWPhone;
+    @FormField
     private String patientCellPhone;
+    @FormField
     private String patientEmail;
+    @FormField
     private String patientDOB;
+    @FormField
     private String patientSex;
+    @FormField
     private String patientHealthNum;
+    @FormField
     private String patientHealthCardVersionCode;
+    @FormField
     private String patientHealthCardType;
+    @FormField
     private String patientAge;
+    @FormField
     private String providerName;
+    @FormField
     private String professionalSpecialistName;
+    @FormField
     private String professionalSpecialistPhone;
+    @FormField
     private String professionalSpecialistAddress;
+    @FormField
     private String followUpDate;
+    @FormField
     private boolean eReferral = false;
+    @FormField
     private String eReferralService = "";
+    @FormField
     private String eReferralId = null;
+    @FormField
     private Integer hl7TextMessageId;
 
+    @FormField
     private String letterheadName, letterheadAddress, letterheadPhone, letterheadFax;
 
+    @FormField
     private Integer fdid;
+    @FormField
     private String source;
 
+    @FormField
     private String appointmentInstructions;
+    @FormField
     private String appointmentInstructionsLabel;
 
+    @FormField
     private String[] docNo;
+    @FormField
     private String[] labNo;
 
+	@FormField
 	private String[] formNo;
+	@FormField
 	private String[] eFormNo;
+	@FormField
 	private String[] hrmNo;
 
+	@FormField
 	private String faxAccount;
 
 
@@ -1516,7 +1584,6 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
         return (StringUtils.trimToEmpty(professionalSpecialistName));
     }
 
-    @StrutsParameter
     public void setProfessionalSpecialistName(String professionalSpecialistName) {
         this.professionalSpecialistName = professionalSpecialistName;
     }
@@ -1525,7 +1592,6 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
         return (StringUtils.trimToEmpty(professionalSpecialistPhone));
     }
 
-    @StrutsParameter
     public void setProfessionalSpecialistPhone(String professionalSpecialistPhone) {
         this.professionalSpecialistPhone = professionalSpecialistPhone;
     }
@@ -1534,7 +1600,6 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
         return (StringUtils.trimToEmpty(professionalSpecialistAddress));
     }
 
-    @StrutsParameter
     public void setProfessionalSpecialistAddress(String professionalSpecialistAddress) {
         this.professionalSpecialistAddress = professionalSpecialistAddress;
     }
@@ -1543,7 +1608,6 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
         return eReferral;
     }
 
-    @StrutsParameter
     public void seteReferral(boolean eReferral) {
         this.eReferral = eReferral;
     }
@@ -1552,7 +1616,6 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
         return eReferralService;
     }
 
-    @StrutsParameter
     public void seteReferralService(String eReferralService) {
         this.eReferralService = eReferralService;
     }
@@ -1561,7 +1624,6 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
         return eReferralId;
     }
 
-    @StrutsParameter
     public void seteReferralId(String eReferralId) {
         this.eReferralId = eReferralId;
     }
@@ -1570,7 +1632,6 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
         return (StringUtils.trimToEmpty(providerName));
     }
 
-    @StrutsParameter
     public void setProviderName(String providerName) {
         this.providerName = providerName;
     }
@@ -1579,11 +1640,11 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
         return (StringUtils.trimToEmpty(patientAge));
     }
 
-    @StrutsParameter
     public void setPatientAge(String patientAge) {
         this.patientAge = patientAge;
     }
 
+    @PageAttribute
     public String getAllergies() {
         return (StringUtils.trimToEmpty(allergies));
     }
@@ -1656,6 +1717,7 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
         return (StringUtils.trimToEmpty(service));
     }
 
+    @PageAttribute
     public String getSpecialist() {
         return (StringUtils.trimToEmpty(specialist));
     }
@@ -1673,112 +1735,90 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
     }
 
 
-    @StrutsParameter
     public void setAllergies(String str) {
         allergies = str;
     }
 
-    @StrutsParameter
     public void setAppointmentDate(String str) {
         appointmentDate = str;
     }
 
-    @StrutsParameter
     public void setAppointmentHour(String str) {
         appointmentHour = str;
     }
 
-    @StrutsParameter
     public void setAppointmentMinute(String str) {
         appointmentMinute = str;
     }
 
-    @StrutsParameter
     public void setAppointmentNotes(String str) {
         appointmentNotes = str;
     }
 
-    @StrutsParameter
     public void setAppointmentPm(String str) {
         appointmentPm = str;
     }
 
-    @StrutsParameter
     public void setAppointmentTime(String str) {
         appointmentTime = str;
     }
 
-    @StrutsParameter
     public void setClinicalInformation(String str) {
         clinicalInformation = str;
     }
 
-    @StrutsParameter
     public void setConcurrentProblems(String str) {
         concurrentProblems = str;
     }
 
-    @StrutsParameter
     public void setCurrentMedications(String str) {
         currentMedications = str;
     }
 
-    @StrutsParameter
     public void setDemographicNo(String str) {
         demographicNo = str;
     }
 
-    @StrutsParameter
     public void setPatientWillBook(String str) {
         this.patientWillBook = str;
     }
 
-    @StrutsParameter
     public void setProviderNo(String str) {
         providerNo = str;
     }
 
-    @StrutsParameter
     public void setReasonForConsultation(String str) {
         reasonForConsultation = str;
     }
 
-    @StrutsParameter
     public void setReferalDate(String str) {
         referalDate = str;
     }
 
-    @StrutsParameter
     public void setRequestId(String str) {
         requestId = str;
     }
 
-    @StrutsParameter
     public void setSendTo(String str) {
         sendTo = str;
     }
 
-    @StrutsParameter
     public void setService(String str) {
         service = str;
     }
 
-    @StrutsParameter
     public void setSpecialist(String str) {
         specialist = str;
     }
 
-    @StrutsParameter
     public void setStatus(String str) {
         status = str;
     }
 
-    @StrutsParameter
     public void setSubmission(String str) {
         submission = str;
     }
 
-    @StrutsParameter
     public void setUrgency(String str) {
         urgency = str;
     }
@@ -1791,7 +1831,6 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
         return (StringUtils.trimToEmpty(patientAddress));
     }
 
-    @StrutsParameter
     public void setPatientAddress(String patientAddress) {
         this.patientAddress = patientAddress;
     }
@@ -1800,7 +1839,6 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
         return (StringUtils.trimToEmpty(patientPhone));
     }
 
-    @StrutsParameter
     public void setPatientPhone(String patientPhone) {
         this.patientPhone = patientPhone;
     }
@@ -1809,7 +1847,6 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
         return (StringUtils.trimToEmpty(patientWPhone));
     }
 
-    @StrutsParameter
     public void setPatientWPhone(String patientWPhone) {
         this.patientWPhone = patientWPhone;
     }
@@ -1818,12 +1855,10 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
         return StringUtils.trimToEmpty(patientCellPhone);
     }
 
-    @StrutsParameter
     public void setPatientCellPhone(String patientCellPhone) {
         this.patientCellPhone = patientCellPhone;
     }
 
-    @StrutsParameter
     public void setPatientEmail(String patientEmail) {
         this.patientEmail = patientEmail;
     }
@@ -1836,7 +1871,6 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
         return (StringUtils.trimToEmpty(patientDOB));
     }
 
-    @StrutsParameter
     public void setPatientDOB(String patientDOB) {
         this.patientDOB = patientDOB;
     }
@@ -1845,7 +1879,6 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
         return (StringUtils.trimToEmpty(patientSex));
     }
 
-    @StrutsParameter
     public void setPatientSex(String patientSex) {
         this.patientSex = patientSex;
     }
@@ -1854,7 +1887,6 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
         return (StringUtils.trimToEmpty(patientHealthNum));
     }
 
-    @StrutsParameter
     public void setPatientHealthNum(String patientHealthNum) {
         this.patientHealthNum = patientHealthNum;
     }
@@ -1863,7 +1895,6 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
         return (StringUtils.trimToEmpty(patientHealthCardVersionCode));
     }
 
-    @StrutsParameter
     public void setPatientHealthCardVersionCode(String patientHealthCardVersionCode) {
         this.patientHealthCardVersionCode = patientHealthCardVersionCode;
     }
@@ -1872,7 +1903,6 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
         return (StringUtils.trimToEmpty(patientHealthCardType));
     }
 
-    @StrutsParameter
     public void setPatientHealthCardType(String patientHealthCardType) {
         this.patientHealthCardType = patientHealthCardType;
     }
@@ -1881,7 +1911,6 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
         return hl7TextMessageId;
     }
 
-    @StrutsParameter
     public void setHl7TextMessageId(Integer hl7TextMessageId) {
         this.hl7TextMessageId = hl7TextMessageId;
     }
@@ -1890,7 +1919,6 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
         return patientFirstName;
     }
 
-    @StrutsParameter
     public void setPatientFirstName(String patientFirstName) {
         this.patientFirstName = patientFirstName;
     }
@@ -1899,7 +1927,6 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
         return patientLastName;
     }
 
-    @StrutsParameter
     public void setPatientLastName(String patientLastName) {
         this.patientLastName = patientLastName;
     }
@@ -1918,7 +1945,6 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
      *
      * @param followUpDate String the follow-up date in yyyy-MM-dd or yyyy/MM/dd format
      */
-    @StrutsParameter
     public void setFollowUpDate(String followUpDate) {
         this.followUpDate = followUpDate;
     }
@@ -1930,7 +1956,6 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
         return siteName;
     }
 
-    @StrutsParameter
     public void setSiteName(String str) {
         this.siteName = str;
     }
@@ -1939,7 +1964,6 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
         return signatureImg;
     }
 
-    @StrutsParameter
     public void setSignatureImg(String signatureImg) {
         this.signatureImg = signatureImg;
     }
@@ -1948,7 +1972,6 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
         return letterheadName;
     }
 
-    @StrutsParameter
     public void setLetterheadName(String letterheadName) {
         this.letterheadName = letterheadName;
     }
@@ -1957,7 +1980,6 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
         return letterheadAddress;
     }
 
-    @StrutsParameter
     public void setLetterheadAddress(String letterheadAddress) {
         this.letterheadAddress = letterheadAddress;
     }
@@ -1966,7 +1988,6 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
         return letterheadPhone;
     }
 
-    @StrutsParameter
     public void setLetterheadPhone(String letterheadPhone) {
         this.letterheadPhone = letterheadPhone;
     }
@@ -1975,7 +1996,6 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
         return letterheadFax;
     }
 
-    @StrutsParameter
     public void setLetterheadFax(String letterheadFax) {
         this.letterheadFax = letterheadFax;
     }
@@ -1984,7 +2004,6 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
         return fdid;
     }
 
-    @StrutsParameter
     public void setFdid(Integer fdid) {
         this.fdid = fdid;
     }
@@ -1993,7 +2012,6 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
         return source;
     }
 
-    @StrutsParameter
     public void setSource(String source) {
         this.source = source;
     }
@@ -2002,7 +2020,6 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
         return appointmentInstructions;
     }
 
-    @StrutsParameter
     public void setAppointmentInstructions(String appointmentInstructions) {
         this.appointmentInstructions = appointmentInstructions;
     }
@@ -2011,7 +2028,6 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
         return appointmentInstructionsLabel;
     }
 
-    @StrutsParameter
     public void setAppointmentInstructionsLabel(String appointmentInstructionsLabel) {
         this.appointmentInstructionsLabel = appointmentInstructionsLabel;
     }
@@ -2023,7 +2039,6 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
         return docNo;
     }
 
-    @StrutsParameter
     public void setDocNo(String[] docNo) {
         this.docNo = docNo;
     }
@@ -2035,7 +2050,6 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
         return labNo;
     }
 
-    @StrutsParameter
     public void setLabNo(String[] labNo) {
         this.labNo = labNo;
     }
@@ -2047,7 +2061,6 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
         return formNo;
     }
 
-    @StrutsParameter
     public void setFormNo(String[] formNo) {
         this.formNo = formNo;
     }
@@ -2059,7 +2072,6 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
         return eFormNo;
     }
 
-    @StrutsParameter
     public void seteFormNo(String[] eFormNo) {
         this.eFormNo = eFormNo;
     }
@@ -2071,7 +2083,6 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
 		return hrmNo;
 	}
 	
-	@StrutsParameter
 	public void setHrmNo(String[] hrmNo) {
 		this.hrmNo = hrmNo;
 	}
@@ -2080,7 +2091,6 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
 		return faxAccount;
 	}
 
-	@StrutsParameter
 	public void setFaxAccount(String faxAccount) {
 		this.faxAccount = faxAccount;
 	}

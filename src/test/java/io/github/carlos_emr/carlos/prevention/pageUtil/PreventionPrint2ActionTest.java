@@ -12,6 +12,8 @@
  */
 package io.github.carlos_emr.carlos.prevention.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.dao.PreventionDao;
 import io.github.carlos_emr.carlos.commn.dao.PreventionExtDao;
@@ -31,8 +33,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -69,7 +69,7 @@ class PreventionPrint2ActionTest extends CarlosUnitTestBase {
     private static final byte[] PDF = "%PDF-1.7 printed preventions".getBytes(StandardCharsets.ISO_8859_1);
 
     private AutoCloseable mocks;
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
     @Mock
@@ -101,9 +101,9 @@ class PreventionPrint2ActionTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest("POST", "/prevention/printPrevention");
         response = new MockHttpServletResponse();
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -142,7 +142,7 @@ class PreventionPrint2ActionTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         assertThat(response.getContentType()).isEqualTo("application/pdf");
         assertThat(response.getHeader("Content-Disposition")).isEqualTo("attachment; filename=\"Prevention.pdf\"");
@@ -179,7 +179,7 @@ class PreventionPrint2ActionTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.ERROR);
+        assertThat(result).isEqualTo(PageSupport.ERROR);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         assertThat(request.getAttribute("printError")).isEqualTo(Boolean.TRUE);
         assertThat(response.getHeader("Content-Disposition")).isNull();
@@ -199,7 +199,7 @@ class PreventionPrint2ActionTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.ERROR);
+        assertThat(result).isEqualTo(PageSupport.ERROR);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         assertThat(request.getAttribute("printError")).isEqualTo(Boolean.TRUE);
         assertThat(response.getHeader("Content-Disposition")).isNull();
@@ -216,7 +216,7 @@ class PreventionPrint2ActionTest extends CarlosUnitTestBase {
             return null;
         }).when(pdf).printPdf(any(Printout.class), any(OutputStream.class));
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.ERROR);
+        assertThat(action.execute()).isEqualTo(PageSupport.ERROR);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         assertThat(response.getContentAsByteArray()).isEmpty();
     }
@@ -228,7 +228,7 @@ class PreventionPrint2ActionTest extends CarlosUnitTestBase {
         when(printLoader.load(any(), anyString(), any(), anyBoolean())).thenReturn(printout(false));
         doThrow(new IllegalStateException("font missing")).when(pdf).printPdf(any(Printout.class), any(OutputStream.class));
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.ERROR);
+        assertThat(action.execute()).isEqualTo(PageSupport.ERROR);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
     }
 
@@ -238,7 +238,7 @@ class PreventionPrint2ActionTest extends CarlosUnitTestBase {
     void shouldRejectMalformedPatient_withBadRequest(String demographicNo) throws Exception {
         selection(demographicNo, "false", "Inf");
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         verifyNoInteractions(printLoader);
         assertThat(pdfsCreated).hasValue(0);
@@ -251,7 +251,7 @@ class PreventionPrint2ActionTest extends CarlosUnitTestBase {
         when(printLoader.load(any(), anyString(), any(), anyBoolean()))
                 .thenThrow(new IllegalArgumentException("Patient not found"));
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         assertThat(response.getHeader("Content-Disposition")).isNull();
     }
@@ -279,7 +279,7 @@ class PreventionPrint2ActionTest extends CarlosUnitTestBase {
         String result = action.execute();
 
         // The Preventions page is shown with its own reason, not a download and not a stack trace.
-        assertThat(result).isEqualTo(ActionSupport.ERROR);
+        assertThat(result).isEqualTo(PageSupport.ERROR);
         assertThat(request.getAttribute("printUnreadable")).isEqualTo(Boolean.TRUE);
         assertThat(request.getAttribute("printError")).isEqualTo(Boolean.TRUE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_SERVICE_UNAVAILABLE);

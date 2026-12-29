@@ -7,13 +7,13 @@ package io.github.carlos_emr.carlos.schedule.workspace;
 import java.io.IOException;
 
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.config.ConfigurableBeanFactory;
-import org.springframework.context.annotation.Scope;
-import org.springframework.stereotype.Component;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.managers.AppointmentUpdateException;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -41,11 +41,8 @@ import jakarta.servlet.http.HttpServletResponse;
  *
  * @since 2026-12-21
  */
-@Component(ScheduleWorkspaceMove2Action.SPRING_BEAN_NAME)
-@Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
-public class ScheduleWorkspaceMove2Action extends ActionSupport {
-
-    public static final String SPRING_BEAN_NAME = "scheduleWorkspaceMove2Action";
+@PageController
+public class ScheduleWorkspaceMove2Action extends PageSupport {
 
     private static final Logger LOGGER = MiscUtils.getLogger();
 
@@ -76,10 +73,10 @@ public class ScheduleWorkspaceMove2Action extends ActionSupport {
      * @throws IOException when the response cannot be written
      * @throws SecurityException without a session or {@code _appointment} write, and for an ER clerk
      */
-    @Override
+    @RequestMapping(path = "/schedule/workspace/move", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         // A write: refuse every other method before any other work, GET and HEAD included.
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");

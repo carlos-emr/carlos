@@ -33,6 +33,10 @@ package io.github.carlos_emr.carlos.eform.actions;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.eform.EFormLibraryAccess;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -40,8 +44,8 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.eform.EFormUtil;
 
 import org.apache.commons.lang3.StringUtils;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
@@ -52,7 +56,8 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * positive integer, otherwise the request is rejected with 400 rather than silently restoring
  * nothing (issue #3571).
  */
-public class RestoreEForm2Action extends ActionSupport {
+@PageController
+public class RestoreEForm2Action extends PageSupport {
 
     // transient: ActionSupport implements Serializable; Spring-managed beans are not serializable.
     private final transient SecurityInfoManager securityInfoManager;
@@ -62,11 +67,13 @@ public class RestoreEForm2Action extends ActionSupport {
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an HTTP method constant; not a security or authorization decision.
+    @RequestMapping(path = "/eform/restoreEForm", method = {RequestMethod.GET, RequestMethod.POST})
+    // A redirect: a forward would keep the POST, which the list of deleted forms refuses.
+    @Outcome(redirect = "/eform/efmformmanagerdeleted")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an HTTP method constant; not a security or authorization decision")
-    @Override
     public String execute() throws java.io.IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
 
         // Restoring an eForm puts it back in the live library, so it is a mutation and must not
         // be reachable by GET. CSRFGuard validates the token on the POST body / XHR header and

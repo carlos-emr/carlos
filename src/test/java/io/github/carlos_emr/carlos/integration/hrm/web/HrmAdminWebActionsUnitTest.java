@@ -33,6 +33,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.app.HttpMethodGuardFilter;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMCategoryDao;
@@ -59,8 +61,6 @@ import jakarta.servlet.FilterChain;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -81,7 +81,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
  * @since 2026-12-20
  */
 @Tag("unit")
-@DisplayName("HRM Administration Struts 7 actions BDD unit tests")
+@DisplayName("HRM Administration actions BDD unit tests")
 class HrmAdminWebActionsUnitTest extends CarlosUnitTestBase {
 
     private SecurityInfoManager securityInfoManager;
@@ -97,7 +97,7 @@ class HrmAdminWebActionsUnitTest extends CarlosUnitTestBase {
     private OscarLogDao oscarLogDao;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<ServletActionContext> servletCtxMock;
+    private MockedStatic<CurrentRequest> servletCtxMock;
     private LoggedInInfo loggedInInfo;
 
     @BeforeEach
@@ -127,9 +127,9 @@ class HrmAdminWebActionsUnitTest extends CarlosUnitTestBase {
         loggedInInfo.setLoggedInProvider(p);
         request.getSession(true).setAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY", loggedInInfo);
 
-        servletCtxMock = mockStatic(ServletActionContext.class);
-        servletCtxMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletCtxMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletCtxMock = mockStatic(CurrentRequest.class);
+        servletCtxMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletCtxMock.when(CurrentRequest::getResponse).thenReturn(response);
     }
 
     @AfterEach
@@ -203,7 +203,7 @@ class HrmAdminWebActionsUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_hrm.administrator", "r", null)).thenReturn(true);
         ViewHrmConfig2Action bcAction = new ViewHrmConfig2Action(
                 securityInfoManager, nonOntario, vaultService, pollRunDao, alertEventDao);
-        assertThat(bcAction.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(bcAction.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(404);
         verify(vaultService, never()).getStatus(any());
 
@@ -228,7 +228,7 @@ class HrmAdminWebActionsUnitTest extends CarlosUnitTestBase {
 
         ViewHrmConfig2Action onAction = new ViewHrmConfig2Action(
                 securityInfoManager, ontarioAvailable, vaultService, pollRunDao, alertEventDao);
-        assertThat(onAction.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(onAction.execute()).isEqualTo(PageSupport.SUCCESS);
         HrmAdminConfigViewModel model = (HrmAdminConfigViewModel) request.getAttribute(ViewHrmConfig2Action.VIEW_MODEL_ATTR);
         assertThat(model).isNotNull();
         assertThat(model.outcomeCode()).isEmpty();
@@ -255,7 +255,7 @@ class HrmAdminWebActionsUnitTest extends CarlosUnitTestBase {
 
         SaveHrmConfig2Action saveAction = new SaveHrmConfig2Action(
                 securityInfoManager, ontarioAvailable, vaultService, pollRunDao, alertEventDao);
-        assertThat(saveAction.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(saveAction.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(303);
         assertThat(response.getHeader("Location")).isEqualTo("/carlos/admin/ViewHrmConfig?outcome=SAVED");
 
@@ -270,7 +270,7 @@ class HrmAdminWebActionsUnitTest extends CarlosUnitTestBase {
         when(vaultService.saveConfig(eq(loggedInInfo), any()))
                 .thenThrow(new HrmCredentialVaultException("AES key must be 32 hex chars"));
         when(vaultService.getStatus(loggedInInfo)).thenReturn(sampleVaultStatus());
-        assertThat(saveAction.execute()).isEqualTo(ActionSupport.INPUT);
+        assertThat(saveAction.execute()).isEqualTo(PageSupport.INPUT);
         HrmAdminConfigViewModel errModel = (HrmAdminConfigViewModel) request.getAttribute(ViewHrmConfig2Action.VIEW_MODEL_ATTR);
         assertThat(errModel.errors()).containsExactly("AES key must be 32 hex chars");
 
@@ -280,7 +280,7 @@ class HrmAdminWebActionsUnitTest extends CarlosUnitTestBase {
         pollRun.setStatus("SUCCESS");
         when(orchestrator.triggerManualPoll(loggedInInfo)).thenReturn(pollRun);
         assertThat(new TriggerHrmPoll2Action(securityInfoManager, ontarioAvailable, orchestrator).execute())
-                .isEqualTo(ActionSupport.NONE);
+                .isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(303);
         assertThat(response.getHeader("Location"))
                 .isEqualTo("/carlos/admin/ViewHrmConfig?outcome=POLL_COMPLETED&pollStatus=SUCCESS");
@@ -290,7 +290,7 @@ class HrmAdminWebActionsUnitTest extends CarlosUnitTestBase {
         request.setParameter("alertId", "9");
         when(orchestrator.acknowledgeAlert(loggedInInfo, 9L)).thenReturn(true);
         assertThat(new AcknowledgeHrmAlert2Action(securityInfoManager, ontarioAvailable, orchestrator).execute())
-                .isEqualTo(ActionSupport.NONE);
+                .isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(303);
         assertThat(response.getHeader("Location")).isEqualTo("/carlos/admin/ViewHrmConfig?outcome=ALERT_ACKED");
 
@@ -370,7 +370,7 @@ class HrmAdminWebActionsUnitTest extends CarlosUnitTestBase {
     private String fetchReports(HrmFeatureAvailability availability) throws Exception {
         resetResponse();
         assertThat(new FetchHrmReports2Action(securityInfoManager, availability, orchestrator).execute())
-                .isEqualTo(ActionSupport.NONE);
+                .isEqualTo(PageSupport.NONE);
         return response.getHeader("Location");
     }
 
@@ -419,7 +419,7 @@ class HrmAdminWebActionsUnitTest extends CarlosUnitTestBase {
     private HrmFetchReportsViewModel fetchPage() throws Exception {
         assertThat(new ViewFetchHrmReports2Action(
                 securityInfoManager, ontarioAvailable, orchestrator, pollRunDao, configDao).execute())
-                .isEqualTo(ActionSupport.SUCCESS);
+                .isEqualTo(PageSupport.SUCCESS);
         return (HrmFetchReportsViewModel) request.getAttribute(ViewFetchHrmReports2Action.VIEW_MODEL_ATTR);
     }
 
@@ -442,7 +442,7 @@ class HrmAdminWebActionsUnitTest extends CarlosUnitTestBase {
         when(orchestrator.retrySkippedFiles(loggedInInfo)).thenReturn(pollRun);
 
         assertThat(new TriggerHrmPoll2Action(securityInfoManager, ontarioAvailable, orchestrator).execute())
-                .isEqualTo(ActionSupport.NONE);
+                .isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(303);
         assertThat(response.getHeader("Location"))
@@ -474,7 +474,7 @@ class HrmAdminWebActionsUnitTest extends CarlosUnitTestBase {
         request.setMethod("GET");
         ViewHrmCategories2Action viewAction = new ViewHrmCategories2Action(
                 securityInfoManager, ontarioAvailable, categoryDao, subClassRuleRepository);
-        assertThat(viewAction.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(viewAction.execute()).isEqualTo(PageSupport.SUCCESS);
         HrmAdminCategoriesViewModel catVm =
                 (HrmAdminCategoriesViewModel) request.getAttribute(ViewHrmCategories2Action.VIEW_MODEL_ATTR);
         assertThat(catVm.categories()).hasSize(1);
@@ -486,7 +486,7 @@ class HrmAdminWebActionsUnitTest extends CarlosUnitTestBase {
         request.setParameter("categoryName", "FAKE-Imaging");
         request.setParameter("subClassNameMnemonic", "DI");
         assertThat(new SaveHrmCategory2Action(securityInfoManager, ontarioAvailable, categoryDao, subClassRuleRepository).execute())
-                .isEqualTo(ActionSupport.NONE);
+                .isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(303);
         verify(categoryDao).persist(any(HRMCategory.class));
 
@@ -498,7 +498,7 @@ class HrmAdminWebActionsUnitTest extends CarlosUnitTestBase {
         request.setParameter("hrmCategoryId", "11");
         assertThat(new SaveHrmSubClassMapping2Action(
                 securityInfoManager, ontarioAvailable, categoryDao, subClassRuleRepository).execute())
-                .isEqualTo(ActionSupport.NONE);
+                .isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(303);
         verify(subClassRuleRepository).persist(any(HrmFacilitySubClassRule.class));
 
@@ -508,14 +508,14 @@ class HrmAdminWebActionsUnitTest extends CarlosUnitTestBase {
         when(subClassRuleRepository.remove(Integer.valueOf(21))).thenReturn(true);
         assertThat(new DeleteHrmSubClassMapping2Action(
                 securityInfoManager, ontarioAvailable, subClassRuleRepository).execute())
-                .isEqualTo(ActionSupport.NONE);
+                .isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(303);
         assertThat(response.getHeader("Location")).isEqualTo("/carlos/admin/ViewHrmCategories?outcome=MAPPING_DELETED");
     }
 
     private void resetResponse() {
         response = new MockHttpServletResponse();
-        servletCtxMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletCtxMock.when(CurrentRequest::getResponse).thenReturn(response);
     }
 
     private static HrmVaultStatus sampleVaultStatus() {

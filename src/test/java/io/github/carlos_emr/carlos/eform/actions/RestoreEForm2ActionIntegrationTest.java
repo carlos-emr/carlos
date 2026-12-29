@@ -23,12 +23,12 @@
  */
 package io.github.carlos_emr.carlos.eform.actions;
 
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.eform.EFormUtil;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletResponse;
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -75,7 +75,7 @@ class RestoreEForm2ActionIntegrationTest extends CarlosWebTestBase {
         allowPrivilege("_admin.eform", SecurityInfoManager.WRITE);
 
         try (MockedStatic<EFormUtil> eformUtils = mockStatic(EFormUtil.class)) {
-            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
             eformUtils.verify(() -> EFormUtil.restoreEForm(FID));
         }
     }
@@ -96,7 +96,7 @@ class RestoreEForm2ActionIntegrationTest extends CarlosWebTestBase {
         mockRequest.setParameter("fid", badFid);
 
         try (MockedStatic<EFormUtil> eformUtils = mockStatic(EFormUtil.class)) {
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
             eformUtils.verifyNoInteractions();
         }
@@ -109,7 +109,7 @@ class RestoreEForm2ActionIntegrationTest extends CarlosWebTestBase {
         mockRequest.removeParameter("fid");
 
         try (MockedStatic<EFormUtil> eformUtils = mockStatic(EFormUtil.class)) {
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
             eformUtils.verifyNoInteractions();
         }
@@ -122,7 +122,7 @@ class RestoreEForm2ActionIntegrationTest extends CarlosWebTestBase {
         mockRequest.setMethod("GET");
 
         try (MockedStatic<EFormUtil> eformUtils = mockStatic(EFormUtil.class)) {
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             eformUtils.verifyNoInteractions();
         }

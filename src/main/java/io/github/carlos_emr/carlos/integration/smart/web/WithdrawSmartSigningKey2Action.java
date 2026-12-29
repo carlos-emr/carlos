@@ -5,6 +5,10 @@
 package io.github.carlos_emr.carlos.integration.smart.web;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAdminService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -14,9 +18,9 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.Objects;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * {@code POST /admin/smart/withdrawKey}: ends the trust in one signing key of this server at once
@@ -24,13 +28,15 @@ import org.apache.struts2.interceptor.parameter.StrutsParameter;
  *
  * @since 2026-12-24
  */
-public class WithdrawSmartSigningKey2Action extends ActionSupport {
+@PageController
+public class WithdrawSmartSigningKey2Action extends PageSupport {
 
     private static final long serialVersionUID = 1L;
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient SmartAdminService adminService;
 
+    @FormField
     private String kid;
 
     public WithdrawSmartSigningKey2Action(
@@ -40,15 +46,14 @@ public class WithdrawSmartSigningKey2Action extends ActionSupport {
         this.adminService = Objects.requireNonNull(adminService, "adminService");
     }
 
-    @StrutsParameter
     public void setKid(String kid) {
         this.kid = kid;
     }
 
-    @Override
+    @RequestMapping(path = "/admin/smart/withdrawKey", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.SMART_ADMIN, "w", null)) {

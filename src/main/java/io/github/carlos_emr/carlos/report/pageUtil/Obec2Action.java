@@ -39,6 +39,11 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -50,9 +55,8 @@ import io.github.carlos_emr.carlos.report.data.ObecData;
 import io.github.carlos_emr.carlos.util.DateUtils;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Struts2 action that generates the Overnight Batch Eligibility Checking (OBEC) report.
@@ -61,17 +65,21 @@ import org.apache.struts2.interceptor.parameter.StrutsParameter;
  *
  * @since 2003-07-22
  */
-public class Obec2Action extends ActionSupport {
+@PageController
+public class Obec2Action extends PageSupport {
     /** Maximum number of days allowed for an OBEC batch eligibility report window. */
     public static final int MAX_NUM_DAYS = 90;
     public static final String DOWNLOAD_CATEGORY = "obecDownloads";
     public static final String DOWNLOAD_PREFIX = "obec.generatedDownload.";
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
 	
 	private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
    
+   @RequestMapping(path = "/oscarReport/obec", method = {RequestMethod.GET, RequestMethod.POST})
+   @Outcome(view = "/WEB-INF/jsp/oscarReport/obec.jsp")
+   @Outcome(name = "input", view = "/WEB-INF/jsp/oscarReport/obec.jsp")
    public String execute()
    throws ServletException, IOException {
 	   
@@ -145,14 +153,15 @@ public class Obec2Action extends ActionSupport {
       return SUCCESS;
    }
 
+   @FormField
    private String xml_vdate;
+   @FormField
    private int numDays;
 
    public String getXml_vdate() {
       return xml_vdate;
    }
 
-   @StrutsParameter
    public void setXml_vdate(String id) {
       this.xml_vdate = id;
    }
@@ -161,7 +170,6 @@ public class Obec2Action extends ActionSupport {
       return numDays;
    }
 
-   @StrutsParameter
    public void setNumDays(int numDays) {
       this.numDays = numDays;
    }

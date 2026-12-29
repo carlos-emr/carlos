@@ -1,9 +1,9 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.clinical.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -29,7 +29,7 @@ class ViewFlowSheetPrint2ActionIntegrationTest extends CarlosWebTestBase {
         mockRequest.setMethod(method);
         allowPrivilege("_eChart", "r");
         allowPrivilege("_flowsheet", "r");
-        assertThat(executeAction(new ViewFlowSheetPrint2Action())).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(executeAction(new ViewFlowSheetPrint2Action())).isEqualTo(PageSupport.SUCCESS);
         verifySecurityCheck("_eChart", "r");
         verifySecurityCheck("_flowsheet", "r");
         verify(mockSecurityInfoManager).hasPrivilege(any(LoggedInInfo.class), eq("_eChart"), eq("r"), eq("123"));
@@ -88,7 +88,7 @@ class ViewFlowSheetPrint2ActionIntegrationTest extends CarlosWebTestBase {
         allowPrivilege("_eChart", "r");
         if (patient == null) mockRequest.removeParameter("demographic_no");
         else mockRequest.setParameter("demographic_no", patient);
-        assertThat(executeAction(new ViewFlowSheetPrint2Action())).isEqualTo(ActionSupport.NONE);
+        assertThat(executeAction(new ViewFlowSheetPrint2Action())).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         verify(mockSecurityInfoManager, never()).isAllowedAccessToPatientRecord(any(), any());
     }
@@ -97,7 +97,7 @@ class ViewFlowSheetPrint2ActionIntegrationTest extends CarlosWebTestBase {
     @ValueSource(strings = {"PUT", "DELETE", "PATCH"})
     void shouldRejectUnsupportedMethods_withoutRenderingTheJsp(String method) throws Exception {
         mockRequest.setMethod(method);
-        assertThat(executeAction(new ViewFlowSheetPrint2Action())).isEqualTo(ActionSupport.NONE);
+        assertThat(executeAction(new ViewFlowSheetPrint2Action())).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(405);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("GET, HEAD, POST");
     }

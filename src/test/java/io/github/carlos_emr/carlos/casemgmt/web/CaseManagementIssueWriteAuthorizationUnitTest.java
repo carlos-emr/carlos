@@ -374,6 +374,74 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         if (ajax) assertThat(fixture.form.getCaseNote().getIssues()).containsExactly(issue);
     }
 
+    /** The search page sends only the position of a ticked row. A tick of an earlier attempt no longer counts. */
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"1,53", "0,52", ","})
+    void shouldChangeTheDiagnosis_toTheRowTickedOnTheSearchPage(Integer row, Long expected) throws Exception {
+        var fixture = diagnosisFixture();
+        ((MockHttpServletRequest) fixture.action.request).setParameter("change_diagnosis", "true");
+        postSearchPage(fixture, row);
+
+        assertThat(fixture.action.execute()).isEqualTo("view");
+
+        var issue = fixture.form.getIssueCheckList().getFirst().getIssue();
+        if (expected == null) {
+            verify(fixture.manager, never()).saveCaseIssue(any());
+            assertThat(issue.getIssue().getDescription()).isEqualTo("Original diagnosis");
+        } else {
+            verify(fixture.manager).saveCaseIssue(issue);
+            assertThat(issue.getIssue_id()).isEqualTo(expected);
+        }
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"1,53", "0,52", ","})
+    void shouldAddTheIssue_tickedOnTheSearchPage(Integer row, Long expected) throws Exception {
+        var fixture = diagnosisFixture();
+        fixture.action.setDemographicNo("101");
+        postSearchPage(fixture, row);
+
+        try (var _ = mockConstruction(CaseManagementView2Action.class)) {
+            assertThat(fixture.action.execute()).isEqualTo("view");
+        }
+
+        var chart = fixture.form.getIssueCheckList();
+        assertThat(chart.getFirst().getIssue().getId()).isEqualTo(91L);
+        if (expected == null) {
+            assertThat(chart).hasSize(1);
+            verify(fixture.manager, never()).saveAndUpdateCaseIssues(any());
+        } else {
+            assertThat(chart).hasSize(2);
+            var added = chart.getLast().getIssue();
+            assertThat(added.getIssue_id()).isEqualTo(expected);
+            assertThat(added.getDemographic_no()).isEqualTo(101);
+            assertThat(chart.getLast().getChecked()).isEqualTo("on");
+            verify(fixture.manager).saveAndUpdateCaseIssues(List.of(added));
+        }
+    }
+
+    /** Two rows found by the search, the first still ticked from before; the browser sends the ticked position only. */
+    private void postSearchPage(Fixture fixture, Integer ticked) {
+        var rows = new CheckIssueBoxBean[] {new CheckIssueBoxBean(), new CheckIssueBoxBean()};
+        for (int each = 0; each < rows.length; each++) {
+            var diagnosis = new io.github.carlos_emr.carlos.casemgmt.model.Issue();
+            diagnosis.setId(52L + each);
+            diagnosis.setCode("FAKE" + each);
+            diagnosis.setRole("nurse");
+            diagnosis.setDescription("FAKE diagnosis " + each);
+            rows[each].setIssue(diagnosis);
+            rows[each].setChecked(each == 0);
+            when(fixture.manager.getIssue(String.valueOf(52 + each))).thenReturn(diagnosis);
+        }
+        fixture.form.setNewIssueCheckList(rows);
+        var request = (MockHttpServletRequest) fixture.action.request;
+        request.setParameter("method", "issueAdd");
+        if (ticked != null) request.setParameter("newIssueCheckList[" + ticked + "].checked", "true");
+        var permissions = (SecurityInfoManager)
+                org.springframework.test.util.ReflectionTestUtils.getField(fixture.action, "securityInfoManager");
+        when(permissions.hasPrivilege(any(), eq("_demographic"), eq("r"), isNull())).thenReturn(true);
+    }
+
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
     void shouldReplaceTheClickedDiagnosis_whenTheChecklistReordersBeforeSubmission(boolean ajax) {

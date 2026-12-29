@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnHistorySpecialistViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnHistoryViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnHistoryViewModel;
@@ -30,8 +32,6 @@ import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -69,15 +69,15 @@ class ViewBillingOnHistory2ActionUnitTest extends CarlosUnitTestBase {
             mock(BillingOnHistorySpecialistViewModelAssembler.class);
 
     private MockHttpServletRequest request;
-    private MockedStatic<ServletActionContext> servlet;
+    private MockedStatic<CurrentRequest> servlet;
 
     @BeforeEach
     void setUpRequest() {
         request = new MockHttpServletRequest();
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
-        servlet = mockStatic(ServletActionContext.class);
-        servlet.when(ServletActionContext::getRequest).thenReturn(request);
-        servlet.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+        servlet = mockStatic(CurrentRequest.class);
+        servlet.when(CurrentRequest::getRequest).thenReturn(request);
+        servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
         when(security.hasPrivilege(login, "_billing", "r", null)).thenReturn(true);
         when(assembler.assemble(any(), any())).thenReturn(mock(BillingOnHistoryViewModel.class));
     }
@@ -93,7 +93,7 @@ class ViewBillingOnHistory2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = new ViewBillingOnHistory2Action(security, assembler).execute();
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo(PageSupport.SUCCESS);
         // One row for the page, keyed by the patient like the chart's own read rows; no per-invoice rows.
         logActionMock.verify(() -> LogAction.addLog(login, LogConst.READ, LogConst.CON_BILLING_HISTORY, "42", "42", null));
         logActionMock.verifyNoMoreInteractions();
@@ -108,7 +108,7 @@ class ViewBillingOnHistory2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = new ViewBillingOnHistorySpecialist2Action(security, specialistAssembler).execute();
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo(PageSupport.SUCCESS);
         logActionMock.verify(() -> LogAction.addLog(login, LogConst.READ, LogConst.CON_BILLING_HISTORY, "42", "42", null));
         logActionMock.verifyNoMoreInteractions();
     }

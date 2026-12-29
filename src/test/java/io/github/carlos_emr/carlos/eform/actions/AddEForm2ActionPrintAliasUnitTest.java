@@ -41,8 +41,8 @@ import org.mockito.MockitoAnnotations;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
-import org.apache.struts2.ServletActionContext;
-
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
 import io.github.carlos_emr.carlos.eform.EFormLoader;
 import io.github.carlos_emr.carlos.eform.EFormUtil;
@@ -76,8 +76,8 @@ import static org.mockito.Mockito.when;
  * "Submit &amp; PDF" buttons it injects beside an eForm's SubmitButton. The Rich Text Letter loads that
  * library, and the eForm Generator and Visual Editor emit it into every generated clinic eForm.
  *
- * <p>Until this alias existed the flag resolved to a {@code print} result that {@code struts-eform.xml}
- * never mapped — an error page after the record had already been saved. In practice that was masked
+ * <p>Until this alias existed the flag resolved to a {@code print} result that {@code eform/addEForm}
+ * never declared — an error page after the record had already been saved. In practice that was masked
  * by {@code printControl.js} never appending its hidden input, so the buttons were a plain Save with no
  * PDF. The flag now folds into the toolbar's save-and-download workflow. The last test pins the general
  * invariant behind the latent half: every literal result the action can return must be declared for
@@ -93,10 +93,8 @@ class AddEForm2ActionPrintAliasUnitTest extends CarlosUnitTestBase {
     private static final Path ADD_EFORM_ACTION = Path.of(
             "src", "main", "java", "io", "github", "carlos_emr", "carlos",
             "eform", "actions", "AddEForm2Action.java");
-    private static final Path STRUTS_EFORM_XML = Path.of(
-            "src", "main", "webapp", "WEB-INF", "classes", "struts-eform.xml");
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private MockedStatic<EFormUtil> eFormUtilMock;
     private MockedStatic<EFormLoader> eFormLoaderMock;
@@ -132,9 +130,9 @@ class AddEForm2ActionPrintAliasUnitTest extends CarlosUnitTestBase {
         // offerDownloadApproval() issues the one-time approval ticket when the render is refused.
         registerMock(EFormRenderApprovalService.class, mockRenderApprovalService);
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(mockResponse);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -254,12 +252,11 @@ class AddEForm2ActionPrintAliasUnitTest extends CarlosUnitTestBase {
 
     @Test
     @DisplayName("should declare every result AddEForm2Action can return under eform/addEForm")
-    void shouldDeclareEveryReturnedResult_forStrutsConfig() throws IOException {
+    void shouldDeclareEveryReturnedResult_forTheAddEFormRoute() throws IOException {
         String action = Files.readString(ADD_EFORM_ACTION, StandardCharsets.UTF_8);
-        String struts = Files.readString(STRUTS_EFORM_XML, StandardCharsets.UTF_8);
 
-        // The regression this file exists for: an unmapped literal result. Struts cannot resolve it,
-        // and the clinician sees "CARLOS Error" after the record was already saved.
+        // The regression this file exists for: an undeclared literal result. The page servlet cannot
+        // resolve it, and the clinician sees "CARLOS Error" after the record was already saved.
         assertThat(action).doesNotContain("return \"print\"");
 
         Set<String> returned = new LinkedHashSet<>();
@@ -269,14 +266,8 @@ class AddEForm2ActionPrintAliasUnitTest extends CarlosUnitTestBase {
         }
         assertThat(returned).as("sanity: the action returns named results").isNotEmpty();
 
-        Matcher mapping = Pattern.compile(
-                "<action name=\"eform/addEForm\"[\\s\\S]*?</action>").matcher(struts);
-        assertThat(mapping.find()).as("eform/addEForm mapping present").isTrue();
-        String addEFormMapping = mapping.group();
-        for (String result : returned) {
-            assertThat(addEFormMapping)
-                    .as("result \"%s\" returned by AddEForm2Action must be declared for eform/addEForm", result)
-                    .contains("<result name=\"" + result + "\"");
-        }
+        assertThat(PageRoutes.of("/eform/addEForm").outcomes().keySet())
+                .as("every result returned by AddEForm2Action must be declared for eform/addEForm")
+                .containsAll(returned);
     }
 }

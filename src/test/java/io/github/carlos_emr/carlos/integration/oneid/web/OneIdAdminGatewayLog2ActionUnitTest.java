@@ -22,11 +22,11 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdDeploymentTrustRoots;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdGatewayTransactionLogDao;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdGatewayTransactionLog;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader;
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -138,7 +138,7 @@ class OneIdAdminGatewayLog2ActionUnitTest {
         filters.forEach(page.request::setParameter);
         assertThat(new OneIdAdminGatewayLog2Action(
                 OneIdActionScenario.ontario(), page.securityInfoManager, runtimeLoader, dao).execute())
-                .isEqualTo(ActionSupport.SUCCESS);
+                .isEqualTo(PageSupport.SUCCESS);
         return page;
     }
 }

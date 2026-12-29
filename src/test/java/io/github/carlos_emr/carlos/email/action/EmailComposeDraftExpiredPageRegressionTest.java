@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.email.action;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -51,21 +52,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 class EmailComposeDraftExpiredPageRegressionTest {
 
     private static final Path PAGE = Path.of("src/main/webapp/WEB-INF/jsp/email/emailComposeDraftExpired.jsp");
-    private static final Path STRUTS_PROVIDER = Path.of("src/main/webapp/WEB-INF/classes/struts-provider.xml");
     private static final List<String> KEYS =
             List.of("email.compose.draftExpired.title", "email.compose.draftExpired.message");
     private static final List<String> LOCALES = List.of("en", "fr", "es", "pl", "pt_BR");
 
     @Test
     @DisplayName("compose action should map the draft-expired result to its own page, not the eForm error page")
-    void shouldMapDraftExpiredResult_toItsOwnPage() throws IOException {
-        String struts = Files.readString(STRUTS_PROVIDER, StandardCharsets.UTF_8);
-
-        assertThat(struts).containsPattern(Pattern.compile(
-                "<action name=\"email/emailComposeAction\"[^>]*>(?:(?!</action>).)*"
-                        + "<result name=\"" + EmailCompose2Action.DRAFT_EXPIRED_RESULT + "\">"
-                        + Pattern.quote("/WEB-INF/jsp/email/emailComposeDraftExpired.jsp") + "</result>",
-                Pattern.DOTALL));
+    void shouldMapDraftExpiredResult_toItsOwnPage() {
+        assertThat(PageRoutes.of("/email/emailComposeAction").page(EmailCompose2Action.DRAFT_EXPIRED_RESULT))
+                .isEqualTo("/WEB-INF/jsp/email/emailComposeDraftExpired.jsp");
     }
 
     @Test

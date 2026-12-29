@@ -22,6 +22,7 @@ package io.github.carlos_emr.carlos.form.engine.web;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycle;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.SaveOutcome;
@@ -33,7 +34,11 @@ import java.io.IOException;
 import java.util.Set;
 import java.util.UUID;
 
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
 /** {@code form/nativeSave}: appends one revision with the changes of an open editor. Also used for timed saves. */
+@PageController
 public class NativeFormSave2Action extends FormRouteAction {
     private static final Set<String> FIELDS = Set.of("token", "receipt", "submission", "page", "set", "rows", "accepted", "refresh", "timed", "keepDraft");
 
@@ -92,5 +97,10 @@ public class NativeFormSave2Action extends FormRouteAction {
             // Refused below.
         }
         throw new RequestRefused("The field receipt is not valid.");
+    }
+
+    @RequestMapping(path = "/form/nativeSave", method = {RequestMethod.GET, RequestMethod.POST})
+    public String nativeSave() throws IOException {
+        return execute();
     }
 }

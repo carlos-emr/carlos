@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.eform.actions;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.email.core.EmailAttachmentSettings;
 import io.github.carlos_emr.carlos.email.core.EmailComposeStaging;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
@@ -58,7 +59,7 @@ class AddEForm2ActionEmailStagingUnitTest extends CarlosUnitTestBase {
         registerMock(EformDataManager.class, mock(EformDataManager.class));
         registerMock(DocumentAttachmentManager.class, mock(DocumentAttachmentManager.class));
         registerMock(EmailManager.class, mock(EmailManager.class));
-        try (var servlet = org.mockito.Mockito.mockStatic(org.apache.struts2.ServletActionContext.class)) {
+        try (var servlet = org.mockito.Mockito.mockStatic(CurrentRequest.class)) {
             return new AddEForm2Action();
         }
     }

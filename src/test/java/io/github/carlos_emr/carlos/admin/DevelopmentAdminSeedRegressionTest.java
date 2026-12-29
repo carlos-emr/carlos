@@ -49,7 +49,7 @@ class DevelopmentAdminSeedRegressionTest {
     /**
      * Surefire and IDEs do not agree on the working directory, so source-tree
      * fixtures are located by walking up from user.dir rather than assumed to sit
-     * under the repo root. Mirrors StrutsAdminConfigTest in this package.
+     * under the repo root.
      */
     private static final int MAX_PARENT_SEARCH_DEPTH = 8;
 

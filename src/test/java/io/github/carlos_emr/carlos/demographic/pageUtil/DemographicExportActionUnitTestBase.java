@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.DemographicArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicContactDao;
@@ -36,7 +37,6 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.mockito.Mock;
@@ -53,7 +53,7 @@ import static org.mockito.Mockito.when;
  * Shared unit-test fixture for {@link DemographicExportAction42Action}.
  *
  * <p>The action resolves a dozen collaborators through {@code SpringUtils} and reads the servlet
- * request/response from {@code ServletActionContext} statics, so every unit test of it needs the
+ * request/response from {@code CurrentRequest} statics, so every unit test of it needs the
  * same substantial setup. Centralising it here keeps the per-behaviour test classes focused and
  * stops the two suites from drifting apart.</p>
  *
@@ -64,7 +64,7 @@ import static org.mockito.Mockito.when;
  */
 abstract class DemographicExportActionUnitTestBase extends CarlosUnitTestBase {
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mocks;
 
@@ -116,9 +116,9 @@ abstract class DemographicExportActionUnitTestBase extends CarlosUnitTestBase {
         registerMock(DemographicExtDao.class, demographicExtDao);
         registerMock(SecurityInfoManager.class, securityInfoManager);
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))

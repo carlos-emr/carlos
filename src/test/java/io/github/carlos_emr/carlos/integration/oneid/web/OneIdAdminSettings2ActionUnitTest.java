@@ -23,6 +23,7 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdAuthorityMode;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdDeploymentTrustRoots;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdJweMode;
@@ -42,7 +43,6 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import java.util.List;
 
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -130,7 +130,7 @@ class OneIdAdminSettings2ActionUnitTest {
 
             String result = action(scenario).execute();
 
-            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(result).isEqualTo(PageSupport.SUCCESS);
             verify(scenario.securityInfoManager).hasPrivilege(scenario.loggedInInfo, CONFIG, "r", null);
             assertThat(scenario.request.getAttribute("oneIdConfig")).isSameAs(storedConfig);
             assertThat(scenario.request.getAttribute("oneIdDraft")).isNotNull();
@@ -227,7 +227,7 @@ class OneIdAdminSettings2ActionUnitTest {
 
             String result = action(scenario).execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             assertThat(scenario.response.getHeader("Allow")).isEqualTo("GET, HEAD, POST");
             assertThat(scenario.response.getHeader("Cache-Control")).contains("no-store");
@@ -263,7 +263,7 @@ class OneIdAdminSettings2ActionUnitTest {
 
             String result = action(scenario).execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             assertThat(scenario.response.getHeader("Allow")).isEqualTo("POST");
             verifyNoInteractions(configService);
@@ -279,7 +279,7 @@ class OneIdAdminSettings2ActionUnitTest {
 
             String result = action(scenario).execute();
 
-            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(result).isEqualTo(PageSupport.SUCCESS);
             verifyNoServiceCalls();
         }
     }
@@ -294,7 +294,7 @@ class OneIdAdminSettings2ActionUnitTest {
             String result = new OneIdAdminSettings2Action(OneIdActionScenario.notOntario(),
                     scenario.securityInfoManager, configService, runtimeLoader).execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
             verifyNoInteractions(configService, runtimeLoader);
         }
@@ -431,7 +431,7 @@ class OneIdAdminSettings2ActionUnitTest {
 
             String result = action(scenario).execute();
 
-            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(result).isEqualTo(PageSupport.SUCCESS);
             assertThat(scenario.request.getAttribute("oneIdActionSuccess")).isEqualTo(Boolean.FALSE);
             assertThat(scenario.request.getAttribute("oneIdErrors")).isEqualTo(List.of("FAKE error"));
             assertThat(scenario.request.getAttribute("oneIdSupportRef")).isEqualTo("REF-8");
@@ -1225,7 +1225,7 @@ class OneIdAdminSettings2ActionUnitTest {
 
             String result = action(scenario).execute();
 
-            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(result).isEqualTo(PageSupport.SUCCESS);
             verify(configService, never()).saveDraft(anyLong(), any(), any(), any(), anyString(), anyString());
             assertThat(scenario.request.getAttribute("oneIdActionSuccess")).isEqualTo(Boolean.FALSE);
             assertThat(scenario.request.getAttribute("oneIdErrors")).asInstanceOf(

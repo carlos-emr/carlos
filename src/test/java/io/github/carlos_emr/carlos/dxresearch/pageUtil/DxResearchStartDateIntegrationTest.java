@@ -127,7 +127,7 @@ class DxResearchStartDateIntegrationTest extends CarlosWebTestBase {
         assertThat(message).contains("15-06-2019").doesNotContain("{0}").doesNotContain("''");
     }
 
-    /** Formats a text as the Struts text provider does: a {@link MessageFormat} of the bundle entry. */
+    /** Formats a text as {@code getText} does: a {@link MessageFormat} of the bundle entry. */
     private static String text(String key, Locale locale, String... args) {
         ResourceBundle texts = ResourceBundle.getBundle("oscarResources", locale,
                 ResourceBundle.Control.getNoFallbackControl(ResourceBundle.Control.FORMAT_PROPERTIES));

@@ -32,6 +32,8 @@ import java.util.TreeMap;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.reportByTemplate.ReportCsvDownloads;
 import io.github.carlos_emr.carlos.report.reportByTemplate.ReportObject;
@@ -40,8 +42,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.ResponseSanitizationFilter;
 
 import org.apache.catalina.connector.ClientAbortException;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -101,7 +101,7 @@ class GenerateOutFiles2ActionTest extends CarlosUnitTestBase {
     @org.junit.jupiter.params.provider.MethodSource("rawTextCells")
     void shouldRestoreRawTextInXlsx_withoutTurningItIntoAFormula(String raw) throws Exception {
         requestDownload("getXLS", runReport(guardedCsv("value", raw)), "0");
-        assertThat(new GenerateOutFiles2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new GenerateOutFiles2Action().execute()).isEqualTo(PageSupport.NONE);
         try (var workbook = new org.apache.poi.xssf.usermodel.XSSFWorkbook(
                 new ByteArrayInputStream(response.getContentAsByteArray()))) {
             var cell = workbook.getSheetAt(0).getRow(1).getCell(0);
@@ -114,7 +114,7 @@ class GenerateOutFiles2ActionTest extends CarlosUnitTestBase {
     @ValueSource(strings = {" 12.50", "42 ", "\t-12.50\r\n", " 0 "})
     void shouldRetainLegacyNumericDetection_forWhitespacePaddedCanonicalNumbers(String raw) throws Exception {
         requestDownload("getXLS", runReport(guardedCsv(" 2026 ", raw)), "0");
-        assertThat(new GenerateOutFiles2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new GenerateOutFiles2Action().execute()).isEqualTo(PageSupport.NONE);
         try (var workbook = new org.apache.poi.xssf.usermodel.XSSFWorkbook(
                 new ByteArrayInputStream(response.getContentAsByteArray()))) {
             var sheet = workbook.getSheetAt(0);
@@ -128,7 +128,7 @@ class GenerateOutFiles2ActionTest extends CarlosUnitTestBase {
     @Test
     void shouldRestoreRawHeaderTextInXlsx_whileKeepingItAStringCell() throws Exception {
         requestDownload("getXLS", runReport(guardedCsv("=FAKE header", "FAKE body")), "0");
-        assertThat(new GenerateOutFiles2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new GenerateOutFiles2Action().execute()).isEqualTo(PageSupport.NONE);
         try (var workbook = new org.apache.poi.xssf.usermodel.XSSFWorkbook(
                 new ByteArrayInputStream(response.getContentAsByteArray()))) {
             var cell = workbook.getSheetAt(0).getRow(0).getCell(0);
@@ -141,7 +141,7 @@ class GenerateOutFiles2ActionTest extends CarlosUnitTestBase {
     void shouldRetainTheCsvGuardExactly_whenTheRequestedDownloadIsCsv() throws Exception {
         String guarded = guardedCsv("=FAKE header", "+1 555-0123");
         requestDownload("getCSV", runReport(guarded), "0");
-        assertThat(new GenerateOutFiles2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new GenerateOutFiles2Action().execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getContentAsByteArray()).isEqualTo(guarded.getBytes(StandardCharsets.UTF_8));
     }
 
@@ -171,7 +171,7 @@ class GenerateOutFiles2ActionTest extends CarlosUnitTestBase {
             "57c4ee0621ea63f1c8eebbeece3694581edb192c737788cfd4e1764d0a94b090"},
     };
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private SecurityInfoManager securityInfoManager;
     private LoggedInInfo loggedInInfo;
 
@@ -192,9 +192,9 @@ class GenerateOutFiles2ActionTest extends CarlosUnitTestBase {
         response = new MockHttpServletResponse();
         LoggedInInfo.setLoggedInInfoIntoSession(session, loggedInInfo);
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin", SecurityInfoManager.READ, null)).thenReturn(false);
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.READ, null)).thenReturn(true);
@@ -270,7 +270,7 @@ class GenerateOutFiles2ActionTest extends CarlosUnitTestBase {
         void shouldSendTheSameCsvBytes_asThePreviousGeneration(int corpus) throws Exception {
             requestDownload("getCSV", runReport(PREVIOUS_GENERATION[corpus][0]), "0");
 
-            assertThat(new GenerateOutFiles2Action().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(new GenerateOutFiles2Action().execute()).isEqualTo(PageSupport.NONE);
 
             assertThat(response.getContentLength()).isEqualTo(response.getContentAsByteArray().length);
             assertThat(sha256(response.getContentAsByteArray())).isEqualTo(PREVIOUS_GENERATION[corpus][1]);
@@ -282,7 +282,7 @@ class GenerateOutFiles2ActionTest extends CarlosUnitTestBase {
         void shouldMatchReviewedXlsxWorkbooks_forUnchangedAndCorrectedRawCellFixtures(int corpus) throws Exception {
             requestDownload("getXLS", runReport(PREVIOUS_GENERATION[corpus][0]), "0");
 
-            assertThat(new GenerateOutFiles2Action().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(new GenerateOutFiles2Action().execute()).isEqualTo(PageSupport.NONE);
 
             assertThat(xlsxContentDigest(response.getContentAsByteArray())).isEqualTo(PREVIOUS_GENERATION[corpus][2]);
         }
@@ -292,7 +292,7 @@ class GenerateOutFiles2ActionTest extends CarlosUnitTestBase {
         void shouldSendCsvAttachmentHeaders_forCsvDownload() throws Exception {
             requestDownload("getCSV", runReport("name\r\nsynthetic\r\n"), "0");
 
-            assertThat(new GenerateOutFiles2Action().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(new GenerateOutFiles2Action().execute()).isEqualTo(PageSupport.NONE);
 
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
             assertThat(response.getContentAsString(StandardCharsets.UTF_8)).isEqualTo("name\r\nsynthetic\r\n");
@@ -310,7 +310,7 @@ class GenerateOutFiles2ActionTest extends CarlosUnitTestBase {
 
             String result = new GenerateOutFiles2Action().execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
             assertThat(response.getContentType())
                     .isEqualTo("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
@@ -331,7 +331,7 @@ class GenerateOutFiles2ActionTest extends CarlosUnitTestBase {
         void shouldSendTheNamedQuery_forSequencedReport() throws Exception {
             requestDownload("getCSV", runReport("first\r\n", "second\r\n"), "1");
 
-            assertThat(new GenerateOutFiles2Action().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(new GenerateOutFiles2Action().execute()).isEqualTo(PageSupport.NONE);
 
             assertThat(response.getContentAsString(StandardCharsets.UTF_8)).isEqualTo("second\r\n");
         }
@@ -342,7 +342,7 @@ class GenerateOutFiles2ActionTest extends CarlosUnitTestBase {
             requestDownload("getCSV", runReport("name\r\n"), "0");
             request.setParameter("getXLS", "Export");
 
-            assertThat(new GenerateOutFiles2Action().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(new GenerateOutFiles2Action().execute()).isEqualTo(PageSupport.NONE);
 
             assertThat(response.getContentType()).isEqualTo("text/csv;charset=UTF-8");
         }
@@ -350,7 +350,7 @@ class GenerateOutFiles2ActionTest extends CarlosUnitTestBase {
         @Test
         void shouldPreserveTextExactly_whenExportingNumericLookingIdentifiers() throws Exception {
             requestDownload("getXLS", runReport("chart,reference,precision,formula,negativeId,exponent,negativeZero,sixteenDigits\n00123,12345678901234567,1.23456789012345678,=1+1,-001,1e20,-0,1234567890123456\n"), "0");
-            assertThat(new GenerateOutFiles2Action().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(new GenerateOutFiles2Action().execute()).isEqualTo(PageSupport.NONE);
             try (var workbook = new org.apache.poi.xssf.usermodel.XSSFWorkbook(
                     new ByteArrayInputStream(response.getContentAsByteArray()))) {
                 var row = workbook.getSheetAt(0).getRow(1);
@@ -365,7 +365,7 @@ class GenerateOutFiles2ActionTest extends CarlosUnitTestBase {
         @Test
         void shouldKeepNonAsciiDigitsAsText_whenExportingNumericLookingValues() throws Exception {
             requestDownload("getXLS", runReport("arabic,fullwidth,mixed,decimal\n\u0661\u0662,\uff11\uff12,1\u0661,1.\u0661\n"), "0");
-            assertThat(new GenerateOutFiles2Action().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(new GenerateOutFiles2Action().execute()).isEqualTo(PageSupport.NONE);
             try (var workbook = new org.apache.poi.xssf.usermodel.XSSFWorkbook(
                     new ByteArrayInputStream(response.getContentAsByteArray()))) {
                 var row = workbook.getSheetAt(0).getRow(1);
@@ -380,7 +380,7 @@ class GenerateOutFiles2ActionTest extends CarlosUnitTestBase {
         @Test
         void shouldKeepSafeNumbersNumeric_whenExportingCountsAndAmounts() throws Exception {
             requestDownload("getXLS", runReport("2026,amount,zero,maximum\n42,-12.50,0,999999999999999\n"), "0");
-            assertThat(new GenerateOutFiles2Action().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(new GenerateOutFiles2Action().execute()).isEqualTo(PageSupport.NONE);
             try (var workbook = new org.apache.poi.xssf.usermodel.XSSFWorkbook(
                     new ByteArrayInputStream(response.getContentAsByteArray()))) {
                 assertThat(workbook.getSheetAt(0).getRow(0).getCell(0).getStringCellValue()).isEqualTo("2026");
@@ -469,7 +469,7 @@ class GenerateOutFiles2ActionTest extends CarlosUnitTestBase {
             request.setMethod("GET");
             requestDownload("getCSV", runReport("name\r\n"), "0");
 
-            assertThat(new GenerateOutFiles2Action().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(new GenerateOutFiles2Action().execute()).isEqualTo(PageSupport.NONE);
 
             assertThat(response.getContentAsString(StandardCharsets.UTF_8)).isEqualTo("name\r\n");
         }
@@ -481,7 +481,7 @@ class GenerateOutFiles2ActionTest extends CarlosUnitTestBase {
             request.setMethod(method);
             requestDownload("getCSV", runReport("name\r\n"), "0");
 
-            assertThat(new GenerateOutFiles2Action().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(new GenerateOutFiles2Action().execute()).isEqualTo(PageSupport.NONE);
 
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             assertThat(response.getHeader("Allow")).isEqualTo("GET, POST");
@@ -493,7 +493,7 @@ class GenerateOutFiles2ActionTest extends CarlosUnitTestBase {
         void shouldAnswerBadRequest_whenNoFormatIsNamed() throws Exception {
             request.setParameter("resultToken", runReport("name\r\n"));
 
-            assertThat(new GenerateOutFiles2Action().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(new GenerateOutFiles2Action().execute()).isEqualTo(PageSupport.NONE);
 
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
             assertThat(response.getHeader("Content-Disposition")).isNull();
@@ -533,7 +533,7 @@ class GenerateOutFiles2ActionTest extends CarlosUnitTestBase {
             String rows = "a\n".repeat(io.github.carlos_emr.carlos.report.SpreadsheetExport.MAX_ROWS + 1);
             requestDownload("getXLS", runReport(rows), "0");
 
-            assertThat(new GenerateOutFiles2Action().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(new GenerateOutFiles2Action().execute()).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
             assertThat(response.getHeader("Content-Disposition")).isNull();
             assertThat(response.getContentAsByteArray()).isEmpty();
@@ -546,7 +546,7 @@ class GenerateOutFiles2ActionTest extends CarlosUnitTestBase {
 
             String result = new GenerateOutFiles2Action().execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
             assertThat(response.getHeader("Content-Disposition")).isNull();
             assertThat(response.getContentAsString()).isEmpty();
@@ -559,7 +559,7 @@ class GenerateOutFiles2ActionTest extends CarlosUnitTestBase {
 
             String result = new GenerateOutFiles2Action().execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
             assertThat(response.getHeader("Content-Disposition")).isNull();
             assertThat(response.getContentAsByteArray()).isEmpty();
@@ -571,9 +571,9 @@ class GenerateOutFiles2ActionTest extends CarlosUnitTestBase {
             requestDownload("getCSV", runReport(csv), "0");
             HttpServletResponse failingResponse = mock(HttpServletResponse.class, delegatesTo(response));
             when(failingResponse.getOutputStream()).thenThrow(new IOException("synthetic server write failure"));
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(failingResponse);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(failingResponse);
 
-            assertThat(new GenerateOutFiles2Action().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(new GenerateOutFiles2Action().execute()).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(500);
             assertThat(response.getHeader("Content-Disposition")).isNull();
             assertThat(response.getHeader("Content-Length")).isNull();
@@ -582,8 +582,8 @@ class GenerateOutFiles2ActionTest extends CarlosUnitTestBase {
             assertThat(response.getContentAsString()).contains("report download failed").doesNotContain("Zoë");
 
             MockHttpServletResponse retry = new MockHttpServletResponse();
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(retry);
-            assertThat(new GenerateOutFiles2Action().execute()).isEqualTo(ActionSupport.NONE);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(retry);
+            assertThat(new GenerateOutFiles2Action().execute()).isEqualTo(PageSupport.NONE);
             assertThat(retry.getStatus()).isEqualTo(200);
             assertThat(retry.getContentAsByteArray()).containsExactly(csv.getBytes(StandardCharsets.UTF_8));
         }
@@ -606,8 +606,8 @@ class GenerateOutFiles2ActionTest extends CarlosUnitTestBase {
                         return stream;
                     }
                 };
-                servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(failingResponse);
-                assertThat(new GenerateOutFiles2Action().execute()).isEqualTo(ActionSupport.NONE);
+                servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(failingResponse);
+                assertThat(new GenerateOutFiles2Action().execute()).isEqualTo(PageSupport.NONE);
             });
             assertThat(stream.failed).isTrue();
             assertThat(stream.transferred.size()).isZero();
@@ -621,8 +621,8 @@ class GenerateOutFiles2ActionTest extends CarlosUnitTestBase {
                     .doesNotContain("Zoë", "synthetic client disconnect");
 
             MockHttpServletResponse retry = new MockHttpServletResponse();
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(retry);
-            assertThat(new GenerateOutFiles2Action().execute()).isEqualTo(ActionSupport.NONE);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(retry);
+            assertThat(new GenerateOutFiles2Action().execute()).isEqualTo(PageSupport.NONE);
             assertThat(retry.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
             assertThat(retry.getContentAsByteArray()).isEqualTo(csv.getBytes(StandardCharsets.UTF_8));
         }
@@ -634,7 +634,7 @@ class GenerateOutFiles2ActionTest extends CarlosUnitTestBase {
             when(partial.isCommitted()).thenReturn(true);
             FailingServletOutputStream stream = new FailingServletOutputStream(2);
             when(partial.getOutputStream()).thenReturn(stream);
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(partial);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(partial);
 
             assertThatThrownBy(() -> new GenerateOutFiles2Action().execute())
                     .isInstanceOf(IOException.class).hasMessage("synthetic client disconnect");
@@ -649,7 +649,7 @@ class GenerateOutFiles2ActionTest extends CarlosUnitTestBase {
             HttpServletResponse disconnected = mock(HttpServletResponse.class);
             ClientAbortException abort = new ClientAbortException("synthetic browser cancellation");
             when(disconnected.getOutputStream()).thenThrow(abort);
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(disconnected);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(disconnected);
 
             assertThatThrownBy(() -> new GenerateOutFiles2Action().execute()).isSameAs(abort);
             verify(disconnected, never()).reset();
@@ -663,11 +663,11 @@ class GenerateOutFiles2ActionTest extends CarlosUnitTestBase {
             HttpServletResponse failingResponse = mock(HttpServletResponse.class);
             when(failingResponse.isCommitted()).thenReturn(false);
             when(failingResponse.getOutputStream()).thenThrow(new IOException("write failed"));
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(failingResponse);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(failingResponse);
 
             String result = new GenerateOutFiles2Action().execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             verify(failingResponse).reset();
             verify(failingResponse).setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         }
@@ -682,11 +682,11 @@ class GenerateOutFiles2ActionTest extends CarlosUnitTestBase {
             FailingServletOutputStream output = new FailingServletOutputStream(4_096);
             when(failingResponse.isCommitted()).thenAnswer(invocation -> output.flushes > 0);
             when(failingResponse.getOutputStream()).thenReturn(output);
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(failingResponse);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(failingResponse);
 
             String result = new GenerateOutFiles2Action().execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(output.failed).isTrue();
             // A flush would commit a real response and turn the 500 into a 200 with a truncated sheet.
             assertThat(output.flushes).isZero();

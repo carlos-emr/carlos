@@ -3,6 +3,9 @@ package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
 import io.github.carlos_emr.carlos.form.engine.history.FormHistory;
 import io.github.carlos_emr.carlos.form.engine.history.HistoryEntry;
@@ -11,14 +14,16 @@ import io.github.carlos_emr.carlos.form.engine.plan.Registration;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 
 import java.io.IOException;
 import java.util.Set;
 
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
 /** Read-only, chart-specific check before opening a blank longitudinal encounter form. */
-public class FormExists2Action extends ActionSupport {
+@PageController
+public class FormExists2Action extends PageSupport {
     // Forms that are not packages yet. Snapshot forms deliberately start blank. Caregiver is longitudinal too (#3354).
     private static final Set<String> LONGITUDINAL = Set.of(
             "formCaregiver", "formRourke", "formRourke2006", "formRourke2009", "formRourke2017", "formRourke2020",
@@ -26,10 +31,10 @@ public class FormExists2Action extends ActionSupport {
             "formBCAR2020", "formBCHP", "formBCClientChartChecklist", "formchf",
             "formPalliativeCare", "formPeriMenopausal", "formMentalHealth", "formImmunAllergy");
 
-    @Override
+    @RequestMapping(path = "/encounter/formExists", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws IOException {
-        var request = ServletActionContext.getRequest();
-        var response = ServletActionContext.getResponse();
+        var request = CurrentRequest.getRequest();
+        var response = CurrentRequest.getResponse();
         response.setHeader("Cache-Control", "no-store");
         if (!"GET".equals(request.getMethod())) {
             response.setHeader("Allow", "GET");

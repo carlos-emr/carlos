@@ -36,6 +36,8 @@ import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingFormData;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingFormData.BillingVisit;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingBillingManager;
@@ -53,8 +55,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -98,7 +98,7 @@ class QuickBillingBCSessionFormUnitTest extends CarlosUnitTestBase {
 
     private static final String PROVIDER_NO = "999998";
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private MockedConstruction<BillingFormData> billingFormDataConstruction;
     private MockedConstruction<BillingBillingManager> billingManagerConstruction;
@@ -150,9 +150,9 @@ class QuickBillingBCSessionFormUnitTest extends CarlosUnitTestBase {
         });
 
         session.setAttribute("user", PROVIDER_NO);
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenAnswer(invocation -> request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenAnswer(invocation -> response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenAnswer(invocation -> request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenAnswer(invocation -> response);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mock(LoggedInInfo.class));
@@ -217,7 +217,7 @@ class QuickBillingBCSessionFormUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should store an empty form with the provider and visit lists in the session when the page opens")
     void shouldStoreEmptyForm_whenPageOpens() throws Exception {
-        assertThat(openOrPost(null, null)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(openOrPost(null, null)).isEqualTo(PageSupport.SUCCESS);
 
         QuickBillingBCFormBean form = form();
         assertThat(form).isNotNull();
@@ -231,9 +231,9 @@ class QuickBillingBCSessionFormUnitTest extends CarlosUnitTestBase {
     @DisplayName("should keep the first add's header and every added bill across requests")
     void shouldKeepHeaderAndBills_acrossAddRequests() throws Exception {
         openOrPost(null, null);
-        assertThat(add("1", PROVIDER_NO)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(add("1", PROVIDER_NO)).isEqualTo(PageSupport.SUCCESS);
         // A later add cannot change the header: the page locks it after the first bill.
-        assertThat(add("2", "other")).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(add("2", "other")).isEqualTo(PageSupport.SUCCESS);
 
         QuickBillingBCFormBean form = form();
         assertThat(form.getIsHeaderSet()).isTrue();
@@ -255,15 +255,15 @@ class QuickBillingBCSessionFormUnitTest extends CarlosUnitTestBase {
         when(demographicManager.getDemographic(any(LoggedInInfo.class), eq("424242"))).thenReturn(null);
         openOrPost(null, null);
 
-        assertThat(add("", PROVIDER_NO)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(add("", PROVIDER_NO)).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute(QuickBillingBC2Action.PATIENT_NOT_FOUND)).isEqualTo(Boolean.TRUE);
         assertThat(form().getBillingData()).isEmpty();
 
-        assertThat(add("424242", PROVIDER_NO)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(add("424242", PROVIDER_NO)).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute(QuickBillingBC2Action.PATIENT_NOT_FOUND)).isEqualTo(Boolean.TRUE);
         assertThat(form().getBillingData()).isEmpty();
 
-        assertThat(add("1", PROVIDER_NO)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(add("1", PROVIDER_NO)).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute(QuickBillingBC2Action.PATIENT_NOT_FOUND)).isNull();
         assertThat(form().getBillingData()).extracting("patientNo").containsExactly("1");
     }
@@ -274,7 +274,7 @@ class QuickBillingBCSessionFormUnitTest extends CarlosUnitTestBase {
         add("1", PROVIDER_NO);
         unreadablePriceCode = "FAKE1";
 
-        assertThat(add("2", PROVIDER_NO)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(add("2", PROVIDER_NO)).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(request.getAttribute(QuickBillingBC2Action.CODE_WITHOUT_PRICE)).isEqualTo("FAKE1");
         assertThat(request.getAttribute(QuickBillingBC2Action.PATIENT_NOT_FOUND)).isNull();
@@ -297,7 +297,7 @@ class QuickBillingBCSessionFormUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should add to a new session form when a bill arrives before the page was opened")
     void shouldAddBill_whenSessionHasNoFormYet() throws Exception {
-        assertThat(add("1", PROVIDER_NO)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(add("1", PROVIDER_NO)).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(form().getBillingData()).extracting("patientNo").containsExactly("1");
     }
@@ -309,12 +309,12 @@ class QuickBillingBCSessionFormUnitTest extends CarlosUnitTestBase {
         add("1", PROVIDER_NO);
         add("2", PROVIDER_NO);
 
-        assertThat(openOrPost("remove", "1")).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(openOrPost("remove", "1")).isEqualTo(PageSupport.SUCCESS);
         assertThat(form().getBillingData()).extracting("patientNo").containsExactly("1");
 
         // A second click on the same Remove, and a value that is not a row number.
-        assertThat(openOrPost("remove", "1")).isEqualTo(ActionSupport.SUCCESS);
-        assertThat(openOrPost("remove", "x")).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(openOrPost("remove", "1")).isEqualTo(PageSupport.SUCCESS);
+        assertThat(openOrPost("remove", "x")).isEqualTo(PageSupport.SUCCESS);
         assertThat(form().getBillingData()).extracting("patientNo").containsExactly("1");
     }
 
@@ -509,7 +509,7 @@ class QuickBillingBCSessionFormUnitTest extends CarlosUnitTestBase {
     void shouldKeepQueuedBills_whenPageIsReopened() throws Exception {
         add("1", PROVIDER_NO);
 
-        assertThat(send("GET", null, null)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(send("GET", null, null)).isEqualTo(PageSupport.SUCCESS);
         assertThat(form().getBillingData()).extracting("patientNo").containsExactly("1");
         assertThat(form().getServiceDate()).isEqualTo("16-10-2026");
     }
@@ -523,10 +523,10 @@ class QuickBillingBCSessionFormUnitTest extends CarlosUnitTestBase {
                 + "\",\"ptNumber\":\"2\",\"billingCode\":\"00100\",\"dxCode1\":\"780\",\"halfBilling\":\"1\"}";
 
         for (String method : List.of("GET", "HEAD")) {
-            assertThat(send(method, "data", addData)).as(method + " add").isEqualTo(ActionSupport.NONE);
+            assertThat(send(method, "data", addData)).as(method + " add").isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).as(method + " add").isEqualTo(405);
             assertThat(response.getHeader("Allow")).isEqualTo("POST");
-            assertThat(send(method, "remove", "0")).as(method + " remove").isEqualTo(ActionSupport.NONE);
+            assertThat(send(method, "remove", "0")).as(method + " remove").isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).as(method + " remove").isEqualTo(405);
         }
 
@@ -539,7 +539,7 @@ class QuickBillingBCSessionFormUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should still open the page with a plain GET")
     void shouldOpenPage_whenPlainGet() throws Exception {
-        assertThat(send("GET", null, null)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(send("GET", null, null)).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(form()).isNotNull();
     }

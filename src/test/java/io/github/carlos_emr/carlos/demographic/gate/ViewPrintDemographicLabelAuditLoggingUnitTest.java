@@ -21,14 +21,15 @@
  */
 package io.github.carlos_emr.carlos.demographic.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -57,7 +58,7 @@ class ViewPrintDemographicLabelAuditLoggingUnitTest extends CarlosUnitTestBase {
     private static final String DEMOGRAPHIC_NO = "12345";
     private static final String REMOTE_ADDR = "127.0.0.1";
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private MockHttpServletRequest request;
     private SecurityInfoManager securityInfoManager;
@@ -78,9 +79,9 @@ class ViewPrintDemographicLabelAuditLoggingUnitTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn(PROVIDER_NO);
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -99,26 +100,26 @@ class ViewPrintDemographicLabelAuditLoggingUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldAuditDemographicRead_whenViewingPrintDemoLabel() throws Exception {
-        assertThat(execute(new ViewPrintDemoLabel2Action())).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute(new ViewPrintDemoLabel2Action())).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
     void shouldAuditDemographicRead_whenViewingPrintClientLabLabel() throws Exception {
-        assertThat(execute(new ViewPrintClientLabLabel2Action())).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute(new ViewPrintClientLabLabel2Action())).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
     void shouldAuditDemographicRead_whenViewingPrintDemoChartLabel() throws Exception {
-        assertThat(execute(new ViewPrintDemoChartLabel2Action())).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute(new ViewPrintDemoChartLabel2Action())).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
     void shouldAuditDemographicRead_whenViewingPrintAddressLabel() throws Exception {
-        assertThat(execute(new ViewPrintAddressLabel2Action())).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute(new ViewPrintAddressLabel2Action())).isEqualTo(PageSupport.SUCCESS);
     }
 
-    private String execute(ActionSupport action) throws Exception {
-        String result = action.execute();
+    private String execute(PageSupport action) throws Exception {
+        String result = PageRequests.call(action, "execute");
         logActionMock.verify(() -> LogAction.addLog(
                 PROVIDER_NO,
                 LogConst.READ,

@@ -13,6 +13,8 @@
  */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DemographicPharmacyDao;
 import io.github.carlos_emr.carlos.commn.dao.PharmacyInfoDao;
 import io.github.carlos_emr.carlos.commn.model.PharmacyInfo;
@@ -22,8 +24,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -58,7 +58,7 @@ import static org.mockito.Mockito.when;
 @Tag("rx")
 class RxManagePharmacy2ActionTest extends CarlosUnitTestBase {
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mocks;
 
@@ -99,9 +99,9 @@ class RxManagePharmacy2ActionTest extends CarlosUnitTestBase {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mockLoggedInInfo);
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(mockResponse);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
 
         action = new RxManagePharmacy2Action();
     }
@@ -112,7 +112,7 @@ class RxManagePharmacy2ActionTest extends CarlosUnitTestBase {
         mockRequest.setParameter("method", "add");
         mockRequest.setParameter("pharmacyPhone1", posted);
         mockRequest.setParameter("pharmacyFax", "");
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         var written = org.mockito.ArgumentCaptor.forClass(PharmacyInfo.class);
         verify(mockPharmacyInfoDao).persist(written.capture());
         assertThat(written.getValue().phone1AsNumber().stored()).isEqualTo(stored);
@@ -132,7 +132,7 @@ class RxManagePharmacy2ActionTest extends CarlosUnitTestBase {
             mockRequest.setParameter("fax", "604-555-0101 (mom)");
             mockRequest.setParameter("name", "FAKE Posted");
         }
-        assertThat(action.execute()).isEqualTo(ajax ? ActionSupport.NONE : "phoneError");
+        assertThat(action.execute()).isEqualTo(ajax ? PageSupport.NONE : "phoneError");
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         assertThat(mockRequest.getAttribute("phoneFormErrors").toString()).contains("phone.error.noteBesideNumber");
         if (ajax) {
@@ -155,7 +155,7 @@ class RxManagePharmacy2ActionTest extends CarlosUnitTestBase {
         stored.setId(7);
         org.springframework.test.util.ReflectionTestUtils.setField(stored, "phone1", "stored legacy");
         when(mockPharmacyInfoDao.getPharmacy(7)).thenReturn(stored);
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(stored.getFax()).isNull();
         verify(stored, never()).setPhone1(any());
         verify(stored, never()).setPhone2(any());
@@ -259,7 +259,7 @@ class RxManagePharmacy2ActionTest extends CarlosUnitTestBase {
         pharmacy.setId(7);
         when(mockPharmacyInfoDao.find(7)).thenReturn(pharmacy);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(mockResponse.getStatus()).isEqualTo(200);
         if ("unlink".equals(method)) {
@@ -311,7 +311,7 @@ class RxManagePharmacy2ActionTest extends CarlosUnitTestBase {
         authorisePatient(42, false, true);
         when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_rx", "r", 42)).thenReturn(true);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(mockResponse.getStatus()).isEqualTo(200);
         verify(mockSecurityInfoManager).hasPrivilege(mockLoggedInInfo, "_rx", "r", null);
@@ -382,7 +382,7 @@ class RxManagePharmacy2ActionTest extends CarlosUnitTestBase {
                     }
                     return org.mockito.Answers.RETURNS_DEFAULTS.answer(invocation);
                 }))) {
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
             assertThat(data.constructed()).hasSize(1);
         }
 
@@ -401,7 +401,7 @@ class RxManagePharmacy2ActionTest extends CarlosUnitTestBase {
         authorisePatient(42, true, true);
         when(mockPharmacyInfoDao.find(7)).thenThrow(new IllegalStateException("Lookup unavailable"));
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
         verify(mockDemographicPharmacyDao).addPharmacyToDemographic(7, 42, 1);
         assertThat(mockResponse.getStatus()).isEqualTo(500);
@@ -422,7 +422,7 @@ class RxManagePharmacy2ActionTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should return success when pharmacyAction is missing")
     void shouldReturnSuccess_whenPharmacyActionIsMissing() throws Exception {
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         verify(mockSecurityInfoManager).hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("w"), isNull());
         verifyNoInteractions(mockPharmacyInfoDao, mockDemographicPharmacyDao);
     }

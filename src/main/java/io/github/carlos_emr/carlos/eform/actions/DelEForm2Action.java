@@ -32,14 +32,18 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.eform.EFormLibraryAccess;
 import io.github.carlos_emr.carlos.eform.EFormUtil;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import org.apache.commons.lang3.StringUtils;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Deletes an eForm template from the library.
@@ -48,7 +52,8 @@ import org.apache.struts2.ServletActionContext;
  *
  * @since 2026-06-15
  */
-public class DelEForm2Action extends ActionSupport {
+@PageController
+public class DelEForm2Action extends PageSupport {
 
     // transient: ActionSupport implements Serializable; Spring-managed beans are not serializable.
     // Actions are prototype-scoped and never actually serialized, but transient satisfies the contract.
@@ -59,11 +64,13 @@ public class DelEForm2Action extends ActionSupport {
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an HTTP method constant; not a security or authorization decision.
+    @RequestMapping(path = "/eform/delEForm", method = {RequestMethod.GET, RequestMethod.POST})
+    // A redirect: a forward would keep the POST, which the library page refuses.
+    @Outcome(redirect = "/eform/efmformmanager")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an HTTP method constant; not a security or authorization decision")
-    @Override
     public String execute() throws java.io.IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
 
         if (!"POST".equalsIgnoreCase(request.getMethod())) {
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");

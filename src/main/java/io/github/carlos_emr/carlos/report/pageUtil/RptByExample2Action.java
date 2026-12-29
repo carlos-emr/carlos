@@ -43,6 +43,11 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.report.data.QueryByExampleAccessDeniedException;
 import io.github.carlos_emr.carlos.report.data.QueryByExampleScopeRefusedException;
 import io.github.carlos_emr.carlos.report.data.ReportingAccountUnavailableException;
@@ -59,10 +64,10 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.report.bean.RptByExampleQueryBeanHandler;
 
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Struts2 action for the Query-by-Example report tool. Allows authorized report users
@@ -78,11 +83,12 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  *
  * @since 2003-07-22
  */
-public class RptByExample2Action extends ActionSupport {
+@PageController
+public class RptByExample2Action extends PageSupport {
     public static final String ENABLED_PROPERTY = "QUERY_BY_EXAMPLE_ENABLED";
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private ReportByExamplesDao dao = SpringUtils.getBean(ReportByExamplesDao.class);
     private final SecurityInfoManager securityInfoManager;
@@ -96,6 +102,8 @@ public class RptByExample2Action extends ActionSupport {
     }
 
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
+    @RequestMapping(path = "/oscarReport/RptByExample", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/oscarReport/RptByExample.jsp")
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
     public String execute()
             throws ServletException, IOException {
@@ -248,13 +256,13 @@ public class RptByExample2Action extends ActionSupport {
     }
 
 
+    @FormField
     private String sql;
 
     public String getSql() {
         return sql;
     }
 
-    @StrutsParameter
     public void setSql(String sql) {
         this.sql = sql;
     }

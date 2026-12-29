@@ -36,6 +36,11 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.DoseText;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -46,17 +51,32 @@ import io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter;
 import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
-public final class RxUpdateFavorite2Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
+@PageController
+public final class RxUpdateFavorite2Action extends PageSupport {
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
+
+    @RequestMapping(path = {"/carlosrx/updateFavorite", "/carlosrx/updateFavorite2"},
+            method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/carlosrx/EditFavorites2.jsp")
+    public String updateFavorite() throws IOException, ServletException {
+        return execute();
+    }
+
+    @RequestMapping(path = {"/rx/updateFavorite", "/rx/updateFavorite2"},
+            method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/rx/EditFavorites2.jsp")
+    public String rxUpdateFavorite() throws IOException, ServletException {
+        return execute();
+    }
 
     /**
      * Saves an edited favourite of the logged-in provider. POST-only (405 otherwise), needs global
@@ -311,26 +331,39 @@ public final class RxUpdateFavorite2Action extends ActionSupport {
         fav.setQuantity(normalized);
     }
 
+    @FormField
     private String favoriteId = null;
+    @FormField
     private String favoriteName = null;
+    @FormField
     private String customName = null;
+    @FormField
     private String takeMin = null;
+    @FormField
     private String takeMax = null;
+    @FormField
     private String frequencyCode = null;
+    @FormField
     private String duration = null;
+    @FormField
     private String durationUnit = null;
+    @FormField
     private String quantity = null;
+    @FormField
     private String repeat = null;
+    @FormField
     private boolean nosubs = false;
+    @FormField
     private boolean prn = false;
+    @FormField
     private boolean customInstr = false;
+    @FormField
     private String special = null;
 
     public boolean getCustomInstr() {
         return this.customInstr;
     }
 
-    @StrutsParameter
     public void setCustomInstr(boolean customInstr) {
         this.customInstr = customInstr;
     }
@@ -339,7 +372,6 @@ public final class RxUpdateFavorite2Action extends ActionSupport {
         return (this.favoriteId);
     }
 
-    @StrutsParameter
     public void setFavoriteId(String favoriteId) {
         this.favoriteId = favoriteId;
     }
@@ -348,7 +380,6 @@ public final class RxUpdateFavorite2Action extends ActionSupport {
         return (this.favoriteName);
     }
 
-    @StrutsParameter
     public void setFavoriteName(String RHS) {
         this.favoriteName = RHS;
     }
@@ -357,7 +388,6 @@ public final class RxUpdateFavorite2Action extends ActionSupport {
         return this.customName;
     }
 
-    @StrutsParameter
     public void setCustomName(String RHS) {
         this.customName = RHS;
     }
@@ -366,7 +396,6 @@ public final class RxUpdateFavorite2Action extends ActionSupport {
         return (this.takeMin);
     }
 
-    @StrutsParameter
     public void setTakeMin(String RHS) {
         this.takeMin = RHS;
     }
@@ -375,7 +404,6 @@ public final class RxUpdateFavorite2Action extends ActionSupport {
         return (this.takeMax);
     }
 
-    @StrutsParameter
     public void setTakeMax(String RHS) {
         this.takeMax = RHS;
     }
@@ -384,7 +412,6 @@ public final class RxUpdateFavorite2Action extends ActionSupport {
         return (this.frequencyCode);
     }
 
-    @StrutsParameter
     public void setFrequencyCode(String RHS) {
         this.frequencyCode = RHS;
     }
@@ -393,7 +420,6 @@ public final class RxUpdateFavorite2Action extends ActionSupport {
         return (this.duration);
     }
 
-    @StrutsParameter
     public void setDuration(String RHS) {
         this.duration = RHS;
     }
@@ -402,7 +428,6 @@ public final class RxUpdateFavorite2Action extends ActionSupport {
         return (this.durationUnit);
     }
 
-    @StrutsParameter
     public void setDurationUnit(String RHS) {
         this.durationUnit = RHS;
     }
@@ -411,7 +436,6 @@ public final class RxUpdateFavorite2Action extends ActionSupport {
         return (this.quantity);
     }
 
-    @StrutsParameter
     public void setQuantity(String RHS) {
         this.quantity = RHS;
     }
@@ -420,7 +444,6 @@ public final class RxUpdateFavorite2Action extends ActionSupport {
         return (this.repeat);
     }
 
-    @StrutsParameter
     public void setRepeat(String RHS) {
         this.repeat = RHS;
     }
@@ -429,7 +452,6 @@ public final class RxUpdateFavorite2Action extends ActionSupport {
         return (this.nosubs);
     }
 
-    @StrutsParameter
     public void setNosubs(boolean RHS) {
         this.nosubs = RHS;
     }
@@ -438,7 +460,6 @@ public final class RxUpdateFavorite2Action extends ActionSupport {
         return (this.prn);
     }
 
-    @StrutsParameter
     public void setPrn(boolean RHS) {
         this.prn = RHS;
     }
@@ -447,7 +468,6 @@ public final class RxUpdateFavorite2Action extends ActionSupport {
         return (this.special);
     }
 
-    @StrutsParameter
     public void setSpecial(String RHS) {
         this.special = RHS;
     }

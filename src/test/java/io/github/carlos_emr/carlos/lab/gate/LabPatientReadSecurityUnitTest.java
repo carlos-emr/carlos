@@ -8,6 +8,8 @@ import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 import io.github.carlos_emr.carlos.commn.dao.*;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsData;
 import io.github.carlos_emr.carlos.lab.ca.all.pageUtil.LabPDFCreator;
@@ -23,8 +25,6 @@ import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -46,7 +46,7 @@ class LabPatientReadSecurityUnitTest extends CarlosUnitTestBase {
     private LoggedInInfo login;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<ServletActionContext> servlet;
+    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> sessions;
     private MockedStatic<Hl7textResultsData> versions;
     private MockedStatic<Factory> factory;
@@ -63,7 +63,7 @@ class LabPatientReadSecurityUnitTest extends CarlosUnitTestBase {
         }
         versions.when(() -> Hl7textResultsData.getMatchingLabsForDisplay("77"))
                 .thenReturn(new Hl7textResultsData.DisplayLabVersions("77", false));
-        assertThat(new ViewLabDisplay2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new ViewLabDisplay2Action().execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("cmlVersionChainUnavailable")).isEqualTo(Boolean.TRUE);
         verify(routings, times(showAll ? 1 : 0)).findByLabNoAndLabType(88, "HL7");
     }
@@ -82,7 +82,7 @@ class LabPatientReadSecurityUnitTest extends CarlosUnitTestBase {
         registerMock(EFormDocsDao.class,mock(EFormDocsDao.class));
         request=new MockHttpServletRequest("GET","/lab/read");response=new MockHttpServletResponse();
         request.setParameter("segmentID","77");request.setParameter("demographicNo","123");
-        servlet=mockStatic(ServletActionContext.class);servlet.when(ServletActionContext::getRequest).thenReturn(request);servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        servlet=mockStatic(CurrentRequest.class);servlet.when(CurrentRequest::getRequest).thenReturn(request);servlet.when(CurrentRequest::getResponse).thenReturn(response);
         sessions=mockStatic(LoggedInInfo.class);sessions.when(()->LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(login);
         versions=mockStatic(Hl7textResultsData.class);versions.when(()->Hl7textResultsData.getMatchingLabsForDisplay(anyString()))
                 .thenAnswer(call -> new Hl7textResultsData.DisplayLabVersions(call.getArgument(0), true));
@@ -98,7 +98,7 @@ class LabPatientReadSecurityUnitTest extends CarlosUnitTestBase {
     void refusesLockedActualPatientBeforeAnyViewOrContentRead(Gate gate){owner(77,type(gate),123);locked(123);
         assertThatThrownBy(()->execute(gate)).isInstanceOf(SecurityException.class);factory.verifyNoInteractions();audit.verifyNoInteractions();assertThat(response.getContentAsByteArray()).isEmpty();}
     @ParameterizedTest @EnumSource(Gate.class)
-    void preservesAnUnlockedPatientView(Gate gate)throws Exception{owner(77,type(gate),123);assertThat(execute(gate)).isEqualTo(ActionSupport.SUCCESS);verify(security).isAllowedAccessToPatientRecord(login,123);}
+    void preservesAnUnlockedPatientView(Gate gate)throws Exception{owner(77,type(gate),123);assertThat(execute(gate)).isEqualTo(PageSupport.SUCCESS);verify(security).isAllowedAccessToPatientRecord(login,123);}
     @ParameterizedTest @EnumSource(Gate.class)
     void deniesGlobalPrivilegeBeforeRoutingOrPatientParsing(Gate gate){request.setParameter("segmentID","bad");request.setParameter("demographicNo","bad");when(security.hasPrivilege(login,"_lab","r",null)).thenReturn(false);
         assertThatThrownBy(()->execute(gate)).isInstanceOf(SecurityException.class);verifyNoInteractions(routings);verify(security,never()).isAllowedAccessToPatientRecord(any(),anyInt());versions.verifyNoInteractions();}
@@ -107,23 +107,23 @@ class LabPatientReadSecurityUnitTest extends CarlosUnitTestBase {
         assertThatThrownBy(()->execute(gate)).isInstanceOf(SecurityException.class);verify(security,never()).isAllowedAccessToPatientRecord(login,456);}
     @ParameterizedTest @EnumSource(value=Gate.class,names={"DISPLAY","AJAX","BC"})
     void preservesUnassignedLabsBehindTheirGlobalPrivilege(Gate gate)throws Exception{when(routings.findByLabNoAndLabType(77,type(gate))).thenReturn(List.of(new PatientLabRouting(77,type(gate),0),new PatientLabRouting(77,type(gate),null)));
-        assertThat(execute(gate)).isEqualTo(ActionSupport.SUCCESS);verify(security,never()).isAllowedAccessToPatientRecord(any(),anyInt());}
+        assertThat(execute(gate)).isEqualTo(PageSupport.SUCCESS);verify(security,never()).isAllowedAccessToPatientRecord(any(),anyInt());}
     @ParameterizedTest @ValueSource(strings={"GET","HEAD"})
     void refusesEveryOwnerWhenTheSameLabHasMultiplePatientRoutings(String method){request.setMethod(method);when(routings.findByLabNoAndLabType(77,"HL7")).thenReturn(List.of(new PatientLabRouting(77,"HL7",456),new PatientLabRouting(77,"HL7",123)));locked(123);
         assertThatThrownBy(()->execute(Gate.DISPLAY)).isInstanceOf(SecurityException.class);verify(security).isAllowedAccessToPatientRecord(login,456);verify(security).isAllowedAccessToPatientRecord(login,123);}
-    @Test void sourceTypedRoutingCannotBeReplacedByANumericIdCollision()throws Exception{owner(77,"HL7",123);owner(77,"BCP",456);locked(123);assertThat(execute(Gate.BC)).isEqualTo(ActionSupport.SUCCESS);verify(routings).findByLabNoAndLabType(77,"BCP");verify(routings,never()).findByLabNoAndLabType(77,"HL7");}
+    @Test void sourceTypedRoutingCannotBeReplacedByANumericIdCollision()throws Exception{owner(77,"HL7",123);owner(77,"BCP",456);locked(123);assertThat(execute(Gate.BC)).isEqualTo(PageSupport.SUCCESS);verify(routings).findByLabNoAndLabType(77,"BCP");verify(routings,never()).findByLabNoAndLabType(77,"HL7");}
     @ParameterizedTest @ValueSource(strings={"true","false"})
     void refusesLockedServerSelectedVersionIncludingShowLatestAndComparison(String showLatest){owner(77,"HL7",456);owner(88,"HL7",123);locked(123);request.setParameter("showLatest",showLatest);versions.when(()->Hl7textResultsData.getMatchingLabsForDisplay("77")).thenReturn(new Hl7textResultsData.DisplayLabVersions("77,88", true));
         assertThatThrownBy(()->execute(Gate.DISPLAY)).isInstanceOf(SecurityException.class);factory.verifyNoInteractions();}
     @Test void refusesLockedExplicitAllVersionsEvenWithOpenRequestedAndForgedDemographic(){owner(77,"HL7",456);owner(88,"HL7",123);locked(123);request.setParameter("all","true");request.setParameter("multiID","77,88");request.setParameter("demographicId","456");
         assertThatThrownBy(()->execute(Gate.DISPLAY)).isInstanceOf(SecurityException.class);versions.verifyNoInteractions();factory.verifyNoInteractions();}
-    @Test void acceptsUnlockedVersionsAndDeduplicatesChecksWithoutDroppingTheSelectedLab()throws Exception{owner(77,"HL7",123);owner(88,"HL7",456);request.setParameter("all","true");request.setParameter("multiID","88,77,88");assertThat(execute(Gate.DISPLAY)).isEqualTo(ActionSupport.SUCCESS);verify(routings,times(1)).findByLabNoAndLabType(77,"HL7");verify(routings,times(1)).findByLabNoAndLabType(88,"HL7");}
+    @Test void acceptsUnlockedVersionsAndDeduplicatesChecksWithoutDroppingTheSelectedLab()throws Exception{owner(77,"HL7",123);owner(88,"HL7",456);request.setParameter("all","true");request.setParameter("multiID","88,77,88");assertThat(execute(Gate.DISPLAY)).isEqualTo(PageSupport.SUCCESS);verify(routings,times(1)).findByLabNoAndLabType(77,"HL7");verify(routings,times(1)).findByLabNoAndLabType(88,"HL7");}
     @ParameterizedTest @ValueSource(strings={"0","-1","2147483648","1x","","999999999999999999999"})
-    void refusesInvalidLabIdentityWithoutDaoOrPdfReads(String identity)throws Exception{request.setParameter("segmentID",identity);assertThat(execute(Gate.DISPLAY)).isEqualTo(ActionSupport.NONE);assertThat(response.getStatus()).isEqualTo(400);verifyNoInteractions(routings);versions.verifyNoInteractions();factory.verifyNoInteractions();}
-    @Test void acceptsFullSignedIntegerLabIdentity()throws Exception{request.setParameter("segmentID","2147483647");request.setParameter("all","true");request.setParameter("multiID","2147483647");assertThat(execute(Gate.DISPLAY)).isEqualTo(ActionSupport.SUCCESS);verify(routings).findByLabNoAndLabType(Integer.MAX_VALUE,"HL7");}
+    void refusesInvalidLabIdentityWithoutDaoOrPdfReads(String identity)throws Exception{request.setParameter("segmentID",identity);assertThat(execute(Gate.DISPLAY)).isEqualTo(PageSupport.NONE);assertThat(response.getStatus()).isEqualTo(400);verifyNoInteractions(routings);versions.verifyNoInteractions();factory.verifyNoInteractions();}
+    @Test void acceptsFullSignedIntegerLabIdentity()throws Exception{request.setParameter("segmentID","2147483647");request.setParameter("all","true");request.setParameter("multiID","2147483647");assertThat(execute(Gate.DISPLAY)).isEqualTo(PageSupport.SUCCESS);verify(routings).findByLabNoAndLabType(Integer.MAX_VALUE,"HL7");}
     @ParameterizedTest @ValueSource(strings={"77,","77,bad","77,2147483648"})
-    void malformedVersionCannotReachTheJsp(String ids)throws Exception{request.setParameter("all","true");request.setParameter("multiID",ids);assertThat(execute(Gate.DISPLAY)).isEqualTo(ActionSupport.NONE);assertThat(response.getStatus()).isEqualTo(400);factory.verifyNoInteractions();}
-    @Test void globalPatientLabListStillOpensWithoutAFabricatedPatient()throws Exception{request.removeParameter("demographicNo");assertThat(execute(Gate.PATIENT_LIST)).isEqualTo(ActionSupport.SUCCESS);verify(security,never()).isAllowedAccessToPatientRecord(any(),anyInt());}
+    void malformedVersionCannotReachTheJsp(String ids)throws Exception{request.setParameter("all","true");request.setParameter("multiID",ids);assertThat(execute(Gate.DISPLAY)).isEqualTo(PageSupport.NONE);assertThat(response.getStatus()).isEqualTo(400);factory.verifyNoInteractions();}
+    @Test void globalPatientLabListStillOpensWithoutAFabricatedPatient()throws Exception{request.removeParameter("demographicNo");assertThat(execute(Gate.PATIENT_LIST)).isEqualTo(PageSupport.SUCCESS);verify(security,never()).isAllowedAccessToPatientRecord(any(),anyInt());}
     @Test void filtersGlobalListByActualTypedOwnersWhilePreservingOrderAndUnassignedRows(){
         LabResultData open=result("77","HL7"),locked=result("88","HL7"),unassigned=result("99","HL7"),otherSource=result("88","BCP");owner(77,"HL7",456);owner(88,"HL7",123);owner(88,"BCP",456);locked(123);
         List<LabResultData> original=List.of(open,locked,unassigned,otherSource);assertThat(LabPatientAccess.visibleResults(original,security,routings,login)).containsExactly(open,unassigned,otherSource);assertThat(original).containsExactly(open,locked,unassigned,otherSource);}
@@ -153,7 +153,7 @@ class LabPatientReadSecurityUnitTest extends CarlosUnitTestBase {
         request.setMethod(method);owner(77,"HL7",123);locked(123);request.setParameter("demographicNo","456");request.setParameter("providerNo","foreign");
         when(security.hasPrivilege(login,"_lab","w",null)).thenReturn(true);Hl7TextInfoDao labels=mock(Hl7TextInfoDao.class);registerMock(Hl7TextInfoDao.class,labels);
         if("POST".equals(method)){assertThatThrownBy(()->labelAction("77",labels).execute()).isInstanceOf(SecurityException.class);}
-        else{assertThat(labelAction("77",labels).execute()).isEqualTo(ActionSupport.NONE);assertThat(response.getStatus()).isEqualTo(405);}
+        else{assertThat(labelAction("77",labels).execute()).isEqualTo(PageSupport.NONE);assertThat(response.getStatus()).isEqualTo(405);}
         verifyNoInteractions(labels);factory.verifyNoInteractions();audit.verifyNoInteractions();
     }
     @ParameterizedTest @ValueSource(ints={0,123})
@@ -163,7 +163,7 @@ class LabPatientReadSecurityUnitTest extends CarlosUnitTestBase {
     }
     @Test void directLabelGlobalDenialPrecedesIdentityParsingAndDaoAccess(){request.setMethod("POST");Hl7TextInfoDao labels=mock(Hl7TextInfoDao.class);assertThatThrownBy(()->labelAction("not-a-lab",labels).execute()).isInstanceOf(SecurityException.class);verifyNoInteractions(routings,labels);}
     @Test void directLabelInvalidIdentityIsAnExplicit400WithoutWritingOrForwarding() throws Exception {request.setMethod("POST");when(security.hasPrivilege(login,"_lab","w",null)).thenReturn(true);Hl7TextInfoDao labels=mock(Hl7TextInfoDao.class);registerMock(Hl7TextInfoDao.class,labels);
-        assertThat(labelAction("2147483648",labels).execute()).isEqualTo(ActionSupport.NONE);assertThat(response.getStatus()).isEqualTo(400);verifyNoInteractions(routings,labels);}
+        assertThat(labelAction("2147483648",labels).execute()).isEqualTo(PageSupport.NONE);assertThat(response.getStatus()).isEqualTo(400);verifyNoInteractions(routings,labels);}
     private String jspSource(String relative)throws Exception{
         String configured=System.getenv("LAB_PATIENT_READ_SOURCE_ROOT");
         java.nio.file.Path root=java.nio.file.Path.of(configured==null?System.getProperty("user.dir"):configured);

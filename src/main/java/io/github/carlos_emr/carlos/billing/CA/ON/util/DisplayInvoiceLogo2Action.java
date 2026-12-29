@@ -29,9 +29,10 @@
 
 package io.github.carlos_emr.carlos.billing.CA.ON.util;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.Document;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
@@ -51,6 +52,9 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
 /**
  * Serves the clinic's invoice letterhead, the image the Ontario third-party invoice
  * ({@code billingON3rdInv.jsp}) shows in place of the clinic's name, address and phone.
@@ -63,7 +67,8 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  *
  * @since 2007-02-19
  */
-public class DisplayInvoiceLogo2Action extends ActionSupport {
+@PageController
+public class DisplayInvoiceLogo2Action extends PageSupport {
     /** The letterhead file extensions the invoice can show (any case), and the type each is served as. */
     private static final Map<String, String> IMAGE_TYPES;
 
@@ -96,10 +101,10 @@ public class DisplayInvoiceLogo2Action extends ActionSupport {
         this.securityInfoManager = securityInfoManager;
     }
 
-    private HttpServletRequest request = ServletActionContext.getRequest();
-    private HttpServletResponse response = ServletActionContext.getResponse();
+    private HttpServletRequest request = CurrentRequest.getRequest();
+    private HttpServletResponse response = CurrentRequest.getResponse();
 
-    @Override
+    @RequestMapping(path = "/billing/ca/on/DisplayInvoiceLogo", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)) {

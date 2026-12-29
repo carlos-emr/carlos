@@ -23,6 +23,7 @@ package io.github.carlos_emr.carlos.struts;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.appt.status.service.AppointmentStatusMgr;
 import io.github.carlos_emr.carlos.appt.status.web.AppointmentStatus2Action;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
@@ -48,7 +49,6 @@ import io.github.carlos_emr.carlos.services.security.RolesManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -130,9 +130,9 @@ class Consolidated3043ConstructorInjectionUnitTest extends CarlosUnitTestBase {
     void shouldBindExplicitCollaborators_whenConstructedWithArguments() throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest();
         MockHttpServletResponse response = new MockHttpServletResponse();
-        try (MockedStatic<ServletActionContext> servletContext = mockStatic(ServletActionContext.class)) {
-            servletContext.when(ServletActionContext::getRequest).thenReturn(request);
-            servletContext.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletContext = mockStatic(CurrentRequest.class)) {
+            servletContext.when(CurrentRequest::getRequest).thenReturn(request);
+            servletContext.when(CurrentRequest::getResponse).thenReturn(response);
 
             for (String className : Consolidated3043FieldShimRegressionUnitTest.MIGRATED_CLASS_NAMES) {
                 Class<?> clazz = Class.forName(className);
@@ -192,9 +192,9 @@ class Consolidated3043ConstructorInjectionUnitTest extends CarlosUnitTestBase {
             }
         }
 
-        try (MockedStatic<ServletActionContext> servletContext = mockStatic(ServletActionContext.class)) {
-            servletContext.when(ServletActionContext::getRequest).thenReturn(request);
-            servletContext.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletContext = mockStatic(CurrentRequest.class)) {
+            servletContext.when(CurrentRequest::getRequest).thenReturn(request);
+            servletContext.when(CurrentRequest::getResponse).thenReturn(response);
 
             for (String className : Consolidated3043FieldShimRegressionUnitTest.MIGRATED_CLASS_NAMES) {
                 Class<?> clazz = Class.forName(className);
@@ -251,9 +251,9 @@ class Consolidated3043ConstructorInjectionUnitTest extends CarlosUnitTestBase {
         when(caseManagementMgr.getIssues(101, false)).thenReturn(List.of());
         when(caseManagementMgr.getIssues(101, null)).thenReturn(List.of());
 
-        try (MockedStatic<ServletActionContext> servletContext = mockStatic(ServletActionContext.class)) {
-            servletContext.when(ServletActionContext::getRequest).thenReturn(request);
-            servletContext.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletContext = mockStatic(CurrentRequest.class)) {
+            servletContext.when(CurrentRequest::getRequest).thenReturn(request);
+            servletContext.when(CurrentRequest::getResponse).thenReturn(response);
 
             TestCaseManagementView2Action action = new TestCaseManagementView2Action(
                     mock(IssueDAO.class), mock(CaseManagementNoteDAO.class),
@@ -286,9 +286,9 @@ class Consolidated3043ConstructorInjectionUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographicNo", "123");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
 
-        try (MockedStatic<ServletActionContext> servletContext = mockStatic(ServletActionContext.class)) {
-            servletContext.when(ServletActionContext::getRequest).thenReturn(request);
-            servletContext.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletContext = mockStatic(CurrentRequest.class)) {
+            servletContext.when(CurrentRequest::getRequest).thenReturn(request);
+            servletContext.when(CurrentRequest::getResponse).thenReturn(response);
 
             EctDisplayPregnancy2Action action = new EctDisplayPregnancy2Action(secMock, episodeDao);
             NavBarDisplayDAO panel = new NavBarDisplayDAO();

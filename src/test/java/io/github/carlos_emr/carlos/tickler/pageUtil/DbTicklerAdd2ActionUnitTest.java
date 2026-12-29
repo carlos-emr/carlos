@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.tickler.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.Tickler;
 import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
 import io.github.carlos_emr.carlos.documentManager.TicklerAttachmentService;
@@ -29,8 +31,6 @@ import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -70,7 +70,7 @@ import static org.mockito.Mockito.when;
 @Tag("tickler")
 class DbTicklerAdd2ActionUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
     private MockHttpServletRequest request;
@@ -84,9 +84,9 @@ class DbTicklerAdd2ActionUnitTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest("POST", "/tickler/DbTicklerAdd");
         request.setContextPath("/carlos");
         response = new MockHttpServletResponse();
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
         loggedInInfo = mock(LoggedInInfo.class);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
@@ -136,7 +136,7 @@ class DbTicklerAdd2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = new DbTicklerAdd2Action().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo(PageSupport.SUCCESS);
         ArgumentCaptor<Tickler> ticklerCaptor = ArgumentCaptor.forClass(Tickler.class);
         verify(ticklerManager).addTickler(eq(loggedInInfo), ticklerCaptor.capture());
         // The hidden user_no field is client-controlled; the creator is the session provider.
@@ -169,7 +169,7 @@ class DbTicklerAdd2ActionUnitTest extends CarlosUnitTestBase {
     void shouldNotSync_whenNoAttachmentsSubmitted() throws Exception {
         String result = new DbTicklerAdd2Action().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo(PageSupport.SUCCESS);
         verify(ticklerAttachmentService, never()).syncAttachments(any(), any(), any());
     }
 
@@ -183,7 +183,7 @@ class DbTicklerAdd2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = new DbTicklerAdd2Action().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("rowsAffected")).isEqualTo(true);
         assertThat(request.getAttribute("ticklerLinkFailed")).isEqualTo(true);
     }
@@ -196,7 +196,7 @@ class DbTicklerAdd2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("docType", "DOC");
         if (docId != null) request.setParameter("docId", docId);
 
-        assertThat(new DbTicklerAdd2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new DbTicklerAdd2Action().execute()).isEqualTo(PageSupport.SUCCESS);
 
         verify(ticklerAttachmentService, never()).syncAttachments(any(), any(), any());
         assertThat(request.getAttribute("rowsAffected")).isEqualTo(true);

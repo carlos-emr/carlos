@@ -28,6 +28,8 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillingDetailDao;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillingInrDao;
 import io.github.carlos_emr.carlos.billing.CA.model.BillingDetail;
@@ -50,8 +52,6 @@ import jakarta.persistence.PersistenceContext;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -116,7 +116,7 @@ class ViewInrBillingGeneration2ActionIntegrationTest extends CarlosTestBase {
     private final List<Integer> sourceIds = new ArrayList<>();
     private final List<Integer> demographics = new ArrayList<>();
 
-    private MockedStatic<ServletActionContext> servletActionContext;
+    private MockedStatic<CurrentRequest> servletActionContext;
     private MockedStatic<LoggedInInfo> loggedInInfoLookup;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
@@ -125,9 +125,9 @@ class ViewInrBillingGeneration2ActionIntegrationTest extends CarlosTestBase {
     void setUpRequest() {
         request = new MockHttpServletRequest("POST", "/billing/CA/ON/ViewInrGenINRbilling");
         response = new MockHttpServletResponse();
-        servletActionContext = mockStatic(ServletActionContext.class);
-        servletActionContext.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContext.when(ServletActionContext::getResponse).thenAnswer(invocation -> response);
+        servletActionContext = mockStatic(CurrentRequest.class);
+        servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContext.when(CurrentRequest::getResponse).thenAnswer(invocation -> response);
         loggedInInfoLookup = mockStatic(LoggedInInfo.class);
         loggedInInfoLookup.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -292,9 +292,9 @@ class ViewInrBillingGeneration2ActionIntegrationTest extends CarlosTestBase {
             throws Exception {
         int id = committedInrRow("A", "2026-09-07", "33.70");
         assertThat(generate(firstOntario, "2026-10-7"))
-                .isEqualTo(firstOntario ? ActionSupport.SUCCESS : ActionSupport.NONE);
+                .isEqualTo(firstOntario ? PageSupport.SUCCESS : PageSupport.NONE);
         assertThat(generate(!firstOntario, "2026-11-07"))
-                .isEqualTo(firstOntario ? ActionSupport.NONE : ActionSupport.SUCCESS);
+                .isEqualTo(firstOntario ? PageSupport.NONE : PageSupport.SUCCESS);
 
         assertThat(generate(!firstOntario, "2026-10-07")).isEqualTo("refused");
         assertThat(response.getStatus()).isEqualTo(409);
@@ -311,14 +311,14 @@ class ViewInrBillingGeneration2ActionIntegrationTest extends CarlosTestBase {
     @Test
     void shouldBillASeparateSource_whenAnExistingSameDayInvoiceHasTheSamePatientAndCode() throws Exception {
         int first = committedInrRow("O", null, "33.70");
-        assertThat(generate(true, "2026-10-07")).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(generate(true, "2026-10-07")).isEqualTo(PageSupport.SUCCESS);
         request.removeParameter("inrbilling" + first);
         int second = committedInrRow("O", null, "33.70");
         new TransactionTemplate(transactions).executeWithoutResult(tx ->
                 entities.find(BillingInr.class, second).setDemographicNo(demographics.getFirst()));
-        assertThat(generate(false, "2026-10-07")).isEqualTo(ActionSupport.NONE);
+        assertThat(generate(false, "2026-10-07")).isEqualTo(PageSupport.NONE);
         // A different service day, including an earlier day in the same month, remains billable.
-        assertThat(generate(false, "2026-10-06")).isEqualTo(ActionSupport.NONE);
+        assertThat(generate(false, "2026-10-06")).isEqualTo(PageSupport.NONE);
         assertThat(billsForOwnedPatients()).isEqualTo(2);
         assertThat(receipts(first)).containsExactly("billinginr/" + first + "/2026-10-07");
         assertThat(receipts(second)).containsExactly("billinginr/" + second + "/2026-10-06",
@@ -390,9 +390,9 @@ class ViewInrBillingGeneration2ActionIntegrationTest extends CarlosTestBase {
         int first = committedInrRow("O", null, "33.70");
         int second = committedInrRow("A", "2026-03-26", "33.70");
 
-        assertThat(newAction().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(newAction().execute()).isEqualTo(PageSupport.NONE);
         response = new MockHttpServletResponse();
-        assertThat(newAction().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(newAction().execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getContentAsString()).contains("self.close()");
         assertThat(billsForOwnedPatients()).isEqualTo(2);
@@ -442,7 +442,7 @@ class ViewInrBillingGeneration2ActionIntegrationTest extends CarlosTestBase {
         assertThat(receipts(second)).isEmpty();
         assertThat(reload(first).getCreateDateTime()).hasSameTimeAs(ConversionUtils.fromDateString("2026-03-26"));
         assertThat(reload(second).getStatus()).isEqualTo("O");
-        assertThat(generate(true, "2026-04-26")).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(generate(true, "2026-04-26")).isEqualTo(PageSupport.SUCCESS);
         assertOntarioClaims(2);
     }
 
@@ -478,7 +478,7 @@ class ViewInrBillingGeneration2ActionIntegrationTest extends CarlosTestBase {
         assertThat(reload(second).getStatus()).isEqualTo("O");
         assertThat(reload(second).getCreateDateTime()).hasSameTimeAs(ConversionUtils.fromDateString(CREATED_DATE));
         // The rollback freed the token, so the same rendering bills both rows on a retry.
-        assertThat(newAction().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(newAction().execute()).isEqualTo(PageSupport.NONE);
         assertThat(billsForOwnedPatients()).isEqualTo(2);
         assertThat(detailLinesForOwnedPatients()).isEqualTo(2);
     }

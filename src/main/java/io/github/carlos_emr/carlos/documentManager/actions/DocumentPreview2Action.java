@@ -24,6 +24,10 @@ package io.github.carlos_emr.carlos.documentManager.actions;
 
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.eform.EFormUtil;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData;
 import io.github.carlos_emr.carlos.eform.util.EFormRenderApproval;
@@ -34,6 +38,8 @@ import io.github.carlos_emr.carlos.eform.util.EFormRenderCompletenessReport;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
@@ -72,8 +78,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -94,7 +98,8 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * @see DocumentAttachmentManager
  * @see DocumentType
  */
-public class DocumentPreview2Action extends ActionSupport {
+@PageController
+public class DocumentPreview2Action extends PageSupport {
     private static final String FETCH_CONSULT_DOCUMENTS = "fetchConsultDocuments";
     private static final String DEMOGRAPHIC_NO_PARAMETER = "demographicNo";
     private static final String EFORM_SECURITY_OBJECT = "_eform";
@@ -138,8 +143,8 @@ public class DocumentPreview2Action extends ActionSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private static final Logger logger = MiscUtils.getLogger();
     private final transient DocumentAttachmentManager documentAttachmentManager;
@@ -215,6 +220,8 @@ public class DocumentPreview2Action extends ActionSupport {
      * @return String result name for Struts2 result mapping, or null for direct response rendering
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @RequestMapping(path = "/previewDocs", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "fetchDocuments", view = "/WEB-INF/jsp/documentManager/attachDocument.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public String execute() {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);

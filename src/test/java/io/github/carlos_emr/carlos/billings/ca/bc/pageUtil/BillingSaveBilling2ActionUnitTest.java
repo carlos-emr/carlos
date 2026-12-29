@@ -29,6 +29,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingHistoryDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.billings.ca.service.GstSettingsService;
@@ -49,8 +51,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import org.apache.logging.log4j.Level;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -104,7 +104,7 @@ import static org.mockito.Mockito.when;
 @Tag("billing")
 class BillingSaveBilling2ActionUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private AutoCloseable mockitoCloseable;
 
     @Mock private SecurityInfoManager securityInfoManager;
@@ -135,9 +135,9 @@ class BillingSaveBilling2ActionUnitTest extends CarlosUnitTestBase {
         registerMock(PlatformTransactionManager.class, transactionManager);
         when(gstSettingsService.getCurrentPercent()).thenReturn(BigDecimal.ZERO);
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
     }
 
     @AfterEach
@@ -172,7 +172,7 @@ class BillingSaveBilling2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = new BillingSaveBilling2Action().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(securityInfoManager, billingmasterDAO, appointmentDao, appointmentArchiveDao);
@@ -185,7 +185,7 @@ class BillingSaveBilling2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = new BillingSaveBilling2Action().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(securityInfoManager, billingmasterDAO, appointmentDao, appointmentArchiveDao);
@@ -198,7 +198,7 @@ class BillingSaveBilling2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = new BillingSaveBilling2Action().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(302);
         assertThat(response.getRedirectedUrl()).isEqualTo("/logoutPage");
         verifyNoInteractions(securityInfoManager, billingmasterDAO, appointmentDao, appointmentArchiveDao);
@@ -220,7 +220,7 @@ class BillingSaveBilling2ActionUnitTest extends CarlosUnitTestBase {
 
             String result = new BillingSaveBilling2Action().execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(response.getContentType()).isEqualTo("text/plain;charset=UTF-8");
             assertThat(response.getContentAsString()).isEqualTo("Billing session expired.");
@@ -245,7 +245,7 @@ class BillingSaveBilling2ActionUnitTest extends CarlosUnitTestBase {
 
             String result = new BillingSaveBilling2Action().execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(response.getContentType()).isEqualTo("text/plain;charset=UTF-8");
             assertThat(response.getContentAsString()).isEqualTo("La session de facturation a expir\u00e9.");
@@ -262,7 +262,7 @@ class BillingSaveBilling2ActionUnitTest extends CarlosUnitTestBase {
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
         IOException writeFailure = new IOException("client disconnected");
         HttpServletResponse throwingResponse = mock(HttpServletResponse.class);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(throwingResponse);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(throwingResponse);
         when(throwingResponse.getWriter()).thenThrow(new IllegalStateException("writer already used"));
         when(throwingResponse.getOutputStream()).thenReturn(failingOutputStream(writeFailure));
 
@@ -296,7 +296,7 @@ class BillingSaveBilling2ActionUnitTest extends CarlosUnitTestBase {
 
             String result = new BillingSaveBilling2Action().execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(response.getContentType()).isEqualTo("text/plain;charset=UTF-8");
             assertThat(response.getContentAsString()).isEqualTo("Billing session expired.");
@@ -329,7 +329,7 @@ class BillingSaveBilling2ActionUnitTest extends CarlosUnitTestBase {
 
             String result = new BillingSaveBilling2Action().execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(response.getContentType()).isEqualTo("text/plain;charset=UTF-8");
             assertThat(response.getContentAsString()).isEqualTo("Malformed appointment number \"badvalue\". "
@@ -370,7 +370,7 @@ class BillingSaveBilling2ActionUnitTest extends CarlosUnitTestBase {
                 });
             }
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(response.getContentType()).isEqualTo("text/plain;charset=UTF-8");
             assertThat(response.getContentAsString()).isEqualTo("Malformed appointment number \"bad-value\". "
@@ -399,7 +399,7 @@ class BillingSaveBilling2ActionUnitTest extends CarlosUnitTestBase {
 
             String result = new BillingSaveBilling2Action().execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(response.getContentType()).isEqualTo("text/plain;charset=UTF-8");
             assertThat(response.getContentAsString()).isEqualTo("Num\u00e9ro de rendez-vous non valide "
@@ -515,7 +515,7 @@ class BillingSaveBilling2ActionUnitTest extends CarlosUnitTestBase {
 
             String result = new BillingSaveBilling2Action().execute();
 
-            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(result).isEqualTo(PageSupport.SUCCESS);
             verifyNoInteractions(appointmentDao, appointmentArchiveDao, billingmasterDAO);
         }
     }
@@ -571,7 +571,7 @@ class BillingSaveBilling2ActionUnitTest extends CarlosUnitTestBase {
 
             String result = new BillingSaveBilling2Action().execute();
 
-            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(result).isEqualTo(PageSupport.SUCCESS);
             verify(appointmentDao).findForUpdate(123);
             verify(appointmentArchiveDao, never()).archiveAppointment(any());
             verify(appointmentDao, never()).merge(any());
@@ -627,7 +627,7 @@ class BillingSaveBilling2ActionUnitTest extends CarlosUnitTestBase {
 
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getRedirectedUrl())
                     .isEqualTo("/carlos/billing/CA/BC/billingView?billing_no=456&receipt=yes");
             verify(appointmentArchiveDao).archiveAppointment(appointment);
@@ -695,7 +695,7 @@ class BillingSaveBilling2ActionUnitTest extends CarlosUnitTestBase {
             BillingSaveBilling2Action action = new BillingSaveBilling2Action();
             action.setSubmit("Save Bill");
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
             verify(billingmasterDAO).save(billingCaptor.capture());
         }
@@ -742,7 +742,7 @@ class BillingSaveBilling2ActionUnitTest extends CarlosUnitTestBase {
             when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_billing"), eq("w"), isNull()))
                     .thenReturn(true);
 
-            assertThat(new BillingSaveBilling2Action().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(new BillingSaveBilling2Action().execute()).isEqualTo(PageSupport.NONE);
 
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(response.getContentAsString()).isEqualTo("Billing session expired.");
@@ -771,7 +771,7 @@ class BillingSaveBilling2ActionUnitTest extends CarlosUnitTestBase {
 
             String result = new BillingSaveBilling2Action().execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
             assertThat(response.getContentAsString())
@@ -801,7 +801,7 @@ class BillingSaveBilling2ActionUnitTest extends CarlosUnitTestBase {
 
             String result = new BillingSaveBilling2Action().execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
             assertThat(response.getContentAsString())
@@ -831,7 +831,7 @@ class BillingSaveBilling2ActionUnitTest extends CarlosUnitTestBase {
 
             String result = new BillingSaveBilling2Action().execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
             assertThat(response.getContentAsString())
@@ -865,7 +865,7 @@ class BillingSaveBilling2ActionUnitTest extends CarlosUnitTestBase {
 
             String result = new BillingSaveBilling2Action().execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
             verifyNoInteractions(billingmasterDAO, appointmentDao, appointmentArchiveDao);
         }
@@ -893,7 +893,7 @@ class BillingSaveBilling2ActionUnitTest extends CarlosUnitTestBase {
 
             String result = new BillingSaveBilling2Action().execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
             verifyNoInteractions(billingmasterDAO, appointmentDao, appointmentArchiveDao);
         }
@@ -920,7 +920,7 @@ class BillingSaveBilling2ActionUnitTest extends CarlosUnitTestBase {
         }).when(billingmasterDAO).save(any(Billing.class));
         ArgumentCaptor<Billingmaster> saved = ArgumentCaptor.forClass(Billingmaster.class);
 
-        assertThat(saveAs("")).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(saveAs("")).isEqualTo(PageSupport.SUCCESS);
 
         verify(billingmasterDAO).save(saved.capture());
         assertThat(saved.getValue().getReferralFlag1()).isEqualTo(stored1);
@@ -960,7 +960,7 @@ class BillingSaveBilling2ActionUnitTest extends CarlosUnitTestBase {
 
             String result = new BillingSaveBilling2Action().execute();
 
-            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(result).isEqualTo(PageSupport.SUCCESS);
             assertThat(response.getStatus()).isEqualTo(200);
             verify(billingmasterDAO).save(any(Billing.class));
             verify(billingmasterDAO).save(any(Billingmaster.class));
@@ -1020,10 +1020,10 @@ class BillingSaveBilling2ActionUnitTest extends CarlosUnitTestBase {
         stageSavableBill(1);
         reviewToken();
 
-        assertThat(saveAs("Save Bill")).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(saveAs("Save Bill")).isEqualTo(PageSupport.SUCCESS);
         nextRequest();
         // Issue #7115: a double click or a reload of the saved page re-posts the same review.
-        assertThat(saveAs("Save Bill")).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(saveAs("Save Bill")).isEqualTo(PageSupport.SUCCESS);
 
         verify(billingmasterDAO, times(1)).save(any(Billing.class));
         verify(billingmasterDAO, times(1)).save(any(Billingmaster.class));
@@ -1036,10 +1036,10 @@ class BillingSaveBilling2ActionUnitTest extends CarlosUnitTestBase {
         stageSavableBill(2);
         reviewToken();
 
-        assertThat(saveAs("saveAndPrintReceipt")).isEqualTo(ActionSupport.NONE);
+        assertThat(saveAs("saveAndPrintReceipt")).isEqualTo(PageSupport.NONE);
         String receipt = response.getRedirectedUrl();
         nextRequest();
-        assertThat(saveAs("saveAndPrintReceipt")).isEqualTo(ActionSupport.NONE);
+        assertThat(saveAs("saveAndPrintReceipt")).isEqualTo(PageSupport.NONE);
 
         assertThat(receipt).isEqualTo("/carlos/billing/CA/BC/billingView?billing_no=456&billing_no=457&receipt=yes");
         assertThat(response.getRedirectedUrl()).isEqualTo(receipt);
@@ -1071,7 +1071,7 @@ class BillingSaveBilling2ActionUnitTest extends CarlosUnitTestBase {
         // The session dropped the open bill meanwhile (BcBillStaging's cap, or the user logged out).
         nextRequest();
         request.getSession().removeAttribute(BcBillStaging.class.getName() + ".bills");
-        assertThat(saveAs("Another Bill")).isEqualTo(ActionSupport.NONE);
+        assertThat(saveAs("Another Bill")).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         verify(billingmasterDAO, times(1)).save(any(Billing.class));
@@ -1098,7 +1098,7 @@ class BillingSaveBilling2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(transactionManager.commits).isZero();
         // The bill is still open and its review can be submitted again.
         nextRequest();
-        assertThat(saveAs("Save Bill")).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(saveAs("Save Bill")).isEqualTo(PageSupport.SUCCESS);
         assertThat(transactionManager.commits).isEqualTo(1);
     }
 
@@ -1162,7 +1162,7 @@ class BillingSaveBilling2ActionUnitTest extends CarlosUnitTestBase {
         // The first save ended without billing (it failed): the second review may now save it, once.
         BcBillStaging.endSave(first);
         nextRequest();
-        assertThat(saveAs("Save Bill")).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(saveAs("Save Bill")).isEqualTo(PageSupport.SUCCESS);
         verify(billingmasterDAO, times(1)).save(any(Billing.class));
     }
 
@@ -1266,8 +1266,8 @@ class BillingSaveBilling2ActionUnitTest extends CarlosUnitTestBase {
         repeat.setParameters(request.getParameterMap());
         request = repeat;
         response = new MockHttpServletResponse();
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
     }
 
     private String saveAs(String submit) throws Exception {

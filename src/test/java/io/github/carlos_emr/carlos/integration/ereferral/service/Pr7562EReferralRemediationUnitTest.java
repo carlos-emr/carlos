@@ -36,6 +36,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EConsult2Action;
@@ -75,8 +77,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.apache.hc.client5.http.classic.methods.HttpPost;
 import org.apache.hc.core5.http.HttpEntity;
-import org.apache.struts2.ActionContext;
-import org.apache.struts2.ServletActionContext;
 import org.hl7.fhir.r4.model.Questionnaire;
 import org.hl7.fhir.r4.model.QuestionnaireResponse;
 import org.hl7.fhir.r4.model.StringType;
@@ -109,8 +109,8 @@ class Pr7562EReferralRemediationUnitTest {
     private static final Instant START = Instant.parse("2026-12-27T05:00:00Z");
 
     @AfterEach
-    void clearStrutsContext() {
-        ActionContext.clear();
+    void clearCurrentRequest() {
+        PageRequests.clear();
     }
 
     @Test
@@ -434,12 +434,12 @@ class Pr7562EReferralRemediationUnitTest {
         postReq.setContextPath("/carlos");
         postReq.getSession(true).setAttribute(clinician.LOGGED_IN_INFO_KEY, clinician);
 
-        ActionContext.of().bind();
-        ServletActionContext.setRequest(postReq);
+        PageRequests.clear();
+        PageRequests.request(postReq);
         try {
             // The local conversion is recorded, but no delivery can be queued for a relative route.
             MockHttpServletResponse r1 = new MockHttpServletResponse();
-            ServletActionContext.setResponse(r1);
+            PageRequests.response(r1);
             ConvertEConsultToReferral2Action conv = new ConvertEConsultToReferral2Action(
                     sec, onAvail, reqDao, workflow);
             conv.setServiceRequestId("FAKE-sr-mut");
@@ -456,7 +456,7 @@ class Pr7562EReferralRemediationUnitTest {
 
             // ReconcileEReferralCorrection2Action runs locked TX and skips staging for non-https URL.
             MockHttpServletResponse r2 = new MockHttpServletResponse();
-            ServletActionContext.setResponse(r2);
+            PageRequests.response(r2);
             ReconcileEReferralCorrection2Action rec = new ReconcileEReferralCorrection2Action(sec, onAvail, reqDao,
                     org.mockito.Mockito.mock(io.github.carlos_emr.carlos.integration.ereferral.service.EReferralDirectMessagingService.class),
                     null, workflow);
@@ -478,7 +478,7 @@ class Pr7562EReferralRemediationUnitTest {
 
             // No local send receipt or outgoing row when the direct route is unavailable.
             MockHttpServletResponse r3 = new MockHttpServletResponse();
-            ServletActionContext.setResponse(r3);
+            PageRequests.response(r3);
             EReferralCommunicationDao commDao = mock(EReferralCommunicationDao.class);
             SendEReferralMessage2Action send = new SendEReferralMessage2Action(
                     sec, onAvail, cfgDao, reqDao, commDao, msgLogDao, clock);
@@ -493,7 +493,7 @@ class Pr7562EReferralRemediationUnitTest {
             // With an https:// partner URL, staging proceeds atomically inside the locked TX.
             relativeCfg.setPccgEndpointUrl("https://partner.example.test/fhir/r4/$process-message");
             MockHttpServletResponse r4 = new MockHttpServletResponse();
-            ServletActionContext.setResponse(r4);
+            PageRequests.response(r4);
             conv.execute();
             assertThat(r4.getStatus()).isEqualTo(303);
             verify(msgLogDao).persist(history.capture());
@@ -501,7 +501,7 @@ class Pr7562EReferralRemediationUnitTest {
             assertThat(history.getValue().getSourceEndpoint()).isEqualTo(relativeCfg.getPccgEndpointUrl());
             assertThat(history.getValue().getNextRetryAt()).isNotNull();
         } finally {
-            ActionContext.clear();
+            PageRequests.clear();
         }
     }
 
@@ -542,21 +542,21 @@ class Pr7562EReferralRemediationUnitTest {
         MockHttpServletResponse resp1 = new MockHttpServletResponse();
         MockHttpServletResponse resp2 = new MockHttpServletResponse();
 
-        ActionContext.of().bind();
-        ServletActionContext.setRequest(req);
+        PageRequests.clear();
+        PageRequests.request(req);
         try {
-            ServletActionContext.setResponse(resp1);
+            PageRequests.response(resp1);
             EConsult2Action econsult = new EConsult2Action(sec, launch, bcAvail);
             econsult.setDemographicNo("1001");
             econsult.execute();
             assertThat(resp1.getStatus()).isEqualTo(404);
 
-            ServletActionContext.setResponse(resp2);
+            PageRequests.response(resp2);
             EConsultResume2Action resume = new EConsultResume2Action(sec, launch, bcAvail);
             resume.execute();
             assertThat(resp2.getStatus()).isEqualTo(404);
         } finally {
-            ActionContext.clear();
+            PageRequests.clear();
         }
         verifyNoInteractions(launch);
     }
@@ -572,12 +572,12 @@ class Pr7562EReferralRemediationUnitTest {
         req.setContextPath("/carlos");
         req.getSession(true).setAttribute(clinician.LOGGED_IN_INFO_KEY, clinician);
 
-        ActionContext.of().bind();
-        ServletActionContext.setRequest(req);
+        PageRequests.clear();
+        PageRequests.request(req);
         try {
             // Invalid demographicNo -> 400
             MockHttpServletResponse badDemoResp = new MockHttpServletResponse();
-            ServletActionContext.setResponse(badDemoResp);
+            PageRequests.response(badDemoResp);
             EConsult2Action badDemo = new EConsult2Action(sec, null, onAvail);
             badDemo.setDemographicNo("not-a-number");
             badDemo.execute();
@@ -594,7 +594,7 @@ class Pr7562EReferralRemediationUnitTest {
             when(sec.hasPrivilege(clinician, SmartPrivileges.CON, "r", "1001")).thenReturn(true);
             when(sec.isAllowedAccessToPatientRecord(clinician, 1001)).thenReturn(true);
             MockHttpServletResponse unavailResp = new MockHttpServletResponse();
-            ServletActionContext.setResponse(unavailResp);
+            PageRequests.response(unavailResp);
             EConsult2Action unavail = new EConsult2Action(sec, null, onAvail);
             unavail.setDemographicNo("1001");
             unavail.execute();
@@ -620,13 +620,13 @@ class Pr7562EReferralRemediationUnitTest {
                 springUtils.verify(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(ContextualLaunchService.class), never());
                 lazyAction.setDemographicNo("1001");
                 MockHttpServletResponse lazyResp = new MockHttpServletResponse();
-                ServletActionContext.setResponse(lazyResp);
-                assertThat(lazyAction.execute()).isEqualTo(org.apache.struts2.ActionSupport.NONE);
+                PageRequests.response(lazyResp);
+                assertThat(lazyAction.execute()).isEqualTo(PageSupport.NONE);
                 assertThat(lazyResp.getStatus()).isEqualTo(503);
                 springUtils.verify(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(ContextualLaunchService.class));
             }
         } finally {
-            ActionContext.clear();
+            PageRequests.clear();
         }
     }
 

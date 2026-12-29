@@ -18,18 +18,23 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Admin-gated view endpoint for the form XML import page.
  *
  * @since 2026-08-05
  */
-public final class ViewFormXmlUpload2Action extends ActionSupport {
+@PageController
+public final class ViewFormXmlUpload2Action extends PageSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
 
@@ -57,10 +62,10 @@ public final class ViewFormXmlUpload2Action extends ActionSupport {
      * @throws IOException if the response cannot send a method error
      * @throws SecurityException if the caller lacks the required administrative privilege
      */
-    @Override
+    @RequestMapping(path = "/form/formXmlUpload", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws ServletException, IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
 
         String method = request.getMethod();
         if (!"GET".equals(method) && !"HEAD".equals(method)) {

@@ -32,6 +32,8 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillRecipient;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.demographic.data.DemographicData;
@@ -41,8 +43,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.ArrayList;
 import java.util.List;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -69,7 +69,7 @@ import org.springframework.mock.web.MockHttpSession;
 @Tag("billing")
 class BillingView2ActionUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mockitoCloseable;
 
@@ -87,9 +87,9 @@ class BillingView2ActionUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("r"), isNull()))
                 .thenReturn(true);
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenAnswer(invocation -> request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenAnswer(invocation -> response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenAnswer(invocation -> request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenAnswer(invocation -> response);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -131,8 +131,8 @@ class BillingView2ActionUnitTest extends CarlosUnitTestBase {
             String second = view("202");
             BillingViewBean secondInvoice = (BillingViewBean) request.getAttribute("billingViewBean");
 
-            assertThat(first).isEqualTo(ActionSupport.SUCCESS);
-            assertThat(second).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(first).isEqualTo(PageSupport.SUCCESS);
+            assertThat(second).isEqualTo(PageSupport.SUCCESS);
             assertThat(firstInvoice.getBillingNo()).isEqualTo("101");
             assertThat(secondInvoice.getBillingNo()).isEqualTo("202");
             assertThat(session.getAttribute("billingViewBean")).isNull();
@@ -162,7 +162,7 @@ class BillingView2ActionUnitTest extends CarlosUnitTestBase {
 
             String result = view("101", "102");
 
-            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(result).isEqualTo(PageSupport.SUCCESS);
             assertThat(request.getAttribute(BillingView2Action.RECEIPT_BILLING_NOS)).isEqualTo(List.of("101", "102"));
             verify(managers.constructed().get(0)).getBillView("101");
             verify(managers.constructed().get(0)).getBillView("102");
@@ -257,7 +257,7 @@ class BillingView2ActionUnitTest extends CarlosUnitTestBase {
              MockedConstruction<DemographicData> _ = mockConstruction(DemographicData.class,
                      (data, context) -> when(data.getDemographic(any(), anyString())).thenReturn(imported))) {
 
-            assertThat(view("101")).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(view("101")).isEqualTo(PageSupport.SUCCESS);
 
             verify(beans.constructed().get(0)).setPatientPHN("9000000001");
         }

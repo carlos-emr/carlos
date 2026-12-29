@@ -2,10 +2,10 @@
 /* Copyright (c) 2026 CARLOS Contributors */
 package io.github.carlos_emr.carlos.schedule.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -31,13 +31,13 @@ class ScheduleTemplateCodeMethodUnitTest extends CarlosUnitTestBase {
         var security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), eq("_admin.schedule"), eq("w"), isNull())).thenReturn(true);
         var request = new MockHttpServletRequest(method, "/schedule/templateCode");
-        try (var servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+        try (var servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
             for (String operation : new String[] {"Save", "Delete"}) {
                 var response = new MockHttpServletResponse();
-                servlet.when(ServletActionContext::getResponse).thenReturn(response);
+                servlet.when(CurrentRequest::getResponse).thenReturn(response);
                 request.setParameter("dboperation", operation);
-                assertThat(new ScheduleTemplateCodeSetting2Action().execute()).isEqualTo(ActionSupport.NONE);
+                assertThat(new ScheduleTemplateCodeSetting2Action().execute()).isEqualTo(PageSupport.NONE);
                 assertThat(response.getStatus()).isEqualTo(405);
                 assertThat(response.getHeader("Allow")).isEqualTo("POST");
             }
@@ -63,10 +63,10 @@ class ScheduleTemplateCodeMethodUnitTest extends CarlosUnitTestBase {
         request.setParameter("bookinglimit", "2");
         request.setParameter("dboperation", operation);
         var response = new MockHttpServletResponse();
-        try (var servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
-            assertThat(new ScheduleTemplateCodeSetting2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        try (var servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
+            assertThat(new ScheduleTemplateCodeSetting2Action().execute()).isEqualTo(PageSupport.SUCCESS);
             assertThat(response.getStatus()).isEqualTo(200);
             if ("Save".equals(operation)) {
                 org.mockito.Mockito.verify(dao).persist(any());
@@ -91,10 +91,10 @@ class ScheduleTemplateCodeMethodUnitTest extends CarlosUnitTestBase {
         request.setParameter("bookinglimit", "2");
         request.setParameter("dboperation", "Save");
         var response = new MockHttpServletResponse();
-        try (var servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
-            assertThat(new ScheduleTemplateCodeSetting2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        try (var servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
+            assertThat(new ScheduleTemplateCodeSetting2Action().execute()).isEqualTo(PageSupport.SUCCESS);
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(request.getAttribute("colourRefused")).isEqualTo(Boolean.TRUE);
             org.mockito.Mockito.verifyNoInteractions(dao);
@@ -115,10 +115,10 @@ class ScheduleTemplateCodeMethodUnitTest extends CarlosUnitTestBase {
         request.setParameter("dboperation", "Save");
         var response = new MockHttpServletResponse();
         var saved = org.mockito.ArgumentCaptor.forClass(io.github.carlos_emr.carlos.commn.model.ScheduleTemplateCode.class);
-        try (var servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
-            assertThat(new ScheduleTemplateCodeSetting2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        try (var servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
+            assertThat(new ScheduleTemplateCodeSetting2Action().execute()).isEqualTo(PageSupport.SUCCESS);
             assertThat(response.getStatus()).isEqualTo(200);
             org.mockito.Mockito.verify(dao).persist(saved.capture());
         }

@@ -23,13 +23,17 @@
  */
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMUtil;
 import io.github.carlos_emr.carlos.util.DateUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
+import java.io.IOException;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
@@ -40,12 +44,16 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
 /**
  * Populates the eChart left navigation bar with Hospital Report Manager (HRM) documents
  * for the active patient.
  *
  * @since 2026-12-19
  */
+@PageController
 public class EctDisplayHRM2Action extends EctDisplayAction {
 
     private static final String CMD_HRM = "HRM";
@@ -296,5 +304,12 @@ public class EctDisplayHRM2Action extends EctDisplayAction {
             }
         }
         return out.toString();
+    }
+
+    @RequestMapping(path = "/encounter/displayHRM", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp")
+    @Outcome(name = "error", view = "/WEB-INF/jsp/encounter/LeftNavBarError.jsp", onFailure = true)
+    public String displayHRM() throws IOException, ServletException {
+        return execute();
     }
 }

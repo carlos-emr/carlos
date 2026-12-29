@@ -48,7 +48,7 @@ import static org.mockito.Mockito.when;
  * {@code NumberFormatException(raNoStr)} or when the header lookup returned
  * null — the caller (ViewOnGenRaSummary2Action) trusted the merge succeeded
  * and the operator's grid silently drifted out of sync. Now both paths throw
- * {@link BillingValidationException} so the struts exception-mapping renders
+ * {@link BillingValidationException} so that the page servlet shows
  * the validation page.
  *
  * @since 2026-04-30

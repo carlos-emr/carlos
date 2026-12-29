@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.CtlRelationshipsDao;
 import io.github.carlos_emr.carlos.commn.dao.RelationshipsDao;
 import io.github.carlos_emr.carlos.commn.model.CtlRelationships;
@@ -36,8 +38,6 @@ import io.github.carlos_emr.carlos.utility.RefusalNotice;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -86,7 +86,7 @@ import static org.mockito.Mockito.when;
 @DisplayName("AddDemographicRelationship2Action GET/POST mutation gate")
 class AddDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mocks;
 
@@ -106,9 +106,9 @@ class AddDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest();
         response = new MockHttpServletResponse();
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -150,7 +150,7 @@ class AddDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("demo")).isEqualTo("1373");
         verifyNoInteractions(relationshipsDao);
         verifyNoInteractions(ctlRelationshipsDao);
@@ -163,7 +163,7 @@ class AddDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
         request.setMethod(method);
         request.setParameter("demo", "1373");
 
-        assertThat(action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action().execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         assertThat(request.getAttribute("demo")).isEqualTo("1373");
         verifyNoInteractions(relationshipsDao, ctlRelationshipsDao, demographicDao);
@@ -173,7 +173,7 @@ class AddDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
     void shouldLeaveTheFormUnbound_whenOpenedWithoutAChart() throws Exception {
         request.setMethod("GET");
 
-        assertThat(action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action().execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("demo")).isNull();
         verifyNoInteractions(relationshipsDao, ctlRelationshipsDao, demographicDao);
     }
@@ -184,7 +184,7 @@ class AddDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("remarks", "1373");
         request.setParameter("demographic_no", "1374");
 
-        assertThat(action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action().execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("demo")).isEqualTo("1373");
         verify(securityInfoManager).isAllowedAccessToPatientRecord(mockLoggedInInfo, 1373);
         verifyNoInteractions(relationshipsDao, ctlRelationshipsDao, demographicDao);
@@ -214,7 +214,7 @@ class AddDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
         String result = action().execute();
 
         // Rejected with 405 before any persist — the method gate runs ahead of the DAO calls.
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(relationshipsDao);
@@ -235,7 +235,7 @@ class AddDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo(PageSupport.SUCCESS);
         verifyNoInteractions(relationshipsDao);
         verifyNoInteractions(ctlRelationshipsDao);
     }
@@ -258,7 +258,7 @@ class AddDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         verifyNoInteractions(relationshipsDao);
         verifyNoInteractions(ctlRelationshipsDao);
@@ -276,7 +276,7 @@ class AddDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         verifyNoInteractions(relationshipsDao);
         verifyNoInteractions(ctlRelationshipsDao);
@@ -295,7 +295,7 @@ class AddDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         verifyNoInteractions(relationshipsDao);
         verifyNoInteractions(ctlRelationshipsDao);
@@ -314,7 +314,7 @@ class AddDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         verifyNoInteractions(relationshipsDao);
         verifyNoInteractions(ctlRelationshipsDao);
@@ -329,7 +329,7 @@ class AddDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo(PageSupport.SUCCESS);
         verifyNoInteractions(relationshipsDao);
         verifyNoInteractions(ctlRelationshipsDao);
     }
@@ -347,7 +347,7 @@ class AddDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(relationshipsDao);
@@ -371,7 +371,7 @@ class AddDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("demo")).isEqualTo("1373");
         var saved = ArgumentCaptor.forClass(Relationships.class);
         verify(relationshipsDao).persist(saved.capture());
@@ -388,7 +388,7 @@ class AddDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("relation", "Partner");
         when(demographicDao.lockForMerge(1374)).thenReturn(false);
 
-        assertThat(action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action().execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
         assertThat(request.getAttribute("demo")).isNull();
         verifyNoInteractions(relationshipsDao, ctlRelationshipsDao);
@@ -409,9 +409,9 @@ class AddDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
         existing.setSubDecisionMaker("1");
         when(relationshipsDao.findByDemographicNumber(1373)).thenReturn(List.of(existing));
 
-        assertThat(action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action().execute()).isEqualTo(PageSupport.SUCCESS);
         request.removeParameter("sdm");
-        assertThat(action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action().execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE)).isEqualTo("error.refusal.demographicRelationshipConflict");
         verify(relationshipsDao, never()).persist(any());
@@ -436,7 +436,7 @@ class AddDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
         existing.setRelation("Parent");
         when(relationshipsDao.findByDemographicNumber(1373)).thenReturn(List.of(existing));
 
-        assertThat(action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action().execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE)).isEqualTo("error.refusal.demographicRelationshipConflict");
         verify(relationshipsDao, never()).persist(any());
@@ -470,7 +470,7 @@ class AddDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
         when(relationshipsDao.findByDemographicNumber(1373)).thenReturn(List.of(existing));
         when(relationshipsDao.findByDemographicNumber(1374)).thenReturn(List.of(inverse));
 
-        assertThat(action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action().execute()).isEqualTo(PageSupport.SUCCESS);
         verify(relationshipsDao, never()).persist(any());
     }
 
@@ -510,7 +510,7 @@ class AddDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo(PageSupport.SUCCESS);
 
         ArgumentCaptor<Relationships> captor = ArgumentCaptor.forClass(Relationships.class);
         verify(relationshipsDao, times(2)).persist(captor.capture());

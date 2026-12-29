@@ -19,14 +19,14 @@ import jakarta.servlet.ServletContext;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.form.RehabStudyFormService;
 import io.github.carlos_emr.carlos.form.RehabStudyForms;
 import io.github.carlos_emr.carlos.form.engine.web.RemovedForms;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -59,7 +59,7 @@ import static org.mockito.Mockito.when;
 @Tag("form")
 class FormForwardNamed2ActionTest extends CarlosUnitTestBase {
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mocks;
 
@@ -85,9 +85,9 @@ class FormForwardNamed2ActionTest extends CarlosUnitTestBase {
         mocks = MockitoAnnotations.openMocks(this);
         registerMock(SecurityInfoManager.class, mockSecurityInfoManager);
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(mockResponse);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -130,7 +130,7 @@ class FormForwardNamed2ActionTest extends CarlosUnitTestBase {
         when(mockRequest.getContextPath()).thenReturn("/clinic");
         when(mockRequest.getRequestDispatcher("/WEB-INF/jsp/form/formSaved.jsp")).thenReturn(mockDispatcher);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
         verify(mockRequest).setAttribute("savedFormUrl",
                 "/clinic/form/forwardname?form_link=formannual.jsp&demographic_no=123&formId=456");
@@ -164,7 +164,7 @@ class FormForwardNamed2ActionTest extends CarlosUnitTestBase {
     void shouldRejectAnAmbiguousPatientNumber_beforeAnythingIsRead(String patient) throws Exception {
         when(mockRequest.getParameter("demographic_no")).thenReturn(patient);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
         verify(mockResponse).sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid demographic number");
         verify(mockRequest, never()).getRequestDispatcher(any());
@@ -175,7 +175,7 @@ class FormForwardNamed2ActionTest extends CarlosUnitTestBase {
         when(mockRequest.getParameter("saved")).thenReturn("true");
         when(mockRequest.getParameter("formId")).thenReturn("1&saved=true");
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
         verify(mockResponse).sendError(HttpServletResponse.SC_BAD_REQUEST);
         verify(mockDispatcher, never()).forward(any(), any());
@@ -185,7 +185,7 @@ class FormForwardNamed2ActionTest extends CarlosUnitTestBase {
     void shouldForwardResolvedInternalFormView_throughTheCsrfInjectionDispatcher() throws Exception {
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         verify(mockResponse).setContentType("text/html;charset=UTF-8");
         verify(mockDispatcher).forward(mockRequest, mockResponse);
         verify(mockDispatcher, never()).include(any(), any());
@@ -196,7 +196,7 @@ class FormForwardNamed2ActionTest extends CarlosUnitTestBase {
         when(servletContext.getResource("/WEB-INF/jsp/form/formannual.jsp")).thenReturn(null);
         when(removedForms.explainPage(mockRequest, mockResponse, "/form/formannual", true)).thenReturn(true);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
         verify(mockDispatcher, never()).forward(any(), any());
         verify(mockResponse, never()).sendError(anyInt());
@@ -206,7 +206,7 @@ class FormForwardNamed2ActionTest extends CarlosUnitTestBase {
     void shouldAnswerNotFound_forAPageThatNeverExisted() throws Exception {
         when(mockRequest.getParameter("form_link")).thenReturn("FAKEpage.jsp");
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
         verify(removedForms).explainPage(mockRequest, mockResponse, "/form/FAKEpage", false);
         verify(mockResponse).sendError(HttpServletResponse.SC_NOT_FOUND);
@@ -221,7 +221,7 @@ class FormForwardNamed2ActionTest extends CarlosUnitTestBase {
         when(mockRequest.getRequestDispatcher("/WEB-INF/jsp/form/formSF36.jsp?demographic_no=123"))
                 .thenReturn(mockDispatcher);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
         var order = inOrder(forms, mockDispatcher);
         order.verify(forms).requireReadable(mockLoggedInInfo, RehabStudyForms.forFormClass("SF36").orElseThrow(), 123, 456);
@@ -250,7 +250,7 @@ class FormForwardNamed2ActionTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         verify(mockResponse).sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid form link");
     }
 

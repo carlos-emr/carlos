@@ -22,6 +22,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
 import io.github.carlos_emr.carlos.eform.EFormLoader;
@@ -47,7 +48,6 @@ import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Set;
-import org.apache.struts2.ServletActionContext;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.AfterEach;
@@ -91,7 +91,7 @@ class AddEForm2ActionFollowUpTicklerUnitTest extends CarlosUnitTestBase {
     private final DocumentAttachmentManager documents = mock(DocumentAttachmentManager.class);
     private final EformDataManager forms = mock(EformDataManager.class);
     private final HashMap<String, Object> template = new HashMap<>();
-    private MockedStatic<ServletActionContext> servletContext;
+    private MockedStatic<CurrentRequest> servletContext;
     private MockedStatic<LoggedInInfo> login;
     private MockedStatic<EFormUtil> eFormUtil;
     private MockedStatic<EFormLoader> eFormLoader;
@@ -118,9 +118,9 @@ class AddEForm2ActionFollowUpTicklerUnitTest extends CarlosUnitTestBase {
         registerMock(EFormRenderApprovalService.class, mock(EFormRenderApprovalService.class));
         registerMock(EFormFollowUpTicklerService.class, ticklers);
 
-        servletContext = mockStatic(ServletActionContext.class);
-        servletContext.when(ServletActionContext::getRequest).thenReturn(request);
-        servletContext.when(ServletActionContext::getResponse).thenReturn(response);
+        servletContext = mockStatic(CurrentRequest.class);
+        servletContext.when(CurrentRequest::getRequest).thenReturn(request);
+        servletContext.when(CurrentRequest::getResponse).thenReturn(response);
         LoggedInInfo signedIn = mock(LoggedInInfo.class);
         when(signedIn.getLoggedInProviderNo()).thenReturn("doc1");
         login = mockStatic(LoggedInInfo.class);

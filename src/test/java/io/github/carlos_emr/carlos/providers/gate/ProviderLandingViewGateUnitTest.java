@@ -9,6 +9,8 @@ import java.io.IOException;
 import java.util.Collections;
 import java.util.List;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
@@ -18,8 +20,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.Level;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -50,7 +50,7 @@ import static org.mockito.Mockito.when;
 @DisplayName("Provider landing view gates")
 class ProviderLandingViewGateUnitTest {
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mockitoCloseable;
     private MockHttpServletRequest request;
@@ -68,9 +68,9 @@ class ProviderLandingViewGateUnitTest {
         request.setMethod("GET");
         request.getSession(true).setAttribute("user", "999998");
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -98,7 +98,7 @@ class ProviderLandingViewGateUnitTest {
     void shouldAllowProviderControlRendering_afterPrivilegeCheck() throws Exception {
         String result = new ViewProviderControl2Action(securityInfoManager).execute();
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getForwardedUrl()).isNull();
     }
 
@@ -107,7 +107,7 @@ class ProviderLandingViewGateUnitTest {
     void shouldAllowAppointmentDayRendering_afterPrivilegeCheck() throws Exception {
         String result = new ViewAppointmentAdminDay2Action(securityInfoManager).execute();
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getForwardedUrl()).isNull();
     }
 
@@ -119,7 +119,7 @@ class ProviderLandingViewGateUnitTest {
 
         String result = new ViewProviderUpdatePassword2Action(securityInfoManager).execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getForwardedUrl()).isNull();
     }
@@ -206,7 +206,7 @@ class ProviderLandingViewGateUnitTest {
 
         String result = new ViewProviderControl2Action(securityInfoManager).execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).isEqualTo("/logoutPage");
     }
 
@@ -215,12 +215,12 @@ class ProviderLandingViewGateUnitTest {
     void shouldReturnNone_whenUnauthenticatedRejectionRedirectFails() throws Exception {
         request.getSession(false).invalidate();
         RedirectFailingResponse failingResponse = new RedirectFailingResponse();
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(failingResponse);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(failingResponse);
 
         try (LogCapture capture = LogCapture.forLogger(BaseProviderViewGate2Action.class)) {
             String result = new ViewProviderControl2Action(securityInfoManager).execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(failingResponse.getStatus()).isEqualTo(500);
             assertThat(capture.events()).anySatisfy(event -> {
                 assertThat(event.getLevel()).isEqualTo(Level.WARN);
@@ -235,12 +235,12 @@ class ProviderLandingViewGateUnitTest {
     void shouldNotThrow_whenUnauthenticatedRejectionFailsAfterCommit() throws Exception {
         request.getSession(false).invalidate();
         CommittedRedirectFailingResponse failingResponse = new CommittedRedirectFailingResponse();
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(failingResponse);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(failingResponse);
 
         try (LogCapture capture = LogCapture.forLogger(BaseProviderViewGate2Action.class)) {
             String result = new ViewProviderControl2Action(securityInfoManager).execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(failingResponse.getStatus()).isEqualTo(200);
             assertThat(capture.events()).anySatisfy(event -> {
                 assertThat(event.getLevel()).isEqualTo(Level.ERROR);

@@ -185,7 +185,7 @@ async function assertImportAccessDenied(response, message) {
   const headers = response.headers();
   const json = (headers['content-type'] || '').includes('application/json');
   const body = json ? await response.json() : await response.text();
-  // The Struts privilege interceptor can refuse before the import action emits JSON.
+  // The privilege check can refuse before the import action emits JSON.
   // Require the application's own header and explicit refusal page, never a WAF 403.
   h.assert(response.status() === 403 && Object.hasOwn(headers, h.APPLICATION_HEADER)
     && (json ? body.code === 'IMPORT_ACCESS_DENIED'
@@ -232,7 +232,7 @@ async function requireImportSource(frame, recorder) {
   return source;
 }
 
-/** Open the actual existing administration menu route, including its Struts/JSP binding. */
+/** Open the actual existing administration menu route, including its page. */
 async function openImportFrame(s, label = 'cds-import-admin') {
   const {page: admin} = await clickOpensPopupOrNavigates(s.schedule, s.schedule.locator('#admin-panel,#admin2').first(),
     {context: s.context, recorder: s.recorder, label, timeout: 20000});

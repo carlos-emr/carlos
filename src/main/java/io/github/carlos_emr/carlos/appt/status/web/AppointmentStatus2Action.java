@@ -29,21 +29,27 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.model.AppointmentStatus;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.context.support.WebApplicationContextUtils;
 
 import io.github.carlos_emr.carlos.appt.status.service.AppointmentStatusMgr;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
-public class AppointmentStatus2Action extends ActionSupport {
+@PageController
+public class AppointmentStatus2Action extends PageSupport {
     private static final String EDIT = "edit";
     private static final String SCHEDULE_ADMIN_SECURITY_OBJECT = "_admin.schedule";
     private static final String READ = "r";
@@ -75,11 +81,14 @@ public class AppointmentStatus2Action extends ActionSupport {
         this.appointmentStatusMgr = appointmentStatusMgr;
     }
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private static final Logger logger = MiscUtils.getLogger();
 
+    @RequestMapping(path = "/appointment/apptStatusSetting", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/appointment/appointmentstatussetting.jsp")
+    @Outcome(name = "edit", view = "/WEB-INF/jsp/appointment/appointmentstatusedit.jsp")
     public String execute() {
         String dispatch = request.getParameter("dispatch");
         boolean mutation = isMutation(dispatch);
@@ -232,7 +241,7 @@ public class AppointmentStatus2Action extends ActionSupport {
     }
 
     public WebApplicationContext getApptContext() {
-        return WebApplicationContextUtils.getRequiredWebApplicationContext(ServletActionContext.getServletContext());
+        return WebApplicationContextUtils.getRequiredWebApplicationContext(CurrentRequest.getServletContext());
     }
 
     public AppointmentStatusMgr getApptStatusMgr() {
@@ -249,19 +258,24 @@ public class AppointmentStatus2Action extends ActionSupport {
         }
     }
 
+    @FormField
     private Integer id;
+    @FormField
     private Integer active;
     private String apptStatus;
+    @FormField
     private String apptDesc;
     private String apptOldColor;
+    @FormField
     private String apptColor;
+    @FormField
     private boolean replaceLegacyColor;
 
+    @PageAttribute
     public Integer getId() {
         return id;
     }
 
-    @StrutsParameter
     public void setId(Integer id) {
         this.id = id;
     }
@@ -270,37 +284,39 @@ public class AppointmentStatus2Action extends ActionSupport {
         return active;
     }
 
-    @StrutsParameter
     public void setActive(Integer active) {
         this.active = active;
     }
 
+    @PageAttribute
     public String getApptStatus() {
         return apptStatus;
     }
 
+    @PageAttribute
     public String getApptDesc() {
         return apptDesc;
     }
 
-    @StrutsParameter
     public void setApptDesc(String apptDesc) {
         this.apptDesc = apptDesc;
     }
 
+    @PageAttribute
     public String getApptOldColor() {
         return apptOldColor;
     }
 
+    @PageAttribute
     public String getApptColor() {
         return apptColor;
     }
 
-    @StrutsParameter
     public void setApptColor(String apptColor) {
         this.apptColor = apptColor;
     }
 
+    @PageAttribute
     public boolean isLegacyColor() {
         return !isValidColor(apptOldColor);
     }
@@ -309,7 +325,6 @@ public class AppointmentStatus2Action extends ActionSupport {
         return replaceLegacyColor;
     }
 
-    @StrutsParameter
     public void setReplaceLegacyColor(boolean replaceLegacyColor) {
         this.replaceLegacyColor = replaceLegacyColor;
     }

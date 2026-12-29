@@ -34,16 +34,9 @@
 %><%@ page import="java.util.Collection" %><%@ page import="java.util.ResourceBundle"
 %><%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %><%
     Collection<String> uploadErrors = (Collection<String>) request.getAttribute("actionErrors");
-    String reported = (uploadErrors == null || uploadErrors.isEmpty())
-            ? "" : String.join(" ", uploadErrors);
-    // Match "(0 bytes)", the stable tail of Struts' zero-length message, NOT the word "empty":
-    // that message interpolates the SUBMITTED FILENAME, so a file called "empty-form.pdf"
-    // refused for its size would be reported as zero-length. Anything unrecognised falls back
-    // to the generic key, which is never actively wrong.
-    String errorKey = reported.contains("(0 bytes)")
-            ? "dms.addDocument.errorZeroSize" : "dms.error.uploadError";
-    String message = reported.isEmpty()
-            ? ResourceBundle.getBundle("oscarResources").getString(errorKey) : reported;
+    String message = (uploadErrors == null || uploadErrors.isEmpty())
+            ? ResourceBundle.getBundle("oscarResources").getString("dms.error.uploadError")
+            : String.join(" ", uploadErrors);
 
     if ("html5MultiUpload".equals(request.getParameter("method"))) {
         // Servlet headers are ISO-8859-1, so a localized message with non-Latin-1 characters

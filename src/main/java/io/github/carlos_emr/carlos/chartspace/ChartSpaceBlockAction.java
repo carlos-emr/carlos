@@ -24,17 +24,17 @@ package io.github.carlos_emr.carlos.chartspace;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.config.ConfigurableBeanFactory;
-import org.springframework.context.annotation.Scope;
-import org.springframework.stereotype.Component;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 import java.io.IOException;
 import java.util.HashMap;
@@ -70,11 +70,8 @@ import java.util.function.BiFunction;
  *
  * @since 2026-10-09 (as the Allergies endpoint; shared by every block since 2026-11-30)
  */
-@Component(ChartSpaceBlockAction.SPRING_BEAN_NAME)
-@Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
-public class ChartSpaceBlockAction extends ActionSupport {
-
-    public static final String SPRING_BEAN_NAME = "chartSpaceBlockAction";
+@PageController
+public class ChartSpaceBlockAction extends PageSupport {
 
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final org.apache.logging.log4j.Logger LOGGER = io.github.carlos_emr.carlos.utility.MiscUtils.getLogger();
@@ -105,10 +102,10 @@ public class ChartSpaceBlockAction extends ActionSupport {
         this.roles = roles;
     }
 
-    @Override
+    @RequestMapping(path = "/encounter/chartspace/block", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws Exception {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
 
         Optional<ChartSpaceRequestValidator.Validated> validated = validator.validate(request, response);
         if (validated.isEmpty()) {

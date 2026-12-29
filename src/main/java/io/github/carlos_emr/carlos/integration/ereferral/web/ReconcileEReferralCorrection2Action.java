@@ -22,8 +22,14 @@
  */
 package io.github.carlos_emr.carlos.integration.ereferral.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralWorkflowService;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestDao;
@@ -45,9 +51,6 @@ import java.time.format.DateTimeParseException;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 
 /**
  * {@code POST /ereferral/reconcileCorrection}: records what a clinician decided about a waiting correction of a
@@ -58,7 +61,8 @@ import org.apache.struts2.interceptor.parameter.StrutsParameter;
  *
  * @since 2026-12-21
  */
-public class ReconcileEReferralCorrection2Action extends ActionSupport {
+@PageController
+public class ReconcileEReferralCorrection2Action extends PageSupport {
 
     private static final long serialVersionUID = 1L;
 
@@ -71,10 +75,15 @@ public class ReconcileEReferralCorrection2Action extends ActionSupport {
 
     private final transient EReferralWorkflowService workflowService;
 
+    @FormField
     private String serviceRequestId;
+    @FormField
     private String correctionVersion;
+    @FormField
     private String decision;
+    @FormField
     private String correctionReceived;
+    @FormField
     private String contentApplied;
 
     public ReconcileEReferralCorrection2Action(
@@ -92,25 +101,21 @@ public class ReconcileEReferralCorrection2Action extends ActionSupport {
         this.workflowService = Objects.requireNonNull(workflowService, "workflowService");
     }
 
-    @StrutsParameter
     public void setServiceRequestId(String serviceRequestId) {
         this.serviceRequestId = serviceRequestId;
     }
 
     /** Digest of a correction saved in the earlier workflow, before separate pending content. */
-    @StrutsParameter
     public void setCorrectionVersion(String correctionVersion) {
         this.correctionVersion = correctionVersion;
     }
 
     /** {@code accept} or {@code keep}. */
-    @StrutsParameter
     public void setDecision(String decision) {
         this.decision = decision;
     }
 
     /** When the correction the clinician saw arrived, so that a newer one is not decided on unseen. */
-    @StrutsParameter
     public void setCorrectionReceived(String correctionReceived) {
         this.correctionReceived = correctionReceived;
     }
@@ -119,15 +124,14 @@ public class ReconcileEReferralCorrection2Action extends ActionSupport {
      * The time CARLOS keeps with the values the clinician saw as the present ones (the last update of the partner that
      * was applied), so that a later update is not overwritten unseen. Blank for a referral that does not know it.
      */
-    @StrutsParameter
     public void setContentApplied(String contentApplied) {
         this.contentApplied = contentApplied;
     }
 
-    @Override
+    @RequestMapping(path = "/ereferral/reconcileCorrection", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         boolean hasGlobalWrite = securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.CON, SecurityInfoManager.WRITE, null)

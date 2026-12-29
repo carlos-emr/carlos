@@ -2,6 +2,7 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const {pageRoute}=require('./lib/page-routes');
 let DatabaseSync;
 try {
   ({ DatabaseSync } = require('node:sqlite'));
@@ -103,10 +104,10 @@ test('the actual Add retry branch preserves a free-text keyword and the same sub
  const context={name:'',StringUtils:{defaultString:x=>x??''},request:{getParameter:()=>"N'Bé<>&😀"}};vm.runInNewContext(branch[1],context);assert.equal(context.name,"N'Bé<>&😀");
  assert(jsp.includes('(appointmentTextRetry && request.getParameter(FormSubmissionGuard.PARAMETER) != null) ? request.getParameter(FormSubmissionGuard.PARAMETER) : FormSubmissionGuard.issue'));
 });
-test('Struts INPUT maps only the native add/update retry views and keeps the success destinations',()=>{
- const xml=fs.readFileSync(path.join(root,'src/main/webapp/WEB-INF/classes/struts-scheduling.xml'),'utf8');
- for(const [action,view,success] of [['AddRecord','addappointment','appointmentaddarecord'],['UpdateRecord','editappointment','appointmentupdatearecord']]){
-  const block=xml.match(new RegExp(`<action name="appointment/${action}"[^>]*>([\\s\\S]*?)</action>`))?.[1];assert(block);assert(block.includes(`<result name="input">/WEB-INF/jsp/appointment/${view}.jsp</result>`));assert(block.includes(`<result name="success">/WEB-INF/jsp/appointment/${success}.jsp</result>`));
+test('a refused text shows only the native add/update form again and a save keeps its result page',()=>{
+ for(const [address,view,success] of [['AddRecord','addappointment','appointmentaddarecord'],['UpdateRecord','editappointment','appointmentupdatearecord']]){
+  const {outcomes}=pageRoute(`/appointment/${address}`);
+  assert.equal(outcomes.input,`view:/WEB-INF/jsp/appointment/${view}.jsp`);assert.equal(outcomes.success,`view:/WEB-INF/jsp/appointment/${success}.jsp`);
  }
 });
 function properties(text){return Object.fromEntries(text.split(/\r?\n/).filter(line=>line&&!line.startsWith('#')).map(line=>{const i=line.indexOf('=');return[line.slice(0,i),line.slice(i+1).replace(/\\u([0-9a-fA-F]{4})/g,(_,x)=>String.fromCharCode(parseInt(x,16)))];}));}

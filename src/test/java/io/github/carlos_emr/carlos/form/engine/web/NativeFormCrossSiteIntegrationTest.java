@@ -23,13 +23,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.carlos_emr.carlos.app.CarlosCsrfGuardFilter;
 import io.github.carlos_emr.carlos.app.CsrfGuardFixture;
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import jakarta.servlet.http.HttpServletRequest;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.regex.Pattern;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -40,17 +38,15 @@ import org.springframework.mock.web.MockHttpSession;
 
 /**
  * Another site can make the browser of a signed-in clinician send a request, with the session but without the token. The
- * addresses are read from the configuration of the actions, so a route that is added later is checked as well.
+ * addresses are read from the table of the pages, so a route that is added later is checked as well.
  */
 @Tag("integration")
 @DisplayName("Requests to an open form from another site")
 class NativeFormCrossSiteIntegrationTest {
-    private static final Pattern ROUTE = Pattern.compile("<action name=\"(form/native[A-Za-z]*)\"");
     private static final String BODY = "{\"token\":\"FAKE\"}";
 
-    static List<String> routes() throws Exception {
-        String actions = Files.readString(Path.of("src/main/webapp/WEB-INF/classes/struts-form.xml"));
-        List<String> routes = ROUTE.matcher(actions).results().map(found -> "/" + found.group(1)).toList();
+    static List<String> routes() {
+        List<String> routes = PageRoutes.all().stream().map(PageRoutes.Route::address).filter(address -> address.startsWith("/form/native")).toList();
         assertThat(routes).contains("/form/nativeSave", "/form/nativeDraft", "/form/nativeInvoke", "/form/nativeReport");
         return routes;
     }

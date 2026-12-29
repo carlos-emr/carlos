@@ -16,8 +16,6 @@ import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -31,6 +29,8 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import io.github.carlos_emr.carlos.schedule.workspace.ScheduleViewRoute;
@@ -51,7 +51,7 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 @DisplayName("ViewProviderControl2Action workspace routing")
 class ViewProviderControlWorkspaceRoutingUnitTest {
 
-    private MockedStatic<ServletActionContext> servletActionContext;
+    private MockedStatic<CurrentRequest> servletActionContext;
     private MockedStatic<LoggedInInfo> loggedInInfoStatic;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
@@ -75,9 +75,9 @@ class ViewProviderControlWorkspaceRoutingUnitTest {
         when(security.getRoles(viewer)).thenReturn(List.of(role("doctor")));
         when(preferences.resolve("999998")).thenReturn(new ScheduleWorkspacePreferences(true, true, true));
 
-        servletActionContext = mockStatic(ServletActionContext.class);
-        servletActionContext.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContext = mockStatic(CurrentRequest.class);
+        servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
         loggedInInfoStatic = mockStatic(LoggedInInfo.class);
         loggedInInfoStatic.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(viewer);
@@ -103,7 +103,7 @@ class ViewProviderControlWorkspaceRoutingUnitTest {
     @Test
     @DisplayName("the bare landing opens the workspace with the landing page's viewall default")
     void shouldRedirectToWorkspace_whenLandingAndPreferenceOn() throws Exception {
-        assertThat(execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(execute()).isEqualTo(PageSupport.NONE);
         // default_schedule_viewall is unset in the test properties: the legacy landing adds viewall=1.
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/schedule/workspace?mode=day&viewall=1");
     }
@@ -146,7 +146,7 @@ class ViewProviderControlWorkspaceRoutingUnitTest {
         request.setParameter("day", "1");
         request.setParameter("providerview", providerView);
 
-        assertThat(execute()).isNotEqualTo(ActionSupport.NONE);
+        assertThat(execute()).isNotEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).isNull();
     }
 
@@ -164,7 +164,7 @@ class ViewProviderControlWorkspaceRoutingUnitTest {
             request.setParameter("providerview", providerView);
         }
 
-        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getRedirectedUrl()).isNull();
     }
 
@@ -182,7 +182,7 @@ class ViewProviderControlWorkspaceRoutingUnitTest {
             request.setParameter("providerview", providerView);
         }
 
-        assertThat(execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).startsWith("/carlos/schedule/workspace?mode=" + view + "&");
     }
 
@@ -211,7 +211,7 @@ class ViewProviderControlWorkspaceRoutingUnitTest {
         request.setParameter("month", "12");
         request.setParameter("day", "1");
 
-        assertThat(execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl())
                 .isEqualTo("/carlos/schedule/workspace?mode=month&year=2026&month=12&day=1");
     }
@@ -221,7 +221,7 @@ class ViewProviderControlWorkspaceRoutingUnitTest {
     void shouldRenderLegacy_whenPreferenceOff() throws Exception {
         when(preferences.resolve("999998")).thenReturn(new ScheduleWorkspacePreferences(false, true, false));
 
-        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getRedirectedUrl()).isNull();
     }
 
@@ -232,7 +232,7 @@ class ViewProviderControlWorkspaceRoutingUnitTest {
     void shouldRenderLegacy_forOtherDisplayModes(String displayMode) throws Exception {
         request.setParameter("displaymode", displayMode);
 
-        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getRedirectedUrl()).isNull();
         verify(preferences, never()).resolve(any());
     }
@@ -243,7 +243,7 @@ class ViewProviderControlWorkspaceRoutingUnitTest {
     void shouldRenderLegacy_withoutDisplayMode(String name, String value) throws Exception {
         request.setParameter(name, value);
 
-        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getRedirectedUrl()).isNull();
         verify(preferences, never()).resolve(any());
     }
@@ -254,7 +254,7 @@ class ViewProviderControlWorkspaceRoutingUnitTest {
         request.setMethod("POST");
         request.setParameter("displaymode", "day");
 
-        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getRedirectedUrl()).isNull();
     }
 
@@ -264,7 +264,7 @@ class ViewProviderControlWorkspaceRoutingUnitTest {
         request.setParameter("scheduleView", "legacy");
         request.setParameter("displaymode", "day");
 
-        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getRedirectedUrl()).isNull();
     }
 
@@ -279,15 +279,15 @@ class ViewProviderControlWorkspaceRoutingUnitTest {
         request.setParameter("month", "12");
         request.setParameter("day", "22");
 
-        assertThat(execute()).as("Next day").isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute()).as("Next day").isEqualTo(PageSupport.SUCCESS);
         request.setParameter("displaymode", "month");
-        assertThat(execute()).as("Month").isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute()).as("Month").isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getRedirectedUrl()).isNull();
 
         for (String name : List.of("displaymode", "year", "month", "day")) {
             request.removeParameter(name);
         }
-        assertThat(execute()).as("the schedule asked for afresh").isEqualTo(ActionSupport.NONE);
+        assertThat(execute()).as("the schedule asked for afresh").isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).startsWith("/carlos/schedule/workspace?");
     }
 
@@ -298,7 +298,7 @@ class ViewProviderControlWorkspaceRoutingUnitTest {
         request.setParameter("displaymode", "month");
         request.setParameter("providerview", "999997");
 
-        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getSession().getAttribute(ScheduleViewRoute.LEGACY_CHOICE)).isEqualTo(Boolean.TRUE);
 
         request.removeParameter("scheduleView");
@@ -307,7 +307,7 @@ class ViewProviderControlWorkspaceRoutingUnitTest {
         request.setParameter("year", "2026");
         request.setParameter("month", "12");
         request.setParameter("day", "22");
-        assertThat(execute()).as("the day link of that month").isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute()).as("the day link of that month").isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getRedirectedUrl()).isNull();
     }
 
@@ -330,11 +330,11 @@ class ViewProviderControlWorkspaceRoutingUnitTest {
     @DisplayName("the mobile and archive views stay on the legacy page")
     void shouldRenderLegacy_forMobileAndArchiveViews() throws Exception {
         request.getSession().setAttribute("mobileOptimized", "true");
-        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute()).isEqualTo(PageSupport.SUCCESS);
 
         request.getSession().removeAttribute("mobileOptimized");
         request.getSession().setAttribute("archiveView", "true");
-        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getRedirectedUrl()).isNull();
     }
 
@@ -343,7 +343,7 @@ class ViewProviderControlWorkspaceRoutingUnitTest {
     void shouldRenderLegacy_forErClerk() throws Exception {
         when(security.getRoles(viewer)).thenReturn(List.of(role("er_clerk")));
 
-        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getRedirectedUrl()).isNull();
     }
 
@@ -372,12 +372,12 @@ class ViewProviderControlWorkspaceRoutingUnitTest {
     @DisplayName("a caller without the day or month schedule privilege stays on the legacy page")
     void shouldRenderLegacy_withoutViewPrivilege() throws Exception {
         when(security.hasPrivilege(viewer, "_day", "r", null)).thenReturn(false);
-        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute()).isEqualTo(PageSupport.SUCCESS);
 
         when(security.hasPrivilege(viewer, "_day", "r", null)).thenReturn(true);
         when(security.hasPrivilege(viewer, "_month", "r", null)).thenReturn(false);
         request.setParameter("displaymode", "month");
-        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getRedirectedUrl()).isNull();
     }
 
@@ -386,7 +386,7 @@ class ViewProviderControlWorkspaceRoutingUnitTest {
     void shouldRedirectToWorkspace_forHead() throws Exception {
         request.setMethod("HEAD");
 
-        assertThat(execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/schedule/workspace?mode=day&viewall=1");
     }
 
@@ -417,7 +417,7 @@ class ViewProviderControlWorkspaceRoutingUnitTest {
         request.setParameter("month", "12");
         request.setParameter("day", "1");
         request.setParameter("providerview", "");
-        assertThat(execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl())
                 .isEqualTo("/carlos/schedule/workspace?mode=month&year=2026&month=12&day=1");
     }
@@ -429,7 +429,7 @@ class ViewProviderControlWorkspaceRoutingUnitTest {
                 .thenReturn(null);
         when(security.hasPrivilege(null, "_appointment", "r", null)).thenReturn(true);
 
-        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getRedirectedUrl()).isNull();
         verify(preferences, never()).resolve(any());
     }
@@ -457,7 +457,7 @@ class ViewProviderControlWorkspaceRoutingUnitTest {
     void shouldRenderLegacy_withoutProviderNumber() throws Exception {
         when(viewer.getLoggedInProviderNo()).thenReturn(null);
 
-        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getRedirectedUrl()).isNull();
         verify(preferences, never()).resolve(any());
     }
@@ -467,7 +467,7 @@ class ViewProviderControlWorkspaceRoutingUnitTest {
     void shouldRefuseUnauthenticated_withoutSession() throws Exception {
         request.setSession(null);
 
-        assertThat(execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(execute()).isEqualTo(PageSupport.NONE);
         assertThat(String.valueOf(response.getRedirectedUrl())).doesNotContain("/schedule/workspace");
         verify(preferences, never()).resolve(any());
     }
@@ -479,7 +479,7 @@ class ViewProviderControlWorkspaceRoutingUnitTest {
             spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
             spring.when(() -> SpringUtils.getBean(ScheduleWorkspacePreferenceResolver.class)).thenReturn(preferences);
 
-            assertThat(new ViewProviderControl2Action().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(new ViewProviderControl2Action().execute()).isEqualTo(PageSupport.NONE);
         }
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/schedule/workspace?mode=day&viewall=1");
     }
@@ -487,7 +487,7 @@ class ViewProviderControlWorkspaceRoutingUnitTest {
     @Test
     @DisplayName("an action built without a resolver (the test constructor) never redirects")
     void shouldRenderLegacy_whenNoResolver() throws Exception {
-        assertThat(new ViewProviderControl2Action(security).execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new ViewProviderControl2Action(security).execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getRedirectedUrl()).isNull();
     }
 }

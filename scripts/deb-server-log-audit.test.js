@@ -261,10 +261,10 @@ test('should match every shipped baseline entry against a signature a packaged i
   // Still unexplained on that run, recorded or not (the flowsheet one is finding
   // 176): the baseline must not grow to swallow them (report, don't encode).
   for (const open of [
-    'ERROR app.CarlosExceptionMappingInterceptor (CarlosExceptionMappingInterceptor.java:197) @MeasurementTemplateFlowSheetConfig.getExportFlowsheet :: org.apache.jasper.JasperException java.lang.NullPointerException',
-    'ERROR app.CarlosExceptionMappingInterceptor (CarlosExceptionMappingInterceptor.java:197) :: org.hibernate.exception.ConstraintViolationException java.sql.SQLIntegrityConstraintViolationException',
+    'ERROR mvc.IncidentLog (IncidentLog.java:80) @MeasurementTemplateFlowSheetConfig.getExportFlowsheet :: org.apache.jasper.JasperException java.lang.NullPointerException',
+    'ERROR mvc.IncidentLog (IncidentLog.java:80) :: org.hibernate.exception.ConstraintViolationException java.sql.SQLIntegrityConstraintViolationException',
     'ERROR oscarMeasurements.HealthTrackerPage_jspf (HealthTrackerPage_jspf.java:652) @MeasurementFlowSheet.getMessages :: java.lang.IllegalStateException',
-    'ERROR utility.ErrorPageLogger (ErrorPageLogger.java:135) uri=/carlos/eform/addEForm status=500 @CarlosExceptionMappingInterceptor.intercept :: org.apache.jasper.JasperException java.lang.NullPointerException',
+    'ERROR mvc.IncidentLog (IncidentLog.java:80) @DispatchView.render :: org.apache.jasper.JasperException java.lang.NullPointerException',
   ]) {
     assert.ok(signatures.includes(open), `fixture lost an unexplained signature: ${open}`);
     assert.ok(!entries.some((entry) => baselinePattern(entry.split('\t')[0]).test(open)), `baseline swallows an unexplained defect: ${open}`);
@@ -625,7 +625,7 @@ test('correlates a deliberate CPP rollback to the incident in its own HTTP respo
   const id = '00000000-0000-4500-8000-000000000001';
   const second = '00000000-0000-4500-8000-000000000002';
   const cpp = incident => [
-    '2026-12-05 18:00:02,050 ERROR app.CarlosExceptionMappingInterceptor (CarlosExceptionMappingInterceptor.java:196) - '
+    '2026-12-05 18:00:02,050 ERROR mvc.IncidentLog (IncidentLog.java:80) - '
       + 'Unhandled org.springframework.dao.DataAccessResourceFailureException [incident ' + incident + '] in action caseManagementEntry (POST) provider=synthetic',
     'org.springframework.dao.DataAccessResourceFailureException',
     'Caused by: org.hibernate.exception.JDBCConnectionException',
@@ -645,7 +645,7 @@ test('correlates a deliberate CPP rollback to the incident in its own HTTP respo
   assert.equal(fixture.inspect([cpp(id)]).status, 0);
   const result = fixture.inspect([cpp(id), cpp(second)]);
   assert.equal(result.status, 1);
-  assert.match(result.out, /UNKNOWN.*CarlosExceptionMappingInterceptor/);
+  assert.match(result.out, /UNKNOWN.*IncidentLog/);
   assert.doesNotMatch(result.out, /provider=synthetic/);
 });
 

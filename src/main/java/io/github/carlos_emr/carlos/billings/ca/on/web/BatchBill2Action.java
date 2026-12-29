@@ -39,6 +39,12 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.commons.lang3.time.DateUtils;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BatchBillingViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BatchBillingViewModel;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BatchBillingRemovalService;
@@ -51,8 +57,6 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 /**
  * Manages the saved batch-billing entries: list / select view (default
@@ -61,9 +65,10 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * All three methods require {@code _billing w}.
  */
 
-public class BatchBill2Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+@PageController
+public class BatchBill2Action extends PageSupport {
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
 
     private final BillingOnHeaderCreationService headerCreationService;
@@ -88,7 +93,10 @@ public class BatchBill2Action extends ActionSupport {
     }
 
 
-    @Override
+    @RequestMapping(path = "/billing/CA/ON/BatchBill", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "saved", view = "/WEB-INF/jsp/billing/CA/ON/batchsaved.jsp")
+    @Outcome(name = "error", view = "/WEB-INF/jsp/billing/CA/ON/batcherror.jsp")
+    @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/batchBilling.jsp")
     public String execute() throws Exception {
         BatchCommand command = BatchCommand.from(request.getParameter("method"));
         boolean requestWillMutate = command.requiresPost()

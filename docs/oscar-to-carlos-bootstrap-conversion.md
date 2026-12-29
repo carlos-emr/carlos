@@ -269,7 +269,7 @@ to all rules in `CLAUDE.md`**:
    - Danger / delete buttons: `class="btn btn-danger btn-sm"`
 
 7. **Never change form field `name` attributes or form `action` URLs.**
-   Back-end Struts Actions and Managers depend on these exact values.
+   The page classes and managers behind them depend on these exact values.
 
 8. **Preserve the CSRF token behaviour.** Do not manually add hidden CSRF token `<input>`
    elements in JSP markup — they are auto-injected by `CsrfGuardScriptInjectionFilter` for
@@ -317,4 +317,4 @@ When converting a complete page (not just editing a small section):
 - `docs/CARLOS_bootstrap_layout_Example.html` — reference Bootstrap 5 equivalent
 - `docs/JSP-REFACTORING-GUIDE.md` — detailed JSP refactoring process (scriptlets, JSTL migration, phased approach)
 - `CLAUDE.md` → _OWASP Encoding — XSS Prevention_ section — encoding rules for all output contexts
-- `CLAUDE.md` → _Struts2 Migration Pattern ("2Action")_ section — backing Action class conventions
+- [Web pages](web-pages.md) — conventions of the page class behind a JSP

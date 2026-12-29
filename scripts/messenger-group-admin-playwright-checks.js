@@ -404,7 +404,7 @@ async function main() {
     for (const malformed of ['abc-def', '-9-0-145', '123--1', '123-0-2147483648', '123-0-1-2-3']) {
       const rejected = await postAdd(probe, malformed, state.groupId);
       // A double hyphen is also a SQL-comment signature rejected by the WAF.
-      // Action tests still require HTTP 400 when that value reaches Struts.
+      // Action tests still require HTTP 400 when that value reaches the page.
       const expected = malformed === '123--1' ? [400, 403] : [400];
       assert(expected.includes(rejected.status), `malformed contact answered unexpected HTTP ${rejected.status}`);
       expectAddFailure(malformed, state.groupId, rejected.status);

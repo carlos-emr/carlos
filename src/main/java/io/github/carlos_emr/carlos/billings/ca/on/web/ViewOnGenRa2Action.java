@@ -23,13 +23,18 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.OnRaViewModel;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.OnRaViewModelAssembler;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * View gate for {@code billing/CA/ON/onGenRA.jsp}. Enforces {@code _billing}
@@ -44,7 +49,8 @@ import io.github.carlos_emr.carlos.billings.ca.on.assembler.OnRaViewModelAssembl
  *
  * @since 2026-04-13
  */
-public class ViewOnGenRa2Action extends ActionSupport {
+@PageController
+public class ViewOnGenRa2Action extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
     private final OnRaViewModelAssembler assembler;
 
@@ -54,9 +60,10 @@ public class ViewOnGenRa2Action extends ActionSupport {
         this.assembler = assembler;
     }
 
-    @Override
+    @RequestMapping(path = "/billing/CA/ON/ViewOnGenRA", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/onGenRA.jsp")
     public String execute() throws Exception {
-        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletRequest request = CurrentRequest.getRequest();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         // Reject sessionless requests up front. SecurityInfoManagerImpl.hasPrivilege

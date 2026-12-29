@@ -23,6 +23,8 @@ import jakarta.servlet.http.HttpSession;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.schedule.workspace.ScheduleViewRoute;
 import io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspacePreferenceResolver;
@@ -33,6 +35,8 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * View gate for {@code provider/providercontrol.jsp} (the provider dashboard /
@@ -52,6 +56,7 @@ import org.apache.logging.log4j.Logger;
  *
  * @since 2026-04-13
  */
+@PageController
 public final class ViewProviderControl2Action extends BaseProviderViewGate2Action {
 
     /** Result naming the schedule-unavailable page. */
@@ -219,5 +224,12 @@ public final class ViewProviderControl2Action extends BaseProviderViewGate2Actio
         request.setAttribute(NO_ROLE_ATTRIBUTE, noRole);
         response.setStatus(HttpServletResponse.SC_FORBIDDEN);
         return NO_SCHEDULE_ACCESS;
+    }
+
+    @RequestMapping(path = "/provider/providercontrol", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/provider/providercontrol.jsp")
+    @Outcome(name = "noScheduleAccess", view = "/WEB-INF/jsp/provider/noScheduleAccess.jsp")
+    public String providercontrol() throws Exception {
+        return execute();
     }
 }

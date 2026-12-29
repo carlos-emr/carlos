@@ -34,8 +34,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -51,6 +49,8 @@ import org.springframework.mock.web.MockHttpSession;
 import org.springframework.mock.web.MockServletContext;
 import org.springframework.web.context.WebApplicationContext;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.entities.WCB;
 import io.github.carlos_emr.carlos.form.OriginalFormTable;
@@ -72,7 +72,7 @@ class WCBAction22ActionUnitTest extends CarlosUnitTestBase {
 
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<ServletActionContext> servlet;
+    private MockedStatic<CurrentRequest> servlet;
     private BillingmasterDAO billingmasterDao;
     private OriginalFormTable originals;
 
@@ -97,9 +97,9 @@ class WCBAction22ActionUnitTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(session, mock(LoggedInInfo.class));
         request.setSession(session);
         response = new MockHttpServletResponse();
-        servlet = mockStatic(ServletActionContext.class);
-        servlet.when(ServletActionContext::getRequest).thenReturn(request);
-        servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        servlet = mockStatic(CurrentRequest.class);
+        servlet.when(CurrentRequest::getRequest).thenReturn(request);
+        servlet.when(CurrentRequest::getResponse).thenReturn(response);
     }
 
     @AfterEach
@@ -121,7 +121,7 @@ class WCBAction22ActionUnitTest extends CarlosUnitTestBase {
     void shouldRefuseWithoutSaving_forMethodOtherThanPost(String method) throws Exception {
         request.setMethod(method);
 
-        assertThat(postedForm().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(postedForm().execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
@@ -136,7 +136,7 @@ class WCBAction22ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter(button, "FAKE");
         doThrow(new StaleFormRevisionException()).when(originals).requireWritable("wcb");
 
-        assertThat(postedForm().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(postedForm().execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE)).isEqualTo("error.nativeForm.staleEditor");
@@ -150,7 +150,7 @@ class WCBAction22ActionUnitTest extends CarlosUnitTestBase {
     void shouldSaveTheForm_forPost() throws Exception {
         request.setMethod("POST");
 
-        assertThat(postedForm().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(postedForm().execute()).isEqualTo(PageSupport.NONE);
 
         ArgumentCaptor<WCB> saved = ArgumentCaptor.forClass(WCB.class);
         verify(billingmasterDao).save(saved.capture());
@@ -171,7 +171,7 @@ class WCBAction22ActionUnitTest extends CarlosUnitTestBase {
         action.setW_diagnosis("FAKE sprain\r\nleft wrist");
         action.setW_ftreatment("FAKE\r\nclinic");
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
         ArgumentCaptor<WCB> saved = ArgumentCaptor.forClass(WCB.class);
         verify(billingmasterDao).save(saved.capture());

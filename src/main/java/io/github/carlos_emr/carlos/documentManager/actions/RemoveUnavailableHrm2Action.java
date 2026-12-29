@@ -4,21 +4,26 @@
  */
 package io.github.carlos_emr.carlos.documentManager.actions;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.documentManager.UnavailableHrmAttachmentService;
 import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationEditVersion;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import java.io.IOException;
 
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
 /** CSRFGuard-protected native endpoint; tokens identify relationships only in the current session. */
-public class RemoveUnavailableHrm2Action extends ActionSupport {
-    @Override
+@PageController
+public class RemoveUnavailableHrm2Action extends PageSupport {
+    @RequestMapping(path = "/documentManager/removeUnavailableHrm", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws IOException {
-        var request = ServletActionContext.getRequest();
-        var response = ServletActionContext.getResponse();
+        var request = CurrentRequest.getRequest();
+        var response = CurrentRequest.getResponse();
         var info = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (info == null || !SpringUtils.getBean(SecurityInfoManager.class)
                 .hasPrivilege(info, "_con", "w", (String) null)) {

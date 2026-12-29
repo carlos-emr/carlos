@@ -14,7 +14,7 @@ import java.util.Map;
  *
  * <p>The messages reach the page as the request attributes {@code actionErrors},
  * {@code actionMessages} and {@code fieldErrors}. A page shows them with
- * {@code <carlos:actionErrors/>} and its companions, which encode them: never add HTML here.</p>
+ * {@code <carlos:messages>}, which encodes them: never add HTML here.</p>
  *
  * @since 2026-12-28
  */
@@ -25,6 +25,8 @@ public class PageSupport {
     public static final String SUCCESS = Outcome.SUCCESS;
     public static final String INPUT = Outcome.INPUT;
     public static final String ERROR = "error";
+    /** Returned in front of a {@link LocalAddress} that depends on the request. */
+    public static final String REDIRECT = PageRoute.REDIRECT;
 
     private PageMessages messages;
 

@@ -22,17 +22,19 @@
 package io.github.carlos_emr.carlos.chartspace;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.springframework.beans.factory.config.ConfigurableBeanFactory;
-import org.springframework.context.annotation.Scope;
-import org.springframework.stereotype.Component;
 
 import java.util.Optional;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Gate action for the ChartSpace template editor ({@code encounter/chartspace/template}, #4349): the
@@ -52,11 +54,9 @@ import java.util.Optional;
  *
  * @since 2026-12-09
  */
-@Component(ViewChartSpaceTemplateAction.SPRING_BEAN_NAME)
-@Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
-public class ViewChartSpaceTemplateAction extends ActionSupport {
+@PageController
+public class ViewChartSpaceTemplateAction extends PageSupport {
 
-    public static final String SPRING_BEAN_NAME = "viewChartSpaceTemplateAction";
     /** Where the editor was opened from. */
     static final String FROM_PREFERENCES = "preferences";
     static final String FROM_ECHART = "echart";
@@ -72,12 +72,13 @@ public class ViewChartSpaceTemplateAction extends ActionSupport {
         this.pages = pages;
     }
 
-    @Override
+    @RequestMapping(path = "/encounter/chartspace/template", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/chartspace/chartSpace.jsp")
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (HTTP method); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (HTTP method); not a security or authorization decision")
     public String execute() throws Exception {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
 
         String method = request.getMethod();
         if (!"GET".equalsIgnoreCase(method) && !"HEAD".equalsIgnoreCase(method)) {

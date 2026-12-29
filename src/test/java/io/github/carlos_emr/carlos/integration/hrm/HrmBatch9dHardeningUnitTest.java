@@ -38,6 +38,7 @@ import static org.mockito.Mockito.when;
 import com.jcraft.jsch.JSch;
 import com.jcraft.jsch.KeyPair;
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.demographic.pageUtil.ReadHRMFile;
@@ -88,7 +89,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -533,9 +533,9 @@ class HrmBatch9dHardeningUnitTest extends CarlosUnitTestBase {
         req.setParameter("clearKnownHosts", "true");
         MockHttpServletResponse resp = new MockHttpServletResponse();
 
-        try (MockedStatic<ServletActionContext> ctxMock = mockStatic(ServletActionContext.class)) {
-            ctxMock.when(ServletActionContext::getRequest).thenReturn(req);
-            ctxMock.when(ServletActionContext::getResponse).thenReturn(resp);
+        try (MockedStatic<CurrentRequest> ctxMock = mockStatic(CurrentRequest.class)) {
+            ctxMock.when(CurrentRequest::getRequest).thenReturn(req);
+            ctxMock.when(CurrentRequest::getResponse).thenReturn(resp);
             SaveHrmConfig2Action action = new SaveHrmConfig2Action(
                     sec, new HrmFeatureAvailability(() -> "ON"), mockVault, null, null);
             action.execute();
@@ -577,9 +577,9 @@ class HrmBatch9dHardeningUnitTest extends CarlosUnitTestBase {
         req.setParameter("pollStatus", "PARTIAL");
         MockHttpServletResponse resp = new MockHttpServletResponse();
 
-        try (MockedStatic<ServletActionContext> ctxMock = mockStatic(ServletActionContext.class)) {
-            ctxMock.when(ServletActionContext::getRequest).thenReturn(req);
-            ctxMock.when(ServletActionContext::getResponse).thenReturn(resp);
+        try (MockedStatic<CurrentRequest> ctxMock = mockStatic(CurrentRequest.class)) {
+            ctxMock.when(CurrentRequest::getRequest).thenReturn(req);
+            ctxMock.when(CurrentRequest::getResponse).thenReturn(resp);
             ViewHrmConfig2Action action = new ViewHrmConfig2Action(
                     sec, new HrmFeatureAvailability(() -> "ON"), null, null, null);
             assertThat(action.execute()).isEqualTo("success");

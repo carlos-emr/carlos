@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdPrivileges;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdGatewayTransactionLogDao;
@@ -42,6 +44,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
 /**
  * Read-only paginated viewer for {@code oneid_gateway_transaction_log}
  * ({@code GET /admin/oneId/gatewayLog}), gated strictly by Ontario billing region and
@@ -58,6 +63,7 @@ import java.util.Map;
  *
  * @since 2026-12-05
  */
+@PageController
 public class OneIdAdminGatewayLog2Action extends OneIdActionSupport {
 
     private static final long serialVersionUID = 1L;
@@ -95,7 +101,8 @@ public class OneIdAdminGatewayLog2Action extends OneIdActionSupport {
         this.gatewayLogDao = gatewayLogDao;
     }
 
-    @Override
+    @RequestMapping(path = "/admin/oneId/gatewayLog", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/admin/oneid/gatewayLog.jsp")
     public String execute() throws Exception {
         HttpServletRequest req = request();
         HttpServletResponse resp = response();

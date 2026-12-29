@@ -3,11 +3,11 @@ package io.github.carlos_emr.carlos.documentManager.gate;
 
 import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.commn.model.*;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.*;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -24,11 +24,11 @@ class ViewDocumentWrite2ActionUnitTest extends CarlosUnitTestBase {
     private final DocumentDao documents = mock(DocumentDao.class);
     private final CtlDocumentDao links = mock(CtlDocumentDao.class);
     private final Document document = new Document();
-    private MockedStatic<ServletActionContext> servlet;
+    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> login;
 
     @BeforeEach void setUpView() {
-        servlet = mockStatic(ServletActionContext.class); servlet.when(ServletActionContext::getRequest).thenReturn(request);
+        servlet = mockStatic(CurrentRequest.class); servlet.when(CurrentRequest::getRequest).thenReturn(request);
         login = mockStatic(LoggedInInfo.class); login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(info);
         registerMock(SecurityInfoManager.class, security); registerMock(DocumentDao.class, documents);
         registerMock(CtlDocumentDao.class, links); registerMock(PatientLabRoutingDao.class, mock(PatientLabRoutingDao.class));

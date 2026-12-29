@@ -23,6 +23,10 @@
  */
 package io.github.carlos_emr.carlos.hospitalReportManager.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMUtil;
 import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmDocumentListViewModel;
@@ -34,8 +38,9 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Read-only view gate and ViewModel assembler for {@code displayHRMDocList.jsp} -- the
@@ -48,15 +53,17 @@ import org.apache.struts2.ServletActionContext;
  *
  * @since 2026-12-19
  */
-public final class ViewHRMDocList2Action extends ActionSupport {
+@PageController
+public final class ViewHRMDocList2Action extends PageSupport {
 
     /** Request attribute storing the immutable list ViewModel. */
     public static final String VIEW_MODEL_ATTR = "hrmDocListViewModel";
 
-    HttpServletRequest request = ServletActionContext.getRequest();
+    HttpServletRequest request = CurrentRequest.getRequest();
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
-    @Override
+    @RequestMapping(path = "/hospitalReportManager/ViewDocList", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/hospitalReportManager/displayHRMDocList.jsp")
     public String execute() throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", "r", null)) {

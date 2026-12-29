@@ -24,6 +24,9 @@
 package io.github.carlos_emr.carlos.documentManager.actions;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
@@ -48,19 +51,19 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Pattern;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.action.NoParameters;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
- * Struts 7 POST-only action handling {@code documentManager/SplitDocument}
+ * POST-only action handling {@code documentManager/SplitDocument}
  * ({@code split}, {@code rotate90}, {@code rotate180}, and {@code removeFirstPage}).
  *
  * @since 2026-12-19
  */
-public class StoredDocumentPageMutation2Action extends ActionSupport implements NoParameters {
+@PageController
+public class StoredDocumentPageMutation2Action extends PageSupport {
 
     private static final String DEFAULT_QUEUE_ID = "1";
     private static final Pattern STRICT_POSITIVE_INT = Pattern.compile("^[1-9][0-9]{0,9}$");
@@ -91,10 +94,10 @@ public class StoredDocumentPageMutation2Action extends ActionSupport implements 
         this(null, null);
     }
 
-    @Override
+    @RequestMapping(path = "/documentManager/SplitDocument", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
 
         if (!"POST".equalsIgnoreCase(request.getMethod())) {
             writeResult(response, DocumentPageMutationResult.methodNotAllowed());

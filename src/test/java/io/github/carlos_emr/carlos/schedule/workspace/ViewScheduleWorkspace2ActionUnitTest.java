@@ -26,8 +26,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -38,6 +36,8 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -74,7 +74,7 @@ class ViewScheduleWorkspace2ActionUnitTest {
     private ScheduleWorkspaceViewModel model;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<ServletActionContext> context;
+    private MockedStatic<CurrentRequest> context;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -109,9 +109,9 @@ class ViewScheduleWorkspace2ActionUnitTest {
         }
         request = next;
         response = new MockHttpServletResponse();
-        context = mockStatic(ServletActionContext.class);
-        context.when(ServletActionContext::getRequest).thenReturn(request);
-        context.when(ServletActionContext::getResponse).thenReturn(response);
+        context = mockStatic(CurrentRequest.class);
+        context.when(CurrentRequest::getRequest).thenReturn(request);
+        context.when(CurrentRequest::getResponse).thenReturn(response);
     }
 
     private ViewScheduleWorkspace2Action action(boolean multisites) {
@@ -124,7 +124,7 @@ class ViewScheduleWorkspace2ActionUnitTest {
     void shouldStop_whenValidatorRefuses() throws Exception {
         when(validator.validatePage(any(), any())).thenReturn(Optional.empty());
 
-        assertThat(action(false).execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action(false).execute()).isEqualTo(PageSupport.NONE);
 
         verifyNoInteractions(assembler);
         assertThat(response.getHeader("Content-Security-Policy")).isNull();
@@ -134,7 +134,7 @@ class ViewScheduleWorkspace2ActionUnitTest {
     @Test
     @DisplayName("the page carries the model, a nonce and its own policy, never cached or sniffed")
     void shouldSetPolicyAndModel_forPage() throws Exception {
-        assertThat(action(false).execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action(false).execute()).isEqualTo(PageSupport.SUCCESS);
 
         String nonce = (String) request.getAttribute("cspNonce");
         String policy = response.getHeader("Content-Security-Policy");
@@ -252,7 +252,7 @@ class ViewScheduleWorkspace2ActionUnitTest {
     void shouldSetScheduleProgram_forBookingForms() throws Exception {
         assertThat(request.getSession().getAttribute("programId_oscarView")).isNull();
 
-        assertThat(action(false).execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action(false).execute()).isEqualTo(PageSupport.SUCCESS);
 
         // addappointment.jsp runs Integer.parseInt on it: a login that never drew the legacy day
         // sheet would get a 500 from the first booking it opened here.
@@ -328,7 +328,7 @@ class ViewScheduleWorkspace2ActionUnitTest {
         request.getSession().setAttribute("site_selected", "FAKE Elsewhere");
         request.setParameter("site", "FAKE Clinic");
 
-        assertThat(action(true).execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action(true).execute()).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(request.getSession().getAttribute("site_selected")).isEqualTo("FAKE Elsewhere");
         assertThat(request.getSession().getAttribute("programId_oscarView")).isNull();

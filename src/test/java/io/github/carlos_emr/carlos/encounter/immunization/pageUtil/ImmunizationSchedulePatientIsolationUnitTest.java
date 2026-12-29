@@ -23,6 +23,8 @@
 package io.github.carlos_emr.carlos.encounter.immunization.pageUtil;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ConfigImmunizationDao;
 import io.github.carlos_emr.carlos.commn.dao.ImmunizationsDao;
 import io.github.carlos_emr.carlos.commn.model.ConfigImmunization;
@@ -36,8 +38,6 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.util.UtilMisc;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.concurrent.Callable;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -125,7 +125,7 @@ class ImmunizationSchedulePatientIsolationUnitTest extends CarlosUnitTestBase {
         try (MockedConstruction<EctImmImmunizationData> schedules = mockConstruction(EctImmImmunizationData.class,
                 (data, context) -> when(data.saveImmunizations(anyString(), anyString(), anyString(), anyInt()))
                         .thenReturn(true))) {
-            assertThat(run(() -> new EctImmSaveConfig2Action().execute())).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(run(() -> new EctImmSaveConfig2Action().execute())).isEqualTo(PageSupport.SUCCESS);
 
             EctImmImmunizationData data = schedules.constructed().getFirst();
             verify(data).getCurrentSchedule(A);
@@ -152,7 +152,7 @@ class ImmunizationSchedulePatientIsolationUnitTest extends CarlosUnitTestBase {
         }
 
         try (MockedConstruction<EctImmImmunizationData> schedules = mockConstruction(EctImmImmunizationData.class)) {
-            assertThat(run(() -> new EctImmSaveConfig2Action().execute())).isEqualTo(ActionSupport.NONE);
+            assertThat(run(() -> new EctImmSaveConfig2Action().execute())).isEqualTo(PageSupport.NONE);
 
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(schedules.constructed()).isEmpty();
@@ -190,7 +190,7 @@ class ImmunizationSchedulePatientIsolationUnitTest extends CarlosUnitTestBase {
                     when(data.getCurrentSchedule(A)).thenReturn(current);
                     when(data.saveImmunizations(anyString(), anyString(), anyString(), anyInt())).thenReturn(true);
                 })) {
-            assertThat(run(() -> new EctImmDeleteImmSchedule2Action().execute())).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(run(() -> new EctImmDeleteImmSchedule2Action().execute())).isEqualTo(PageSupport.SUCCESS);
 
             EctImmImmunizationData data = schedules.constructed().getFirst();
             verify(data).saveImmunizations(eq(A), eq("999998"), contains("status=\"deleted\""), eq(5));
@@ -214,7 +214,7 @@ class ImmunizationSchedulePatientIsolationUnitTest extends CarlosUnitTestBase {
         }
 
         try (MockedConstruction<EctImmImmunizationData> schedules = mockConstruction(EctImmImmunizationData.class)) {
-            assertThat(run(() -> new EctImmDeleteImmSchedule2Action().execute())).isEqualTo(ActionSupport.NONE);
+            assertThat(run(() -> new EctImmDeleteImmSchedule2Action().execute())).isEqualTo(PageSupport.NONE);
 
             assertThat(response.getStatus()).isEqualTo(400);
             for (EctImmImmunizationData data : schedules.constructed()) {
@@ -301,7 +301,7 @@ class ImmunizationSchedulePatientIsolationUnitTest extends CarlosUnitTestBase {
 
         try (MockedConstruction<EctImmImmunizationData> schedules = mockConstruction(EctImmImmunizationData.class,
                 (data, context) -> when(data.getCurrentSchedule(A)).thenReturn(current))) {
-            assertThat(run(() -> new EctImmSaveSchedule2Action().execute())).isEqualTo(ActionSupport.NONE);
+            assertThat(run(() -> new EctImmSaveSchedule2Action().execute())).isEqualTo(PageSupport.NONE);
 
             assertThat(response.getStatus()).isEqualTo(409);
             verify(schedules.constructed().getFirst(), never())
@@ -441,7 +441,7 @@ class ImmunizationSchedulePatientIsolationUnitTest extends CarlosUnitTestBase {
 
         try (MockedConstruction<EctImmImmunizationData> schedules = mockConstruction(EctImmImmunizationData.class,
                 (data, context) -> when(data.getCurrentSchedule(A)).thenReturn(current))) {
-            assertThat(run(() -> new EctImmSaveSchedule2Action().execute())).isEqualTo(ActionSupport.NONE);
+            assertThat(run(() -> new EctImmSaveSchedule2Action().execute())).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(500);
             verify(schedules.constructed().getFirst(), never())
                     .saveImmunizations(anyString(), anyString(), anyString(), anyInt());
@@ -459,7 +459,7 @@ class ImmunizationSchedulePatientIsolationUnitTest extends CarlosUnitTestBase {
 
         try (MockedConstruction<EctImmImmunizationData> schedules = mockConstruction(EctImmImmunizationData.class,
                 (data, context) -> when(data.getCurrentSchedule(A)).thenReturn(current))) {
-            assertThat(run(() -> new EctImmSaveSchedule2Action().execute())).isEqualTo(ActionSupport.NONE);
+            assertThat(run(() -> new EctImmSaveSchedule2Action().execute())).isEqualTo(PageSupport.NONE);
 
             assertThat(response.getStatus()).isEqualTo(500);
             verify(schedules.constructed().getFirst(), never())
@@ -481,7 +481,7 @@ class ImmunizationSchedulePatientIsolationUnitTest extends CarlosUnitTestBase {
         }
 
         try (MockedConstruction<EctImmImmunizationData> schedules = mockConstruction(EctImmImmunizationData.class)) {
-            assertThat(run(() -> new EctImmSaveSchedule2Action().execute())).isEqualTo(ActionSupport.NONE);
+            assertThat(run(() -> new EctImmSaveSchedule2Action().execute())).isEqualTo(PageSupport.NONE);
 
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(schedules.constructed()).isEmpty();
@@ -512,7 +512,7 @@ class ImmunizationSchedulePatientIsolationUnitTest extends CarlosUnitTestBase {
         try (MockedConstruction<EctImmImmunizationSetWriter> writers = mockConstruction(EctImmImmunizationSetWriter.class)) {
             EctImmCreateImmunizationSetConfig2Action action = run(EctImmCreateImmunizationSetConfig2Action::new);
             action.setName("Fixture template");
-            assertThat(run(action::execute)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(run(action::execute)).isEqualTo(PageSupport.SUCCESS);
 
             verify(writers.constructed().getFirst()).doWrite(anyInt(), any(), any(), any(), eq("Fixture template"), eq("999998"));
         }
@@ -528,17 +528,17 @@ class ImmunizationSchedulePatientIsolationUnitTest extends CarlosUnitTestBase {
         try (MockedConstruction<EctImmImmunizationSetWriter> writers = mockConstruction(EctImmImmunizationSetWriter.class)) {
             EctImmCreateImmunizationSetConfig2Action action = run(EctImmCreateImmunizationSetConfig2Action::new);
             action.setName("Fixture template");
-            assertThat(run(action::execute)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(run(action::execute)).isEqualTo(PageSupport.SUCCESS);
 
             verify(writers.constructed().getFirst()).doWrite(anyInt(), any(), any(), any(), eq("Fixture template"), eq("999998"));
         }
     }
 
-    /** Runs with the servlet context bound to this test's request, as Struts binds it. */
+    /** Runs with this test's request as the current one. */
     private <T> T run(Callable<T> body) throws Exception {
-        try (var servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        try (var servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             return body.call();
         }
     }

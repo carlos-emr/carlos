@@ -6,6 +6,7 @@
  */
 package io.github.carlos_emr.carlos.appt.web;
 
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.AppointmentType;
@@ -13,7 +14,6 @@ import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 
 import jakarta.servlet.http.HttpServletResponse;
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -80,12 +80,12 @@ class AppointmentType2ActionUnitTest extends CarlosWebTestBase {
         mockRequest.removeAllParameters();
         mockRequest.setMethod("GET");
         TestAppointmentType2Action listAction = new TestAppointmentType2Action(appointmentTypeDao);
-        assertThat(executeAction(listAction)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(executeAction(listAction)).isEqualTo(PageSupport.SUCCESS);
         assertThat(listAction.getActionMessages()).containsExactly("appointment.type.saved.message");
 
         // Single-shot: a refresh of the list must not repeat it.
         TestAppointmentType2Action refreshed = new TestAppointmentType2Action(appointmentTypeDao);
-        assertThat(executeAction(refreshed)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(executeAction(refreshed)).isEqualTo(PageSupport.SUCCESS);
         assertThat(refreshed.getActionMessages()).isEmpty();
     }
 
@@ -319,7 +319,7 @@ class AppointmentType2ActionUnitTest extends CarlosWebTestBase {
         String result = executeAction(action);
         assertThat(result)
                 .withFailMessage("result=%s errors=%s", result, action.getActionErrors())
-                .isEqualTo(ActionSupport.SUCCESS);
+                .isEqualTo(PageSupport.SUCCESS);
         verify(appointmentTypeDao).find(42);
         assertThat(action.getId()).isEqualTo(42);
         assertThat(action.getName()).isEqualTo("Consult");
@@ -339,7 +339,7 @@ class AppointmentType2ActionUnitTest extends CarlosWebTestBase {
         addRequestParameter("oper", "edit");
         addRequestParameter("no", "42");
 
-        assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
         assertThat(action.getLocation()).isEqualTo("MHI Beaches");
     }
 
@@ -351,7 +351,7 @@ class AppointmentType2ActionUnitTest extends CarlosWebTestBase {
         when(siteDao.getAllActiveSites()).thenReturn(List.of(site));
         action.enableMultisites(siteDao);
 
-        assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
 
         @SuppressWarnings("unchecked")
         List<io.github.carlos_emr.carlos.util.LabelValueBean> options =
@@ -366,7 +366,7 @@ class AppointmentType2ActionUnitTest extends CarlosWebTestBase {
         addRequestParameter("id", "invalid");
         addRequestParameter("no", "also-invalid");
 
-        assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
         assertThat(action.getActionErrors()).isEmpty();
         verify(appointmentTypeDao, never()).find(org.mockito.ArgumentMatchers.anyInt());
     }
@@ -407,12 +407,12 @@ class AppointmentType2ActionUnitTest extends CarlosWebTestBase {
         mockRequest.removeAllParameters();
         mockRequest.setMethod("GET");
         TestAppointmentType2Action redirectedAction = new TestAppointmentType2Action(appointmentTypeDao);
-        assertThat(executeAction(redirectedAction)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(executeAction(redirectedAction)).isEqualTo(PageSupport.SUCCESS);
         assertThat(redirectedAction.getActionMessages())
                 .containsExactly("appointment.type.deleted.message");
 
         TestAppointmentType2Action refreshedAction = new TestAppointmentType2Action(appointmentTypeDao);
-        assertThat(executeAction(refreshedAction)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(executeAction(refreshedAction)).isEqualTo(PageSupport.SUCCESS);
         assertThat(refreshedAction.getActionMessages()).isEmpty();
     }
 
@@ -433,7 +433,7 @@ class AppointmentType2ActionUnitTest extends CarlosWebTestBase {
         mockRequest.removeAllParameters();
         mockRequest.setMethod("GET");
         TestAppointmentType2Action listAction = new TestAppointmentType2Action(appointmentTypeDao);
-        assertThat(executeAction(listAction)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(executeAction(listAction)).isEqualTo(PageSupport.SUCCESS);
         assertThat(listAction.getActionMessages()).containsExactly("appointment.type.deleted.message");
     }
 
@@ -455,7 +455,7 @@ class AppointmentType2ActionUnitTest extends CarlosWebTestBase {
         mockRequest.removeAllParameters();
         mockRequest.setMethod("GET");
         TestAppointmentType2Action listAction = new TestAppointmentType2Action(appointmentTypeDao);
-        assertThat(executeAction(listAction)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(executeAction(listAction)).isEqualTo(PageSupport.SUCCESS);
         assertThat(listAction.getActionMessages()).containsExactly("appointment.type.saved.message");
     }
 
@@ -496,7 +496,7 @@ class AppointmentType2ActionUnitTest extends CarlosWebTestBase {
         mockRequest.setMethod("GET");
         addRequestParameter("oper", operation);
 
-        assertThat(executeAction(action)).isEqualTo(ActionSupport.NONE);
+        assertThat(executeAction(action)).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
         verify(appointmentTypeDao, never()).persist(org.mockito.ArgumentMatchers.any());

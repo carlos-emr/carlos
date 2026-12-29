@@ -29,9 +29,11 @@
 
 package io.github.carlos_emr.carlos.report.oscarMeasurements.pageUtil;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.Validations;
@@ -49,14 +51,23 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.*;
 
-public class RptInitializePatientsInAbnormalRangeCDMReport2Action extends ActionSupport {
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
+@PageController
+public class RptInitializePatientsInAbnormalRangeCDMReport2Action extends PageSupport {
     private static final String INVALID_VALUE_MESSAGE = "oscarReport.CDMReport.msgInvalidValue";
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
 
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
+    @RequestMapping(path = "/oscarReport/oscarMeasurements/InitializePatientsInAbnormalRangeCDMReport",
+            method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "input",
+            view = "/WEB-INF/jsp/oscarReport/oscarMeasurements/InitializePatientsInAbnormalRangeCDMReport.jsp")
+    @Outcome(view = "/WEB-INF/jsp/oscarReport/oscarMeasurements/CDMReport.jsp")
     public String execute() throws ServletException, IOException {
 
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_report", "r", null)) {
@@ -423,35 +434,35 @@ public class RptInitializePatientsInAbnormalRangeCDMReport2Action extends Action
         return value != null ? value : MappedFormValues.get(request, key);
     }
 
+    @FormField
     private String[] patientSeenCheckbox;
 
     public String[] getPatientSeenCheckbox() {
         return patientSeenCheckbox;
     }
 
-    @StrutsParameter
     public void setPatientSeenCheckbox(String[] patientSeenCheckbox) {
         this.patientSeenCheckbox = patientSeenCheckbox;
     }
 
+    @FormField
     private String startDateA;
 
     public String getStartDateA() {
         return startDateA;
     }
 
-    @StrutsParameter
     public void setStartDateA(String startDateA) {
         this.startDateA = startDateA;
     }
 
+    @FormField
     private String endDateA;
 
     public String getEndDateA() {
         return endDateA;
     }
 
-    @StrutsParameter
     public void setEndDateA(String endDateA) {
         this.endDateA = endDateA;
     }
@@ -460,57 +471,57 @@ public class RptInitializePatientsInAbnormalRangeCDMReport2Action extends Action
     /***************************************************************
      *Getter and Setter for Percentage of Patient in Abnormal range
      **************************************************************/
+    @FormField
     private String[] abnormalCheckbox;
 
     public String[] getAbnormalCheckbox() {
         return abnormalCheckbox;
     }
 
-    @StrutsParameter
     public void setAbnormalCheckbox(String[] abnormalCheckbox) {
         this.abnormalCheckbox = abnormalCheckbox;
     }
 
+    @FormField
     private String[] startDateC;
 
     public String[] getStartDateC() {
         return startDateC;
     }
 
-    @StrutsParameter
     public void setStartDateC(String[] startDateC) {
         this.startDateC = startDateC;
     }
 
+    @FormField
     private String[] endDateC;
 
     public String[] getEndDateC() {
         return endDateC;
     }
 
-    @StrutsParameter
     public void setEndDateC(String[] endDateC) {
         this.endDateC = endDateC;
     }
 
+    @FormField
     private String[] upperBound;
 
     public String[] getUpperBound() {
         return upperBound;
     }
 
-    @StrutsParameter
     public void setUpperBound(String[] upperBound) {
         this.upperBound = upperBound;
     }
 
+    @FormField
     private String[] lowerBound;
 
     public String[] getLowerBound() {
         return lowerBound;
     }
 
-    @StrutsParameter
     public void setLowerBound(String[] lowerBound) {
         this.lowerBound = lowerBound;
     }

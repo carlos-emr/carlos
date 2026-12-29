@@ -14,8 +14,6 @@ package io.github.carlos_emr.carlos.eform.actions;
 
 import java.lang.reflect.Field;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -30,6 +28,8 @@ import org.springframework.mock.web.MockHttpServletResponse;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
@@ -60,7 +60,7 @@ import static org.mockito.Mockito.when;
 @Tag("eform")
 class SaveEFormAsEDoc2ActionUnitTest {
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
     @Mock
@@ -84,9 +84,9 @@ class SaveEFormAsEDoc2ActionUnitTest {
         response = new MockHttpServletResponse();
         request.setMethod("POST");
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -126,7 +126,7 @@ class SaveEFormAsEDoc2ActionUnitTest {
         // effect, per the project's mutator contract.
         request.setMethod("GET");
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         org.mockito.Mockito.verifyNoInteractions(documentAttachmentManager);
     }
@@ -150,7 +150,7 @@ class SaveEFormAsEDoc2ActionUnitTest {
         request.setParameter("fdid", "not-a-number");
         request.setParameter("demographicNo", "123");
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
     }
 
@@ -160,7 +160,7 @@ class SaveEFormAsEDoc2ActionUnitTest {
         request.setParameter("fdid", "42");
         request.setParameter("demographicNo", "456");
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(403);
         org.mockito.Mockito.verifyNoInteractions(documentAttachmentManager, renderApprovalService);
     }
@@ -217,7 +217,7 @@ class SaveEFormAsEDoc2ActionUnitTest {
         // a security decision is the pattern IMPROPER_UNICODE warns about.
         request.setMethod("post");
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         org.mockito.Mockito.verifyNoInteractions(documentAttachmentManager);
     }
@@ -230,7 +230,7 @@ class SaveEFormAsEDoc2ActionUnitTest {
         // allow-list, "get" would have stopped matching and fallen through to the action body.
         request.setMethod("get");
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         org.mockito.Mockito.verifyNoInteractions(documentAttachmentManager);
     }

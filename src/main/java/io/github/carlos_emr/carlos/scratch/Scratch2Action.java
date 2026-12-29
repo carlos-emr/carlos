@@ -32,6 +32,8 @@ package io.github.carlos_emr.carlos.scratch;
 
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.commn.dao.ScratchPadDao;
 import io.github.carlos_emr.carlos.commn.model.JSONAction;
 import io.github.carlos_emr.carlos.commn.model.ScratchPad;
@@ -44,6 +46,9 @@ import jakarta.servlet.http.HttpSession;
 import java.util.List;
 import java.util.Locale;
 
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
 /**
  * Displays and saves the session provider's scratchpad and manages owned versions.
  * Named operations are dispatched explicitly so invalid requests cannot become saves.
@@ -53,6 +58,7 @@ import java.util.Locale;
  *
  * @author jay
  */
+@PageController
 public class Scratch2Action extends JSONAction {
 
     private static final String SUCCESS_FIELD = "success";
@@ -114,7 +120,9 @@ public class Scratch2Action extends JSONAction {
      *         verb, 409 for a stale save revision, or 500 for invalid stored data or deletion failure
      * @throws Exception if scratchpad storage or response generation fails
      */
-    @Override
+    @RequestMapping(path = "/Scratch", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/scratch/index.jsp")
+    @Outcome(name = "scratchPadVersion", view = "/WEB-INF/jsp/scratch/version.jsp")
     public String execute() throws Exception {
         String providerNo = sessionProviderNo();
         if (providerNo == null) return rejectRequest(HttpServletResponse.SC_UNAUTHORIZED, SESSION_PROVIDER_REQUIRED);

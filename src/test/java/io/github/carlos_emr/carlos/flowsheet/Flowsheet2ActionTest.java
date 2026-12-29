@@ -12,6 +12,7 @@
  */
 package io.github.carlos_emr.carlos.flowsheet;
 
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.FlowSheetUserCreated;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetUserCreatedDao;
@@ -41,7 +42,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -69,13 +69,11 @@ import static org.mockito.Mockito.when;
 /**
  * Direct-response contract tests for {@link Flowsheet2Action}.
  *
- * <p>Every method that streams JSON to the servlet response must terminate
- * Struts processing with an explicit {@code return NONE} rather than a bare
- * {@code null}. The action is mapped with no {@code <result>} elements
- * (struts-form.xml), so any named/ambiguous result would let Struts attempt
- * result resolution after the JSON body is already written. These tests pin a
- * representative read path, a simple list path, and a mutator-style success
- * path so that contract cannot silently regress.
+ * <p>Every method that streams JSON to the servlet response must end with an
+ * explicit {@code return NONE} rather than a bare {@code null}. The controller
+ * declares no page, so any other outcome would be an error after the JSON body
+ * is already written. These tests pin a representative read path, a simple list
+ * path, and a mutator-style success path so that contract cannot silently regress.
  *
  * @since 2026-06-16
  */
@@ -124,7 +122,7 @@ class Flowsheet2ActionTest extends CarlosWebTestBase {
         when(mockFlowSheetUserCreatedDao.findActiveByScope("clinic")).thenReturn(List.of(clinic, withoutTriggers));
         addRequestParameters(Map.of("method", "list", "scope", "clinic"));
 
-        assertThat(executeAction(new Flowsheet2Action())).isEqualTo(ActionSupport.NONE);
+        assertThat(executeAction(new Flowsheet2Action())).isEqualTo(PageSupport.NONE);
 
         var results = new ObjectMapper().readTree(mockResponse.getContentAsString()).get("results");
         assertThat(results.get(0).get("triggers").toString()).isEqualTo(
@@ -157,7 +155,7 @@ class Flowsheet2ActionTest extends CarlosWebTestBase {
         addRequestParameters(Map.of("method", "saveFlowsheetItemWarning", "flowsheetId", "1", "measurementType", "WT",
                 "strength", "warning", "condition", "monthrange", "value", "3 - 6", "message", message));
 
-        assertThat(executeAction(new Flowsheet2Action())).isEqualTo(ActionSupport.NONE);
+        assertThat(executeAction(new Flowsheet2Action())).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(200);
         verify(mockFlowSheetUserCreatedDao).merge(flowsheet);
         var root = XmlUtils.createSecureXmlTreeParser().parse(new StringReader(flowsheet.getXmlContent())).getRootElement();
@@ -184,7 +182,7 @@ class Flowsheet2ActionTest extends CarlosWebTestBase {
         addRequestParameters(Map.of("method", "saveFlowsheetItemTarget", "flowsheetId", "1", "measurementType", "WT",
                 "indicator", "HIGH", "type", type, "value", ""));
 
-        assertThat(executeAction(new Flowsheet2Action())).isEqualTo(ActionSupport.NONE);
+        assertThat(executeAction(new Flowsheet2Action())).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(200);
         verify(mockFlowSheetUserCreatedDao).merge(flowsheet);
         var root = XmlUtils.createSecureXmlTreeParser().parse(new StringReader(flowsheet.getXmlContent())).getRootElement();
@@ -210,7 +208,7 @@ class Flowsheet2ActionTest extends CarlosWebTestBase {
         addRequestParameters(Map.of("method", "saveFlowsheetItemTarget", "flowsheetId", "1", "measurementType", "WT",
                 "indicator", "HIGH", "type", "getDataAsDouble", "value", ""));
 
-        assertThat(executeAction(new Flowsheet2Action())).isEqualTo(ActionSupport.NONE);
+        assertThat(executeAction(new Flowsheet2Action())).isEqualTo(PageSupport.NONE);
 
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         assertThat(mockResponse.getContentType()).isEqualTo(JSON_CONTENT_TYPE);
@@ -236,7 +234,7 @@ class Flowsheet2ActionTest extends CarlosWebTestBase {
                 "strength", "warning", "condition", "monthrange", "value", "invalid range",
                 "type", "unknown", "indicator", "HIGH"));
 
-        assertThat(executeAction(new Flowsheet2Action())).isEqualTo(ActionSupport.NONE);
+        assertThat(executeAction(new Flowsheet2Action())).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         assertThat(mockResponse.getContentAsString()).contains("Invalid rule definition");
         verifyNoInteractions(mockFlowSheetUserCreatedDao);
@@ -265,7 +263,7 @@ class Flowsheet2ActionTest extends CarlosWebTestBase {
                 "measurementType", "WT", "strength", "warning", "condition", "monthrange",
                 "value", "3 - 6", "message", "Review weight at the next visit"));
 
-        assertThat(executeAction(new Flowsheet2Action())).isEqualTo(ActionSupport.NONE);
+        assertThat(executeAction(new Flowsheet2Action())).isEqualTo(PageSupport.NONE);
 
         assertThat(mockResponse.getStatus()).isEqualTo(status);
         assertThat(mockResponse.getContentType()).isEqualTo(JSON_CONTENT_TYPE);
@@ -286,7 +284,7 @@ class Flowsheet2ActionTest extends CarlosWebTestBase {
         addRequestParameters(Map.of("method", "saveFlowsheetItemTarget", "flowsheetId", "1",
                 "indicator", "HIGH", "type", "isFemale", "value", ""));
 
-        assertThat(executeAction(new Flowsheet2Action())).isEqualTo(ActionSupport.NONE);
+        assertThat(executeAction(new Flowsheet2Action())).isEqualTo(PageSupport.NONE);
 
         assertThat(mockResponse.getStatus()).isEqualTo(404);
         assertThat(mockResponse.getContentType()).isEqualTo(JSON_CONTENT_TYPE);
@@ -309,7 +307,7 @@ class Flowsheet2ActionTest extends CarlosWebTestBase {
 
         String result = executeAction(new Flowsheet2Action());
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getContentType()).isEqualTo(JSON_CONTENT_TYPE);
         assertThat(mockResponse.getContentAsString()).contains("results");
     }
@@ -322,7 +320,7 @@ class Flowsheet2ActionTest extends CarlosWebTestBase {
 
         String result = executeAction(new Flowsheet2Action());
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getContentType()).isEqualTo(JSON_CONTENT_TYPE);
         assertThat(mockResponse.getContentAsString()).contains("results");
     }
@@ -339,7 +337,7 @@ class Flowsheet2ActionTest extends CarlosWebTestBase {
 
         String result = executeAction(new Flowsheet2Action());
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getContentType()).isEqualTo(JSON_CONTENT_TYPE);
         assertThat(mockResponse.getContentAsString()).contains("success");
     }
@@ -438,7 +436,7 @@ class Flowsheet2ActionTest extends CarlosWebTestBase {
                 .when(config).reloadFlowsheets();
         try (var lookup = mockStatic(MeasurementTemplateFlowSheetConfig.class)) {
             lookup.when(MeasurementTemplateFlowSheetConfig::getInstance).thenReturn(config);
-            assertThat(executeAction(new Flowsheet2Action())).isEqualTo(ActionSupport.NONE);
+            assertThat(executeAction(new Flowsheet2Action())).isEqualTo(PageSupport.NONE);
         }
         verify(config).reloadFlowsheets();
         assertThat(mockResponse.getContentAsString()).contains("\"success\":true", "\"refreshPending\":true");
@@ -467,7 +465,7 @@ class Flowsheet2ActionTest extends CarlosWebTestBase {
         }
         try (var configLookup = mockStatic(MeasurementTemplateFlowSheetConfig.class)) {
             configLookup.when(MeasurementTemplateFlowSheetConfig::getInstance).thenReturn(config);
-            assertThat(executeAction(new Flowsheet2Action())).isEqualTo(ActionSupport.NONE);
+            assertThat(executeAction(new Flowsheet2Action())).isEqualTo(PageSupport.NONE);
         }
         var saved = ArgumentCaptor.forClass(FlowSheetUserCreated.class);
         verify(mockFlowSheetUserCreatedDao, atMostOnce()).persist(saved.capture());
@@ -569,7 +567,7 @@ class Flowsheet2ActionTest extends CarlosWebTestBase {
         if (validations != null) {
             addRequestParameter("validations", validations);
         }
-        assertThat(executeAction(new Flowsheet2Action())).isEqualTo(ActionSupport.NONE);
+        assertThat(executeAction(new Flowsheet2Action())).isEqualTo(PageSupport.NONE);
     }
 
     private static Validations zeroToTen() {

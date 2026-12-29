@@ -66,7 +66,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
  *
  * <p>Registered in {@code web.xml} directly beside {@code mobileStaff} (after
  * {@code LoggedInUserFilter}, before {@code ChartProgramContextFilter} and
- * {@code struts2-execute}). Enforces HTTPS transport, native CARLOS MFA or active Direct ONE ID
+ * the page servlet). Enforces HTTPS transport, native CARLOS MFA or active Direct ONE ID
  * assurance, {@code CsrfGuard} token validation, #3903 patient-chart privilege, CAISI program-domain
  * isolation, {@code X-Frame-Options: DENY}, {@code Referrer-Policy: no-referrer}, and exact-origin
  * {@code Content-Security-Policy} {@code form-action 'self' https://<callback-authority>}.</p>

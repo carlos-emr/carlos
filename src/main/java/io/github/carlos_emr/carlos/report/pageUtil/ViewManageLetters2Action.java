@@ -26,14 +26,18 @@ import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.letter.PatientLetterTemplateAccess;
 import io.github.carlos_emr.carlos.report.letter.PatientLetterTokenLoader;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Setup action that renders the Manage Letters page for viewing and uploading
@@ -42,7 +46,8 @@ import org.apache.struts2.ServletActionContext;
  *
  * @since 2026-04-04
  */
-public final class ViewManageLetters2Action extends ActionSupport {
+@PageController
+public final class ViewManageLetters2Action extends PageSupport {
 
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
@@ -54,9 +59,10 @@ public final class ViewManageLetters2Action extends ActionSupport {
      * @return String {@link ActionSupport#SUCCESS} on successful authorization
      * @throws SecurityException if the user lacks reporting administration write privilege
      */
-    @Override
+    @RequestMapping(path = "/report/ViewManageLetters", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/report/ManageLetters.jsp")
     public String execute() {
-        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletRequest request = CurrentRequest.getRequest();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         PatientLetterTemplateAccess.requireManage(securityInfoManager, loggedInInfo);

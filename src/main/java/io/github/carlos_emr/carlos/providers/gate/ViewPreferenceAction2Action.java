@@ -12,6 +12,11 @@
  */
 package io.github.carlos_emr.carlos.providers.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
 /**
  * Mutation gate for {@code provider/preference_action.jsp}. The JSP scriptlet
  * calls {@code ProviderPreferencesUIBean.updateOrCreateProviderPreferences},
@@ -21,6 +26,7 @@ package io.github.carlos_emr.carlos.providers.gate;
  *
  * @since 2026-04-13
  */
+@PageController
 public final class ViewPreferenceAction2Action extends BaseProviderViewGate2Action {
 
     @Override
@@ -36,5 +42,11 @@ public final class ViewPreferenceAction2Action extends BaseProviderViewGate2Acti
     @Override
     protected boolean requirePost() {
         return true;
+    }
+
+    @RequestMapping(path = "/provider/ViewPreferenceAction", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/provider/preference_action.jsp")
+    public String viewPreferenceAction() throws Exception {
+        return execute();
     }
 }

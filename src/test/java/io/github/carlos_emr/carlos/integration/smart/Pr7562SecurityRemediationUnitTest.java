@@ -50,6 +50,7 @@ import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
@@ -142,8 +143,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
-import org.apache.struts2.ActionContext;
-import org.apache.struts2.ServletActionContext;
 import org.hl7.fhir.r4.model.Bundle;
 import org.hl7.fhir.r4.model.Communication;
 import org.hl7.fhir.r4.model.Narrative;
@@ -422,7 +421,7 @@ class Pr7562SecurityRemediationUnitTest {
         MockHttpServletRequest req = new MockHttpServletRequest("GET", "/carlos/admin/smart/viewClients");
         req.getSession(true).setAttribute(admin.LOGGED_IN_INFO_KEY, admin);
         MockHttpServletResponse resp = new MockHttpServletResponse();
-        withStrutsContext(req, resp, () -> {
+        withPageRequest(req, resp, () -> {
             ViewSmartClients2Action action = new ViewSmartClients2Action(sec, failingAdmin);
             assertThat(action.execute()).isEqualTo("none");
         });
@@ -592,7 +591,7 @@ class Pr7562SecurityRemediationUnitTest {
         revokeReq.setContextPath("/carlos");
         revokeReq.getSession(true).setAttribute(admin.LOGGED_IN_INFO_KEY, admin);
         MockHttpServletResponse revokeResp = new MockHttpServletResponse();
-        withStrutsContext(revokeReq, revokeResp, () -> {
+        withPageRequest(revokeReq, revokeResp, () -> {
             SmartAdminService service = new SmartAdminService(mock(SmartPlatformConfigDao.class),
                     mock(SmartClientDao.class), mock(SmartSigningKeyDao.class), mock(SmartKeyEnvelopeService.class),
                     null, sec, audit, FIXED_CLOCK);
@@ -828,7 +827,7 @@ class Pr7562SecurityRemediationUnitTest {
             MockHttpServletRequest req = new MockHttpServletRequest("GET", "/carlos/ereferral/workqueue");
             req.getSession(true).setAttribute(staff.LOGGED_IN_INFO_KEY, staff);
             MockHttpServletResponse resp = new MockHttpServletResponse();
-            withStrutsContext(req, resp, () -> {
+            withPageRequest(req, resp, () -> {
                 ViewEReferralWorkqueue2Action action = new ViewEReferralWorkqueue2Action(sec, onAvail, reqDao,
                         org.mockito.Mockito.mock(io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicationDao.class),
                         org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class));
@@ -857,7 +856,7 @@ class Pr7562SecurityRemediationUnitTest {
             MockHttpServletRequest req = new MockHttpServletRequest("GET", "/carlos/ereferral/workqueue");
             req.getSession(true).setAttribute(staff.LOGGED_IN_INFO_KEY, staff);
             MockHttpServletResponse resp = new MockHttpServletResponse();
-            withStrutsContext(req, resp, () -> {
+            withPageRequest(req, resp, () -> {
                 ViewEReferralWorkqueue2Action action = new ViewEReferralWorkqueue2Action(sec, onAvail, reqDao,
                         org.mockito.Mockito.mock(io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicationDao.class),
                         org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class));
@@ -881,7 +880,7 @@ class Pr7562SecurityRemediationUnitTest {
             MockHttpServletRequest pdfReq = new MockHttpServletRequest("GET", "/carlos/ereferral/pdf");
             pdfReq.getSession(true).setAttribute(staff.LOGGED_IN_INFO_KEY, staff);
             MockHttpServletResponse pdfResp = new MockHttpServletResponse();
-            assertThatThrownBy(() -> withStrutsContext(pdfReq, pdfResp, () -> {
+            assertThatThrownBy(() -> withPageRequest(pdfReq, pdfResp, () -> {
                 EReferralPdfDownload2Action pdfAction = new EReferralPdfDownload2Action(
                         onAvail, reqDao, mock(EReferralQuestionnaireResponseDao.class),
                         new SdcQuestionnaireService(), mock(EReferralPdfComposer.class), conOnlySec);
@@ -893,7 +892,7 @@ class Pr7562SecurityRemediationUnitTest {
             MockHttpServletRequest printReq = new MockHttpServletRequest("GET", "/carlos/ereferral/print");
             printReq.getSession(true).setAttribute(staff.LOGGED_IN_INFO_KEY, staff);
             MockHttpServletResponse printResp = new MockHttpServletResponse();
-            assertThatThrownBy(() -> withStrutsContext(printReq, printResp, () -> {
+            assertThatThrownBy(() -> withPageRequest(printReq, printResp, () -> {
                 PrintEReferralPacket2Action printAction = new PrintEReferralPacket2Action(
                         conOnlySec, onAvail, reqDao, mock(EReferralQuestionnaireResponseDao.class),
                         new SdcQuestionnaireService(), mock(EReferralPdfComposer.class));
@@ -913,7 +912,7 @@ class Pr7562SecurityRemediationUnitTest {
                 () -> {
                     MockHttpServletRequest req = postReq(staff, "/carlos/ereferral/revoke");
                     MockHttpServletResponse resp = new MockHttpServletResponse();
-                    assertThatThrownBy(() -> withStrutsContext(req, resp, () -> {
+                    assertThatThrownBy(() -> withPageRequest(req, resp, () -> {
                         RevokeEReferralRequest2Action a = new RevokeEReferralRequest2Action(
                                 sec, onAvail, reqDao, mock(EReferralRevocationService.class));
                         a.setServiceRequestId("FAKE-sr-rev");
@@ -923,7 +922,7 @@ class Pr7562SecurityRemediationUnitTest {
                 () -> {
                     MockHttpServletRequest req = postReq(staff, "/carlos/ereferral/sendMessage");
                     MockHttpServletResponse resp = new MockHttpServletResponse();
-                    assertThatThrownBy(() -> withStrutsContext(req, resp, () -> {
+                    assertThatThrownBy(() -> withPageRequest(req, resp, () -> {
                         SendEReferralMessage2Action a = new SendEReferralMessage2Action(
                                 sec, onAvail, mock(EReferralConfigDao.class), reqDao,
                                 mock(EReferralCommunicationDao.class), mock(EReferralMessageLogDao.class), FIXED_CLOCK);
@@ -935,7 +934,7 @@ class Pr7562SecurityRemediationUnitTest {
                 () -> {
                     MockHttpServletRequest req = postReq(staff, "/carlos/ereferral/reconcile");
                     MockHttpServletResponse resp = new MockHttpServletResponse();
-                    assertThatThrownBy(() -> withStrutsContext(req, resp, () -> {
+                    assertThatThrownBy(() -> withPageRequest(req, resp, () -> {
                         ReconcileEReferralCorrection2Action a = new ReconcileEReferralCorrection2Action(sec, onAvail,
                                 reqDao,
                                 org.mockito.Mockito.mock(io.github.carlos_emr.carlos.integration.ereferral.service.EReferralDirectMessagingService.class),
@@ -947,7 +946,7 @@ class Pr7562SecurityRemediationUnitTest {
                 () -> {
                     MockHttpServletRequest req = postReq(staff, "/carlos/ereferral/convert");
                     MockHttpServletResponse resp = new MockHttpServletResponse();
-                    assertThatThrownBy(() -> withStrutsContext(req, resp, () -> {
+                    assertThatThrownBy(() -> withPageRequest(req, resp, () -> {
                         ConvertEConsultToReferral2Action a = new ConvertEConsultToReferral2Action(
                                 sec, onAvail, reqDao, mock(EReferralWorkflowService.class));
                         a.setServiceRequestId("FAKE-sr-rev");
@@ -964,7 +963,7 @@ class Pr7562SecurityRemediationUnitTest {
         EReferralRevocationService revSvc = mock(EReferralRevocationService.class);
         MockHttpServletRequest revConflictReq = postReq(staff, "/carlos/ereferral/revoke");
         MockHttpServletResponse revConflictResp = new MockHttpServletResponse();
-        withStrutsContext(revConflictReq, revConflictResp, () -> {
+        withPageRequest(revConflictReq, revConflictResp, () -> {
             RevokeEReferralRequest2Action a = new RevokeEReferralRequest2Action(sec, onAvail, reqDao, revSvc);
             a.setServiceRequestId("FAKE-sr-rev");
             a.execute();
@@ -1422,7 +1421,7 @@ class Pr7562SecurityRemediationUnitTest {
         MockHttpServletRequest detReq = new MockHttpServletRequest("GET", "/carlos/ereferral/detail");
         detReq.getSession(true).setAttribute(staff.LOGGED_IN_INFO_KEY, staff);
         MockHttpServletResponse detResp = new MockHttpServletResponse();
-        withStrutsContext(detReq, detResp, () -> {
+        withPageRequest(detReq, detResp, () -> {
             var detAction = new io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralDetail2Action(detailSec, onAvail, refReqDao,
                     mock(EReferralCommunicationDao.class), mock(EReferralQuestionnaireResponseDao.class),
                     org.mockito.Mockito.mock(io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLogDao.class),
@@ -1439,7 +1438,7 @@ class Pr7562SecurityRemediationUnitTest {
 
         // ViewEReferralDetail2Action CAISI denial throws SecurityException.
         when(cm.isClientInProgramDomain("999998", "1001")).thenReturn(false);
-        assertThatThrownBy(() -> withStrutsContext(detReq, new MockHttpServletResponse(), () -> {
+        assertThatThrownBy(() -> withPageRequest(detReq, new MockHttpServletResponse(), () -> {
             var detAction = new io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralDetail2Action(detailSec, onAvail, refReqDao,
                     mock(EReferralCommunicationDao.class), mock(EReferralQuestionnaireResponseDao.class),
                     org.mockito.Mockito.mock(io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLogDao.class),
@@ -1456,7 +1455,7 @@ class Pr7562SecurityRemediationUnitTest {
         MockHttpServletRequest ecReq = new MockHttpServletRequest("POST", "/carlos/econsult");
         ecReq.getSession(true).setAttribute(staff.LOGGED_IN_INFO_KEY, staff);
         MockHttpServletResponse ecBadResp = new MockHttpServletResponse();
-        withStrutsContext(ecReq, ecBadResp, () -> {
+        withPageRequest(ecReq, ecBadResp, () -> {
             var ecAction = new io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EConsult2Action(
                     detailSec, launchServiceMock);
             ecAction.setCaseManagementManager(cm);
@@ -1464,7 +1463,7 @@ class Pr7562SecurityRemediationUnitTest {
             ecAction.execute();
         });
         assertThat(ecBadResp.getStatus()).isEqualTo(400);
-        assertThatThrownBy(() -> withStrutsContext(ecReq, new MockHttpServletResponse(), () -> {
+        assertThatThrownBy(() -> withPageRequest(ecReq, new MockHttpServletResponse(), () -> {
             var ecAction = new io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EConsult2Action(
                     detailSec, launchServiceMock);
             ecAction.setCaseManagementManager(cm);
@@ -1481,7 +1480,7 @@ class Pr7562SecurityRemediationUnitTest {
         when(cm.isClientInProgramDomain("999998", "1001")).thenReturn(true);
         MockHttpServletRequest sendErrReq = postReq(staff, "/carlos/ereferral/sendMessage");
         MockHttpServletResponse sendErrResp = new MockHttpServletResponse();
-        withStrutsContext(sendErrReq, sendErrResp, () -> {
+        withPageRequest(sendErrReq, sendErrResp, () -> {
             var sendAction = new SendEReferralMessage2Action(
                     detailSec, onAvail, mock(EReferralConfigDao.class), refReqDao,
                     mock(EReferralCommunicationDao.class), mock(EReferralMessageLogDao.class), FIXED_CLOCK);
@@ -1729,7 +1728,7 @@ class Pr7562SecurityRemediationUnitTest {
             MockHttpServletRequest ecGetReq = new MockHttpServletRequest("GET", "/carlos/econsult");
             ecGetReq.getSession(true).setAttribute(staff.LOGGED_IN_INFO_KEY, staff);
             MockHttpServletResponse ecNanResp = new MockHttpServletResponse();
-            withStrutsContext(ecGetReq, ecNanResp, () -> {
+            withPageRequest(ecGetReq, ecNanResp, () -> {
                 var ecAction = new io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EConsult2Action(
                         erefOnlySec, launchServiceMock);
                 ecAction.setDemographicNo(badDemo);
@@ -1744,7 +1743,7 @@ class Pr7562SecurityRemediationUnitTest {
         ecRootReq.setContextPath("/");
         ecRootReq.getSession(true).setAttribute(staff.LOGGED_IN_INFO_KEY, staff);
         MockHttpServletResponse ecRootResp = new MockHttpServletResponse();
-        withStrutsContext(ecRootReq, ecRootResp, () -> {
+        withPageRequest(ecRootReq, ecRootResp, () -> {
             var ecAction = new io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EConsult2Action(
                     erefOnlySec, launchServiceMock);
             ecAction.setCaseManagementManager(cm);
@@ -1758,7 +1757,7 @@ class Pr7562SecurityRemediationUnitTest {
         MockHttpServletRequest ecSuReq = new MockHttpServletRequest("GET", "/carlos/econsult");
         ecSuReq.setContextPath("/carlos");
         ecSuReq.getSession(true).setAttribute(staff.LOGGED_IN_INFO_KEY, staff);
-        withStrutsContext(ecSuReq, new MockHttpServletResponse(), () -> {
+        withPageRequest(ecSuReq, new MockHttpServletResponse(), () -> {
             var ecAction = new io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EConsult2Action(
                     erefOnlySec, launchServiceMock);
             ecAction.setCaseManagementManager(cm);
@@ -1948,23 +1947,22 @@ class Pr7562SecurityRemediationUnitTest {
         void run() throws Exception;
     }
 
-    private static void withStrutsContext(
+    private static void withPageRequest(
             MockHttpServletRequest req, MockHttpServletResponse resp, ThrowingRunnable body) throws Exception {
-        ActionContext.of(new java.util.HashMap<>()).bind();
-        ServletActionContext.setRequest(req);
-        ServletActionContext.setResponse(resp);
-        ServletActionContext.setServletContext(new MockServletContext());
+        PageRequests.clear();
+        PageRequests.request(req);
+        PageRequests.response(resp);
         try {
             body.run();
         } finally {
-            ActionContext.clear();
+            PageRequests.clear();
         }
     }
 
-    private static void withStrutsContextUnchecked(
+    private static void withPageRequestUnchecked(
             MockHttpServletRequest req, MockHttpServletResponse resp, ThrowingRunnable body) {
         try {
-            withStrutsContext(req, resp, body);
+            withPageRequest(req, resp, body);
         } catch (Exception ex) {
             throw new RuntimeException(ex);
         }

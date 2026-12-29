@@ -11,20 +11,19 @@ const path = require('node:path');
  *
  * WHY THIS IS A TEST. debian/assets/modsecurity/*.conf unhooks OWASP CRS rules for one
  * route at a time (`SecRule REQUEST_URI "@rx ^/carlos/eform/addEForm(?:[;?]|$)" ...`). The
- * anchor is deliberately exact, so renaming a Struts action leaves its exclusion pointing at a
+ * anchor is deliberately exact, so renaming a page address leaves its exclusion pointing at a
  * URL nothing serves any more, and the renamed route then meets the full CRS rule set: the
  * save a clinician has done for years comes back as a bare WAF 403 on the packaged install,
  * while every unit test, the devcontainer (no WAF) and the application's own suite stay green.
- * Nothing but this comparison connects a conf file to struts-*.xml, so this is where the
+ * Nothing but this comparison connects a conf file to the controllers, so this is where the
  * connection is pinned.
  *
  * WHAT COUNTS AS RESOLVED. The exclusion's route, as the front door would deliver it
  * (/carlos/<route>, the context path stripped), must be one of:
  *   - for `/ws` and `/ws/*`: a registered Spring MVC REST resource endpoint or
  *     a Spring MVC SOAP endpoint with an exact mapping in web.xml;
- *   - otherwise, a Struts action: an <action name="..."> in a
- *     src/main/webapp/WEB-INF/classes/struts*.xml package, joined to the package namespace
- *     (struts.action.extension is empty, so the action name IS the path); or
+ *   - otherwise, the address of a page: a row of src/test/resources/mvc/page-routes.tsv, which
+ *     PageRouteTableUnitTest keeps equal to the controllers; or
  *   - a <servlet-mapping> url-pattern in WEB-INF/web.xml, exact or `/prefix/*`.
  * <filter-mapping> patterns are deliberately NOT accepted. A filter rarely produces a response,
  * and web.xml maps most filters on the catch-all `/*`, which would make every string resolve.
@@ -39,13 +38,13 @@ const path = require('node:path');
 
 const ROOT = path.resolve(__dirname, '..');
 const WAF_DIR = path.join(ROOT, 'debian', 'assets', 'modsecurity');
-const CLASSES_DIR = path.join(ROOT, 'src', 'main', 'webapp', 'WEB-INF', 'classes');
 const WEB_XML = path.join(ROOT, 'src', 'main', 'webapp', 'WEB-INF', 'web.xml');
 
 /** Pages that a filter answers itself; each must be an exact <filter-mapping> url-pattern in web.xml. */
 const FILTER_PAGES = ['/smart/consent', '/oauth2/authorize', '/oauth2/token', '/oauth2/consent', '/mobile/v1/*'];
 
 const { CONTEXT, TERMINATOR, exemptArguments, logicalLines, parseSecRule, wafRouteRules } = require('./lib/waf-exclusion-rules');
+const { pageRoutes } = require('./lib/page-routes');
 
 // ---------------------------------------------------------------------------------------------
 // Route pattern -> concrete routes
@@ -155,32 +154,14 @@ test('shouldThrow_whenXmlCommentIsUnterminated', () => {
 });
 
 /**
- * Every Struts action as { path, file }: package namespace joined to the action name. Names that
- * contain a `*` wildcard are kept as written and matched by wildcardMatches().
+ * Every page address as { path, controller }. An address with a `*` is kept as written and matched by
+ * wildcardMatches().
  */
-function strutsActions(dir = CLASSES_DIR) {
-  const actions = [];
-  for (const name of fs.readdirSync(dir).filter((entry) => /^struts.*\.xml$/.test(entry)).sort()) {
-    const xml = withoutXmlComments(fs.readFileSync(path.join(dir, name), 'utf8'));
-    let namespace = '/';
-    const tokens = /<package\b[^>]*>|<action\b[^>]*>/g;
-    let token;
-    while ((token = tokens.exec(xml))) {
-      if (token[0].startsWith('<package')) {
-        const ns = /\bnamespace\s*=\s*"([^"]*)"/.exec(token[0]);
-        namespace = ns ? ns[1] : '/';
-        continue;
-      }
-      const actionName = /\bname\s*=\s*"([^"]+)"/.exec(token[0]);
-      if (!actionName) continue;
-      const joined = namespace === '/' ? `/${actionName[1]}` : `${namespace.replace(/\/$/, '')}/${actionName[1]}`;
-      actions.push({ path: joined, file: name });
-    }
-  }
-  return actions;
+function pageAddresses() {
+  return pageRoutes().map((route) => ({ path: route.address, controller: route.controller }));
 }
 
-/** Struts matches `*` against anything but a slash and `**` against anything, inside an action name. */
+/** Spring matches `*` against anything but a slash and `**` against anything, inside an address. */
 function wildcardMatches(actionPath, candidate) {
   if (!actionPath.includes('*')) return actionPath === candidate;
   const source = actionPath.split('**').map((part) => part.split('*')
@@ -836,22 +817,22 @@ function jaxrsRoutes(busesByFqcn = registeredServiceRoutes().busesByFqcn) {
 }
 
 /** Where a candidate route (e.g. /eform/addEForm) is served, or null. */
-function resolveRoute(candidate, { actions = [], servlets = [], jaxrs = [], jaxws = new Set() }, method) {
+function resolveRoute(candidate, { pages = [], servlets = [], jaxrs = [], jaxws = new Set() }, method) {
   if (candidate === '/ws' || candidate.startsWith('/ws/')) {
     const endpoint = jaxrs.find((entry) => (!method || entry.method === method) && entry.pattern.test(candidate));
     if (endpoint) return { kind: 'jax-rs endpoint', via: endpoint.via };
     if (!method && jaxws.has(candidate)) return { kind: 'jax-ws endpoint', via: `${candidate} (web.xml)` };
     return null;
   }
-  const action = actions.find((entry) => wildcardMatches(entry.path, candidate));
-  if (action) return { kind: 'struts action', via: `${action.path} (${action.file})` };
+  const page = pages.find((entry) => wildcardMatches(entry.path, candidate));
+  if (page) return { kind: 'page', via: `${page.path} (${page.controller})` };
   const servlet = servlets.find((pattern) => servletMatches(pattern, candidate));
   if (servlet) return { kind: 'servlet mapping', via: `${servlet} (web.xml)` };
   return null;
 }
 
 /** Prefix rules resolve when anything is served at or beneath them. */
-function resolvePrefix(prefix, { actions = [], servlets = [], jaxrs = [], jaxws = new Set() }) {
+function resolvePrefix(prefix, { pages = [], servlets = [], jaxrs = [], jaxws = new Set() }) {
   const base = `/${prefix.replace(/\/$/, '')}`;
   if (base === '/ws' || base.startsWith('/ws/')) {
     const rsUnder = jaxrs.find((entry) => entry.prefixPatterns.some((re) => re.test(base)));
@@ -859,8 +840,8 @@ function resolvePrefix(prefix, { actions = [], servlets = [], jaxrs = [], jaxws 
     const wsUnder = [...jaxws].find((soap) => soap === base || soap.startsWith(`${base}/`));
     return wsUnder ? { kind: 'jax-ws endpoint', via: `${wsUnder} (web.xml)` } : null;
   }
-  const under = actions.find((entry) => entry.path === base || entry.path.startsWith(`${base}/`));
-  if (under) return { kind: 'struts action', via: `${under.path} (${under.file})` };
+  const under = pages.find((entry) => entry.path === base || entry.path.startsWith(`${base}/`));
+  if (under) return { kind: 'page', via: `${under.path} (${under.controller})` };
   const servlet = servlets.find((pattern) => servletMatches(pattern, base) || pattern.startsWith(`${base}/`));
   return servlet ? { kind: 'servlet mapping', via: `${servlet} (web.xml)` } : null;
 }
@@ -907,23 +888,23 @@ function unresolvedRoutes(rules, routes) {
           if (branch.endsWith(TERMINATOR)) {
             const exact = branch.slice(0, -TERMINATOR.length);
             if (!resolvesRuleRoute(rule, exact, routes)) {
-              problems.push(`${where}: route /carlos/${exact} (from "${rule.route}") is neither a Struts action, `
+              problems.push(`${where}: route /carlos/${exact} (from "${rule.route}") is neither a page, `
                 + 'a JAX-RS/JAX-WS endpoint, nor a servlet mapping; the exclusion no longer protects anything');
             }
           } else if (!resolvePrefix(branch, routes)) {
-            problems.push(`${where}: prefix /carlos/${branch} (from "${rule.route}") has no Struts action, JAX-RS/JAX-WS endpoint, or servlet mapping beneath it`);
+            problems.push(`${where}: prefix /carlos/${branch} (from "${rule.route}") has no page, JAX-RS/JAX-WS endpoint, or servlet mapping beneath it`);
           }
         }
         continue;
       }
       if (!resolvePrefix(rule.route, routes)) {
-        problems.push(`${where}: prefix /carlos/${rule.route} has no Struts action, JAX-RS/JAX-WS endpoint, or servlet mapping beneath it`);
+        problems.push(`${where}: prefix /carlos/${rule.route} has no page, JAX-RS/JAX-WS endpoint, or servlet mapping beneath it`);
       }
       continue;
     }
     for (const candidate of expandRoutePattern(rule.route).filter((route) => !route.optional)) {
       if (!resolvesRuleRoute(rule, candidate.text, routes)) {
-        problems.push(`${where}: route /carlos/${candidate.text} (from "${rule.route}") is neither a Struts action, `
+        problems.push(`${where}: route /carlos/${candidate.text} (from "${rule.route}") is neither a page, `
           + 'a JAX-RS/JAX-WS endpoint, nor a servlet mapping; the exclusion no longer protects anything');
       }
     }
@@ -954,7 +935,7 @@ function resolvesRuleRoute(rule, candidate, routes) {
 function loadedRoutes() {
   const topology = registeredServiceRoutes();
   return {
-    actions: strutsActions(),
+    pages: pageAddresses(),
     servlets: [...servletPatterns(), ...filterPages()],
     jaxrs: jaxrsRoutes(topology.busesByFqcn),
     jaxws: topology.jaxwsPaths,
@@ -999,7 +980,7 @@ test('shouldFindEveryAnchoredRoute_inTheExclusionFiles', () => {
   assert.ok(fs.existsSync(path.join(WAF_DIR, 'REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf')));
 });
 
-test('shouldResolveEveryWafExclusionRoute_toStrutsActionOrServlet', () => {
+test('shouldResolveEveryWafExclusionRoute_toPageOrServlet', () => {
   const routes = loadedRoutes();
   const problems = unresolvedRoutes(allRules(), routes);
   // assert.ok, not deepEqual: the diff of two arrays would print every message a second time.
@@ -1076,7 +1057,7 @@ test('shouldResolveEveryWafExclusionRoute_toStrutsActionOrServlet', () => {
   assert.equal(parsedUnit.className, 'QualifiedService');
   assert.equal(extractSpringComponentBeanId(parsedUnit.classAnnotations, parsedUnit.className), 'qualifiedService');
   const syntheticRoutes = extractJaxrsRoutesFromJavaSource(syntheticSource, ['/ws/services'], 'QualifiedService.java');
-  const synthetic = { actions: [], servlets: [], jaxrs: syntheticRoutes, jaxws: new Set() };
+  const synthetic = { pages: [], servlets: [], jaxrs: syntheticRoutes, jaxws: new Set() };
   assert.ok(resolveRoute('/ws/services/qual/items/99', synthetic));
   assert.equal(resolveRoute('/ws/services/qual/items/abc', synthetic), null);
   assert.equal(resolveRoute('/ws/services/qual/protectedOnly', synthetic), null);
@@ -1203,7 +1184,7 @@ test('shouldReportRuleIdAndRoute_whenAnActionIsRenamed', () => {
     { file: 'x.conf', line: 30, id: '1032', shape: 'exact', route: 'ws/rs/eform/(?:[0-9]+/)?json' },
   ];
   const routes = {
-    actions: [{ path: '/eform/addEForm', file: 'struts-eform.xml' }],
+    pages: [{ path: '/eform/addEForm', controller: 'AddEForm' }],
     // No servlet mapping covers /ws, so the REST exclusion has nothing to protect.
     servlets: [],
   };
@@ -1224,10 +1205,10 @@ test('shouldNotTreatCatchAllFilterMappings_asRouteResolution', () => {
   assert.equal(resolveRoute('/PMmodule/definitelyNotARoute', loadedRoutes()), null);
 });
 
-test('shouldIgnoreCommentedActions_whenReadingStrutsConfiguration', () => {
-  const real = strutsActions();
-  assert.ok(real.length > 500, `expected 500+ Struts actions across the modules, found ${real.length}`);
-  assert.ok(real.every((entry) => !entry.path.includes('<') && entry.path.startsWith('/')));
+test('shouldReadEveryAddress_fromTheRouteTable', () => {
+  const real = pageAddresses();
+  assert.ok(real.length > 1000, `expected 1,000+ pages, found ${real.length}`);
+  assert.ok(real.every((entry) => entry.path.startsWith('/')));
   assert.ok(real.some((entry) => entry.path === '/eform/addEForm'));
   assert.ok(wildcardMatches('/a/*', '/a/b'));
   assert.ok(!wildcardMatches('/a/*', '/a/b/c'));

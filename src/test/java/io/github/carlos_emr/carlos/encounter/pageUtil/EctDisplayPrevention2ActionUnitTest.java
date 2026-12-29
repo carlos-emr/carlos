@@ -29,6 +29,7 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.CVCMappingDao;
 import io.github.carlos_emr.carlos.commn.model.CVCMapping;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -38,7 +39,6 @@ import io.github.carlos_emr.carlos.prevention.PreventionData;
 import io.github.carlos_emr.carlos.prevention.PreventionDisplayConfig;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
@@ -473,7 +473,7 @@ class EctDisplayPrevention2ActionUnitTest {
             // SpringUtils is mocked first: PreventionData and PreventionDisplayConfig resolve beans in
             // their static initializers, and a failed class initialization poisons the whole fork.
             try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class);
-                 MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class);
+                 MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class);
                  MockedStatic<PreventionData> data = mockStatic(PreventionData.class);
                  MockedStatic<PreventionDisplayConfig> display = mockStatic(PreventionDisplayConfig.class)) {
                 Prevention prevention = mock(Prevention.class);
@@ -515,7 +515,7 @@ class EctDisplayPrevention2ActionUnitTest {
                     spring.when(() -> SpringUtils.getBean(io.github.carlos_emr.carlos.managers.PreventionManager.class))
                             .thenReturn(prevManager);
                 }
-                servlet.when(ServletActionContext::getRequest).thenReturn(request);
+                servlet.when(CurrentRequest::getRequest).thenReturn(request);
                 display.when(PreventionDisplayConfig::getInstance).thenReturn(config);
                 data.when(() -> PreventionData.getPrevention(loggedInInfo, 42)).thenReturn(prevention);
                 ArrayList<Map<String, Object>> combined = new ArrayList<>();

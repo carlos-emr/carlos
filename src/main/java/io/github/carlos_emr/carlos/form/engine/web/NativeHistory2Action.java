@@ -19,6 +19,10 @@
  */
 package io.github.carlos_emr.carlos.form.engine.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
@@ -28,11 +32,13 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.Locale;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /** {@code form/nativeHistory}: the saved records of one form of one patient, whether or not the form is installed. */
-public class NativeHistory2Action extends ActionSupport {
+@PageController
+public class NativeHistory2Action extends PageSupport {
     static final String ATTRIBUTE = "formHistory";
     private final transient HistoryPageAssembler pages;
     private final transient SecurityInfoManager security;
@@ -44,10 +50,11 @@ public class NativeHistory2Action extends ActionSupport {
         this.audit = audit;
     }
 
-    @Override
+    @RequestMapping(path = "/form/nativeHistory", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/form/engine/history.jsp")
     public String execute() throws IOException, ServletException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         if (!FormRouteAction.reads(request)) {
             JsonReply.allowOnly(response, "GET, HEAD");
             return NONE;

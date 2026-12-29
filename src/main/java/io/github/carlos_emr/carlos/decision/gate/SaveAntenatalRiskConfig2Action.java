@@ -15,9 +15,13 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.decision.AntenatalRiskConfigService;
 import io.github.carlos_emr.carlos.decision.AntenatalRiskConfigService.InvalidConfigurationException;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -42,7 +46,8 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  *
  * @since 2026-08-11
  */
-public final class SaveAntenatalRiskConfig2Action extends ActionSupport {
+@PageController
+public final class SaveAntenatalRiskConfig2Action extends PageSupport {
 
     private static final Logger logger = MiscUtils.getLogger();
     static final String SAVED_FLASH_ATTRIBUTE = "riskEditorSaved";
@@ -82,10 +87,13 @@ public final class SaveAntenatalRiskConfig2Action extends ActionSupport {
      * @throws SecurityException when the caller lacks {@code _form w}, or lacks both
      *         {@code _admin w} and {@code _admin.misc w}
      */
-    @Override
+    @RequestMapping(path = "/decision/antenatal/SaveAntenatalRiskConfig",
+            method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(redirect = "/decision/antenatal/obarriskedit_99_12")
+    @Outcome(name = "input", view = "/WEB-INF/jsp/decision/antenatal/obarriskedit_99_12.jsp")
     public String execute() throws Exception {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         // Rejected with sendError + NONE rather than a "methodNotAllowed" result so
         // that MutatorActionGetRejectionContractUnitTest's discovery scan — which
         // keys on the SC_METHOD_NOT_ALLOWED reference — can see this mutator.

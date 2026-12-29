@@ -9,16 +9,16 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.config.ConfigurableBeanFactory;
-import org.springframework.context.annotation.Scope;
-import org.springframework.stereotype.Component;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import io.github.carlos_emr.carlos.app.ContainerRequestPath;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.schedule.service.ScheduleViewAuditService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -39,11 +39,8 @@ import jakarta.servlet.http.HttpSession;
  *
  * @since 2026-12-21
  */
-@Component(ScheduleWorkspaceEvents2Action.SPRING_BEAN_NAME)
-@Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
-public class ScheduleWorkspaceEvents2Action extends ActionSupport {
-
-    public static final String SPRING_BEAN_NAME = "scheduleWorkspaceEvents2Action";
+@PageController
+public class ScheduleWorkspaceEvents2Action extends PageSupport {
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
@@ -88,10 +85,12 @@ public class ScheduleWorkspaceEvents2Action extends ActionSupport {
      *                           for a week or zoom of a provider the caller's view does not offer
      *                           (the composer)
      */
-    @Override
+    // The page refreshes itself through poll, which LoginFilter does not count as activity.
+    @RequestMapping(path = {"/schedule/workspace/events", "/schedule/workspace/poll"},
+            method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         Optional<ScheduleWorkspaceRequest> validated = validator.validateRange(request, response);
         if (validated.isEmpty()) {
             return NONE;

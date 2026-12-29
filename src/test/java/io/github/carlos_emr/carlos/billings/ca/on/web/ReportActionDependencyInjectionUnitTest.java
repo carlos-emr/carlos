@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnDiskService;
 import io.github.carlos_emr.carlos.billings.ca.on.service.OnRaSettlementService;
 import io.github.carlos_emr.carlos.billings.ca.on.service.OhipReportGenerationService;
@@ -32,8 +34,6 @@ import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -60,7 +60,7 @@ import static org.mockito.Mockito.when;
 @Tag("billing")
 class ReportActionDependencyInjectionUnitTest {
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private MockedStatic<io.github.carlos_emr.carlos.log.LogAction> logActionMock;
     private MockHttpServletRequest request;
@@ -76,9 +76,9 @@ class ReportActionDependencyInjectionUnitTest {
         securityInfoManager = mock(SecurityInfoManager.class);
         loggedInInfo = mock(LoggedInInfo.class);
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -105,7 +105,7 @@ class ReportActionDependencyInjectionUnitTest {
         request.setParameter("xml_appointment_date", "2026-04-30");
 
         assertThat(new ViewOnReportGeneration2Action(securityInfoManager, service).execute())
-                .isEqualTo(ActionSupport.SUCCESS);
+                .isEqualTo(PageSupport.SUCCESS);
 
         verify(service).generateNewDisk(request);
         // OSCAR 19 contract: a generated OHIP file leaves an audit row (generate / ohip file).
@@ -139,7 +139,7 @@ class ReportActionDependencyInjectionUnitTest {
         request.setParameter("xml_appointment_date", "2026-04-30");
 
         assertThat(new ViewBillingOhipSimulation2Action(securityInfoManager, assembler).execute())
-                .isEqualTo(ActionSupport.SUCCESS);
+                .isEqualTo(PageSupport.SUCCESS);
 
         logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLog(
                 eq(loggedInInfo), eq(io.github.carlos_emr.carlos.log.LogConst.SIMULATE),
@@ -158,7 +158,7 @@ class ReportActionDependencyInjectionUnitTest {
                 .when(service).generateNewDisk(request);
 
         assertThat(new ViewOnReportGeneration2Action(securityInfoManager, service).execute())
-                .isEqualTo(ActionSupport.INPUT);
+                .isEqualTo(PageSupport.INPUT);
         assertThat(request.getAttribute("ohipInvalidGroupProviders")).isEqualTo(providers);
     }
 
@@ -173,7 +173,7 @@ class ReportActionDependencyInjectionUnitTest {
                 .when(service).generateNewDisk(request);
 
         assertThat(new ViewOnReportGeneration2Action(securityInfoManager, service).execute())
-                .isEqualTo(ActionSupport.INPUT);
+                .isEqualTo(PageSupport.INPUT);
         assertThat(request.getAttribute("ohipInvalidProviderFields")).isEqualTo(problems);
         assertThat(request.getAttribute("ohipGenerationError")).isNull();
         // Refused before anything was written, like an invalid group number: nothing to audit.
@@ -190,7 +190,7 @@ class ReportActionDependencyInjectionUnitTest {
                 .when(service).generateNewDisk(request);
 
         assertThat(new ViewOnReportGeneration2Action(securityInfoManager, service).execute())
-                .isEqualTo(ActionSupport.INPUT);
+                .isEqualTo(PageSupport.INPUT);
         assertThat(request.getAttribute("ohipGenerationError"))
                 .isEqualTo("Selected provider is not available for group billing.");
         assertThat(request.getAttribute("ohipInvalidGroupProviders")).isNull();
@@ -203,7 +203,7 @@ class ReportActionDependencyInjectionUnitTest {
         BillingOnDiskService service = mock(BillingOnDiskService.class);
 
         assertThat(new ViewOnReportRegeneration2Action(securityInfoManager, service).execute())
-                .isEqualTo(ActionSupport.SUCCESS);
+                .isEqualTo(PageSupport.SUCCESS);
 
         verify(service).regenerateDisk(request);
     }
@@ -217,7 +217,7 @@ class ReportActionDependencyInjectionUnitTest {
                 .thenReturn(new OhipReportGenerationService.SimulationResult("preview", "", "2026-04-01", "2026-04-28"));
 
         assertThat(new ViewGenSimulation2Action(securityInfoManager, service).execute())
-                .isEqualTo(ActionSupport.SUCCESS);
+                .isEqualTo(PageSupport.SUCCESS);
 
         verify(service).generateSimulation(request);
         assertThat(request.getAttribute("html")).isEqualTo("preview");
@@ -232,7 +232,7 @@ class ReportActionDependencyInjectionUnitTest {
         OhipReportGenerationService service = mock(OhipReportGenerationService.class);
 
         assertThat(new ViewGenGroupReport2Action(securityInfoManager, service).execute())
-                .isEqualTo(ActionSupport.SUCCESS);
+                .isEqualTo(PageSupport.SUCCESS);
 
         verify(service).generateReport(loggedInInfo, request, OhipReportGenerationService.Mode.GROUP_REPORT);
     }
@@ -254,7 +254,7 @@ class ReportActionDependencyInjectionUnitTest {
                 .thenReturn(groupAlsoFailed ? List.of(groupFailure) : List.of());
 
         assertThat(new ViewGenReport2Action(securityInfoManager, service).execute()).isEqualTo("groupReport");
-        assertThat(new ViewGenGroupReport2Action(securityInfoManager, service).execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new ViewGenGroupReport2Action(securityInfoManager, service).execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("skippedProviders")).isEqualTo(groupAlsoFailed
                 ? List.of(soloFailure, groupFailure) : List.of(soloFailure));
     }
@@ -267,7 +267,7 @@ class ReportActionDependencyInjectionUnitTest {
         OnRaSettlementService service = mock(OnRaSettlementService.class);
 
         assertThat(new ViewOnGenRaSettle2Action(securityInfoManager, service).execute())
-                .isEqualTo(ActionSupport.SUCCESS);
+                .isEqualTo(PageSupport.SUCCESS);
 
         verify(service).settle("123", OnRaSettlementService.Mode.STANDARD);
     }
@@ -280,7 +280,7 @@ class ReportActionDependencyInjectionUnitTest {
         OnRaSettlementService service = mock(OnRaSettlementService.class);
 
         assertThat(new ViewOnGenRaSettle352Action(securityInfoManager, service).execute())
-                .isEqualTo(ActionSupport.SUCCESS);
+                .isEqualTo(PageSupport.SUCCESS);
 
         verify(service).settle("123", OnRaSettlementService.Mode.I2_35_WITH_QCODES);
     }
@@ -292,7 +292,7 @@ class ReportActionDependencyInjectionUnitTest {
         var assembler = mock(io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOhipSimulationViewModelAssembler.class);
 
         assertThat(new ViewBillingOhipSimulation2Action(securityInfoManager, assembler).execute())
-                .isEqualTo(ActionSupport.SUCCESS);
+                .isEqualTo(PageSupport.SUCCESS);
 
         logActionMock.verifyNoInteractions();
     }
@@ -310,7 +310,7 @@ class ReportActionDependencyInjectionUnitTest {
                 "999997", "Header1: Date of birth missing or invalid! - 77")).when(service).generateNewDisk(request);
 
         assertThat(new ViewOnReportGeneration2Action(securityInfoManager, service).execute())
-                .isEqualTo(ActionSupport.INPUT);
+                .isEqualTo(PageSupport.INPUT);
 
         assertThat(request.getAttribute("ohipGenerationError")).asString().contains("Provider 999997");
         logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLog(
@@ -328,7 +328,7 @@ class ReportActionDependencyInjectionUnitTest {
                 "No billable provider remains on disk 20")).when(service).regenerateDisk(request);
 
         assertThat(new ViewOnReportRegeneration2Action(securityInfoManager, service).execute())
-                .isEqualTo(ActionSupport.INPUT);
+                .isEqualTo(PageSupport.INPUT);
 
         assertThat(request.getAttribute("ohipGenerationError")).isEqualTo("No billable provider remains on disk 20");
         logActionMock.verifyNoInteractions();
@@ -343,7 +343,7 @@ class ReportActionDependencyInjectionUnitTest {
         request.setParameter("billcenter", "4");
 
         assertThat(new ViewOnReportRegeneration2Action(securityInfoManager, service).execute())
-                .isEqualTo(ActionSupport.SUCCESS);
+                .isEqualTo(PageSupport.SUCCESS);
 
         logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLog(
                 eq(loggedInInfo), eq(io.github.carlos_emr.carlos.log.LogConst.GENERATE),

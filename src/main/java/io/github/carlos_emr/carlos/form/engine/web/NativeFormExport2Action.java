@@ -19,6 +19,7 @@
  */
 package io.github.carlos_emr.carlos.form.engine.web;
 
+import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.ExportedForm;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycle;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal;
@@ -26,7 +27,11 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
 /** {@code form/nativeExport}: one saved record as a FHIR R4 QuestionnaireResponse. It only reads. */
+@PageController
 public class NativeFormExport2Action extends FormRouteAction {
     private final transient FormLifecycle forms;
 
@@ -48,5 +53,10 @@ public class NativeFormExport2Action extends FormRouteAction {
         // The number of the record, never of the patient: file names end up in download lists and mail.
         response.setHeader("Content-Disposition", "attachment; filename=\"" + address.form() + "-" + address.record() + ".json\"");
         response.getOutputStream().write(document);
+    }
+
+    @RequestMapping(path = "/form/nativeExport", method = {RequestMethod.GET, RequestMethod.POST})
+    public String nativeExport() throws IOException {
+        return execute();
     }
 }

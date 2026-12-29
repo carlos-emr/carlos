@@ -30,6 +30,12 @@
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
 import io.github.carlos_emr.carlos.commn.model.Property;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -50,17 +56,18 @@ import java.util.*;
  *
  * @version 1.0
  */
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
+@PageController
 public class ViewBillingPreferences2Action
-        extends ActionSupport {
+        extends PageSupport {
     /** The "Neither" choice of the default referral type. */
     private static final int REFERRAL_NEITHER = 3;
 
-    HttpServletRequest servletRequest = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest servletRequest = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
 
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
@@ -68,6 +75,9 @@ public class ViewBillingPreferences2Action
     private final PropertyDao propertyDao = SpringUtils.getBean(PropertyDao.class);
     private final ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
 
+    @RequestMapping(path = "/billing/CA/BC/viewBillingPreferencesAction",
+            method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/billingPreferences.jsp")
     public String execute() {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(servletRequest);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
@@ -164,51 +174,63 @@ public class ViewBillingPreferences2Action
         return SUCCESS;
     }
 
+    @FormField
     private String providerNo;
+    @FormField
     private String referral;
+    @FormField
     private String payeeProviderNo;
+    @FormField
     private String gstNo;
+    @FormField
     private boolean useClinicGstNo;
+    @FormField
     private boolean autoPopulateRefer;
 
     //What to display for payee info when this providers gets referred to as a payee on an invoice
+    @FormField
     private String invoicePayeeInfo;
+    @FormField
     private boolean invoicePayeeDisplayClinicInfo;
 
     //Default billing form preference
+    @FormField
     private String defaultBillingForm;
+    @FormField
     private String formCode;
+    @FormField
     private String description;
 
     //Default billing provider preference
+    @FormField
     private String defaultBillingProvider;
 
     //Default Teleplan service location (visittype)
+    @FormField
     private String defaultServiceLocation;
 
     public String getProviderNo() {
         return providerNo;
     }
 
-    @StrutsParameter
     public void setProviderNo(String providerNo) {
         this.providerNo = providerNo;
     }
 
+    @PageAttribute
     public String getReferral() {
         return referral;
     }
 
-    @StrutsParameter
     public void setReferral(String referral) {
         this.referral = referral;
     }
 
+    @PageAttribute
     public String getPayeeProviderNo() {
         return payeeProviderNo;
     }
 
-    @StrutsParameter
     public void setPayeeProviderNo(String payeeProviderNo) {
         this.payeeProviderNo = payeeProviderNo;
     }
@@ -217,7 +239,6 @@ public class ViewBillingPreferences2Action
         return gstNo;
     }
 
-    @StrutsParameter
     public void setGstNo(String gstNo) {
         this.gstNo = gstNo;
     }
@@ -226,7 +247,6 @@ public class ViewBillingPreferences2Action
         return useClinicGstNo;
     }
 
-    @StrutsParameter
     public void setUseClinicGstNo(boolean useClinicGstNo) {
         this.useClinicGstNo = useClinicGstNo;
     }
@@ -235,16 +255,15 @@ public class ViewBillingPreferences2Action
         return autoPopulateRefer;
     }
 
-    @StrutsParameter
     public void setAutoPopulateRefer(boolean autoPopulateRefer) {
         this.autoPopulateRefer = autoPopulateRefer;
     }
 
+    @PageAttribute
     public String getInvoicePayeeInfo() {
         return invoicePayeeInfo;
     }
 
-    @StrutsParameter
     public void setInvoicePayeeInfo(String invoicePayeeInfo) {
         this.invoicePayeeInfo = invoicePayeeInfo;
     }
@@ -253,16 +272,15 @@ public class ViewBillingPreferences2Action
         return invoicePayeeDisplayClinicInfo;
     }
 
-    @StrutsParameter
     public void setInvoicePayeeDisplayClinicInfo(boolean invoicePayeeDisplayClinicInfo) {
         this.invoicePayeeDisplayClinicInfo = invoicePayeeDisplayClinicInfo;
     }
 
+    @PageAttribute
     public String getDefaultBillingForm() {
         return defaultBillingForm;
     }
 
-    @StrutsParameter
     public void setDefaultBillingForm(String defaultBillingForm) {
         this.defaultBillingForm = defaultBillingForm;
     }
@@ -271,7 +289,6 @@ public class ViewBillingPreferences2Action
         return formCode;
     }
 
-    @StrutsParameter
     public void setFormCode(String formCode) {
         this.formCode = formCode;
     }
@@ -280,25 +297,24 @@ public class ViewBillingPreferences2Action
         return description;
     }
 
-    @StrutsParameter
     public void setDescription(String description) {
         this.description = description;
     }
 
+    @PageAttribute
     public String getDefaultBillingProvider() {
         return defaultBillingProvider;
     }
 
-    @StrutsParameter
     public void setDefaultBillingProvider(String defaultBillingProvider) {
         this.defaultBillingProvider = defaultBillingProvider;
     }
 
+    @PageAttribute
     public String getDefaultServiceLocation() {
         return defaultServiceLocation;
     }
 
-    @StrutsParameter
     public void setDefaultServiceLocation(String defaultServiceLocation) {
         this.defaultServiceLocation = defaultServiceLocation;
     }

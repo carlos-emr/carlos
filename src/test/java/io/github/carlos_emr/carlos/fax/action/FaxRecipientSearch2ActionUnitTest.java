@@ -5,6 +5,8 @@ package io.github.carlos_emr.carlos.fax.action;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.dao.PharmacyInfoDao;
 import io.github.carlos_emr.carlos.commn.dao.ServiceSpecialistsDao;
@@ -15,8 +17,6 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.ArrayList;
 import java.util.List;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
@@ -60,7 +60,7 @@ class FaxRecipientSearch2ActionUnitTest extends CarlosUnitTestBase {
     void shouldRejectMutationMethod_whenPostPrecedesPrivilegeCheck() {
         request.setMethod("POST");
 
-        assertThat(execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("GET");
@@ -71,7 +71,7 @@ class FaxRecipientSearch2ActionUnitTest extends CarlosUnitTestBase {
     void shouldReturnForbiddenJson_whenFaxReadPrivilegeMissing() throws Exception {
         when(security.hasPrivilege(eq(info), eq("_fax"), eq("r"), isNull())).thenReturn(false);
 
-        assertThat(execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(mapper.readTree(response.getContentAsString())).isEmpty();
@@ -82,7 +82,7 @@ class FaxRecipientSearch2ActionUnitTest extends CarlosUnitTestBase {
     void shouldSkipDirectoryQueries_whenTermTooShort() throws Exception {
         request.setParameter("term", " x ");
 
-        assertThat(execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(mapper.readTree(response.getContentAsString())).isEmpty();
@@ -93,7 +93,7 @@ class FaxRecipientSearch2ActionUnitTest extends CarlosUnitTestBase {
     void shouldSkipDirectoryQueries_whenTermMissing() throws Exception {
         request.removeParameter("term");
 
-        assertThat(execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(mapper.readTree(response.getContentAsString())).isEmpty();
@@ -108,7 +108,7 @@ class FaxRecipientSearch2ActionUnitTest extends CarlosUnitTestBase {
         }
         when(specialists.searchSpecialistsWithService("clinic", 20)).thenReturn(rows);
 
-        assertThat(execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(mapper.readTree(response.getContentAsString())).hasSize(20);
         verifyNoInteractions(providers, pharmacies);
@@ -129,7 +129,7 @@ class FaxRecipientSearch2ActionUnitTest extends CarlosUnitTestBase {
         pharmacy.setFax("416-555-2000");
         when(pharmacies.searchFaxablePharmacies("clinic", "", 18)).thenReturn(List.of(pharmacy));
 
-        assertThat(execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(execute()).isEqualTo(PageSupport.NONE);
 
         JsonNode rows = mapper.readTree(response.getContentAsString());
         assertThat(rows).hasSize(3);
@@ -156,7 +156,7 @@ class FaxRecipientSearch2ActionUnitTest extends CarlosUnitTestBase {
         pharmacy.setFax("416-555-2000");
         when(pharmacies.searchFaxablePharmacies("clinic", "", 1)).thenReturn(List.of(pharmacy));
 
-        assertThat(execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(mapper.readTree(response.getContentAsString())).hasSize(20);
         verify(pharmacies).searchFaxablePharmacies("clinic", "", 1);
@@ -169,7 +169,7 @@ class FaxRecipientSearch2ActionUnitTest extends CarlosUnitTestBase {
         when(pharmacies.searchFaxablePharmacies("clinic", "", 19))
                 .thenThrow(new IllegalStateException("database unavailable"));
 
-        assertThat(execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(503);
         assertThat(mapper.readTree(response.getContentAsString())).isEmpty();
@@ -183,7 +183,7 @@ class FaxRecipientSearch2ActionUnitTest extends CarlosUnitTestBase {
         when(providers.searchFaxRecipients("clinic", 20)).thenReturn(
                 List.<Object[]>of(new Object[]{provider, " 416-555-0100 "}));
 
-        assertThat(execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(execute()).isEqualTo(PageSupport.NONE);
 
         JsonNode rows = mapper.readTree(response.getContentAsString());
         assertThat(rows).hasSize(1);
@@ -196,16 +196,16 @@ class FaxRecipientSearch2ActionUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldReturnUnavailable_whenProviderDirectoryFails() throws Exception {
         when(providers.searchFaxRecipients("clinic", 20)).thenThrow(new IllegalStateException());
-        assertThat(execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(503);
         assertThat(mapper.readTree(response.getContentAsString())).isEmpty();
         verifyNoInteractions(pharmacies);
     }
 
     private String execute() {
-        try (MockedStatic<ServletActionContext> context = mockStatic(ServletActionContext.class)) {
-            context.when(ServletActionContext::getRequest).thenReturn(request);
-            context.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> context = mockStatic(CurrentRequest.class)) {
+            context.when(CurrentRequest::getRequest).thenReturn(request);
+            context.when(CurrentRequest::getResponse).thenReturn(response);
             return new FaxRecipientSearch2Action(security, pharmacies, specialists, providers).execute();
         }
     }

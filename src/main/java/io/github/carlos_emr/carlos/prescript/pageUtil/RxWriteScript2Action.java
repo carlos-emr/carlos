@@ -30,6 +30,11 @@
 
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
 
@@ -66,11 +71,10 @@ import com.google.common.base.Ascii;
 import io.github.carlos_emr.carlos.utility.JsonResponseWriter;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.apache.commons.lang3.Strings;
-import org.apache.struts2.ActionSupport;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.utility.DoseText;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -93,9 +97,10 @@ import java.util.Set;
 import java.util.Vector;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
-public final class RxWriteScript2Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+@PageController
+public final class RxWriteScript2Action extends PageSupport {
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
@@ -167,6 +172,46 @@ public final class RxWriteScript2Action extends ActionSupport {
     private static boolean isCardAction(String method, String selector) {
         return ("updateDrug".equals(method) && ("parseInstructions".equals(selector) || "updateQty".equals(selector)))
                 || ("updateReRxDrug".equals(method) && RE_RX_ACTIONS.contains(selector));
+    }
+
+    @RequestMapping(path = "/carlosrx/WriteScript", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "newRx", view = "/WEB-INF/jsp/carlosrx/prescribe.jsp")
+    @Outcome(name = "refresh", view = "/WEB-INF/jsp/carlosrx/SearchDrug.jsp")
+    @Outcome(name = "addAnother", view = "/WEB-INF/jsp/carlosrx/SearchDrug.jsp")
+    @Outcome(name = "viewScript", view = "/WEB-INF/jsp/carlosrx/ViewScript2.jsp")
+    public String writeScript() throws IOException, ServletException, Exception {
+        return execute();
+    }
+
+    @RequestMapping(path = "/carlosrx/writeScript", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "refresh", view = "/WEB-INF/jsp/carlosrx/SearchDrug.jsp")
+    @Outcome(name = "addAnother", view = "/WEB-INF/jsp/carlosrx/SearchDrug.jsp")
+    @Outcome(name = "viewScript", view = "/WEB-INF/jsp/carlosrx/ViewScript2.jsp")
+    public String carlosrxWriteScript() throws IOException, ServletException, Exception {
+        return execute();
+    }
+
+    @RequestMapping(path = {"/carlosrx/UpdateScript", "/carlosrx/search", "/rx/UpdateScript", "/rx/search"},
+            method = {RequestMethod.GET, RequestMethod.POST})
+    public String updateScript() throws IOException, ServletException, Exception {
+        return execute();
+    }
+
+    @RequestMapping(path = "/rx/WriteScript", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "newRx", view = "/WEB-INF/jsp/rx/prescribe.jsp")
+    @Outcome(name = "refresh", view = "/WEB-INF/jsp/rx/SearchDrug3.jsp")
+    @Outcome(name = "addAnother", view = "/WEB-INF/jsp/rx/SearchDrug3.jsp")
+    @Outcome(name = "viewScript", view = "/WEB-INF/jsp/rx/ViewScript2.jsp")
+    public String rxWriteScript() throws IOException, ServletException, Exception {
+        return execute();
+    }
+
+    @RequestMapping(path = "/rx/writeScript", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "refresh", view = "/WEB-INF/jsp/rx/SearchDrug3.jsp")
+    @Outcome(name = "addAnother", view = "/WEB-INF/jsp/rx/SearchDrug3.jsp")
+    @Outcome(name = "viewScript", view = "/WEB-INF/jsp/rx/ViewScript2.jsp")
+    public String rxWriteScriptPage() throws IOException, ServletException, Exception {
+        return execute();
     }
 
     /**
@@ -3780,40 +3825,74 @@ public final class RxWriteScript2Action extends ActionSupport {
     }
 
     private String action = "";
+    @FormField
     int drugId = 0;
     int demographicNo = 0;
+    @FormField
     String rxDate = null;       //cnv to Date
+    @FormField
     String endDate = null;      //cnv to Date
+    @FormField
     String writtenDate = null;    //cnv to Date
+    @FormField
     String GN = null;
+    @FormField
     String BN = null;
+    @FormField
     String GCN_SEQNO = "0";
+    @FormField
     String customName = null;
+    @FormField
     String takeMin = null;
+    @FormField
     String takeMax = null;
+    @FormField
     String frequencyCode = null;
+    @FormField
     String duration = null;
+    @FormField
     String durationUnit = null;
+    @FormField
     String quantity = null;
+    @FormField
     int repeat = 0;
+    @FormField
     String lastRefillDate = null;
+    @FormField
     boolean nosubs = false;
+    @FormField
     boolean prn = false;
+    @FormField
     boolean customInstr = false;
+    @FormField
     Boolean longTerm = null;
+    @FormField
     boolean shortTerm = false;
+    @FormField
     Boolean pastMed = null;
+    @FormField
     boolean dispenseInternal = false;
+    @FormField
     Boolean patientCompliance = null;
+    @FormField
     String special = null;
+    @FormField
     String atcCode = null;
+    @FormField
     String regionalIdentifier = null;
+    @FormField
     String method = null;
+    @FormField
     String unit = null;
+    @FormField
     String unitName = null;
+    @FormField
     String route = null;
+    @FormField
     String dosage = null;
+    @FormField
     String outsideProviderName = null;
+    @FormField
     String outsideProviderOhip = null;
 
 
@@ -3830,8 +3909,7 @@ public final class RxWriteScript2Action extends ActionSupport {
         return this.drugId;
     }
 
-    @StrutsParameter
-    public void setDrugID(int RHS) {
+    public void setDrugID(@FormField int RHS) {
         this.drugId = RHS;
     }
 
@@ -3854,7 +3932,6 @@ public final class RxWriteScript2Action extends ActionSupport {
         return this.rxDate;
     }
 
-    @StrutsParameter
     public void setRxDate(String RHS) {
         this.rxDate = RHS;
     }
@@ -3863,7 +3940,6 @@ public final class RxWriteScript2Action extends ActionSupport {
         return this.endDate;
     }
 
-    @StrutsParameter
     public void setEndDate(String RHS) {
         this.endDate = RHS;
     }
@@ -3872,7 +3948,6 @@ public final class RxWriteScript2Action extends ActionSupport {
         return this.writtenDate;
     }
 
-    @StrutsParameter
     public void setWrittenDate(String RHS) {
         this.writtenDate = RHS;
     }
@@ -3881,8 +3956,7 @@ public final class RxWriteScript2Action extends ActionSupport {
         return this.GN;
     }
 
-    @StrutsParameter
-    public void setGenericName(String RHS) {
+    public void setGenericName(@FormField String RHS) {
         this.GN = RHS;
     }
 
@@ -3890,8 +3964,7 @@ public final class RxWriteScript2Action extends ActionSupport {
         return this.BN;
     }
 
-    @StrutsParameter
-    public void setBrandName(String RHS) {
+    public void setBrandName(@FormField String RHS) {
         this.BN = RHS;
     }
 
@@ -3899,7 +3972,6 @@ public final class RxWriteScript2Action extends ActionSupport {
         return this.GCN_SEQNO;
     }
 
-    @StrutsParameter
     public void setGCN_SEQNO(String RHS) {
         this.GCN_SEQNO = RHS;
     }
@@ -3908,7 +3980,6 @@ public final class RxWriteScript2Action extends ActionSupport {
         return this.customName;
     }
 
-    @StrutsParameter
     public void setCustomName(String RHS) {
         this.customName = RHS;
     }
@@ -3917,7 +3988,6 @@ public final class RxWriteScript2Action extends ActionSupport {
         return this.takeMin;
     }
 
-    @StrutsParameter
     public void setTakeMin(String RHS) {
         this.takeMin = RHS;
     }
@@ -3940,7 +4010,6 @@ public final class RxWriteScript2Action extends ActionSupport {
         return this.takeMax;
     }
 
-    @StrutsParameter
     public void setTakeMax(String RHS) {
         this.takeMax = RHS;
     }
@@ -3960,7 +4029,6 @@ public final class RxWriteScript2Action extends ActionSupport {
         return this.frequencyCode;
     }
 
-    @StrutsParameter
     public void setFrequencyCode(String RHS) {
         this.frequencyCode = RHS;
     }
@@ -3969,7 +4037,6 @@ public final class RxWriteScript2Action extends ActionSupport {
         return this.duration;
     }
 
-    @StrutsParameter
     public void setDuration(String RHS) {
         this.duration = RHS;
     }
@@ -3978,7 +4045,6 @@ public final class RxWriteScript2Action extends ActionSupport {
         return this.durationUnit;
     }
 
-    @StrutsParameter
     public void setDurationUnit(String RHS) {
         this.durationUnit = RHS;
     }
@@ -3987,7 +4053,6 @@ public final class RxWriteScript2Action extends ActionSupport {
         return this.quantity;
     }
 
-    @StrutsParameter
     public void setQuantity(String RHS) {
         this.quantity = RHS;
     }
@@ -3996,7 +4061,6 @@ public final class RxWriteScript2Action extends ActionSupport {
         return this.repeat;
     }
 
-    @StrutsParameter
     public void setRepeat(int RHS) {
         this.repeat = RHS;
     }
@@ -4005,7 +4069,6 @@ public final class RxWriteScript2Action extends ActionSupport {
         return this.lastRefillDate;
     }
 
-    @StrutsParameter
     public void setLastRefillDate(String RHS) {
         this.lastRefillDate = RHS;
     }
@@ -4014,7 +4077,6 @@ public final class RxWriteScript2Action extends ActionSupport {
         return this.nosubs;
     }
 
-    @StrutsParameter
     public void setNosubs(boolean RHS) {
         this.nosubs = RHS;
     }
@@ -4023,7 +4085,6 @@ public final class RxWriteScript2Action extends ActionSupport {
         return this.prn;
     }
 
-    @StrutsParameter
     public void setPrn(boolean RHS) {
         this.prn = RHS;
     }
@@ -4032,7 +4093,6 @@ public final class RxWriteScript2Action extends ActionSupport {
         return this.special;
     }
 
-    @StrutsParameter
     public void setSpecial(String RHS) {
 
         if (RHS == null || RHS.length() < 6)
@@ -4045,7 +4105,6 @@ public final class RxWriteScript2Action extends ActionSupport {
         return this.customInstr;
     }
 
-    @StrutsParameter
     public void setCustomInstr(boolean c) {
         this.customInstr = c;
     }
@@ -4054,7 +4113,6 @@ public final class RxWriteScript2Action extends ActionSupport {
         return this.longTerm;
     }
 
-    @StrutsParameter
     public void setLongTerm(Boolean trueFalseNull) {
         this.longTerm = trueFalseNull;
     }
@@ -4063,7 +4121,6 @@ public final class RxWriteScript2Action extends ActionSupport {
         return this.shortTerm;
     }
 
-    @StrutsParameter
     public void setShortTerm(boolean st) {
         this.shortTerm = st;
     }
@@ -4072,7 +4129,6 @@ public final class RxWriteScript2Action extends ActionSupport {
         return this.pastMed;
     }
 
-    @StrutsParameter
     public void setPastMed(Boolean trueFalseNull) {
         this.pastMed = trueFalseNull;
     }
@@ -4085,7 +4141,6 @@ public final class RxWriteScript2Action extends ActionSupport {
         return dispenseInternal;
     }
 
-    @StrutsParameter
     public void setDispenseInternal(boolean dispenseInternal) {
         this.dispenseInternal = dispenseInternal;
     }
@@ -4094,7 +4149,6 @@ public final class RxWriteScript2Action extends ActionSupport {
         return this.patientCompliance;
     }
 
-    @StrutsParameter
     public void setPatientCompliance(Boolean trueFalseNull) {
         this.patientCompliance = trueFalseNull;
     }
@@ -4103,7 +4157,6 @@ public final class RxWriteScript2Action extends ActionSupport {
      * Setter accepts String to handle both numeric IDs and composite IDs.
      * Only sets the int property if the input is a pure integer.
      */
-    @StrutsParameter
     public void setDrugId(String drugId) {
         if (drugId != null) {
             try {
@@ -4118,7 +4171,6 @@ public final class RxWriteScript2Action extends ActionSupport {
         return GN;
     }
 
-    @StrutsParameter
     public void setGN(String GN) {
         this.GN = GN;
     }
@@ -4127,7 +4179,6 @@ public final class RxWriteScript2Action extends ActionSupport {
         return BN;
     }
 
-    @StrutsParameter
     public void setBN(String BN) {
         this.BN = BN;
     }
@@ -4152,7 +4203,6 @@ public final class RxWriteScript2Action extends ActionSupport {
         return atcCode;
     }
 
-    @StrutsParameter
     public void setAtcCode(String atcCode) {
         this.atcCode = atcCode;
     }
@@ -4161,7 +4211,6 @@ public final class RxWriteScript2Action extends ActionSupport {
         return regionalIdentifier;
     }
 
-    @StrutsParameter
     public void setRegionalIdentifier(String regionalIdentifier) {
         this.regionalIdentifier = regionalIdentifier;
     }
@@ -4170,7 +4219,6 @@ public final class RxWriteScript2Action extends ActionSupport {
         return method;
     }
 
-    @StrutsParameter
     public void setMethod(String method) {
         this.method = method;
     }
@@ -4179,7 +4227,6 @@ public final class RxWriteScript2Action extends ActionSupport {
         return unit;
     }
 
-    @StrutsParameter
     public void setUnit(String unit) {
         this.unit = unit;
     }
@@ -4188,7 +4235,6 @@ public final class RxWriteScript2Action extends ActionSupport {
         return unitName;
     }
 
-    @StrutsParameter
     public void setUnitName(String unitName) {
         this.unitName = unitName;
     }
@@ -4197,7 +4243,6 @@ public final class RxWriteScript2Action extends ActionSupport {
         return route;
     }
 
-    @StrutsParameter
     public void setRoute(String route) {
         this.route = route;
     }
@@ -4206,7 +4251,6 @@ public final class RxWriteScript2Action extends ActionSupport {
         return dosage;
     }
 
-    @StrutsParameter
     public void setDosage(String dosage) {
         this.dosage = dosage;
     }
@@ -4215,7 +4259,6 @@ public final class RxWriteScript2Action extends ActionSupport {
         return outsideProviderName;
     }
 
-    @StrutsParameter
     public void setOutsideProviderName(String outsideProviderName) {
         this.outsideProviderName = outsideProviderName;
     }
@@ -4224,7 +4267,6 @@ public final class RxWriteScript2Action extends ActionSupport {
         return outsideProviderOhip;
     }
 
-    @StrutsParameter
     public void setOutsideProviderOhip(String outsideProviderOhip) {
         this.outsideProviderOhip = outsideProviderOhip;
     }

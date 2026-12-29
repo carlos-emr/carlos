@@ -6,6 +6,8 @@
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanAPI;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanLogOnException;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanResponse;
@@ -21,8 +23,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -80,7 +80,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
             "Failed to connect to Teleplan. Please try again or contact support.";
 
     private AutoCloseable mockitoCloseable;
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
     @Mock private SecurityInfoManager securityInfoManager;
@@ -102,9 +102,9 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
         registerMock(DemographicManager.class, demographicManager);
         request = new MockHttpServletRequest("GET", "/billing/CA/BC/ManageTeleplan");
         response = new MockHttpServletResponse();
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -192,7 +192,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
                      mockConstruction(TeleplanUserPassDAO.class)) {
             String result = new ManageTeleplan2Action().execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(405);
             assertThat(response.getHeader("Allow")).isEqualTo("POST");
             assertThat(teleplanUserPassDao.constructed()).isEmpty();
@@ -210,7 +210,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)).thenReturn(true);
 
         try (MockedConstruction<TeleplanUserPassDAO> userPassDao = mockConstruction(TeleplanUserPassDAO.class)) {
-            assertThat(new ManageTeleplan2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(new ManageTeleplan2Action().execute()).isEqualTo(PageSupport.SUCCESS);
             assertThat(userPassDao.constructed()).isEmpty();
             verify(securityInfoManager).hasPrivilege(loggedInInfo, "_billing", "r", null);
         }
@@ -231,7 +231,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
                                  "fake-user", "fake-old-password", "fake-new-password", "fake-new-password"))
                                  .thenReturn(teleplanResponse);
                      })) {
-            assertThat(postAs("999998", "999998", "changePass")).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(postAs("999998", "999998", "changePass")).isEqualTo(PageSupport.SUCCESS);
             assertThat(api.constructed()).hasSize(1);
             assertThat(userPassDao.constructed()).hasSize(1);
             verify(userPassDao.constructed().getFirst()).saveUpdatePasssword("fake-new-password");
@@ -747,7 +747,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
                 (dao, context) -> when(dao.getUsernamePassword()).thenReturn(new String[] {"fake-user", "fake-pass"}));
              var _ = mockConstruction(TeleplanService.class,
                      (service, context) -> when(service.getTeleplanAPI("fake-user", "fake-pass")).thenReturn(teleplanApi))) {
-            assertThat(postAs("999998", "999998", method)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(postAs("999998", "999998", method)).isEqualTo(PageSupport.SUCCESS);
         }
 
         assertThat(request.getAttribute("error")).isEqualTo(ManageTeleplan2Action.NO_TELEPLAN_ANSWER);
@@ -889,7 +889,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
                 (dao, context) -> when(dao.getUsernamePassword()).thenReturn(new String[] {"fake-user", "fake-pass"}));
              var _ = mockConstruction(TeleplanService.class,
                      (service, context) -> when(service.getTeleplanAPI("fake-user", "fake-pass")).thenReturn(teleplanApi))) {
-            assertThat(postAs("999998", "999998", "updateExplanatoryCodesList")).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(postAs("999998", "999998", "updateExplanatoryCodesList")).isEqualTo(PageSupport.SUCCESS);
         } finally {
             if (previousDocumentDir == null) properties.remove("DOCUMENT_DIR");
             else properties.setProperty("DOCUMENT_DIR", previousDocumentDir);
@@ -931,7 +931,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
     void shouldShowTeleplansReason_whenItSendsNoFile(String method, String result, String reason, String shown)
             throws Exception {
         assertThat(askTeleplan(method, teleplanReply("SUCCESS", null, ""), teleplanReply(result, null, reason)))
-                .isEqualTo(ActionSupport.SUCCESS);
+                .isEqualTo(PageSupport.SUCCESS);
 
         assertThat(request.getAttribute("error")).isEqualTo(shown);
     }
@@ -941,7 +941,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
     @DisplayName("should not import a file that comes with a refusal")
     void shouldNotGoOnToTheImport_whenARefusalNamesAFile() throws Exception {
         assertThat(askTeleplan("remit", teleplanReply("SUCCESS", null, ""),
-                teleplanReply("FAILURE", "teleplan-synthetic-download", "SYNTHETIC REFUSAL"))).isEqualTo(ActionSupport.SUCCESS);
+                teleplanReply("FAILURE", "teleplan-synthetic-download", "SYNTHETIC REFUSAL"))).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(request.getAttribute("error")).isEqualTo("SYNTHETIC REFUSAL");
         assertThat(request.getAttribute("filename")).isNull();
@@ -965,7 +965,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
     @DisplayName("should show why Teleplan refused the log on")
     void shouldShowWhyTheLogOnWasRefused_whenTeleplanRefusesIt(String method, String result, String reason,
             String shown) throws Exception {
-        assertThat(askTeleplan(method, teleplanReply(result, null, reason), null)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(askTeleplan(method, teleplanReply(result, null, reason), null)).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(request.getAttribute("error")).isEqualTo(shown);
     }
@@ -975,7 +975,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"updateBillingCodes", "updateteleplanICDCodesList", "updateExplanatoryCodesList"})
     @DisplayName("should say Teleplan cannot be reached when it does not answer the log on of a code list download")
     void shouldSayTeleplanCannotBeReached_whenTheLogOnOfACodeListGetsNoReply(String method) throws Exception {
-        assertThat(askTeleplan(method, null, null)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(askTeleplan(method, null, null)).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(request.getAttribute("error")).isEqualTo(CANNOT_REACH_TELEPLAN);
     }
@@ -1062,7 +1062,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
                      (dao, context) -> when(dao.getUsernamePassword()).thenReturn(new String[] {"fake-user", "fake-old-password"}));
              MockedConstruction<TeleplanAPI> api = mockConstruction(TeleplanAPI.class,
                      (client, context) -> when(client.login("fake-user", "fake-old-password")).thenReturn(loginOk))) {
-            assertThat(postAs("999998", "999998", "changePass")).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(postAs("999998", "999998", "changePass")).isEqualTo(PageSupport.SUCCESS);
             verify(api.constructed().getFirst())
                     .changePassword("fake-user", "fake-old-password", "fake-new-password", "fake-new-password");
             verify(userPassDao.constructed().getFirst(), never()).saveUpdatePasssword(anyString());
@@ -1088,7 +1088,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
                      (teleplan, context) -> when(teleplan.getTeleplanAPI("fake-user", "fake-pass"))
                              .thenThrow(new TeleplanLogOnException("synthetic log on refusal")));
              MockedConstruction<TeleplanSequenceDAO> sequenceDao = mockConstruction(TeleplanSequenceDAO.class)) {
-            assertThat(postAs("999998", "999998", method)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(postAs("999998", "999998", method)).isEqualTo(PageSupport.SUCCESS);
             verify(service.constructed().getFirst(), never()).getSequenceNumber(any(), anyString());
             assertThat(sequenceDao.constructed()).isEmpty();
         } finally {
@@ -1186,7 +1186,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
              MockedConstruction<TeleplanAPI> api = mockConstruction(TeleplanAPI.class,
                      (client, context) -> when(client.login("fake-user", "fake-old-password"))
                              .thenThrow(new IllegalStateException("synthetic connection failure")))) {
-            assertThat(postAs("999998", "999998", "changePass")).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(postAs("999998", "999998", "changePass")).isEqualTo(PageSupport.SUCCESS);
             verify(api.constructed().getFirst(), never())
                     .changePassword(anyString(), anyString(), anyString(), anyString());
             verify(userPassDao.constructed().getFirst(), never()).saveUpdatePasssword(anyString());
@@ -1204,7 +1204,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
         try (MockedConstruction<TeleplanUserPassDAO> userPassDao = mockConstruction(TeleplanUserPassDAO.class,
                      (dao, context) -> when(dao.getUsernamePassword()).thenReturn(new String[] {"fake-user", "fake-old-password"}));
              MockedConstruction<TeleplanAPI> api = mockConstruction(TeleplanAPI.class)) {
-            assertThat(postAs("999998", "999998", "changePass")).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(postAs("999998", "999998", "changePass")).isEqualTo(PageSupport.SUCCESS);
             verify(api.constructed().getFirst(), never())
                     .changePassword(anyString(), anyString(), anyString(), anyString());
             verify(userPassDao.constructed().getFirst(), never()).saveUpdatePasssword(anyString());
@@ -1222,7 +1222,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
         request.addParameter("confpass", "fake-other-password");
         try (MockedConstruction<TeleplanUserPassDAO> userPassDao = mockConstruction(TeleplanUserPassDAO.class);
              MockedConstruction<TeleplanAPI> api = mockConstruction(TeleplanAPI.class)) {
-            assertThat(postAs("999998", "999998", "changePass")).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(postAs("999998", "999998", "changePass")).isEqualTo(PageSupport.SUCCESS);
             assertThat(api.constructed()).isEmpty();
             assertThat(userPassDao.constructed()).isEmpty();
         }
@@ -1253,7 +1253,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
         if (secondValue != null) request.addParameter(second, secondValue);
         try (MockedConstruction<TeleplanUserPassDAO> userPassDao = mockConstruction(TeleplanUserPassDAO.class);
              MockedConstruction<TeleplanAPI> api = mockConstruction(TeleplanAPI.class)) {
-            assertThat(postAs("999998", "999998", method)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(postAs("999998", "999998", method)).isEqualTo(PageSupport.SUCCESS);
             assertThat(api.constructed()).isEmpty();
             assertThat(userPassDao.constructed()).isEmpty();
         }
@@ -1284,7 +1284,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
                  when(client.changePassword(
                          "fake-user", "fake-old-password", "fake-new-password", "fake-new-password")).thenReturn(teleplanResponse);
              })) {
-            assertThat(postAs("999998", "999998", method)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(postAs("999998", "999998", method)).isEqualTo(PageSupport.SUCCESS);
             verify(userPassDao.constructed().getFirst()).saveUpdatePasssword("fake-new-password");
             verify(userPassDao.constructed().getFirst(), times(method.equals("setUserName") ? 1 : 0))
                     .saveUpdateUsername("fake-new-user");
@@ -1313,7 +1313,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
                                  "fake-user", "fake-old-password", "fake-new-password", "fake-new-password"))
                                  .thenReturn(teleplanResponse);
                      })) {
-            assertThat(postAs("999998", "999998", "changePass")).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(postAs("999998", "999998", "changePass")).isEqualTo(PageSupport.SUCCESS);
             verify(userPassDao.constructed().getFirst(), never()).saveUpdatePasssword(anyString());
         }
 
@@ -1340,7 +1340,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
                                  "fake-user", "fake-old-password", "fake-new-password", "fake-new-password"))
                                  .thenReturn(teleplanResponse);
                      })) {
-            assertThat(postAs("999998", "999998", "changePass")).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(postAs("999998", "999998", "changePass")).isEqualTo(PageSupport.SUCCESS);
             verify(userPassDao.constructed().getFirst(), never()).saveUpdatePasssword(anyString());
         }
 
@@ -1419,7 +1419,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
     void shouldOpenThePage_forEitherBillingRight(String heldObject) throws Exception {
         when(securityInfoManager.hasPrivilege(loggedInInfo, heldObject, "r", null)).thenReturn(true);
 
-        assertThat(new ManageTeleplan2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new ManageTeleplan2Action().execute()).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
@@ -1444,7 +1444,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
              MockedConstruction<TeleplanService> service = mockConstruction(TeleplanService.class,
                      (teleplan, context) -> when(teleplan.getTeleplanAPI("fake-user", "fake-pass"))
                              .thenReturn(teleplanApi))) {
-            assertThat(new ManageTeleplan2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(new ManageTeleplan2Action().execute()).isEqualTo(PageSupport.SUCCESS);
             verify(service.constructed().getFirst()).getTeleplanAPI("fake-user", "fake-pass");
         }
         assertThat(request.getAttribute("error")).isEqualTo(ManageTeleplan2Action.NO_TELEPLAN_ANSWER);
@@ -1477,7 +1477,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
     void shouldStoreSequence_forBillingSuperuserWithWritePrivilege(String writeObject) throws Exception {
         when(securityInfoManager.hasPrivilege(loggedInInfo, writeObject, "w", null)).thenReturn(true);
         try (MockedConstruction<TeleplanSequenceDAO> sequenceDao = mockConstruction(TeleplanSequenceDAO.class)) {
-            assertThat(postAs("999998", "999998", "setSequenceNumber")).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(postAs("999998", "999998", "setSequenceNumber")).isEqualTo(PageSupport.SUCCESS);
             assertThat(sequenceDao.constructed()).hasSize(1);
             verify(sequenceDao.constructed().get(0)).saveUpdateSequence(42);
         }
@@ -1500,7 +1500,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
     @DisplayName("should say why and store nothing when the sequence number is refused")
     void shouldSayWhyAndStoreNothing_whenSequenceNumberIsRefused(String number, String message) throws Exception {
         try (MockedConstruction<TeleplanSequenceDAO> sequenceDao = mockConstruction(TeleplanSequenceDAO.class)) {
-            assertThat(postSequence(number)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(postSequence(number)).isEqualTo(PageSupport.SUCCESS);
             assertThat(sequenceDao.constructed()).isEmpty();
         }
         assertThat(request.getAttribute("error")).isEqualTo(message);
@@ -1511,7 +1511,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
     @DisplayName("should store the sequence with no message when the number is in range")
     void shouldStoreSequenceWithoutMessage_whenNumberIsInRange(int number) throws Exception {
         try (MockedConstruction<TeleplanSequenceDAO> sequenceDao = mockConstruction(TeleplanSequenceDAO.class)) {
-            assertThat(postSequence(String.valueOf(number))).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(postSequence(String.valueOf(number))).isEqualTo(PageSupport.SUCCESS);
             assertThat(sequenceDao.constructed()).hasSize(1);
             verify(sequenceDao.constructed().get(0)).saveUpdateSequence(number);
         }
@@ -1559,7 +1559,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
                          when(teleplan.getTeleplanAPI("fake-user", "fake-pass")).thenReturn(teleplanApi);
                          when(teleplan.getSequenceNumber(teleplanApi, "T0000")).thenReturn(answer);
                      })) {
-            assertThat(postAs("999998", "999998", "getSequenceNumber")).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(postAs("999998", "999998", "getSequenceNumber")).isEqualTo(PageSupport.SUCCESS);
             verify(service.constructed().getFirst()).getSequenceNumber(teleplanApi, "T0000");
             return sequenceDao;
         } catch (Exception | AssertionError e) {

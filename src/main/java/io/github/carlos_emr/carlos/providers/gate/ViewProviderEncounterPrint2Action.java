@@ -12,12 +12,18 @@
  */
 package io.github.carlos_emr.carlos.providers.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
 /**
  * View gate for {@code provider/providerencounterprint.jsp}. Enforces
  * {@code _appointment} {@code r} privilege before forwarding to the JSP.
  *
  * @since 2026-04-13
  */
+@PageController
 public final class ViewProviderEncounterPrint2Action extends BaseProviderEncounterGate2Action {
 
     @Override
@@ -28,5 +34,11 @@ public final class ViewProviderEncounterPrint2Action extends BaseProviderEncount
     @Override
     protected String getAccessRight() {
         return "r";
+    }
+
+    @RequestMapping(path = "/provider/ViewProviderEncounterPrint", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/provider/providerencounterprint.jsp")
+    public String viewProviderEncounterPrint() throws Exception {
+        return execute();
     }
 }

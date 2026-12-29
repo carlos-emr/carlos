@@ -13,14 +13,14 @@
 
 /*
  * The live twin of MutatorActionGetRejectionContractUnitTest: does the DEPLOYED
- * application refuse a GET -- and a HEAD -- on every action that mutates?
+ * application refuse a GET -- and a HEAD -- on every page that mutates?
  *
- * WHY A LIVE TWIN IS NOT REDUNDANT. The unit contract drives each action class
+ * WHY A LIVE TWIN IS NOT REDUNDANT. The unit contract drives each controller
  * directly with a MockHttpServletRequest. That proves the code in the class is
  * right, and it is the fast feedback a build needs -- but it is blind to
- * everything between the browser and that method: the Struts action mapping, the
- * interceptor stack, the filter chain, and whether the route is even registered.
- * An action whose `execute()` rejects GET perfectly is still exploitable if its
+ * everything between the browser and that method: the mapping of the address, the
+ * interceptors, the filter chain, and whether the route is even registered.
+ * A controller that rejects GET perfectly is still exploitable if its
  * route resolves somewhere else, or if a result mapping answers before the
  * method check runs. Only a request through the real stack can tell.
  *
@@ -31,7 +31,7 @@
  *
  * WHAT IT DRIVES, AND WHY IT DERIVES IT. The route list is read out of the Java
  * contract's own `unconditionalMutators()` block and resolved through the
- * modular Struts config (see lib/mutator-routes.js). CLAUDE.md makes registering
+ * route table (see lib/mutator-routes.js). CLAUDE.md makes registering
  * a new mutator in that contract a build requirement, so deriving the list means
  * this check cannot cover less than the unit contract does. A hand-written list
  * would fall behind the first time somebody added an action -- exactly the drift
@@ -70,7 +70,7 @@ const { conditionalMutatorClasses, mutatorRoutes } = require('./lib/mutator-rout
 const EXPECTED_STATUS = 405;
 
 /**
- * Routes BcBillingProvinceInterceptor (struts-billing.xml, #6097) answers before their action runs.
+ * Routes BcBillingProvinceInterceptor (#6097) answers before their controller runs.
  * On an install whose province is not BC it sends 404 for every method and never invokes the
  * action, so no read method can reach a write: the property this check exists for holds, and a 405
  * with `Allow: POST` would be untrue there because POST gets the same 404. The predicate is the
@@ -105,7 +105,7 @@ function diagnose(status) {
   }
   if (status === 404) {
     return 'the route did not resolve at all. Either the mapping was removed while the contract still lists the '
-      + 'class, or it is registered under a different name than the Struts config declares';
+      + 'class, or the installed package is older than this checkout';
   }
   if (status === 401 || status === 403) {
     return 'the request was refused, but for authentication rather than method. The session this check drives is '
@@ -136,12 +136,12 @@ async function main() {
   const timeout = Number(process.env.MUTATOR_GET_TIMEOUT_MS || '15000');
 
   const { routes, unmapped } = mutatorRoutes();
-  // Not a skip: an unresolvable class means the contract and the Struts config
-  // disagree, and the live check would silently stop covering that action.
+  // Not a skip: an unresolvable class means the contract and the route table
+  // disagree, and the live check would silently stop covering that page.
   assert(unmapped.length === 0,
-    `${unmapped.length} action(s) are registered in the GET-rejection contract but have no Struts route: `
-    + `${unmapped.join(', ')}. Either the route was removed and the contract entry is stale, or the config `
-    + 'declares it under a name this resolver does not recognise.');
+    `${unmapped.length} controller(s) are registered in the GET-rejection contract but have no address: `
+    + `${unmapped.join(', ')}. Either the address was removed and the contract entry is stale, or the class `
+    + 'was renamed in one of the two places only.');
   assert(routes.length >= 20,
     `Only ${routes.length} mutator route(s) were derived from the contract; it registers far more than that, `
     + 'so the parser is probably broken rather than the contract having shrunk');

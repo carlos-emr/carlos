@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.casemgmt.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDaoBaseIntegrationTest;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
@@ -37,7 +38,6 @@ import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -85,7 +85,7 @@ class GroupNoteSelectionEarlierRevisionIntegrationTest extends CaseManagementNot
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private MockedStatic<SpringUtils> beans;
-    private MockedStatic<ServletActionContext> servlet;
+    private MockedStatic<CurrentRequest> servlet;
     private Object oldGroups;
     private Object oldDemographics;
     private CaseManagementNote shared;
@@ -136,9 +136,9 @@ class GroupNoteSelectionEarlierRevisionIntegrationTest extends CaseManagementNot
         beans.when(() -> SpringUtils.getBean(DemographicDao.class)).thenReturn(demographics);
         beans.when(() -> SpringUtils.getBean(SystemPreferencesDao.class)).thenReturn(preferences);
         beans.when(() -> SpringUtils.getBean(GroupNoteDao.class)).thenReturn(groups);
-        servlet = mockStatic(ServletActionContext.class);
-        servlet.when(ServletActionContext::getRequest).thenReturn(request);
-        servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        servlet = mockStatic(CurrentRequest.class);
+        servlet.when(CurrentRequest::getRequest).thenReturn(request);
+        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         // The save's static collaborators may already hold another test's beans; they are put back afterwards.
         oldGroups = ReflectionTestUtils.getField(GroupNoteAction.class, "groupNoteDao");
         oldDemographics = ReflectionTestUtils.getField(GroupNoteAction.class, "demographicDao");
@@ -187,8 +187,11 @@ class GroupNoteSelectionEarlierRevisionIntegrationTest extends CaseManagementNot
         request.setParameter("group_client_id", String.valueOf(RIGHT));
         GroupNoteSelect2Action action = new GroupNoteSelect2Action();
 
-        assertThat(action.save()).isEqualTo("success");
+        assertThat(action.save()).isEqualTo("none");
 
+        assertThat(response.getStatus()).isEqualTo(303);
+        assertThat(response.getHeader("Location")).contains("/casemgmt/ViewGroupNoteSelectAction?")
+                .endsWith("&groupNoteId=" + signed.getId() + "&groupNoteCharts=1");
         assertThat(action.getGroupNoteCharts()).isEqualTo(1);
         assertThat(action.getGroupNoteId()).isEqualTo(signed.getId().toString());
     }
@@ -197,7 +200,8 @@ class GroupNoteSelectionEarlierRevisionIntegrationTest extends CaseManagementNot
     void shouldWithdrawEveryRecipient_whenTheGroupIsClearedAfterTheNoteWasSavedAgain() throws Exception {
         request.setMethod("POST");
 
-        assertThat(new GroupNoteSelect2Action().save()).isEqualTo("success");
+        assertThat(new GroupNoteSelect2Action().save()).isEqualTo("none");
+        assertThat(response.getStatus()).isEqualTo(303);
 
         assertThat(activeRecipients(shared)).isEmpty();
         assertThat(activeRecipients(signed)).isEmpty();
@@ -209,7 +213,8 @@ class GroupNoteSelectionEarlierRevisionIntegrationTest extends CaseManagementNot
         request.setMethod("POST");
         request.setParameter("group_client_id", String.valueOf(RIGHT));
 
-        assertThat(new GroupNoteSelect2Action().save()).isEqualTo("success");
+        assertThat(new GroupNoteSelect2Action().save()).isEqualTo("none");
+        assertThat(response.getStatus()).isEqualTo(303);
 
         assertThat(activeRecipients(shared)).isEmpty();
         assertThat(activeRecipients(signed)).containsExactly(RIGHT);

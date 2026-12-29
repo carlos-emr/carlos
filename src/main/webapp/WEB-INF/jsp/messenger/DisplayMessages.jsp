@@ -349,24 +349,24 @@
 </div>
 
                     <%
-                        // Route form to different Struts actions based on view type:
+                        // The form goes to a different address for each view:
                         // - Inbox/Sent/Demographic → DisplayMessages (handles delete, read, unread)
                         // - Deleted/Archived → ReDisplayMessages (handles unarchive, mark as read)
                         String contextPath = request.getContextPath();
-                        String strutsAction = contextPath + "/messenger/DisplayMessages";
+                        String listAddress = contextPath + "/messenger/DisplayMessages";
                         if (pageType == 2) {
-                            strutsAction = contextPath + "/messenger/ReDisplayMessages";
+                            listAddress = contextPath + "/messenger/ReDisplayMessages";
                         }
-                        strutsAction += "?boxType=" + pageType + "&orderby=" + SafeEncode.forUriComponent(orderby)
+                        listAddress += "?boxType=" + pageType + "&orderby=" + SafeEncode.forUriComponent(orderby)
                                 + "&searchString=" + SafeEncode.forUriComponent(DisplayMessagesBeanId.getFilter());
                     %>
 
-                    <form action="<%=SafeEncode.forHtmlAttribute(strutsAction)%>" method="post" id="msgList">
+                    <form action="<%=SafeEncode.forHtmlAttribute(listAddress)%>" method="post" id="msgList">
                     <% if (pageType == 3) { %>
                         <input name="demographic_no" type="hidden" value="<%=SafeEncode.forHtmlAttribute(demographic_no)%>">
                     <% } %>
                     <% if (showScheduleNav) { %>
-                        <%-- Bulk mailbox actions post back through Struts, so carry scheduleNav as form state. --%>
+                        <%-- Bulk mailbox actions post back to the list, so carry scheduleNav as form state. --%>
                         <input name="scheduleNav" type="hidden" value="1">
                     <% } %>
 

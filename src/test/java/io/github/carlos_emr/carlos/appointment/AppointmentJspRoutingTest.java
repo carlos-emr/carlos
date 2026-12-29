@@ -30,6 +30,8 @@ import java.nio.file.Path;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -70,7 +72,6 @@ class AppointmentJspRoutingTest {
         String addAlternateContact = readJspContent("src/main/webapp/WEB-INF/jsp/demographic/AddAlternateContact.jsp");
         String oscarJs = readJspContent("src/main/webapp/share/javascript/Oscar.js");
         String globalJs = readJspContent("src/main/webapp/js/global.js");
-        String schedulingStruts = readJspContent("src/main/webapp/WEB-INF/classes/struts-scheduling.xml");
 
         assertThat(editAppointment).contains("/demographic/DemographicSearch");
         assertThat(editAppointment).contains("/appointment/UpdateRecord");
@@ -166,7 +167,7 @@ class AppointmentJspRoutingTest {
                 .contains("'editappointment'");
         assertThat(oscarJs).doesNotContain("appointmentcontrol.jsp");
 
-        assertThat(schedulingStruts).doesNotContain("<action name=\"appointment/appointmentcontrol\"");
+        assertNoRouteToTheDispatcher();
     }
 
     /**
@@ -186,7 +187,6 @@ class AppointmentJspRoutingTest {
         String demographicApptHistory = readJspContent("src/main/webapp/WEB-INF/jsp/demographic/demographicappthistory.jsp");
         String ticklerAdd = readJspContent("src/main/webapp/WEB-INF/jsp/tickler/ticklerAdd.jsp");
         String addAlternateContact = readJspContent("src/main/webapp/WEB-INF/jsp/demographic/AddAlternateContact.jsp");
-        String schedulingStruts = readJspContent("src/main/webapp/WEB-INF/classes/struts-scheduling.xml");
         String oscarJs = readJspContent("src/main/webapp/share/javascript/Oscar.js");
 
         assertThat(editAppointment).doesNotContain("/appointment/appointmentcontrol");
@@ -195,8 +195,14 @@ class AppointmentJspRoutingTest {
         assertThat(demographicApptHistory).doesNotContain("/appointment/appointmentcontrol");
         assertThat(ticklerAdd).doesNotContain("/appointment/appointmentcontrol");
         assertThat(addAlternateContact).doesNotContain("/appointment/appointmentcontrol");
-        assertThat(schedulingStruts).doesNotContain("<action name=\"appointment/appointmentcontrol\"");
+        assertNoRouteToTheDispatcher();
         assertThat(oscarJs).doesNotContain("appointmentcontrol.jsp");
+    }
+
+    private static void assertNoRouteToTheDispatcher() {
+        // The same question finds a route that exists.
+        assertThat(PageRoutes.has("/appointment/AddRecord")).isTrue();
+        assertThat(PageRoutes.has("/appointment/appointmentcontrol")).isFalse();
     }
 
     private String readJspContent(String path) throws IOException {

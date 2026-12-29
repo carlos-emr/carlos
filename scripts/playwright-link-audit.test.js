@@ -65,7 +65,6 @@ test('the error-page pattern matches what CARLOS actually renders, and not prose
     'CARLOS has encountered an unexpected error',
     'HTTP Status 500 - Internal Server Error',
     'Exception Report',
-    'There is no Action mapped for namespace [/] and action name [patientlistbyappt]',
     'Whitelabel Error Page',
   ]) {
     assert.ok(ERROR_PAGE_RE.test(body), `should be treated as an error page: ${body}`);

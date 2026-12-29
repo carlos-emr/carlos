@@ -21,6 +21,11 @@
  */
 package io.github.carlos_emr.carlos.programs.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.programs.dto.ProgramReportRowDto;
 import io.github.carlos_emr.carlos.programs.service.ProgramReferralManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -28,9 +33,8 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 import java.io.IOException;
 import java.io.PrintWriter;
@@ -47,7 +51,8 @@ import java.util.Locale;
  *
  * @since 2026-12-13
  */
-public class ProgramReport2Action extends ActionSupport {
+@PageController
+public class ProgramReport2Action extends PageSupport {
 
     private static final long serialVersionUID = 1L;
     private static final int DEFAULT_RANGE_DAYS = 90;
@@ -55,15 +60,21 @@ public class ProgramReport2Action extends ActionSupport {
     private final ProgramReferralManager referralManager =
             SpringUtils.getBean(ProgramReferralManager.class);
 
+    @FormField
     private String method;
+    @FormField
     private String startDate;
+    @FormField
     private String endDate;
+    @FormField
     private Integer programId;
 
-    @Override
+    @RequestMapping(path = "/programs/ProgramReport", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "report", view = "/WEB-INF/jsp/programs/programReport.jsp")
+    @Outcome(name = "input", status = 400)
     public String execute() throws IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         LocalDate today = LocalDate.now();
@@ -116,22 +127,18 @@ public class ProgramReport2Action extends ActionSupport {
         }
     }
 
-    @StrutsParameter
     public void setMethod(String method) {
         this.method = method;
     }
 
-    @StrutsParameter
     public void setStartDate(String startDate) {
         this.startDate = startDate;
     }
 
-    @StrutsParameter
     public void setEndDate(String endDate) {
         this.endDate = endDate;
     }
 
-    @StrutsParameter
     public void setProgramId(Integer programId) {
         this.programId = programId;
     }

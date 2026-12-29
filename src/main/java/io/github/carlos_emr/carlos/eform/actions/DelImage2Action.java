@@ -39,6 +39,9 @@ import jakarta.servlet.http.HttpServletResponse;
 
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.eform.EFormLibraryAccess;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -52,19 +55,21 @@ import io.github.carlos_emr.carlos.eform.EFormPdfPages;
 
 import io.github.carlos_emr.CarlosProperties;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 
-public class DelImage2Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
+@PageController
+public class DelImage2Action extends PageSupport {
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
 
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
     // FindSecBugs PATH_TRAVERSAL_IN: path validated for directory containment via PathValidationUtils before use.
+    @RequestMapping(path = "/eform/deleteImage", method = {RequestMethod.GET, RequestMethod.POST})
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path validated for directory containment via PathValidationUtils before use")
-    @Override
     public String execute() throws IOException {
 
         // Require a CSRF-protected method before the privilege check and file operations.
@@ -78,9 +83,7 @@ public class DelImage2Action extends ActionSupport {
 
         String imgname = request.getParameter("filename");
         
-        // Validate input parameter. struts-eform.xml maps only "success" for this route, so a
-        // named "error" result would resolve to a Struts "No result defined" page; report the
-        // outcome on the response directly instead (direct-response contract).
+        // Report a refusal on the response directly (direct-response contract).
         if (imgname == null || imgname.trim().isEmpty()) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "filename is required");
             return NONE;
@@ -96,7 +99,7 @@ public class DelImage2Action extends ActionSupport {
                 try (var _ = EFormImagePublicationLock.acquire(imageDir)) {
                     deleteRegularImage(image, imageDir);
                 }
-                return SUCCESS;
+                return REDIRECT + redirectTarget();
             }
 
             // Scan templates and date-bounded filed snapshots outside the publication lock so large
@@ -138,7 +141,7 @@ public class DelImage2Action extends ActionSupport {
             return NONE;
         }
         
-        return SUCCESS;
+        return REDIRECT + redirectTarget();
     }
 
     private static void deleteRegularImage(File image, File directory) throws IOException {
@@ -156,7 +159,7 @@ public class DelImage2Action extends ActionSupport {
      *
      * @return the application-relative destination for the POST/redirect/GET result
      */
-    public String getRedirectTarget() {
+    String redirectTarget() {
         return ScheduleNav.isActive(request)
                 ? ScheduleNav.append("/administration?show=ImageUpload", request)
                 : "/eform/efmimagemanager";

@@ -21,6 +21,9 @@
  */
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationServiceDao;
 import io.github.carlos_emr.carlos.commn.dao.DepartmentDao;
 import io.github.carlos_emr.carlos.commn.dao.InstitutionDao;
@@ -44,8 +47,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.io.FileWriter;
 import java.util.List;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -103,7 +104,7 @@ class EctConConfigurationWrites2ActionUnitTest extends CarlosUnitTestBase {
         @Override protected void doCommit(DefaultTransactionStatus status) { }
         @Override protected void doRollback(DefaultTransactionStatus status) { }
     }
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
@@ -120,9 +121,9 @@ class EctConConfigurationWrites2ActionUnitTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest("POST", "/carlos/encounter");
         request.setContextPath("/carlos");
         response = new MockHttpServletResponse();
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
@@ -141,9 +142,9 @@ class EctConConfigurationWrites2ActionUnitTest extends CarlosUnitTestBase {
      * wrote {@code encounter/consult.js}. A failed write left no other trace: it was swallowed at DEBUG and
      * {@code makeFile()} returned null, so asserting the result attribute alone could not see the attempt.
      */
-    private static String executeWithoutFileWrites(ActionSupport action) throws Exception {
+    private static String executeWithoutFileWrites(PageSupport action) throws Exception {
         try (MockedConstruction<FileWriter> writers = mockConstruction(FileWriter.class)) {
-            String result = action.execute();
+            String result = PageRequests.call(action, "execute");
             assertThat(writers.constructed())
                     .as("FileWriters opened by %s", action.getClass().getSimpleName())
                     .isEmpty();
@@ -162,7 +163,7 @@ class EctConConfigurationWrites2ActionUnitTest extends CarlosUnitTestBase {
             EctConAddService2Action action = new EctConAddService2Action();
             action.setService("Cardiology FAKE");
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
             ArgumentCaptor<ConsultationServices> saved = ArgumentCaptor.forClass(ConsultationServices.class);
             verify(services).persist(saved.capture());
@@ -193,9 +194,9 @@ class EctConConfigurationWrites2ActionUnitTest extends CarlosUnitTestBase {
             // The repeat carries an edited name; the confirmation still names what was saved.
             repeat.setService("Cardiology EDITED");
 
-            assertThat(first.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(first.execute()).isEqualTo(PageSupport.SUCCESS);
             request.removeAttribute("SERVADD");
-            assertThat(repeat.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(repeat.execute()).isEqualTo(PageSupport.SUCCESS);
 
             verify(services).persist(any(ConsultationServices.class));
             verify(services).find(Integer.valueOf(61));
@@ -215,7 +216,7 @@ class EctConConfigurationWrites2ActionUnitTest extends CarlosUnitTestBase {
             EctConAddService2Action repeat = new EctConAddService2Action();
             repeat.setService("Cardiology EDITED");
 
-            assertThat(first.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(first.execute()).isEqualTo(PageSupport.SUCCESS);
             request.removeAttribute("SERVADD");
             assertThat(repeat.execute()).isEqualTo(FormSubmissionGuard.REFUSED_RESULT);
 
@@ -251,7 +252,7 @@ class EctConConfigurationWrites2ActionUnitTest extends CarlosUnitTestBase {
                 EctConAddService2Action action = new EctConAddService2Action();
                 action.setService("Cardiology FAKE");
 
-                assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+                assertThat(action.execute()).isEqualTo(PageSupport.NONE);
                 assertThat(response.getStatus()).isEqualTo(405);
                 assertThat(response.getHeader("Allow")).isEqualTo("POST");
             }
@@ -268,7 +269,7 @@ class EctConConfigurationWrites2ActionUnitTest extends CarlosUnitTestBase {
             EctConDeleteServices2Action action = new EctConDeleteServices2Action();
             action.setService(new String[] {"53"});
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
             assertThat(service.getActive()).isEqualTo(ConsultationServiceDao.INACTIVE);
             verify(services).find(Integer.valueOf(53));
@@ -288,7 +289,7 @@ class EctConConfigurationWrites2ActionUnitTest extends CarlosUnitTestBase {
             action.setServiceId("53");
             action.setSpecialists(new String[] {"9001"});
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
             ArgumentCaptor<ServiceSpecialists> added = ArgumentCaptor.forClass(ServiceSpecialists.class);
             verify(assignments).findByServiceId(53);
@@ -308,7 +309,7 @@ class EctConConfigurationWrites2ActionUnitTest extends CarlosUnitTestBase {
             action.setId("12");
             action.setSpecialists(new String[] {"4"});
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
             verify(links).findByInstitutionId(12);
             verify(links).persist(any());
@@ -338,7 +339,7 @@ class EctConConfigurationWrites2ActionUnitTest extends CarlosUnitTestBase {
             request.setParameter("phone", posted);
             var action = newForm();
             action.setPhone(posted);
-            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
             var specialist = ArgumentCaptor.forClass(ProfessionalSpecialist.class);
             verify(manager).saveProfessionalSpecialist(any(), specialist.capture());
             assertThat(specialist.getValue().phoneNumberAsNumber().stored()).isEqualTo(stored);
@@ -377,7 +378,7 @@ class EctConConfigurationWrites2ActionUnitTest extends CarlosUnitTestBase {
                 var entry = new org.springframework.beans.BeanWrapperImpl(action);
                 entry.setPropertyValue(field, "1".repeat(width + 1));
 
-                assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+                assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
                 assertThat(request.getAttribute("actionErrors")).isEqualTo(List.of(label + " exceeds the maximum length of " + width
                         + " characters. Your entries have been kept; shorten the field and save again."));
@@ -408,7 +409,7 @@ class EctConConfigurationWrites2ActionUnitTest extends CarlosUnitTestBase {
             action.setFirstName("FAKE-First");
             action.setReferralNo(referralNo);
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
             assertThat(request.getAttribute(reason)).isEqualTo(true);
             assertThat(request.getAttribute("fName")).isEqualTo("FAKE-First");
@@ -433,7 +434,7 @@ class EctConConfigurationWrites2ActionUnitTest extends CarlosUnitTestBase {
             action.setFirstName("FAKE-First");
             action.setLastName(lastName);
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
             assertThat(request.getAttribute("actionErrors"))
                     .isEqualTo(List.of("Please enter a last name. Nothing was saved."));
@@ -478,7 +479,7 @@ class EctConConfigurationWrites2ActionUnitTest extends CarlosUnitTestBase {
             new org.springframework.beans.BeanWrapperImpl(action)
                     .setPropertyValue(field, "referralNo".equals(field) ? "1".repeat(width) : " " + "1".repeat(width) + " ");
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
             assertThat(action.getActionErrors()).isEmpty();
             verify(manager).saveProfessionalSpecialist(any(), any());
@@ -516,7 +517,7 @@ class EctConConfigurationWrites2ActionUnitTest extends CarlosUnitTestBase {
             EctConEditSpecialists2Action action = new EctConEditSpecialists2Action();
             action.setSpecId("7");
 
-            assertThat(executeWithoutFileWrites(action)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(executeWithoutFileWrites(action)).isEqualTo(PageSupport.SUCCESS);
 
             assertThat(request.getAttribute("lName")).isEqualTo("FAKE-Consultant");
             assertThat(request.getAttribute("phone")).isEqualTo("555-0150");
@@ -591,7 +592,7 @@ class EctConConfigurationWrites2ActionUnitTest extends CarlosUnitTestBase {
             EctConEditInstitutions2Action action = new EctConEditInstitutions2Action();
             action.setId("12");
 
-            assertThat(executeWithoutFileWrites(action)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(executeWithoutFileWrites(action)).isEqualTo(PageSupport.SUCCESS);
 
             assertThat(request.getAttribute("name")).isEqualTo("FAKE Institution");
             assertThat(request.getAttribute("verd")).isNull();
@@ -623,7 +624,7 @@ class EctConConfigurationWrites2ActionUnitTest extends CarlosUnitTestBase {
             EctConEditDepartments2Action action = new EctConEditDepartments2Action();
             action.setId("4");
 
-            assertThat(executeWithoutFileWrites(action)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(executeWithoutFileWrites(action)).isEqualTo(PageSupport.SUCCESS);
 
             assertThat(request.getAttribute("name")).isEqualTo("FAKE Department");
             assertThat(request.getAttribute("verd")).isNull();

@@ -14,7 +14,7 @@ collision, permissions and incoming-document checks remain registered.
 | Inbox PDF cases | Lowercase, uppercase/octet-stream, mixed-case `.pDf`, truncated PDF and PNG bytes named `.pdf`. Valid PDFs must have one page regardless of extension case; malformed bytes remain opaque, with no invented content-validity claim. The output check reopens each exact Inbox row and downloads through its actual native control. |
 | Legacy Inbox profile | `legacy_document_upload_enabled=true` selects `ViewHtml5AddDocuments`, a separate form/action. The default profile selects the modern uploader. This matrix explicitly skips on that alternate profile; it does not claim a legacy execution. Existing legacy-upload checks remain separate. |
 
-The installed Struts `struts.multipart.maxSize` is read before generating size
+The upload limit `MultipartReader.MAX_BODY_BYTES` is read before generating size
 fixtures. The current package sets **52,428,800 bytes**; nginx's `50m`,
 ModSecurity's request-body limit and Tomcat's upload envelope agree. The check
 calibrates actual native multipart overhead from a small PDF, then uploads valid

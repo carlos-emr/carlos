@@ -28,6 +28,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.service.PdfRecordPrinter;
 import io.github.carlos_emr.carlos.managers.BillingONManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -39,8 +41,6 @@ import io.github.carlos_emr.carlos.utility.RefusalNotice;
 
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -77,7 +77,7 @@ class BillingInvoice2ActionUnitTest extends CarlosUnitTestBase {
 
     private static final byte[] PDF_BYTES = "%PDF-1.4\n%CARLOS test PDF\n".getBytes(StandardCharsets.US_ASCII);
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
@@ -106,9 +106,9 @@ class BillingInvoice2ActionUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("r"), isNull()))
                 .thenReturn(true);
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -140,7 +140,7 @@ class BillingInvoice2ActionUnitTest extends CarlosUnitTestBase {
         try (MockedConstruction<PdfRecordPrinter> printers = mockPdfPrinterWriting(PDF_BYTES)) {
             String result = new BillingInvoice2Action().getPrintPDF();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getContentType()).isEqualTo("application/pdf");
             assertThat(response.getHeader("Content-Disposition"))
                     .startsWith("attachment; filename=\"BillingInvoice1_")
@@ -159,7 +159,7 @@ class BillingInvoice2ActionUnitTest extends CarlosUnitTestBase {
         try (MockedConstruction<PdfRecordPrinter> printers = mockPdfPrinterWriting(PDF_BYTES)) {
             String result = new BillingInvoicePrint2Action().execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getContentType()).isEqualTo("application/pdf");
             assertThat(response.getContentAsByteArray()).startsWith(PDF_BYTES);
             assertThat(printers.constructed()).hasSize(1);
@@ -174,7 +174,7 @@ class BillingInvoice2ActionUnitTest extends CarlosUnitTestBase {
         try (MockedConstruction<PdfRecordPrinter> printers = mockConstruction(PdfRecordPrinter.class)) {
             String result = new BillingInvoice2Action().getPrintPDF();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(500);
             assertThat(response.getErrorMessage()).isEqualTo("Unable to generate billing invoice PDF");
             assertThat(response.getContentType()).isNull();
@@ -196,7 +196,7 @@ class BillingInvoice2ActionUnitTest extends CarlosUnitTestBase {
 
             assertThatCode(() -> {
                 String result = new BillingInvoice2Action().getPrintPDF();
-                assertThat(result).isEqualTo(ActionSupport.NONE);
+                assertThat(result).isEqualTo(PageSupport.NONE);
             }).doesNotThrowAnyException();
 
             assertThat(response.getStatus()).isEqualTo(500);
@@ -219,7 +219,7 @@ class BillingInvoice2ActionUnitTest extends CarlosUnitTestBase {
 
             assertThatCode(() -> {
                 String result = new BillingInvoice2Action().getPrintPDF();
-                assertThat(result).isEqualTo(ActionSupport.NONE);
+                assertThat(result).isEqualTo(PageSupport.NONE);
             }).doesNotThrowAnyException();
 
             assertThat(response.getStatus()).isEqualTo(500);
@@ -239,7 +239,7 @@ class BillingInvoice2ActionUnitTest extends CarlosUnitTestBase {
         try (MockedConstruction<PdfRecordPrinter> printers = mockConstruction(PdfRecordPrinter.class)) {
             String result = new BillingInvoice2Action().getPrintPDF();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(500);
             assertThat(response.getErrorMessage()).isEqualTo("Unable to generate billing invoice PDF");
             assertThat(response.getContentType()).isNull();
@@ -258,7 +258,7 @@ class BillingInvoice2ActionUnitTest extends CarlosUnitTestBase {
         try (MockedConstruction<PdfRecordPrinter> printers = mockPdfPrinterWriting(PDF_BYTES)) {
             String result = new BillingInvoice2Action().getPrintPDF();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getContentType()).isEqualTo("application/pdf");
             assertThat(response.getHeader("Content-Disposition"))
                     .startsWith("attachment; filename=\"BillingInvoice1_")
@@ -276,13 +276,13 @@ class BillingInvoice2ActionUnitTest extends CarlosUnitTestBase {
         HttpServletResponse failingResponse = mock(HttpServletResponse.class);
         when(failingResponse.isCommitted()).thenReturn(false);
         doThrow(new IllegalStateException("writer already used")).when(failingResponse).getOutputStream();
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(failingResponse);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(failingResponse);
 
         try (MockedConstruction<PdfRecordPrinter> printers = mockPdfPrinterWriting(PDF_BYTES)) {
             assertThatCode(() -> {
                 String result = new BillingInvoice2Action().getPrintPDF();
 
-                assertThat(result).isEqualTo(ActionSupport.NONE);
+                assertThat(result).isEqualTo(PageSupport.NONE);
             }).doesNotThrowAnyException();
 
             verify(failingResponse).sendError(500, "Unable to generate billing invoice PDF");
@@ -306,7 +306,7 @@ class BillingInvoice2ActionUnitTest extends CarlosUnitTestBase {
 
             String result = new BillingInvoice2Action().getListPrintPDF();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getContentType()).isEqualTo("application/pdf");
             assertThat(response.getHeader("Content-Disposition"))
                     .startsWith("attachment; filename=\"BillingInvoices_")
@@ -335,7 +335,7 @@ class BillingInvoice2ActionUnitTest extends CarlosUnitTestBase {
 
             String result = new BillingInvoiceListPrint2Action().execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getContentType()).isEqualTo("application/pdf");
             assertThat(response.getContentAsByteArray()).startsWith(PDF_BYTES);
             assertThat(printers.constructed()).hasSize(2);
@@ -353,7 +353,7 @@ class BillingInvoice2ActionUnitTest extends CarlosUnitTestBase {
 
             String result = new BillingInvoice2Action().getListPrintPDF();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(500);
             assertThat(response.getErrorMessage()).isEqualTo("Unable to generate billing invoice PDF");
             assertThat(response.getContentType()).isNull();
@@ -382,7 +382,7 @@ class BillingInvoice2ActionUnitTest extends CarlosUnitTestBase {
                     .thenReturn(firstStage.toFile())
                     .thenThrow(new IOException("FAKE merger staging unavailable"));
 
-            assertThat(new BillingInvoice2Action().getListPrintPDF()).isEqualTo(ActionSupport.NONE);
+            assertThat(new BillingInvoice2Action().getListPrintPDF()).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(500);
             assertThat(response.getContentAsByteArray()).isEmpty();
             assertThat(printers.constructed()).hasSize(2);
@@ -399,7 +399,7 @@ class BillingInvoice2ActionUnitTest extends CarlosUnitTestBase {
         try (MockedConstruction<PdfRecordPrinter> printers = mockPdfPrinterWriting(PDF_BYTES)) {
             String result = new BillingInvoice2Action().getPrintPDF();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             assertThat(response.getHeader("Allow")).isEqualTo("POST");
             assertThat(response.getContentAsByteArray()).isEmpty();
@@ -417,7 +417,7 @@ class BillingInvoice2ActionUnitTest extends CarlosUnitTestBase {
              MockedStatic<ConcatPDF> concatPdfMock = mockStatic(ConcatPDF.class)) {
             String result = new BillingInvoice2Action().getListPrintPDF();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             assertThat(response.getHeader("Allow")).isEqualTo("POST");
             assertThat(printers.constructed()).isEmpty();
@@ -435,7 +435,7 @@ class BillingInvoice2ActionUnitTest extends CarlosUnitTestBase {
         try (MockedConstruction<PdfRecordPrinter> printers = mockPdfPrinterWriting(PDF_BYTES)) {
             String result = new BillingInvoiceListPrint2Action().execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             assertThat(response.getHeader("Allow")).isEqualTo("POST");
             assertThat(printers.constructed()).isEmpty();
@@ -457,7 +457,7 @@ class BillingInvoice2ActionUnitTest extends CarlosUnitTestBase {
 
             String result = new BillingInvoice2Action().getListPrintPDF();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(response.getContentType()).isEqualTo("application/pdf");
             assertThat(printers.constructed()).hasSize(100);
@@ -474,7 +474,7 @@ class BillingInvoice2ActionUnitTest extends CarlosUnitTestBase {
              MockedStatic<ConcatPDF> concatPdfMock = mockStatic(ConcatPDF.class)) {
             String result = new BillingInvoice2Action().getListPrintPDF();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
             assertThat(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE))
                     .isEqualTo("error.refusal.billingInvoiceListTooLarge");
@@ -505,7 +505,7 @@ class BillingInvoice2ActionUnitTest extends CarlosUnitTestBase {
              MockedStatic<ConcatPDF> concatPdfMock = mockStatic(ConcatPDF.class)) {
             String result = new BillingInvoice2Action().getListPrintPDF();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(500);
             assertThat(response.getErrorMessage()).isEqualTo("Unable to generate billing invoice PDF");
             assertThat(response.getContentType()).isNull();
@@ -524,7 +524,7 @@ class BillingInvoice2ActionUnitTest extends CarlosUnitTestBase {
              MockedStatic<ConcatPDF> concatPdfMock = mockStatic(ConcatPDF.class)) {
             String result = new BillingInvoice2Action().getListPrintPDF();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(500);
             assertThat(response.getErrorMessage()).isEqualTo("Unable to generate billing invoice PDF");
             assertThat(response.getContentAsByteArray()).isEmpty();
@@ -549,7 +549,7 @@ class BillingInvoice2ActionUnitTest extends CarlosUnitTestBase {
              MockedStatic<ConcatPDF> concatPdfMock = mockStatic(ConcatPDF.class)) {
             String result = new BillingInvoice2Action().getListPrintPDF();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(500);
             assertThat(response.getErrorMessage()).isEqualTo("Unable to generate billing invoice PDF");
             assertThat(response.getContentType()).isNull();
@@ -578,7 +578,7 @@ class BillingInvoice2ActionUnitTest extends CarlosUnitTestBase {
 
             String result = new BillingInvoice2Action().getListPrintPDF();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(500);
             assertThat(response.getErrorMessage()).isEqualTo("Unable to generate billing invoice PDF");
             assertThat(response.getContentType()).isNull();
@@ -597,7 +597,7 @@ class BillingInvoice2ActionUnitTest extends CarlosUnitTestBase {
                      mockPdfPrinterWriting("<html>FAKE Jasper error page</html>".getBytes(StandardCharsets.US_ASCII))) {
             String result = new BillingInvoice2Action().getPrintPDF();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(500);
             assertThat(response.getErrorMessage()).isEqualTo("Unable to generate billing invoice PDF");
             assertThat(response.getContentType()).isNull();

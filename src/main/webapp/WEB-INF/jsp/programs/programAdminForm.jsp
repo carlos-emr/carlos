@@ -30,7 +30,6 @@
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<%@ taglib uri="/struts-tags" prefix="s" %>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
@@ -51,12 +50,11 @@
     <link rel="stylesheet" href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
 </head>
 <body class="bg-light">
-<s:set var="progForm" scope="page" value="programForm"/>
 <div class="container py-3" style="max-width: 860px;">
     <div class="d-flex justify-content-between align-items-center mb-3">
         <h4 class="mb-0">
             <c:choose>
-                <c:when test="${not empty progForm.id}">Edit Clinical Program</c:when>
+                <c:when test="${not empty programForm.id}">Edit Clinical Program</c:when>
                 <c:otherwise>New Clinical Program</c:otherwise>
             </c:choose>
         </h4>
@@ -83,22 +81,22 @@
         <div class="card-body">
             <form action="${pageContext.request.contextPath}/programs/ProgramAdmin" method="post">
                 <input type="hidden" name="method" value="save"/>
-                <input type="hidden" name="programForm.id" value="${carlos:forHtmlAttribute(progForm.id)}"/>
+                <input type="hidden" name="programForm.id" value="${carlos:forHtmlAttribute(programForm.id)}"/>
 
                 <div class="row g-3">
                     <div class="col-md-8">
                         <label for="progName" class="form-label fw-semibold">Program Name</label>
                         <input id="progName" type="text" name="programForm.name" class="form-control" maxlength="120"
-                               value="${carlos:forHtmlAttribute(progForm.name)}" required/>
+                               value="${carlos:forHtmlAttribute(programForm.name)}" required/>
                     </div>
                     <div class="col-md-4">
                         <label for="progCapacity" class="form-label fw-semibold">Capacity (optional)</label>
                         <input id="progCapacity" type="number" min="1" name="programForm.capacity" class="form-control"
-                               value="${carlos:forHtmlAttribute(progForm.capacity)}" placeholder="Unlimited"/>
+                               value="${carlos:forHtmlAttribute(programForm.capacity)}" placeholder="Unlimited"/>
                     </div>
                     <div class="col-12">
                         <label for="progDesc" class="form-label fw-semibold">Description</label>
-                        <textarea id="progDesc" name="programForm.description" class="form-control" rows="2" maxlength="2000">${carlos:forHtml(progForm.description)}</textarea>
+                        <textarea id="progDesc" name="programForm.description" class="form-control" rows="2" maxlength="2000">${carlos:forHtml(programForm.description)}</textarea>
                     </div>
 
                     <c:if test="${multisiteEnabled}">
@@ -106,7 +104,7 @@
                             <label for="progSiteId" class="form-label fw-semibold">Site</label>
                             <select id="progSiteId" name="programForm.siteId" class="form-select">
                                 <c:if test="${not siteRestricted}">
-                                    <option value="" <c:if test="${empty progForm.siteId}">selected</c:if>>All Clinics</option>
+                                    <option value="" <c:if test="${empty programForm.siteId}">selected</c:if>>All Clinics</option>
                                 </c:if>
                                 <c:if test="${not empty inactiveSelectedSite}">
                                     <option value="${carlos:forHtmlAttribute(inactiveSelectedSite.siteId)}" selected>
@@ -115,7 +113,7 @@
                                 </c:if>
                                 <c:forEach var="site" items="${availableSites}">
                                     <option value="${carlos:forHtmlAttribute(site.siteId)}"
-                                            <c:if test="${progForm.siteId == site.siteId}">selected</c:if>>
+                                            <c:if test="${programForm.siteId == site.siteId}">selected</c:if>>
                                         ${carlos:forHtml(site.name)}
                                     </option>
                                 </c:forEach>
@@ -129,7 +127,7 @@
                             <option value="">-- None --</option>
                             <c:forEach var="prov" items="${activeProviders}">
                                 <option value="${carlos:forHtmlAttribute(prov.providerNo)}"
-                                        <c:if test="${progForm.defaultLeadProviderNo == prov.providerNo}">selected</c:if>>
+                                        <c:if test="${programForm.defaultLeadProviderNo == prov.providerNo}">selected</c:if>>
                                     ${carlos:forHtml(prov.formattedName)} (${carlos:forHtml(prov.providerNo)})
                                 </option>
                             </c:forEach>
@@ -139,7 +137,7 @@
                     <div class="col-md-4">
                         <div class="form-check mt-2">
                             <input id="progWaitlist" class="form-check-input" type="checkbox" name="programForm.waitlistEnabled" value="true"
-                                   <c:if test="${progForm.waitlistEnabled}">checked</c:if>/>
+                                   <c:if test="${programForm.waitlistEnabled}">checked</c:if>/>
                             <input type="hidden" id="__checkbox_progWaitlist" name="__checkbox_programForm.waitlistEnabled" value="true"/>
                             <label class="form-check-label" for="progWaitlist">Enable Waitlist Queue</label>
                         </div>
@@ -148,7 +146,7 @@
                     <div class="col-md-4">
                         <div class="form-check mt-2">
                             <input id="progConfidential" class="form-check-input" type="checkbox" name="programForm.confidential" value="true"
-                                   <c:if test="${progForm.confidential}">checked</c:if>/>
+                                   <c:if test="${programForm.confidential}">checked</c:if>/>
                             <input type="hidden" id="__checkbox_progConfidential" name="__checkbox_programForm.confidential" value="true"/>
                             <label class="form-check-label" for="progConfidential">Confidential Program</label>
                         </div>
@@ -157,7 +155,7 @@
                     <div class="col-md-4">
                         <div class="form-check mt-2">
                             <input id="progActive" class="form-check-input" type="checkbox" name="programForm.active" value="true"
-                                   <c:if test="${progForm.active}">checked</c:if>/>
+                                   <c:if test="${programForm.active}">checked</c:if>/>
                             <input type="hidden" id="__checkbox_progActive" name="__checkbox_programForm.active" value="true"/>
                             <label class="form-check-label" for="progActive">Active</label>
                         </div>
@@ -172,13 +170,13 @@
         </div>
     </div>
 
-    <c:if test="${not empty progForm.id}">
+    <c:if test="${not empty programForm.id}">
         <div class="card shadow-sm">
             <div class="card-header fw-semibold">Assigned Program Staff</div>
             <div class="card-body">
                 <form action="${pageContext.request.contextPath}/programs/ProgramAdmin" method="post" class="row g-2 align-items-end mb-3">
                     <input type="hidden" name="method" value="addStaff"/>
-                    <input type="hidden" name="id" value="${carlos:forHtmlAttribute(progForm.id)}"/>
+                    <input type="hidden" name="id" value="${carlos:forHtmlAttribute(programForm.id)}"/>
                     <div class="col-md-7">
                         <label for="staffProviderNo" class="form-label small fw-semibold">Add Provider to Program</label>
                         <select id="staffProviderNo" name="staffProviderNo" class="form-select form-select-sm" required>
@@ -227,7 +225,7 @@
                                     <td class="text-end">
                                         <form action="${pageContext.request.contextPath}/programs/ProgramAdmin" method="post" class="d-inline">
                                             <input type="hidden" name="method" value="removeStaff"/>
-                                            <input type="hidden" name="id" value="${carlos:forHtmlAttribute(progForm.id)}"/>
+                                            <input type="hidden" name="id" value="${carlos:forHtmlAttribute(programForm.id)}"/>
                                             <input type="hidden" name="staffProviderNo" value="${carlos:forHtmlAttribute(member.providerNo)}"/>
                                             <button type="submit" class="btn btn-outline-danger btn-sm">Remove</button>
                                         </form>

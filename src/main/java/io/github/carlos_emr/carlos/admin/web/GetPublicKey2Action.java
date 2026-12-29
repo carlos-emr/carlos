@@ -29,6 +29,9 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import java.io.IOException;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.PublicKeyDao;
 import io.github.carlos_emr.carlos.commn.model.PublicKey;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -37,12 +40,9 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.config.ConfigurableBeanFactory;
-import org.springframework.context.annotation.Scope;
-import org.springframework.stereotype.Component;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * JSON endpoint that returns the {@link PublicKey} record for a named service.
@@ -54,11 +54,8 @@ import org.springframework.stereotype.Component;
  *
  * @since 2026-05-19
  */
-@Component(GetPublicKey2Action.SPRING_BEAN_NAME)
-@Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
-public class GetPublicKey2Action extends ActionSupport {
-
-    public static final String SPRING_BEAN_NAME = "getPublicKey2Action";
+@PageController
+public class GetPublicKey2Action extends PageSupport {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
@@ -92,10 +89,10 @@ public class GetPublicKey2Action extends ActionSupport {
         this.publicKeyDao = publicKeyDao;
     }
 
-    @Override
+    @RequestMapping(path = "/admin/keygen/getPublicKey", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws Exception {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)) {

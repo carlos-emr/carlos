@@ -4,13 +4,16 @@
  */
 package io.github.carlos_emr.carlos.integration.hrm.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.integration.hrm.dao.HrmPollRunDao;
 import io.github.carlos_emr.carlos.integration.hrm.dao.HrmSftpConfigDao;
 import io.github.carlos_emr.carlos.integration.hrm.model.HrmPollRun;
 import io.github.carlos_emr.carlos.integration.hrm.model.HrmSftpConfig;
 import io.github.carlos_emr.carlos.integration.hrm.service.HrmFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.hrm.service.HrmSftpPollingOrchestrator;
-import io.github.carlos_emr.carlos.integration.hrm.web.HrmFetchReportsViewModel.Outcome;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -20,15 +23,17 @@ import java.io.IOException;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Read-only page on which anyone who may read hospital reports can fetch them, and sees how that ended.
  *
  * @since 2026-12-25
  */
-public class ViewFetchHrmReports2Action extends ActionSupport {
+@PageController
+public class ViewFetchHrmReports2Action extends PageSupport {
 
     private static final long serialVersionUID = 1L;
     private static final DateTimeFormatter LOCAL_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
@@ -63,10 +68,11 @@ public class ViewFetchHrmReports2Action extends ActionSupport {
         this.configDao = configDao;
     }
 
-    @Override
+    @RequestMapping(path = "/hospitalReportManager/ViewFetchReports", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/hospitalReportManager/fetchReports.jsp")
     public String execute() throws IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
 
         if (!HrmAdminSupport.requireGet(request, response)) {
             return NONE;
@@ -92,7 +98,7 @@ public class ViewFetchHrmReports2Action extends ActionSupport {
         HrmSftpConfig config = configDao.findSingleton().orElse(null);
         HrmAdminSupport.applyNoStoreHeaders(response);
         request.setAttribute(VIEW_MODEL_ATTR, new HrmFetchReportsViewModel(
-                "true".equals(request.getParameter("failed")) ? Outcome.FAILED : outcomeOf(run),
+                "true".equals(request.getParameter("failed")) ? HrmFetchReportsViewModel.Outcome.FAILED : outcomeOf(run),
                 run == null ? 0 : run.getFilesIngested(),
                 run == null ? "" : localTime(run.getStartedAt()),
                 config != null && config.isEnabled(),
@@ -103,16 +109,16 @@ public class ViewFetchHrmReports2Action extends ActionSupport {
         return SUCCESS;
     }
 
-    private static Outcome outcomeOf(HrmPollRun run) {
+    private static HrmFetchReportsViewModel.Outcome outcomeOf(HrmPollRun run) {
         if (run == null) {
             return null;
         }
         return switch (HrmPollRun.RunStatus.valueOf(run.getStatus())) {
-            case SUCCESS -> Outcome.FETCHED;
+            case SUCCESS -> HrmFetchReportsViewModel.Outcome.FETCHED;
             // Nothing is missing when the only trouble was a file that the server did not delete.
-            case PARTIAL -> "ACK_DELETE_FAILED".equals(run.getErrorCategory()) ? Outcome.FETCHED : Outcome.INCOMPLETE;
-            case FAILED -> Outcome.FAILED;
-            case RUNNING, SKIPPED_LOCKED -> Outcome.BUSY;
+            case PARTIAL -> "ACK_DELETE_FAILED".equals(run.getErrorCategory()) ? HrmFetchReportsViewModel.Outcome.FETCHED : HrmFetchReportsViewModel.Outcome.INCOMPLETE;
+            case FAILED -> HrmFetchReportsViewModel.Outcome.FAILED;
+            case RUNNING, SKIPPED_LOCKED -> HrmFetchReportsViewModel.Outcome.BUSY;
             // The page says that fetching is switched off.
             case DISABLED -> null;
         };

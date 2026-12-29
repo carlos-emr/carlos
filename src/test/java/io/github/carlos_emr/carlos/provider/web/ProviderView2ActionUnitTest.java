@@ -21,13 +21,13 @@
  */
 package io.github.carlos_emr.carlos.provider.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ViewDao;
 import io.github.carlos_emr.carlos.commn.model.View;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -72,7 +72,7 @@ class ProviderView2ActionUnitTest extends CarlosUnitTestBase {
     private SecurityInfoManager securityInfoManager;
     private ViewDao viewDao;
     private LoggedInInfo loggedInInfo;
-    private MockedStatic<ServletActionContext> servletActionContext;
+    private MockedStatic<CurrentRequest> servletActionContext;
 
     @BeforeEach
     void setUp() {
@@ -88,9 +88,9 @@ class ProviderView2ActionUnitTest extends CarlosUnitTestBase {
         viewDao = createAndRegisterMock(ViewDao.class);
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_pref", "w", null)).thenReturn(true);
 
-        servletActionContext = mockStatic(ServletActionContext.class);
-        servletActionContext.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContext = mockStatic(CurrentRequest.class);
+        servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
     }
 
     @AfterEach
@@ -124,13 +124,13 @@ class ProviderView2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = new ProviderView2Action().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
 
         response = new MockHttpServletResponse();
-        servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
-        assertThat(new ProviderView2Action().save()).isEqualTo(ActionSupport.NONE);
+        servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
+        assertThat(new ProviderView2Action().save()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(viewDao);
@@ -139,15 +139,15 @@ class ProviderView2ActionUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldReturnBadRequest_whenViewNameIsMissingOrNotAllowlisted() throws Exception {
         String missingResult = new ProviderView2Action().execute();
-        assertThat(missingResult).isEqualTo(ActionSupport.NONE);
+        assertThat(missingResult).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
 
         response = new MockHttpServletResponse();
-        servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
         request.addParameter("view_name", "arbitrary_view");
 
         String unknownResult = new ProviderView2Action().execute();
-        assertThat(unknownResult).isEqualTo(ActionSupport.NONE);
+        assertThat(unknownResult).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(viewDao);
     }
@@ -158,44 +158,44 @@ class ProviderView2ActionUnitTest extends CarlosUnitTestBase {
 
         // Missing role
         request.getSession(false).setAttribute("userrole", " ");
-        assertThat(new ProviderView2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new ProviderView2Action().execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
 
         // Null role
         response = new MockHttpServletResponse();
-        servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
         request.getSession(false).removeAttribute("userrole");
-        assertThat(new ProviderView2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new ProviderView2Action().execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
 
         // Blank provider
         response = new MockHttpServletResponse();
-        servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
         request.getSession(false).setAttribute("userrole", ROLE);
         request.getSession(false).setAttribute("user", "");
-        assertThat(new ProviderView2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new ProviderView2Action().execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
 
         // Null provider
         response = new MockHttpServletResponse();
-        servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
         request.getSession(false).removeAttribute("user");
-        assertThat(new ProviderView2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new ProviderView2Action().execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
 
         // Null session on direct save() call fails authorization check
         MockHttpServletRequest statelessRequest = new MockHttpServletRequest("POST", "/saveWorkView");
         statelessRequest.addParameter("view_name", View.TICKLER_VIEW);
         response = new MockHttpServletResponse();
-        servletActionContext.when(ServletActionContext::getRequest).thenReturn(statelessRequest);
-        servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContext.when(CurrentRequest::getRequest).thenReturn(statelessRequest);
+        servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
         ProviderView2Action statelessAction = new ProviderView2Action();
         assertThatThrownBy(statelessAction::save)
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_pref)");
 
         when(securityInfoManager.hasPrivilege(null, "_pref", "w", null)).thenReturn(true);
-        assertThat(new ProviderView2Action().save()).isEqualTo(ActionSupport.NONE);
+        assertThat(new ProviderView2Action().save()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
 
         verifyNoInteractions(viewDao);
@@ -227,7 +227,7 @@ class ProviderView2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = new ProviderView2Action().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(200);
 
         ArgumentCaptor<View> savedCaptor = ArgumentCaptor.forClass(View.class);
@@ -262,11 +262,11 @@ class ProviderView2ActionUnitTest extends CarlosUnitTestBase {
         params.put("assignedTo", null);
         when(customRequest.getParameterMap()).thenReturn(params);
 
-        servletActionContext.when(ServletActionContext::getRequest).thenReturn(customRequest);
+        servletActionContext.when(CurrentRequest::getRequest).thenReturn(customRequest);
 
         String result = new ProviderView2Action().save();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         ArgumentCaptor<View> captor = ArgumentCaptor.forClass(View.class);
         verify(viewDao, times(1)).saveView(captor.capture());
         assertThat(captor.getValue().getName()).isEqualTo("mrpview");
@@ -283,9 +283,9 @@ class ProviderView2ActionUnitTest extends CarlosUnitTestBase {
         when(customRequest.getSession(false)).thenReturn(request.getSession(false));
         when(customRequest.getParameterMap()).thenReturn(null);
 
-        servletActionContext.when(ServletActionContext::getRequest).thenReturn(customRequest);
+        servletActionContext.when(CurrentRequest::getRequest).thenReturn(customRequest);
 
-        assertThat(new ProviderView2Action().save()).isEqualTo(ActionSupport.NONE);
+        assertThat(new ProviderView2Action().save()).isEqualTo(PageSupport.NONE);
         verify(viewDao, times(0)).saveView(any());
     }
 }

@@ -130,7 +130,7 @@ import org.junit.jupiter.params.provider.NullAndEmptySource;
  * raw values put back afterwards, as other tests of that singleton do: the three custom fields
  * {@code demographicExt}/{@code demographicExtForm} configure (neither has a bundled value), and
  * the bundled values of the sections read here. Only three includes are stand-ins: the patient
- * search route {@code ViewZdemographicFullTitleSearch} (a Struts action) and the two
+ * search route {@code ViewZdemographicFullTitleSearch} (a page controller) and the two
  * health-care-team fragments, which load their own data.</p>
  *
  * <p>The webapp loader gives {@code Contact2Action} and {@code demographic.pageUtil.Util}

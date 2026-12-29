@@ -5,11 +5,11 @@
  */
 package io.github.carlos_emr.carlos.login.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.login.Login2Action;
 import io.github.carlos_emr.carlos.login.LoginCredentialCache;
 import jakarta.servlet.http.HttpServletResponse;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -36,7 +36,7 @@ import static org.mockito.Mockito.mockStatic;
 @DisplayName("ViewForcePasswordReset2Action")
 class ViewForcePasswordReset2ActionUnitTest {
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
 
@@ -49,9 +49,9 @@ class ViewForcePasswordReset2ActionUnitTest {
         request.setMethod("GET");
         request.addPreferredLocale(Locale.ENGLISH);
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
     }
 
     @AfterEach
@@ -69,7 +69,7 @@ class ViewForcePasswordReset2ActionUnitTest {
 
         String result = new ViewForcePasswordReset2Action().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD");
     }
@@ -79,7 +79,7 @@ class ViewForcePasswordReset2ActionUnitTest {
     void shouldRedirectToLoginFailure_whenSessionMissing() throws Exception {
         String result = new ViewForcePasswordReset2Action().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).contains("/loginfailed");
         assertThat(response.getRedirectedUrl()).contains("errorCode=provider.providerchangepassword.errorSessionExpired");
     }
@@ -92,7 +92,7 @@ class ViewForcePasswordReset2ActionUnitTest {
 
         String result = new ViewForcePasswordReset2Action().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).contains("/loginfailed");
         assertThat(request.getSession(false).getAttribute(Login2Action.LOGIN_CREDENTIALS_TOKEN_ATTR)).isNull();
         assertThat(request.getSession(false).getAttribute(Login2Action.FORCE_PASSWORD_RESET_ERROR_ATTR)).isNull();
@@ -106,7 +106,7 @@ class ViewForcePasswordReset2ActionUnitTest {
 
         String result = new ViewForcePasswordReset2Action().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).contains("/loginfailed");
         assertThat(request.getSession(false).getAttribute(Login2Action.LOGIN_CREDENTIALS_TOKEN_ATTR)).isNull();
         assertThat(request.getSession(false).getAttribute(Login2Action.FORCE_PASSWORD_RESET_ERROR_ATTR)).isNull();
@@ -122,7 +122,7 @@ class ViewForcePasswordReset2ActionUnitTest {
         try {
             String result = new ViewForcePasswordReset2Action().execute();
 
-            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(result).isEqualTo(PageSupport.SUCCESS);
             assertThat(response.getRedirectedUrl()).isNull();
             assertThat(LoginCredentialCache.getInstance().peek(token)).isNotNull();
         } finally {
@@ -141,7 +141,7 @@ class ViewForcePasswordReset2ActionUnitTest {
         try {
             String result = new ViewForcePasswordReset2Action().execute();
 
-            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(result).isEqualTo(PageSupport.SUCCESS);
             assertThat(request.getAttribute("errormsg")).isEqualTo("retry error");
             assertThat(request.getSession(false).getAttribute(Login2Action.FORCE_PASSWORD_RESET_ERROR_ATTR))
                     .isNull();
@@ -162,7 +162,7 @@ class ViewForcePasswordReset2ActionUnitTest {
         try {
             String result = new ViewForcePasswordReset2Action().execute();
 
-            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(result).isEqualTo(PageSupport.SUCCESS);
             assertThat(request.getAttribute("errormsg")).isNull();
             assertThat(request.getSession(false).getAttribute(Login2Action.FORCE_PASSWORD_RESET_ERROR_ATTR))
                     .isSameAs(nonStringError);

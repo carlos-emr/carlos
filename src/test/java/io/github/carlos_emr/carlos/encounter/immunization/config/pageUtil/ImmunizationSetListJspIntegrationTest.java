@@ -13,6 +13,9 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormBinder;
 import io.github.carlos_emr.carlos.commn.dao.ConfigImmunizationDao;
 import io.github.carlos_emr.carlos.commn.model.ConfigImmunization;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -20,9 +23,7 @@ import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import java.nio.file.Path;
 import java.util.Date;
 import java.util.List;
-import org.apache.struts2.ActionContext;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+import java.util.Locale;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.AfterAll;
@@ -35,7 +36,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.beans.BeanWrapperImpl;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -89,7 +89,7 @@ class ImmunizationSetListJspIntegrationTest {
 
     @AfterEach
     void clearRequest() {
-        ActionContext.clear();
+        PageRequests.clear();
     }
 
     @ParameterizedTest
@@ -126,7 +126,7 @@ class ImmunizationSetListJspIntegrationTest {
 
         String result = submit("operation", operation, new MockHttpServletRequest("POST", "/"), response);
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(set.getArchived()).isEqualTo(DELETED);
     }
@@ -134,22 +134,20 @@ class ImmunizationSetListJspIntegrationTest {
     private MockHttpServletRequest press(Element button) throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/");
         assertThat(submit(button.attr("name"), button.attr("value"), request, new MockHttpServletResponse()))
-                .isEqualTo(ActionSupport.SUCCESS);
+                .isEqualTo(PageSupport.SUCCESS);
         return request;
     }
 
-    /** Sets the properties Struts sets from the posted form, which leaves unknown names out, then runs the action. */
+    /** Fills the action from the posted form, which leaves unknown names out, then runs it. */
     private static String submit(String name, String value, MockHttpServletRequest request,
             MockHttpServletResponse response) throws Exception {
-        ActionContext.of().bind();
-        ServletActionContext.setRequest(request);
-        ServletActionContext.setResponse(response);
+        PageRequests.clear();
+        PageRequests.request(request);
+        PageRequests.response(response);
         EctImmInitConfigDeleteImmuSet2Action action = new EctImmInitConfigDeleteImmuSet2Action();
-        BeanWrapperImpl form = new BeanWrapperImpl(action);
-        form.setPropertyValue("chkSetId", new String[]{"41"});
-        if (form.isWritableProperty(name)) {
-            form.setPropertyValue(name, value);
-        }
+        request.setParameter("chkSetId", "41");
+        request.setParameter(name, value);
+        assertThat(FormBinder.bind(action, request, Locale.CANADA)).isEmpty();
         return action.execute();
     }
 

@@ -3,6 +3,7 @@ package io.github.carlos_emr.carlos.prevention.web;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.model.CVCImmunization;
 import io.github.carlos_emr.carlos.commn.model.CVCMedication;
 import io.github.carlos_emr.carlos.commn.model.CVCMedicationLotNumber;
@@ -11,7 +12,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -38,7 +38,7 @@ class VaccineCatalogue2ActionUnitTest extends CarlosUnitTestBase {
     private final LoggedInInfo user = mock(LoggedInInfo.class);
     private final MockHttpServletRequest request = new MockHttpServletRequest("POST", "/cvc");
     private final MockHttpServletResponse response = new MockHttpServletResponse();
-    private MockedStatic<ServletActionContext> servlet;
+    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> session;
     private VaccineCatalogue2Action action;
 
@@ -46,9 +46,9 @@ class VaccineCatalogue2ActionUnitTest extends CarlosUnitTestBase {
     void setUp() {
         registerMock(CanadianVaccineCatalogueManager.class, catalogue);
         registerMock(SecurityInfoManager.class, security);
-        servlet = mockStatic(ServletActionContext.class);
-        servlet.when(ServletActionContext::getRequest).thenReturn(request);
-        servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        servlet = mockStatic(CurrentRequest.class);
+        servlet.when(CurrentRequest::getRequest).thenReturn(request);
+        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         session = mockStatic(LoggedInInfo.class);
         session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(user);
         when(security.hasPrivilege(user, "_prevention", SecurityInfoManager.READ, null)).thenReturn(true);

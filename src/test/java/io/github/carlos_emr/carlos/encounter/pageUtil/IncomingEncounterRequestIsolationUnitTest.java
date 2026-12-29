@@ -2,6 +2,8 @@
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
@@ -19,8 +21,6 @@ import io.github.carlos_emr.carlos.messenger.service.MessageEncounterService.Mis
 import io.github.carlos_emr.carlos.prescript.data.RxPatientData;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -172,7 +172,7 @@ public class IncomingEncounterRequestIsolationUnitTest extends CarlosUnitTestBas
              var patients = mockStatic(RxPatientData.class);
              var beans = clinicalBeans()) {
             props.when(CarlosProperties::getInstance).thenReturn(properties);
-            assertThat(execute(request, response)).isEqualTo(ActionSupport.NONE);
+            assertThat(execute(request, response)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(beans.constructed()).isEmpty();
             assertThat(request.getAttribute("EctSessionBean")).isNull();
@@ -220,7 +220,7 @@ public class IncomingEncounterRequestIsolationUnitTest extends CarlosUnitTestBas
         MockHttpServletResponse response = new MockHttpServletResponse();
         try (var props = mockStatic(CarlosProperties.class)) {
             props.when(CarlosProperties::getInstance).thenReturn(properties);
-            assertThat(execute(request, response)).isEqualTo(ActionSupport.NONE);
+            assertThat(execute(request, response)).isEqualTo(PageSupport.NONE);
         }
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
@@ -238,7 +238,7 @@ public class IncomingEncounterRequestIsolationUnitTest extends CarlosUnitTestBas
         MockHttpServletResponse response = new MockHttpServletResponse();
         try (var props = mockStatic(CarlosProperties.class)) {
             props.when(CarlosProperties::getInstance).thenReturn(properties);
-            assertThat(execute(request, response)).isEqualTo(ActionSupport.NONE);
+            assertThat(execute(request, response)).isEqualTo(PageSupport.NONE);
         }
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(notes);
@@ -250,7 +250,7 @@ public class IncomingEncounterRequestIsolationUnitTest extends CarlosUnitTestBas
         MockHttpServletResponse response = new MockHttpServletResponse();
         try (var props = mockStatic(CarlosProperties.class)) {
             props.when(CarlosProperties::getInstance).thenReturn(properties);
-            assertThat(execute(attachRequest("POST", "101", "5"), response)).isEqualTo(ActionSupport.NONE);
+            assertThat(execute(attachRequest("POST", "101", "5"), response)).isEqualTo(PageSupport.NONE);
         }
         assertThat(response.getStatus()).isEqualTo(404);
         verify(notes, never()).saveNote(any());
@@ -287,7 +287,7 @@ public class IncomingEncounterRequestIsolationUnitTest extends CarlosUnitTestBas
         MockHttpServletResponse response = new MockHttpServletResponse();
         try (var props = mockStatic(CarlosProperties.class)) {
             props.when(CarlosProperties::getInstance).thenReturn(properties);
-            assertThat(execute(attachRequest("POST", "101", "5"), response)).isEqualTo(ActionSupport.NONE);
+            assertThat(execute(attachRequest("POST", "101", "5"), response)).isEqualTo(PageSupport.NONE);
         }
         ArgumentCaptor<CaseManagementNote> saved = ArgumentCaptor.forClass(CaseManagementNote.class);
         verify(notes).saveNote(saved.capture());
@@ -324,7 +324,7 @@ public class IncomingEncounterRequestIsolationUnitTest extends CarlosUnitTestBas
                 request.setParameter("reason", "FAKE follow up");
                 MockHttpServletResponse response = new MockHttpServletResponse();
 
-                assertThat(execute(request, response)).isEqualTo(ActionSupport.NONE);
+                assertThat(execute(request, response)).isEqualTo(PageSupport.NONE);
 
                 assertThat(response.getRedirectedUrl())
                         .startsWith("/encounter/chartspace?demographicNo=101&")
@@ -505,7 +505,7 @@ public class IncomingEncounterRequestIsolationUnitTest extends CarlosUnitTestBas
                 hostile.setParameter("encType", "hostile");
                 MockHttpServletResponse response = new MockHttpServletResponse();
 
-                assertThat(execute(hostile, response)).isEqualTo(ActionSupport.NONE);
+                assertThat(execute(hostile, response)).isEqualTo(PageSupport.NONE);
                 assertThat(response.getStatus()).isEqualTo(400);
                 verify(appointments).find(Integer.parseInt(appointment));
                 beans.constructed().subList(built, beans.constructed().size())
@@ -657,7 +657,7 @@ public class IncomingEncounterRequestIsolationUnitTest extends CarlosUnitTestBas
         request.setParameter("msgId", messageIds);
         MockHttpServletResponse response = new MockHttpServletResponse();
         try (var beans = clinicalBeans()) {
-            assertThat(execute(request, response)).isEqualTo(ActionSupport.NONE);
+            assertThat(execute(request, response)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(beans.constructed()).isEmpty();
         }
@@ -705,7 +705,7 @@ public class IncomingEncounterRequestIsolationUnitTest extends CarlosUnitTestBas
             request.setParameter("msgId", "7");
             MockHttpServletResponse response = new MockHttpServletResponse();
 
-            assertThat(execute(request, response)).isEqualTo(ActionSupport.NONE);
+            assertThat(execute(request, response)).isEqualTo(PageSupport.NONE);
 
             assertThat(response.getStatus()).isEqualTo(404);
             assertThat(beans.constructed()).hasSize(1);
@@ -765,11 +765,11 @@ public class IncomingEncounterRequestIsolationUnitTest extends CarlosUnitTestBas
     }
 
     private String execute(MockHttpServletRequest request, MockHttpServletResponse response) throws Exception {
-        try (var servlet = mockStatic(ServletActionContext.class);
+        try (var servlet = mockStatic(CurrentRequest.class);
              var programs = mockConstruction(io.github.carlos_emr.carlos.encounter.data.EctProgram.class,
                      (program, context) -> when(program.getProgram("999998")).thenReturn("0"))) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             return new EctIncomingEncounter2Action().execute();
         }
     }

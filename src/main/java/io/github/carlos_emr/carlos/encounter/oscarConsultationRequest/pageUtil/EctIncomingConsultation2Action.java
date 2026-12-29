@@ -36,12 +36,17 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * The schedule banner's Consultations entry point ({@code encounter/IncomingConsultation}).
@@ -51,7 +56,8 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
  * {@link ConsultationListFilterResolver} too; without them the Provider dropdown would be empty
  * on the page a user reaches first. The banner link carries no filter, so none is applied here.</p>
  */
-public class EctIncomingConsultation2Action extends ActionSupport {
+@PageController
+public class EctIncomingConsultation2Action extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
     private final ConsultationListFilterResolver filterResolver;
 
@@ -71,9 +77,11 @@ public class EctIncomingConsultation2Action extends ActionSupport {
         this.filterResolver = filterResolver;
     }
 
+    @RequestMapping(path = "/encounter/IncomingConsultation", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/ViewConsultationRequests.jsp")
     public String execute()
             throws ServletException, IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletRequest request = CurrentRequest.getRequest();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_con", "w", null)) {
             throw new SecurityException("missing required sec object (_con)");
@@ -90,7 +98,6 @@ public class EctIncomingConsultation2Action extends ActionSupport {
         return providerNo;
     }
 
-    @StrutsParameter
     public void setProviderNo(String str) {
         providerNo = str;
     }
@@ -101,11 +108,12 @@ public class EctIncomingConsultation2Action extends ActionSupport {
         return demographicNo;
     }
 
-    @StrutsParameter
     public void setDemographicNo(String str) {
         demographicNo = str;
     }
 
+    @FormField
     String providerNo;
+    @FormField
     String demographicNo;
 }

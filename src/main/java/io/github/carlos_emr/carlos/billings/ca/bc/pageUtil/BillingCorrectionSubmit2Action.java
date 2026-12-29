@@ -22,6 +22,10 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -29,8 +33,9 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Struts 2Action for BC billing correction submission.
@@ -51,7 +56,8 @@ import org.apache.struts2.ServletActionContext;
  *
  * @since 2026
  */
-public final class BillingCorrectionSubmit2Action extends ActionSupport {
+@PageController
+public final class BillingCorrectionSubmit2Action extends PageSupport {
 
     /** Request attribute telling the result page that the correction was no longer staged. */
     static final String EXPIRED_ATTRIBUTE = "correctionExpired";
@@ -62,10 +68,13 @@ public final class BillingCorrectionSubmit2Action extends ActionSupport {
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
     private BillingCorrectionSubmitService submitService = SpringUtils.getBean(BillingCorrectionSubmitService.class);
 
-    @Override
+    @RequestMapping(path = "/billing/CA/BC/BillingCorrectionSubmit", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/billingCorrectionSubmit.jsp")
+    @Outcome(name = "error", view = "/WEB-INF/jsp/billing/CA/BC/billingCorrectionSubmit.jsp")
+    @Outcome(name = "submissionRefused", view = "/WEB-INF/jsp/common/formSubmissionRefused.jsp")
     public String execute() {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         // Before anything else: a GET or HEAD (a link, a prefetch, a cross-site image) must not
         // apply a staged correction.
         if (!"POST".equals(request.getMethod())) {

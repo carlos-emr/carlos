@@ -33,6 +33,10 @@ package io.github.carlos_emr.carlos.eform.actions;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.eform.EFormLibraryAccess;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -40,15 +44,16 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.eform.EFormUtil;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
-public class AddGroup2Action extends ActionSupport {
-    private HttpServletRequest request = ServletActionContext.getRequest();
-    private HttpServletResponse response = ServletActionContext.getResponse();
+@PageController
+public class AddGroup2Action extends PageSupport {
+    private HttpServletRequest request = CurrentRequest.getRequest();
+    private HttpServletResponse response = CurrentRequest.getResponse();
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
+    @RequestMapping(path = "/eform/addGroup", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() {
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
@@ -57,7 +62,7 @@ public class AddGroup2Action extends ActionSupport {
         }
         EFormLibraryAccess.requireWrite(securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request));
         EFormUtil.addEFormToGroup(groupName, "0");  //marker for group
-        return SUCCESS;
+        return REDIRECT + redirectTarget();
     }
 
     /**
@@ -66,18 +71,17 @@ public class AddGroup2Action extends ActionSupport {
      *
      * @return the application-relative groups page for this group, never null
      */
-    public String getRedirectTarget() {
+    String redirectTarget() {
         return EFormGroupRedirect.toGroup(groupName, request);
     }
 
+    @FormField
     private String groupName;
 
-    @StrutsParameter
     public java.lang.String getGroupName() {
         return groupName;
     }
 
-    @StrutsParameter
     public void setGroupName(java.lang.String groupName) {
         this.groupName = groupName;
     }

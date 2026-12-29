@@ -38,8 +38,6 @@ import java.util.List;
 import java.util.Properties;
 import java.util.function.Consumer;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -52,6 +50,8 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.appointment.dto.PatientAppointmentExportRow;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -78,7 +78,7 @@ import io.github.carlos_emr.carlos.web.ProviderServiceReportUIBean;
 @DisplayName("Reporting resource and pagination bounds (#6660)")
 class ReportResourceBoundsUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<ServletActionContext> servletContextMock;
+    private MockedStatic<CurrentRequest> servletContextMock;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private SecurityInfoManager securityInfoManager;
@@ -93,9 +93,9 @@ class ReportResourceBoundsUnitTest extends CarlosUnitTestBase {
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
 
-        servletContextMock = mockStatic(ServletActionContext.class);
-        servletContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletContextMock = mockStatic(CurrentRequest.class);
+        servletContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletContextMock.when(CurrentRequest::getResponse).thenReturn(response);
     }
 
     @AfterEach
@@ -109,7 +109,7 @@ class ReportResourceBoundsUnitTest extends CarlosUnitTestBase {
     @DisplayName("RptCreateDemographicSet2Action rejects GET with 405 and missing write right")
     void shouldEnforcePostAndWritePrivilege_inRptCreateDemographicSet2Action() throws Exception {
         request.setMethod("GET");
-        assertThat(new RptCreateDemographicSet2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new RptCreateDemographicSet2Action().execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
 
@@ -129,7 +129,7 @@ class ReportResourceBoundsUnitTest extends CarlosUnitTestBase {
         request.setParameter("size", sizeParam);
 
         try (MockedConstruction<DemographicSets> sets = mockConstruction(DemographicSets.class)) {
-            assertThat(new RptCreateDemographicSet2Action().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(new RptCreateDemographicSet2Action().execute()).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(sets.constructed()).isEmpty();
         }
@@ -145,7 +145,7 @@ class ReportResourceBoundsUnitTest extends CarlosUnitTestBase {
         request.setParameter("demoNo1", "102");
 
         try (MockedConstruction<DemographicSets> sets = mockConstruction(DemographicSets.class)) {
-            assertThat(new RptCreateDemographicSet2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(new RptCreateDemographicSet2Action().execute()).isEqualTo(PageSupport.SUCCESS);
             verify(sets.constructed().getFirst()).addDemographicSet(eq("MySet"), eq(List.of("101", "102")));
         }
     }
@@ -175,7 +175,7 @@ class ReportResourceBoundsUnitTest extends CarlosUnitTestBase {
         action.setXml_vdate("2026-08-01");
         action.setNumDays(days);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.INPUT);
+        assertThat(action.execute()).isEqualTo(PageSupport.INPUT);
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(action.getActionErrors()).isNotEmpty();
     }

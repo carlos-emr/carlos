@@ -37,15 +37,19 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDaoImpl;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 
 /**
  * Gate action for the Consultations list page ({@code encounter/ViewConsultation}).
@@ -55,27 +59,40 @@ import org.apache.struts2.interceptor.parameter.StrutsParameter;
  * patient's MRP) filters added for issue #3976 through {@link ConsultationListFilterResolver}
  * before forwarding to {@code ViewConsultationRequests.jsp}.</p>
  */
-public class EctViewConsultationRequests2Action extends ActionSupport {
+@PageController
+public class EctViewConsultationRequests2Action extends PageSupport {
 
     private static final Logger logger = MiscUtils.getLogger();
 
     private final SecurityInfoManager securityInfoManager;
     private final ConsultationListFilterResolver filterResolver;
 
+    @FormField
     private String sendTo;
+    @FormField
     private String currentTeam;
 
+    @FormField
     private String startDate;
+    @FormField
     private String endDate;
+    @FormField
     private String includeCompleted;
+    @FormField
     private String orderby;
+    @FormField
     private String desc;
+    @FormField
     private String searchDate = null;
+    @FormField
     private Integer offset;
+    @FormField
     private Integer limit = ConsultationRequestDaoImpl.DEFAULT_CONSULT_REQUEST_RESULTS_LIMIT;
     // Bound as text and parsed here: an Integer property would turn "abc" into a Struts
     // conversion error and an unmapped "input" result instead of simply ignoring the filter.
+    @FormField
     private String consultantId;
+    @FormField
     private String filterProviderNo;
 
     /**
@@ -94,8 +111,10 @@ public class EctViewConsultationRequests2Action extends ActionSupport {
         this.filterResolver = filterResolver;
     }
 
+    @RequestMapping(path = "/encounter/ViewConsultation", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/ViewConsultationRequests.jsp")
     public String execute() throws ServletException, IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletRequest request = CurrentRequest.getRequest();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_con", "r", null)) {
             throw new SecurityException("missing required sec object (_con)");
@@ -141,7 +160,6 @@ public class EctViewConsultationRequests2Action extends ActionSupport {
         return sendTo;
     }
 
-    @StrutsParameter
     public void setSendTo(String str) {
         sendTo = str;
     }
@@ -152,7 +170,6 @@ public class EctViewConsultationRequests2Action extends ActionSupport {
         return currentTeam;
     }
 
-    @StrutsParameter
     public void setCurrentTeam(String str) {
         currentTeam = str;
     }
@@ -171,7 +188,6 @@ public class EctViewConsultationRequests2Action extends ActionSupport {
      *
      * @param startDate New value of property startDate.
      */
-    @StrutsParameter
     public void setStartDate(String startDate) {
         this.startDate = startDate;
     }
@@ -190,7 +206,6 @@ public class EctViewConsultationRequests2Action extends ActionSupport {
      *
      * @param endDate New value of property endDate.
      */
-    @StrutsParameter
     public void setEndDate(String endDate) {
         this.endDate = endDate;
     }
@@ -209,7 +224,6 @@ public class EctViewConsultationRequests2Action extends ActionSupport {
      *
      * @param includeCompleted New value of property includeCompleted.
      */
-    @StrutsParameter
     public void setIncludeCompleted(String includeCompleted) {
         this.includeCompleted = includeCompleted;
     }
@@ -228,7 +242,6 @@ public class EctViewConsultationRequests2Action extends ActionSupport {
      *
      * @param orderby New value of property orderby.
      */
-    @StrutsParameter
     public void setOrderby(String orderby) {
         this.orderby = orderby;
     }
@@ -247,7 +260,6 @@ public class EctViewConsultationRequests2Action extends ActionSupport {
      *
      * @param desc New value of property desc.
      */
-    @StrutsParameter
     public void setDesc(String desc) {
         this.desc = desc;
     }
@@ -269,7 +281,6 @@ public class EctViewConsultationRequests2Action extends ActionSupport {
      *
      * @param searchDate New value of property searchDate.
      */
-    @StrutsParameter
     public void setSearchDate(String searchDate) {
         this.searchDate = searchDate;
     }
@@ -278,7 +289,6 @@ public class EctViewConsultationRequests2Action extends ActionSupport {
         return offset;
     }
 
-    @StrutsParameter
     public void setOffset(Integer offset) {
         this.offset = offset;
     }
@@ -287,19 +297,16 @@ public class EctViewConsultationRequests2Action extends ActionSupport {
         return limit;
     }
 
-    @StrutsParameter
     public void setLimit(Integer limit) {
         this.limit = limit;
     }
 
     // No getters for consultantId / filterProviderNo on purpose: the JSP must only ever see the
     // values ConsultationListFilterResolver validated, never the raw parameters via the value stack.
-    @StrutsParameter
     public void setConsultantId(String consultantId) {
         this.consultantId = consultantId;
     }
 
-    @StrutsParameter
     public void setFilterProviderNo(String filterProviderNo) {
         this.filterProviderNo = filterProviderNo;
     }

@@ -47,7 +47,12 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingFavoritesDao;
 import io.github.carlos_emr.carlos.commn.model.ProviderLabRoutingFavorite;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess;
@@ -61,8 +66,6 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 
 /**
  * Forwards labs and documents to other providers: the action behind {@code oscarMDS/ReportReassign}
@@ -100,9 +103,10 @@ import org.apache.struts2.ServletActionContext;
  * <p>Only POST forwards. {@code HttpMethodGuardFilter} already refuses GET on these routes; the
  * check here keeps the action safe if a route is ever mapped outside that filter.
  */
-public class ReportReassign2Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+@PageController
+public class ReportReassign2Action extends PageSupport {
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     /** Lab types whose version chain {@link CommonLabResultData#getMatchingLabs} resolves. */
     private static final Set<String> FORWARDABLE_TYPES = Set.of(LabResultData.HL7TEXT, LabResultData.MDS,
@@ -148,8 +152,9 @@ public class ReportReassign2Action extends ActionSupport {
     }
 
     // FindSecBugs UNVALIDATED_REDIRECT: the redirect path comes from a fixed route table; every appended value is URI-component encoded.
+    @RequestMapping(path = {"/oscarMDS/ReportReassign", "/lab/CA/ALL/Forward", "/lab/CA/BC/Forward",
+            "/lab/CA/ON/Forward", "/oscarMDS/Forward"}, method = {RequestMethod.GET, RequestMethod.POST})
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "the redirect path comes from a fixed route table and every appended value is URI-component encoded")
-    @Override
     public String execute() {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         boolean ajax = "yes".equals(request.getParameter("ajax"));

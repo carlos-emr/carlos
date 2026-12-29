@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.messenger.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.messenger.docxfer.util.MsgCommxml;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
@@ -28,7 +29,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -93,7 +93,7 @@ class MsgAdjustAttachments2ActionTest extends CarlosWebTestBase {
 
         String result = executeAction(action);
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(getMockResponse().getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(getMockResponse().getHeader("Allow")).isEqualTo("POST");
     }
@@ -106,7 +106,7 @@ class MsgAdjustAttachments2ActionTest extends CarlosWebTestBase {
 
         String result = executeAction(action);
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(getMockResponse().getRedirectedUrl()).contains("/messenger/DisplayMessages");
     }
 
@@ -122,7 +122,7 @@ class MsgAdjustAttachments2ActionTest extends CarlosWebTestBase {
 
         String result = executeAction(action);
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(getMockResponse().getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         assertNothingStaged();
     }
@@ -144,7 +144,7 @@ class MsgAdjustAttachments2ActionTest extends CarlosWebTestBase {
 
         String result = executeAction(action);
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(getMockResponse().getRedirectedUrl())
                 .endsWith("/demographic/DemographicLinkMsg");
         MsgAttachmentStaging.Staged staged = MsgAttachmentStaging.peek(getMockSession(), forwardKey);
@@ -193,7 +193,7 @@ class MsgAdjustAttachments2ActionTest extends CarlosWebTestBase {
 
             String result = executeAction(action);
 
-            assertThat(result).as(String.valueOf(key)).isEqualTo(ActionSupport.NONE);
+            assertThat(result).as(String.valueOf(key)).isEqualTo(PageSupport.NONE);
             assertThat(getMockResponse().getStatus()).as(String.valueOf(key))
                     .isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
             assertNothingStaged();
@@ -216,7 +216,7 @@ class MsgAdjustAttachments2ActionTest extends CarlosWebTestBase {
 
         String result = executeAction(action);
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(getMockResponse().getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         assertThat(bean.getAttachment()).isNull();
         assertNothingStaged();
@@ -240,7 +240,7 @@ class MsgAdjustAttachments2ActionTest extends CarlosWebTestBase {
 
         String result = executeAction(action);
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(getMockResponse().getRedirectedUrl())
                 .endsWith("/demographic/DemographicLinkMsg");
         assertThat(MsgAttachmentStaging.peek(getMockSession(), forwardKey).itemAttachment())
@@ -254,7 +254,7 @@ class MsgAdjustAttachments2ActionTest extends CarlosWebTestBase {
         addRequestParameter("xmlDoc", MsgCommxml.encode64(TWO_ITEM_XML));
         addRequestParameter(item, "on");
         addRequestParameter(MsgAttachmentStaging.KEY_PARAMETER, forwardKey);
-        assertThat(executeAction(action)).isEqualTo(ActionSupport.NONE);
+        assertThat(executeAction(action)).isEqualTo(PageSupport.NONE);
         assertThat(getMockResponse().getRedirectedUrl()).endsWith("/demographic/DemographicLinkMsg");
     }
 
@@ -264,7 +264,6 @@ class MsgAdjustAttachments2ActionTest extends CarlosWebTestBase {
         mockRequest.setSession(mockSession);
         mockRequest.setMethod("POST");
         mockResponse = new MockHttpServletResponse();
-        requestParameters.clear();
     }
 
     private void assertNothingStaged() {

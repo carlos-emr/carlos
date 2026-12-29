@@ -18,7 +18,6 @@ import java.sql.SQLException;
 import java.util.List;
 import java.util.UUID;
 
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -34,6 +33,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingPreferencesDAO;
 import io.github.carlos_emr.carlos.clinic.ClinicData;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -52,7 +52,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  * Access is checked for the patient named in the request, so a recipient id from another
  * patient's bill must behave exactly like an id that does not exist: the statement is addressed
  * to the patient and lists no third-party line items. Only the security and demographic services,
- * the province setting and the Struts context are stand-ins; the SQL is the repository's own.</p>
+ * the province setting and the current request are stand-ins; the SQL is the repository's own.</p>
  *
  * @since 2026-12-21
  */
@@ -71,7 +71,7 @@ class BcPrivateBillingRecipientOwnershipIntegrationTest {
     private JdbcTemplate jdbc;
     private NativeDaoTestDatabase nativeDatabase;
     private BcPrivateBillingStatementRepository repository;
-    private MockedStatic<ServletActionContext> servletContext;
+    private MockedStatic<CurrentRequest> servletContext;
     private MockedStatic<CarlosProperties> properties;
     private MockHttpServletRequest request;
     private BcPrivateBillingStatement2Action action;
@@ -92,9 +92,9 @@ class BcPrivateBillingRecipientOwnershipIntegrationTest {
         request = new MockHttpServletRequest();
         LoggedInInfo loggedInInfo = new LoggedInInfo();
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
-        servletContext = mockStatic(ServletActionContext.class);
-        servletContext.when(ServletActionContext::getRequest).thenReturn(request);
-        servletContext.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+        servletContext = mockStatic(CurrentRequest.class);
+        servletContext.when(CurrentRequest::getRequest).thenReturn(request);
+        servletContext.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
         CarlosProperties carlosProperties = mock(CarlosProperties.class);
         when(carlosProperties.getProperty("billregion", "")).thenReturn("BC");
         properties = mockStatic(CarlosProperties.class);

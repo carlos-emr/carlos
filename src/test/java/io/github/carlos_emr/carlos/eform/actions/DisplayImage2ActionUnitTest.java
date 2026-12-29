@@ -23,6 +23,8 @@ package io.github.carlos_emr.carlos.eform.actions;
 import java.io.File;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.eform.EFormContentSecurityPolicy;
 import io.github.carlos_emr.carlos.eform.util.EFormRendererRequestAuthorization;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -35,8 +37,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -86,7 +86,7 @@ class DisplayImage2ActionUnitTest extends CarlosUnitTestBase {
     @Mock
     private CarlosProperties mockProperties;
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private MockedStatic<CarlosProperties> carlosPropertiesMock;
 
@@ -104,9 +104,9 @@ class DisplayImage2ActionUnitTest extends CarlosUnitTestBase {
         mockRequest = new MockHttpServletRequest();
         mockResponse = new MockHttpServletResponse();
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(mockResponse);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -163,7 +163,7 @@ class DisplayImage2ActionUnitTest extends CarlosUnitTestBase {
 
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getContentType()).isEqualTo("application/json");
             assertThat(mockResponse.getContentAsString()).contains("Adacel");
         }
@@ -195,7 +195,7 @@ class DisplayImage2ActionUnitTest extends CarlosUnitTestBase {
 
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getContentType()).isEqualTo("application/json");
             assertThat(mockResponse.getContentAsString()).isEqualTo("{\"ok\":true}");
         }
@@ -212,7 +212,7 @@ class DisplayImage2ActionUnitTest extends CarlosUnitTestBase {
 
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getContentType()).startsWith("text/html");
             // A stored asset served as text/html executes in the authenticated origin; the
             // sandbox directive (no allow-* tokens) strips scripts/forms/origin while keeping
@@ -233,7 +233,7 @@ class DisplayImage2ActionUnitTest extends CarlosUnitTestBase {
 
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getContentType()).isEqualTo("image/png");
             assertThat(mockResponse.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
             assertThat(mockResponse.getHeader("Content-Security-Policy")).isNull();
@@ -250,7 +250,7 @@ class DisplayImage2ActionUnitTest extends CarlosUnitTestBase {
 
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
             assertThat(mockResponse.getContentAsByteArray()).isEmpty();
         }
@@ -270,7 +270,7 @@ class DisplayImage2ActionUnitTest extends CarlosUnitTestBase {
 
             String result = spiedAction.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
             assertThat(mockResponse.getContentAsByteArray()).isEmpty();
         }
@@ -281,7 +281,7 @@ class DisplayImage2ActionUnitTest extends CarlosUnitTestBase {
             mockRequest.setParameter("imagefile", "custom.html");
             Files.writeString(tempDir.resolve("custom.html"), "<html><body>form</body></html>", StandardCharsets.UTF_8);
             MockHttpServletResponse trackingResponse = spy(new MockHttpServletResponse());
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(trackingResponse);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(trackingResponse);
             action = new DisplayImage2Action();
 
             when(mockSecurityInfoManager.hasPrivilege(eq(mockLoggedInInfo), eq("_eform"), eq("r"), isNull()))
@@ -289,7 +289,7 @@ class DisplayImage2ActionUnitTest extends CarlosUnitTestBase {
 
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(trackingResponse.getContentType()).startsWith("text/html");
             assertThat(trackingResponse.getCharacterEncoding()).isEqualTo(StandardCharsets.UTF_8.name());
             assertThat(trackingResponse.getContentAsString()).isEqualTo("<html><body>form</body></html>");
@@ -303,7 +303,7 @@ class DisplayImage2ActionUnitTest extends CarlosUnitTestBase {
             mockRequest.setParameter("imagefile", "custom.json");
             Files.writeString(tempDir.resolve("custom.json"), "{\"ok\":true}", StandardCharsets.UTF_8);
             MockHttpServletResponse trackingResponse = spy(new MockHttpServletResponse());
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(trackingResponse);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(trackingResponse);
             action = new DisplayImage2Action();
 
             when(mockSecurityInfoManager.hasPrivilege(eq(mockLoggedInInfo), eq("_eform"), eq("r"), isNull()))
@@ -312,7 +312,7 @@ class DisplayImage2ActionUnitTest extends CarlosUnitTestBase {
 
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(trackingResponse.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         }
 
@@ -322,7 +322,7 @@ class DisplayImage2ActionUnitTest extends CarlosUnitTestBase {
             mockRequest.setParameter("imagefile", "custom.html");
             Files.writeString(tempDir.resolve("custom.html"), "<html><body>form</body></html>", StandardCharsets.UTF_8);
             MockHttpServletResponse trackingResponse = spy(new MockHttpServletResponse());
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(trackingResponse);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(trackingResponse);
             action = new DisplayImage2Action();
 
             when(mockSecurityInfoManager.hasPrivilege(eq(mockLoggedInInfo), eq("_eform"), eq("r"), isNull()))
@@ -331,7 +331,7 @@ class DisplayImage2ActionUnitTest extends CarlosUnitTestBase {
 
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(trackingResponse.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         }
 
@@ -361,7 +361,7 @@ class DisplayImage2ActionUnitTest extends CarlosUnitTestBase {
 
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
             assertThat(mockResponse.getErrorMessage()).isEqualTo("Unsupported eform asset type");
         }
@@ -389,7 +389,7 @@ class DisplayImage2ActionUnitTest extends CarlosUnitTestBase {
                     "[{\"name\":\"BUNDLED\"}]", StandardCharsets.UTF_8);
             mockRequest = new MockHttpServletRequest(new MockServletContext("file:" + warRoot));
             mockRequest.setParameter("imagefile", "vaccine-brands.json");
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(mockRequest);
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
             action = new DisplayImage2Action();
             when(mockSecurityInfoManager.hasPrivilege(eq(mockLoggedInInfo), eq("_prevention"), eq("r"), isNull()))
                     .thenReturn(true);
@@ -398,7 +398,7 @@ class DisplayImage2ActionUnitTest extends CarlosUnitTestBase {
         @Test
         void shouldServeBundledJson_whenClinicOverrideIsAbsent() throws Exception {
             withBundledCatalogue();
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(200);
             assertThat(mockResponse.getContentType()).isEqualTo("application/json");
             assertThat(mockResponse.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
@@ -448,7 +448,7 @@ class DisplayImage2ActionUnitTest extends CarlosUnitTestBase {
                     new MockHttpServletRequest(new MockServletContext("file:" + warRoot));
             requestWithWar.setParameter("imagefile", fileName);
             mockRequest = requestWithWar;
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(mockRequest);
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
             action = new DisplayImage2Action();
         }
 
@@ -465,7 +465,7 @@ class DisplayImage2ActionUnitTest extends CarlosUnitTestBase {
 
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getContentAsString())
                     .as("the on-disk clinic template must win over the WAR copy")
                     .contains("CLINIC LETTERHEAD")
@@ -485,7 +485,7 @@ class DisplayImage2ActionUnitTest extends CarlosUnitTestBase {
 
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getContentAsString()).contains("SHIPPED BLANK");
             assertThat(mockResponse.getHeader("Content-Security-Policy")).isNull();
             assertThat(mockRequest.getAttribute(EFormRendererRequestAuthorization.SKIP_HTML_INJECTION_ATTRIBUTE)).isNull();
@@ -497,7 +497,7 @@ class DisplayImage2ActionUnitTest extends CarlosUnitTestBase {
             when(mockSecurityInfoManager.hasPrivilege(eq(mockLoggedInInfo), eq("_eform"), eq("r"), isNull()))
                     .thenReturn(true);
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(404);
             assertThat(mockResponse.getContentAsByteArray()).isEmpty();
         }
@@ -517,7 +517,7 @@ class DisplayImage2ActionUnitTest extends CarlosUnitTestBase {
 
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getContentAsString())
                     .contains("CLINIC HELP")
                     .doesNotContain("SHIPPED HELP");
@@ -535,7 +535,7 @@ class DisplayImage2ActionUnitTest extends CarlosUnitTestBase {
             when(mockSecurityInfoManager.hasPrivilege(eq(mockLoggedInInfo), eq("_eform"), eq("r"), isNull()))
                     .thenReturn(true);
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(200);
             assertThat(mockResponse.getContentType()).isEqualTo("text/html;charset=UTF-8");
             assertThat(mockResponse.getContentAsByteArray()).isEqualTo(letter);
@@ -561,7 +561,7 @@ class DisplayImage2ActionUnitTest extends CarlosUnitTestBase {
 
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(404);
         }
 
@@ -578,7 +578,7 @@ class DisplayImage2ActionUnitTest extends CarlosUnitTestBase {
 
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getContentAsString())
                     .contains("SHIPPED EDITOR")
                     .doesNotContain("LOCAL EDIT");

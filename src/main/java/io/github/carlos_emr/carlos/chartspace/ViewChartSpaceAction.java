@@ -21,6 +21,10 @@
  */
 package io.github.carlos_emr.carlos.chartspace;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.encounter.data.EctProgram;
@@ -30,12 +34,9 @@ import io.github.carlos_emr.carlos.carlosrx.RxPageResolver;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.config.ConfigurableBeanFactory;
-import org.springframework.context.annotation.Scope;
-import org.springframework.stereotype.Component;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 import java.util.Optional;
 import java.util.function.BiFunction;
@@ -61,11 +62,9 @@ import java.util.function.BiFunction;
  *
  * @since 2026-10-08
  */
-@Component(ViewChartSpaceAction.SPRING_BEAN_NAME)
-@Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
-public class ViewChartSpaceAction extends ActionSupport {
+@PageController
+public class ViewChartSpaceAction extends PageSupport {
 
-    public static final String SPRING_BEAN_NAME = "viewChartSpaceAction";
     private static final com.fasterxml.jackson.databind.ObjectMapper HEADER_JSON = new com.fasterxml.jackson.databind.ObjectMapper();
 
     private final transient ChartSpaceRequestValidator validator;
@@ -94,10 +93,11 @@ public class ViewChartSpaceAction extends ActionSupport {
         this.chartContexts = chartContexts;
     }
 
-    @Override
+    @RequestMapping(path = "/encounter/chartspace", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/chartspace/chartSpace.jsp")
     public String execute() throws Exception {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
 
         Optional<ChartSpaceRequestValidator.Validated> validated = validator.validate(request, response);
         if (validated.isEmpty()) {

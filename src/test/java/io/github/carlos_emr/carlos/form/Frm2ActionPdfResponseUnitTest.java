@@ -4,13 +4,13 @@ package io.github.carlos_emr.carlos.form;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.form.util.JasperReportPdfPrint;
 import io.github.carlos_emr.carlos.form.util.Rourke2020PdfReport.RenderingException;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -35,7 +35,7 @@ import static org.mockito.Mockito.withSettings;
 @Tag("unit")
 @Tag("form")
 class Frm2ActionPdfResponseUnitTest extends CarlosUnitTestBase {
-    private String execute(MockHttpServletResponse response, JasperReportPdfPrint printer) {
+    private String execute(MockHttpServletResponse response, JasperReportPdfPrint printer) throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setMethod("POST");
         request.setParameter("form_class", "Rourke2020");
@@ -54,12 +54,12 @@ class Frm2ActionPdfResponseUnitTest extends CarlosUnitTestBase {
             printer.PrintJasperPdf(invocation.getArgument(0), info, 1, 7, List.of(1, 2, 3, 4));
             return null;
         }).when((JasperReportPdfPrint) formRecord).PrintJasperPdf(any(), eq(info), eq(1), eq(7), any());
-        try (MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class);
+        try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class);
              MockedStatic<LoggedInInfo> login = mockStatic(LoggedInInfo.class);
              MockedConstruction<FrmRecordFactory> factory = mockConstruction(FrmRecordFactory.class,
                      (created, context) -> when(created.factory("Rourke2020")).thenReturn(formRecord))) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(info);
             String result = new Frm2Action().execute();
             assertThat(factory.constructed()).hasSize(1);
@@ -75,7 +75,7 @@ class Frm2ActionPdfResponseUnitTest extends CarlosUnitTestBase {
         String result = execute(response, (output, info, demographic, form, pages) -> {
             throw new IllegalStateException("Synthetic report failure");
         });
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(500);
         assertThat(response.getContentType()).isNull();
         assertThat(response.getHeader("Content-Disposition")).isNull();
@@ -89,7 +89,7 @@ class Frm2ActionPdfResponseUnitTest extends CarlosUnitTestBase {
         MockHttpServletResponse response = new MockHttpServletResponse();
         RenderingException failure = new RenderingException(reason);
         String result = execute(response, (output, info, demographic, form, pages) -> { throw failure; });
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(500);
         assertThat(response.getContentType()).isEqualTo("text/plain;charset=UTF-8");
         assertThat(response.getHeader("Content-Disposition")).isNull();
@@ -105,7 +105,7 @@ class Frm2ActionPdfResponseUnitTest extends CarlosUnitTestBase {
             response.setCommitted(true);
             throw new IllegalStateException("Synthetic export failure");
         });
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentType()).isEqualTo("application/pdf");
         assertThat(response.getContentAsString(StandardCharsets.UTF_8)).isEqualTo("%PDF-partial");
@@ -113,9 +113,9 @@ class Frm2ActionPdfResponseUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldKeepInlinePdfResponse_whenPrintingSucceeds() {
+    void shouldKeepInlinePdfResponse_whenPrintingSucceeds() throws Exception {
         MockHttpServletResponse response = new MockHttpServletResponse();
-        assertThat(execute(response, (output, info, demographic, form, pages) -> { })).isEqualTo(ActionSupport.NONE);
+        assertThat(execute(response, (output, info, demographic, form, pages) -> { })).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentType()).isEqualTo("application/pdf");
         assertThat(response.getHeader("Content-Disposition")).isEqualTo("inline; filename=\"Rourke2020_7.pdf\"");

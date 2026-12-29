@@ -27,8 +27,13 @@
  */
 package io.github.carlos_emr.carlos.provider.web;
 
-import org.apache.struts2.ActionSupport;
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.upload.UploadReceiver;
+import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -37,9 +42,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.action.UploadedFilesAware;
-import org.apache.struts2.dispatcher.multipart.UploadedFile;
 
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 
@@ -58,8 +60,11 @@ import java.io.PrintWriter;
 import java.util.Base64;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Set;
 
 import org.springframework.dao.DataAccessException;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
@@ -76,21 +81,26 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  *
  * @since 2026-03-09
  */
-public class ProviderSignatureStamp2Action extends ActionSupport implements UploadedFilesAware {
+@PageController
+public class ProviderSignatureStamp2Action extends PageSupport implements UploadReceiver {
 
     private final SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
     private final UserPropertyDAO userPropertyDAO = SpringUtils.getBean(UserPropertyDAO.class);
 
+    private static final Set<String> ACCEPTED_TYPES = Set.of("image/png", "image/jpeg", "image/gif");
+    /** A larger file is refused with status 400; between the two limits the answer names the reason. */
+    private static final int MAX_UPLOAD_BYTES = 2 * 1024 * 1024;
     private static final int MAX_SIGNATURE_BYTES = 512 * 1024;
     private static final int MAX_SIGNATURE_WIDTH = 1000;
     private static final int MAX_SIGNATURE_HEIGHT = 400;
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @RequestMapping(path = "/provider/providerSignatureStamp", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "input", status = 400)
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    @Override
     public String execute() {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null) {
@@ -423,6 +433,10 @@ public class ProviderSignatureStamp2Action extends ActionSupport implements Uplo
     @Override
     public void withUploadedFiles(List<UploadedFile> uploadedFiles) {
         if (uploadedFiles != null && !uploadedFiles.isEmpty()) {
+            if (!uploadedFiles.stream().allMatch(ProviderSignatureStamp2Action::isAcceptedImage)) {
+                addActionError("Not an image, or too large");
+                return;
+            }
             UploadedFile uploaded = uploadedFiles.get(0);
             this.image = PathValidationUtils.validateUploadContent(uploaded.getContent());
             this.imageFileContentType = uploaded.getContentType();
@@ -433,6 +447,11 @@ public class ProviderSignatureStamp2Action extends ActionSupport implements Uplo
                 this.imageFileName = null;
             }
         }
+    }
+
+    private static boolean isAcceptedImage(UploadedFile file) {
+        return ACCEPTED_TYPES.contains(String.valueOf(file.getContentType()))
+                && file.getContent().length() <= MAX_UPLOAD_BYTES;
     }
 
     public File getImage() { return image; }

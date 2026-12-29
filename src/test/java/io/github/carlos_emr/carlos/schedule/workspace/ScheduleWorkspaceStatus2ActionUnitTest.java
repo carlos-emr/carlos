@@ -28,8 +28,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -44,6 +42,8 @@ import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.appointment.service.AppointmentStatusTransitionException;
 import io.github.carlos_emr.carlos.appointment.service.AppointmentStatusTransitionService;
 import io.github.carlos_emr.carlos.appointment.service.AppointmentStatusTransitionService.TransitionResult;
@@ -75,7 +75,7 @@ class ScheduleWorkspaceStatus2ActionUnitTest {
     private LoggedInInfo info;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<ServletActionContext> context;
+    private MockedStatic<CurrentRequest> context;
 
     @BeforeEach
     void setUp() {
@@ -103,9 +103,9 @@ class ScheduleWorkspaceStatus2ActionUnitTest {
             context.close();
         }
         request = next;
-        context = mockStatic(ServletActionContext.class);
-        context.when(ServletActionContext::getRequest).thenReturn(request);
-        context.when(ServletActionContext::getResponse).thenReturn(response);
+        context = mockStatic(CurrentRequest.class);
+        context.when(CurrentRequest::getRequest).thenReturn(request);
+        context.when(CurrentRequest::getResponse).thenReturn(response);
     }
 
     private MockHttpServletRequest post() {
@@ -132,7 +132,7 @@ class ScheduleWorkspaceStatus2ActionUnitTest {
         other.setMethod(method);
         use(other);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(security, transitions);
@@ -184,7 +184,7 @@ class ScheduleWorkspaceStatus2ActionUnitTest {
             request.setParameter(name, value);
         }
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(json(response)).isEqualTo(Map.of("error", "badRequest"));
         verifyNoInteractions(transitions);
@@ -197,7 +197,7 @@ class ScheduleWorkspaceStatus2ActionUnitTest {
         when(transitions.transition(eq(42), eq(SELF), eq("t"), eq("T"), eq(SELF), eq(info), eq(VERSION), any()))
                 .thenReturn(new TransitionResult(SELF, "T"));
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(json(response)).isEqualTo(Map.of("providerNo", SELF, "status", "T"));
@@ -215,7 +215,7 @@ class ScheduleWorkspaceStatus2ActionUnitTest {
                 .thenThrow(new CannotAcquireLockException("FAKE record has changed since last read"))
                 .thenReturn(new TransitionResult(SELF, "T"));
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(json(response)).isEqualTo(Map.of("providerNo", SELF, "status", "T"));
@@ -258,7 +258,7 @@ class ScheduleWorkspaceStatus2ActionUnitTest {
         request.setParameter("providerNo", "FAKE-OTHER");
         when(resourceResolver.mayView(any(), any(), any(), anyBoolean(), eq("FAKE-OTHER"))).thenReturn(false);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(json(response)).isEqualTo(Map.of("error", "forbidden"));
@@ -359,7 +359,7 @@ class ScheduleWorkspaceStatus2ActionUnitTest {
     void shouldAnswerForbidden_whenSecurityException() throws Exception {
         refuseWith(new SecurityException("FAKE internal detail"));
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(json(response)).isEqualTo(Map.of("error", "forbidden"));
         assertThat(response.getContentAsString()).doesNotContain("FAKE internal detail");
@@ -385,7 +385,7 @@ class ScheduleWorkspaceStatus2ActionUnitTest {
                                            String token) throws Exception {
         refuseWith(new AppointmentStatusTransitionException(reason, "FAKE message for appointment 42"));
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(status);
         assertThat(json(response)).isEqualTo(Map.of("error", token));
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");

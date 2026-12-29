@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.integration.dhdr.web;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -80,13 +81,11 @@ class DhdrRxLinksJspRegressionUnitTest {
 
     @Test
     @DisplayName("should map dhdr/rxLinks to its action and the fragment")
-    void shouldMapRoute_toFragment() throws IOException {
-        String struts = Files.readString(Path.of("src/main/webapp/WEB-INF/classes/struts-integration.xml"),
-                StandardCharsets.UTF_8);
+    void shouldMapRoute_toFragment() {
+        PageRoutes.Route links = PageRoutes.of("/dhdr/rxLinks");
 
-        assertThat(struts).contains("<action name=\"dhdr/rxLinks\" "
-                + "class=\"io.github.carlos_emr.carlos.integration.dhdr.web.ViewDhdrRxLinks2Action\">")
-                .contains("<result name=\"success\">/WEB-INF/jsp/dhdr/rxLinks.jsp</result>");
+        assertThat(links.controllerType()).isEqualTo(ViewDhdrRxLinks2Action.class);
+        assertThat(links.page("success")).isEqualTo("/WEB-INF/jsp/dhdr/rxLinks.jsp");
     }
 
     @Test

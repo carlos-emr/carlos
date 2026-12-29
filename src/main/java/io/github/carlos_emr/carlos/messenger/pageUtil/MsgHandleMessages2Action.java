@@ -37,6 +37,11 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.model.MessageTbl;
 import io.github.carlos_emr.carlos.commn.model.MsgDemoMap;
 import io.github.carlos_emr.carlos.managers.MessagingManager;
@@ -48,10 +53,10 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.messenger.data.ContactIdentifier;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Struts2 action for handling message operations (reply, forward, delete).
@@ -91,19 +96,20 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * @see MessengerDemographicManager
  * @see ContactIdentifier
  */
-public class MsgHandleMessages2Action extends ActionSupport {
+@PageController
+public class MsgHandleMessages2Action extends PageSupport {
     /** The value the {@code delete} flag holds when this request deletes its message. */
     private static final String DELETE_FLAG = "Delete";
 
     /**
      * HTTP request object for accessing parameters and session.
      */
-    HttpServletRequest request = ServletActionContext.getRequest();
+    HttpServletRequest request = CurrentRequest.getRequest();
     
     /**
      * HTTP response object, used to refuse a delete that is not posted.
      */
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     /**
      * Security manager for enforcing access control on message operations.
@@ -171,6 +177,9 @@ public class MsgHandleMessages2Action extends ActionSupport {
      * @throws SecurityException if user lacks required permissions
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @RequestMapping(path = "/messenger/HandleMessages", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/messenger/DisplayMessages.jsp")
+    @Outcome(name = "reply", view = "/WEB-INF/jsp/messenger/CreateMessage.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public String execute() throws IOException, ServletException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -330,31 +339,37 @@ public class MsgHandleMessages2Action extends ActionSupport {
     /**
      * Reply action flag.
      */
+    @FormField
     String reply;
     
     /**
      * Reply all action flag.
      */
+    @FormField
     String replyAll;
     
     /**
      * Delete action flag.
      */
+    @FormField
     String delete;
     
     /**
      * Forward action flag.
      */
+    @FormField
     String forward;
     
     /**
      * Message ID to operate on.
      */
+    @FormField
     String messageNo;
     
     /**
      * Associated demographic number.
      */
+    @FormField
     String demographic_no;
 
     /**
@@ -374,7 +389,6 @@ public class MsgHandleMessages2Action extends ActionSupport {
      * 
      * @param str String the forward flag value
      */
-    @StrutsParameter
     public void setForward(String str) {
         this.forward = str;
     }
@@ -384,7 +398,6 @@ public class MsgHandleMessages2Action extends ActionSupport {
      * 
      * @param messageNo String the message ID
      */
-    @StrutsParameter
     public void setMessageNo(String messageNo) {
         this.messageNo = messageNo;
     }
@@ -405,7 +418,6 @@ public class MsgHandleMessages2Action extends ActionSupport {
      * 
      * @param reply String the reply flag value
      */
-    @StrutsParameter
     public void setReply(String reply) {
         this.reply = reply;
         this.replyAll = "";
@@ -428,7 +440,6 @@ public class MsgHandleMessages2Action extends ActionSupport {
      * 
      * @param replyAll String the reply all flag value
      */
-    @StrutsParameter
     public void setReplyAll(String replyAll) {
         this.replyAll = replyAll;
         this.reply = "";
@@ -451,7 +462,6 @@ public class MsgHandleMessages2Action extends ActionSupport {
      * 
      * @param delete String the delete flag value
      */
-    @StrutsParameter
     public void setDelete(String delete) {
         this.delete = delete;
         this.reply = "";
@@ -481,7 +491,6 @@ public class MsgHandleMessages2Action extends ActionSupport {
      * 
      * @param demographic_no String the demographic number to set
      */
-    @StrutsParameter
     public void setDemographic_no(String demographic_no) {
         this.demographic_no = demographic_no;
     }

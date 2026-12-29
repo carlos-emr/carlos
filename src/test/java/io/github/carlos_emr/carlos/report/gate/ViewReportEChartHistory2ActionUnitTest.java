@@ -21,12 +21,13 @@
  */
 package io.github.carlos_emr.carlos.report.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -35,11 +36,6 @@ import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
-
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -67,7 +63,7 @@ class ViewReportEChartHistory2ActionUnitTest extends CarlosUnitTestBase {
     private io.github.carlos_emr.carlos.commn.dao.EChartDao charts;
     private SecurityInfoManager security;
     private LoggedInInfo login;
-    private MockedStatic<ServletActionContext> servletActionContext;
+    private MockedStatic<CurrentRequest> servletActionContext;
     private MockedStatic<LoggedInInfo> loggedInInfo;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
@@ -84,9 +80,9 @@ class ViewReportEChartHistory2ActionUnitTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest("GET", "/report/ViewReportecharthistory");
         request.setParameter("demographic_no", PATIENT);
         response = new MockHttpServletResponse();
-        servletActionContext = mockStatic(ServletActionContext.class);
-        servletActionContext.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContext = mockStatic(CurrentRequest.class);
+        servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
         loggedInInfo = mockStatic(LoggedInInfo.class);
         loggedInInfo.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class))).thenReturn(login);
     }
@@ -103,7 +99,7 @@ class ViewReportEChartHistory2ActionUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldShowHistory_whenThePatientRecordIsAccessible() throws Exception {
-        assertThat(new ViewReportEChartHistory2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new ViewReportEChartHistory2Action().execute()).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
@@ -135,33 +131,30 @@ class ViewReportEChartHistory2ActionUnitTest extends CarlosUnitTestBase {
                 request.setParameter("demographic_no", value);
             }
             response = new MockHttpServletResponse();
-            servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
+            servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
 
-            assertThat(new ViewReportEChartHistory2Action().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(new ViewReportEChartHistory2Action().execute()).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).as("status for %s", value).isEqualTo(400);
         }
     }
 
     @Test
     void shouldRefuseALockedPatient_throughTheGateTheRouteIsMappedTo() throws Exception {
-        // The route's mapped class, read from the Struts configuration: the shared report gate
+        // The gate that answers the address, asked of the route table: the shared report gate
         // checked only _report r, so it let a locked patient's history through.
-        String mapping = Files.readString(Path.of("src/main/webapp/WEB-INF/classes/struts-report.xml"));
-        Matcher action = Pattern.compile("<action name=\"report/ViewReportecharthistory\" class=\"([^\"]+)\"").matcher(mapping);
-        assertThat(action.find()).as("report/ViewReportecharthistory is mapped").isTrue();
+        PageRoutes.Route history = PageRoutes.of("/report/ViewReportecharthistory");
+        assertThat(history.call(request, response)).isEqualTo(PageSupport.SUCCESS);
         when(security.isAllowedAccessToPatientRecord(login, 123)).thenReturn(false);
         when(security.hasPrivilege(login, "_demographic", "r", PATIENT)).thenReturn(false);
 
-        ActionSupport gate = (ActionSupport) Class.forName(action.group(1)).getDeclaredConstructor().newInstance();
-
-        assertThatThrownBy(gate::execute).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> history.call(request, response)).isInstanceOf(SecurityException.class);
     }
 
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.CsvSource({"limit1,-1", "limit1,abc", "limit1,2147483647", "limit1,9999999999", "limit2,abc", "limit2,0", "limit2,101"})
     void shouldRefusePaginationBeforeQuery_whenPageParametersAreInvalid(String parameter, String value) throws Exception {
         request.setParameter(parameter, value);
-        assertThat(new ViewReportEChartHistory2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new ViewReportEChartHistory2Action().execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         org.mockito.Mockito.verifyNoInteractions(charts);
     }
@@ -175,7 +168,7 @@ class ViewReportEChartHistory2ActionUnitTest extends CarlosUnitTestBase {
         var second = new io.github.carlos_emr.carlos.commn.model.EChart();
         var extra = new io.github.carlos_emr.carlos.commn.model.EChart();
         when(charts.getChartsForDemographic(123, 20, 3)).thenReturn(hasNext ? java.util.List.of(first, second, extra) : java.util.List.of(first, second));
-        assertThat(new ViewReportEChartHistory2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new ViewReportEChartHistory2Action().execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("historyRows")).isEqualTo(java.util.List.of(first, second));
         assertThat(request.getAttribute("historyHasNext")).isEqualTo(hasNext);
         assertThat(request.getAttribute("historyOffset")).isEqualTo(20);

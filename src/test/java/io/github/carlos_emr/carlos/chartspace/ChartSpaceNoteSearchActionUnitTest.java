@@ -35,13 +35,13 @@ import static org.mockito.Mockito.when;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.List;
-import org.apache.struts2.ActionContext;
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -90,7 +90,7 @@ class ChartSpaceNoteSearchActionUnitTest {
         session.setAttribute(SESSION_KEY, info);
         session.setAttribute("userrole", "doctor");
         session.setAttribute("user", "carlosdoc");
-        ActionContext.of().withServletRequest(request).withServletResponse(response).bind();
+        PageRequests.open(request, response);
         securityInfoManager = mock(SecurityInfoManager.class);
         caseManagementManager = mock(CaseManagementManager.class);
         // Hashtable read: getProperty(String) would log a missing-key warning and apply defaults.
@@ -115,7 +115,7 @@ class ChartSpaceNoteSearchActionUnitTest {
 
     @AfterEach
     void tearDown() {
-        ActionContext.clear();
+        PageRequests.clear();
         if (originalDomainValue == null) {
             CarlosProperties.getInstance().remove(DOMAIN_KEY);
         } else {
@@ -130,7 +130,7 @@ class ChartSpaceNoteSearchActionUnitTest {
                 new ChartSpaceNoteSearchLoader.Result(1, List.of(
                         new ChartSpaceNoteSearchLoader.Hit("11", "2025-06-09", "FAKE-doctor, FAKE", "FAKE <b>chest pain</b>"))));
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentType()).startsWith("application/json");
@@ -147,7 +147,7 @@ class ChartSpaceNoteSearchActionUnitTest {
     void shouldRefuseMethod_whenNotPost(String method) throws Exception {
         request.setMethod(method);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
@@ -190,7 +190,7 @@ class ChartSpaceNoteSearchActionUnitTest {
     void shouldRefuseQuery_whenTooShort(String query) throws Exception {
         request.setParameter("q", query);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(loader);
@@ -201,7 +201,7 @@ class ChartSpaceNoteSearchActionUnitTest {
     void shouldRefuse_whenSessionHasNoRole() throws Exception {
         request.getSession().removeAttribute("userrole");
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(401);
         verifyNoInteractions(loader);

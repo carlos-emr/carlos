@@ -24,6 +24,7 @@
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
@@ -43,7 +44,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -152,7 +152,7 @@ class OneIdAdminUao2ActionUnitTest {
 
             String result = action(scenario).execute();
 
-            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(result).isEqualTo(PageSupport.SUCCESS);
             verify(scenario.securityInfoManager).hasPrivilege(scenario.loggedInInfo, CONFIG, "r", null);
             assertThat(scenario.request.getAttribute("oneIdUaoList")).isSameAs(listed);
             verifyNothingWritten();
@@ -224,7 +224,7 @@ class OneIdAdminUao2ActionUnitTest {
 
             String result = action(scenario).execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             assertThat(scenario.response.getHeader("Allow")).isEqualTo("GET, HEAD, POST");
             assertThat(scenario.response.getHeader("Cache-Control")).contains("no-store");
@@ -256,7 +256,7 @@ class OneIdAdminUao2ActionUnitTest {
 
             String result = action(scenario).execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             assertThat(scenario.response.getHeader("Allow")).isEqualTo("POST");
             verifyNoInteractions(dao);
@@ -274,7 +274,7 @@ class OneIdAdminUao2ActionUnitTest {
             String result = new OneIdAdminUao2Action(OneIdActionScenario.notOntario(), scenario.securityInfoManager,
                     runtimeLoader, dao, audit, grantDao, queueDao, providerDao, securityDao).execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
             verifyNoInteractions(runtimeLoader, dao);
             verifyNothingWritten();
@@ -295,7 +295,7 @@ class OneIdAdminUao2ActionUnitTest {
 
             String result = action(scenario).execute();
 
-            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(result).isEqualTo(PageSupport.SUCCESS);
             assertThat(scenario.request.getAttribute("oneIdUaoError"))
                     .isEqualTo("Provider number, UAO UPI, and friendly name are required.");
             assertThat(scenario.request.getAttribute("oneIdUaoSuccess")).isNull();
@@ -339,7 +339,7 @@ class OneIdAdminUao2ActionUnitTest {
 
             String result = action(scenario).execute();
 
-            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(result).isEqualTo(PageSupport.SUCCESS);
             assertThat(scenario.request.getAttribute("oneIdUaoError")).isEqualTo(
                     "This provider already has this organization, entered as " + stored
                             + ". Update or deactivate that entry instead.");
@@ -379,7 +379,7 @@ class OneIdAdminUao2ActionUnitTest {
 
             String result = action(scenario).execute();
 
-            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(result).isEqualTo(PageSupport.SUCCESS);
             ArgumentCaptor<OneIdUaoAuthority> saved = ArgumentCaptor.forClass(OneIdUaoAuthority.class);
             verify(dao).persist(saved.capture());
             verify(dao, never()).merge(any(OneIdUaoAuthority.class));
@@ -560,7 +560,7 @@ class OneIdAdminUao2ActionUnitTest {
 
             String result = action(scenario).execute();
 
-            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(result).isEqualTo(PageSupport.SUCCESS);
             assertThat(row.isActive()).isFalse();
             assertThat(row.getFriendlyName()).isEqualTo("Kept name");
             assertThat(row.isDefaultAuthority()).isTrue();
@@ -646,7 +646,7 @@ class OneIdAdminUao2ActionUnitTest {
 
             String result = action(scenario).execute();
 
-            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(result).isEqualTo(PageSupport.SUCCESS);
             assertThat(scenario.response.getStatus()).isNotEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             verify(dao).persist(any(OneIdUaoAuthority.class));
         }

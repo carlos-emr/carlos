@@ -2,10 +2,13 @@
 package io.github.carlos_emr.carlos.dashboard.display;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.model.IndicatorTemplate;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.dashboard.admin.ExportResults2Action;
+import io.github.carlos_emr.carlos.dashboard.display.beans.DashboardBean;
 import io.github.carlos_emr.carlos.dashboard.display.beans.DrilldownBean;
 import io.github.carlos_emr.carlos.dashboard.handler.AbstractQueryHandler;
 import io.github.carlos_emr.carlos.dashboard.handler.ExportQueryHandler;
@@ -20,14 +23,11 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.io.StringReader;
 import java.sql.DriverManager;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Properties;
 import java.util.UUID;
 import java.util.stream.Stream;
 import javax.xml.parsers.DocumentBuilderFactory;
-import org.apache.struts2.ActionContext;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.*;
@@ -52,9 +52,7 @@ class SharedDashboardProviderContextUnitTest extends CarlosUnitTestBase {
     private Provider heading;
     private LoggedInInfo actor;
     private IndicatorTemplate indicator;
-    private ActionContext original;
     @BeforeEach void prepare() {
-        original = ActionContext.getContext();
         actor = mock(LoggedInInfo.class);
         when(actor.getLoggedInProviderNo()).thenReturn(LOGIN_PROVIDER);
         security = mock(SecurityInfoManager.class);
@@ -77,19 +75,19 @@ class SharedDashboardProviderContextUnitTest extends CarlosUnitTestBase {
         registerMock(ProviderManager2.class, providers);
         registerMock(DemographicExtDao.class, mock(DemographicExtDao.class));
     }
-    @AfterEach void restore() { if (original == null) ActionContext.clear(); else ActionContext.bind(original); }
+    @AfterEach void leaveThePageRequest() { PageRequests.clear(); }
     private MockHttpServletRequest request(String selected) {
         var request = new MockHttpServletRequest();
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), actor);
         if (selected != null) request.setParameter("providerNo", selected);
         request.setParameter("method", "getDrilldownBySharedMetricSetName");
         request.setParameter("sharedMetricSetName", "FAKE-metric");
-        ActionContext.bind(ActionContext.of(new HashMap<>()).withServletRequest(request));
+        PageRequests.open(request, new MockHttpServletResponse());
         return request;
     }
     private DisplayDrilldown2Action shared(MockHttpServletRequest request) {
-        try (var servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+        try (var servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
             return new DisplayDrilldown2Action() {
                 @Override protected IndicatorTemplate findIndicatorTemplateBySharedMetricSetName(LoggedInInfo actor, List<IndicatorTemplate> templates, String name) { return indicator; }
                 @Override protected IndicatorTemplate findIndicatorTemplateBySharedMetricSetNameAndMatricLabel(LoggedInInfo actor, List<IndicatorTemplate> templates, String name, String label) { return indicator; }
@@ -115,7 +113,7 @@ class SharedDashboardProviderContextUnitTest extends CarlosUnitTestBase {
 
     private MockHttpServletResponse export(MockHttpServletRequest request) throws Exception {
         var response = new MockHttpServletResponse();
-        ActionContext.of().withServletRequest(request).withServletResponse(response).bind();
+        PageRequests.open(request, response);
         assertEquals("none", new ExportResults2Action().execute());
         return response;
     }
@@ -229,7 +227,7 @@ class SharedDashboardProviderContextUnitTest extends CarlosUnitTestBase {
         verify(manager, never()).getIndicatorLibrary(any(), anyBoolean());
     }
     @Test
-    void shouldKeepOwnSharedSelectionOnReturnToDashboard_withoutSwitchPermission() {
+    void shouldKeepOwnSharedSelectionOnReturnToDashboard_withoutSwitchPermission() throws Exception {
         when(security.hasPrivilege(actor, "_dashboardChgUser", SecurityInfoManager.READ, null)).thenReturn(false);
         when(actor.getLoggedInProvider()).thenReturn(heading);
         var drilldown = request(LOGIN_PROVIDER);
@@ -239,10 +237,10 @@ class SharedDashboardProviderContextUnitTest extends CarlosUnitTestBase {
         var dashboard = new MockHttpServletRequest();
         dashboard.setSession(drilldown.getSession());
         dashboard.setParameter("providerNo", (String) drilldown.getAttribute("dashboardProviderNo"));
-        ActionContext.of().withServletRequest(dashboard).bind();
+        PageRequests.open(dashboard, new MockHttpServletResponse());
         doAnswer(invocation -> {
             assertEquals(LOGIN_PROVIDER, manager.getRequestedProviderNo(actor));
-            return null;
+            return new DashboardBean();
         }).when(manager).getDashboard(actor, 0);
 
         assertEquals("success", new DisplayDashboard2Action().execute());

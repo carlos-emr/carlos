@@ -12,11 +12,11 @@
  */
 package io.github.carlos_emr.carlos.eform;
 
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -24,7 +24,6 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
-
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -106,7 +105,7 @@ class EFormAttachDocs2ActionIntegrationTest extends CarlosWebTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_lab"), eq("r"), isNull()))
                 .thenReturn(false);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
         verify(mockDocumentAttachmentManager, never()).attachToEForm(any(), eq(DocumentType.LAB), any(), any(), any(), any());
         assertThat(mockResponse.getContentAsString()).isEqualTo("ok");
@@ -149,7 +148,7 @@ class EFormAttachDocs2ActionIntegrationTest extends CarlosWebTestBase {
         org.mockito.Mockito.doThrow(new DocumentAttachmentManager.AmbiguousLabLinksException())
                 .when(mockDocumentAttachmentManager)
                 .attachToEForm(eq(mockLoggedInInfo), eq(DocumentType.LAB), any(), eq("999998"), eq(123), eq(456));
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(409);
         assertThat(mockResponse.getContentType()).isEqualTo("text/plain;charset=UTF-8");
         assertThat(mockResponse.getHeader("Cache-Control")).isEqualTo("no-store");
@@ -176,7 +175,7 @@ class EFormAttachDocs2ActionIntegrationTest extends CarlosWebTestBase {
     void shouldAllowClearingVisibleFormAttachments_whenUserCanReadForms() throws Exception {
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         verify(mockDocumentAttachmentManager, never()).getEFormAttachments(mockLoggedInInfo, 123, DocumentType.FORM, 456);
         verify(mockDocumentAttachmentManager).attachToEForm(
                 eq(mockLoggedInInfo),
@@ -192,7 +191,7 @@ class EFormAttachDocs2ActionIntegrationTest extends CarlosWebTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("r"), isNull()))
                 .thenReturn(false);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
         verify(mockDocumentAttachmentManager, never()).attachToEForm(any(), eq(DocumentType.FORM), any(), any(), any(), any());
         assertThat(mockResponse.getContentAsString()).isEqualTo("ok");
@@ -204,7 +203,7 @@ class EFormAttachDocs2ActionIntegrationTest extends CarlosWebTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         verify(mockDocumentAttachmentManager).attachToEForm(
                 eq(mockLoggedInInfo),
                 eq(DocumentType.DOC),
@@ -220,7 +219,7 @@ class EFormAttachDocs2ActionIntegrationTest extends CarlosWebTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         verify(mockDocumentAttachmentManager).attachToEForm(
                 eq(mockLoggedInInfo),
                 eq(DocumentType.DOC),

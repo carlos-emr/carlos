@@ -2,6 +2,7 @@
 package io.github.carlos_emr.carlos.billings.ca.bc.data;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.LogTeleplanTxDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.LogTeleplanTx;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanS00;
@@ -17,7 +18,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import javax.sql.DataSource;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -144,7 +144,7 @@ class BcBillingDaoTransactionIntegrationTest extends CarlosTestBase {
         demo.setDateOfBirth("01");
         var properties = CarlosProperties.getInstance();
         Object previous = properties.setProperty("billregion", "BC");
-        try (var context = Mockito.mockStatic(ServletActionContext.class);
+        try (var context = Mockito.mockStatic(CurrentRequest.class);
              var session = Mockito.mockStatic(LoggedInInfo.class);
              var _ = Mockito.mockConstruction(DemographicData.class, (data, ignored) ->
                      Mockito.when(data.getDemographic(Mockito.eq(user), Mockito.anyString())).thenReturn(demo));
@@ -157,8 +157,8 @@ class BcBillingDaoTransactionIntegrationTest extends CarlosTestBase {
                                  String.class, billId)).isEqualTo("WCB");
                          throw new IllegalStateException("synthetic note failure");
                      }).when(note).addNote(Mockito.eq(line), Mockito.any(), Mockito.any()))) {
-            context.when(ServletActionContext::getRequest).thenReturn(request);
-            context.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+            context.when(CurrentRequest::getRequest).thenReturn(request);
+            context.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
             session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(user);
             var action = new BillingReProcessBill2Action();
             ReflectionTestUtils.setField(action, "securityInfoManager", access);

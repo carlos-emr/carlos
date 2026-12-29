@@ -4,6 +4,9 @@
  */
 package io.github.carlos_emr.carlos.eform.actions;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.form.FormShape;
+import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.eform.EFormExportZip;
 import io.github.carlos_emr.carlos.eform.data.EForm;
@@ -19,8 +22,6 @@ import java.util.Locale;
 import java.util.ResourceBundle;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.dispatcher.multipart.UploadedFile;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -51,7 +52,7 @@ class ManageEFormImportErrorsUnitTest extends CarlosUnitTestBase {
     @TempDir Path temporary;
     private final MockHttpServletRequest request = new MockHttpServletRequest();
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
-    private MockedStatic<ServletActionContext> servlet;
+    private MockedStatic<CurrentRequest> servlet;
 
     @BeforeEach
     void setUp() {
@@ -60,9 +61,9 @@ class ManageEFormImportErrorsUnitTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), new LoggedInInfo());
         request.setMethod("POST");
         request.setParameter("method", "importEForm");
-        servlet = mockStatic(ServletActionContext.class);
-        servlet.when(ServletActionContext::getRequest).thenReturn(request);
-        servlet.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+        servlet = mockStatic(CurrentRequest.class);
+        servlet.when(CurrentRequest::getRequest).thenReturn(request);
+        servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
     }
 
     @AfterEach
@@ -71,15 +72,14 @@ class ManageEFormImportErrorsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldNotBindZippedForm_fromRequestParameters() throws NoSuchMethodException {
-        var setter = ManageEForm2Action.class.getMethod("setZippedForm", java.io.File.class);
-        assertThat(setter.isAnnotationPresent(org.apache.struts2.interceptor.parameter.StrutsParameter.class)).isFalse();
+    void shouldNotBindZippedForm_fromRequestParameters() {
+        assertThat(FormShape.of(ManageEForm2Action.class).names()).doesNotContainKey("zippedForm");
     }
 
     private ManageEForm2Action action(Path archive) {
         ManageEForm2Action action = spy(new ManageEForm2Action());
         action.setZippedForm(archive.toFile());
-        // There is no Struts container in this unit test; use its shipped English bundle.
+        // There is no request in this unit test; use the shipped English bundle.
         doAnswer(call -> ResourceBundle.getBundle("oscarResources", Locale.ENGLISH)
                 .getString(call.getArgument(0))).when(action).getText(anyString());
         doAnswer(call -> new java.text.MessageFormat(ResourceBundle.getBundle("oscarResources", Locale.ENGLISH)

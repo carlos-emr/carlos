@@ -31,6 +31,8 @@ import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -81,9 +83,8 @@ class BcBillingPageLinksRegressionTest {
                 .contains("data-server-page-region").contains("/WEB-INF/jspf/server-table-page.jspf")
                 .doesNotContain("<display:table").doesNotContain("requestURI=");
         // The view is still entered through its read-only action; the DAO bounds each page to fifty rows.
-        assertThat(Files.readString(Path.of("src/main/webapp/WEB-INF/classes/struts-billing.xml"), StandardCharsets.UTF_8))
-                .containsSubsequence("<action name=\"billing/CA/BC/supServiceCodeAssocAction\"",
-                        "/WEB-INF/jsp/billing/CA/BC/billingSVCTrayAssoc.jsp");
+        assertThat(PageRoutes.of("/billing/CA/BC/supServiceCodeAssocAction").page("success"))
+                .isEqualTo("/WEB-INF/jsp/billing/CA/BC/billingSVCTrayAssoc.jsp");
     }
 
     @ParameterizedTest

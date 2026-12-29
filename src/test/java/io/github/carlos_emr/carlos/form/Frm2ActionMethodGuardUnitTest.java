@@ -22,14 +22,14 @@
  */
 package io.github.carlos_emr.carlos.form;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.form.engine.web.RemovedForms;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import jakarta.servlet.http.HttpServletRequest;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -75,7 +75,7 @@ class Frm2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
     private final MockHttpServletResponse response = new MockHttpServletResponse();
     private final FrmRecord record = mock(FrmRecord.class);
     private final RemovedForms removedForms = mock(RemovedForms.class);
-    private MockedStatic<ServletActionContext> servlet;
+    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> loggedIn;
     private MockedConstruction<FrmRecordFactory> factories;
 
@@ -87,9 +87,9 @@ class Frm2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("w"), eq("1373"))).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(1373))).thenReturn(true);
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("w"), isNull())).thenReturn(true);
-        servlet = mockStatic(ServletActionContext.class);
-        servlet.when(ServletActionContext::getRequest).thenReturn(request);
-        servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        servlet = mockStatic(CurrentRequest.class);
+        servlet.when(CurrentRequest::getRequest).thenReturn(request);
+        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         LoggedInInfo login = mock(LoggedInInfo.class);
         when(login.getLoggedInProviderNo()).thenReturn("999998");
         loggedIn = mockStatic(LoggedInInfo.class);
@@ -117,7 +117,7 @@ class Frm2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
         request.setMethod(method);
         if (!submit.isEmpty()) request.setParameter("submit", submit);
 
-        assertThat(new Frm2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new Frm2Action().execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
@@ -131,7 +131,7 @@ class Frm2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
         request.setMethod("GET");
         request.setParameter("update", "true");
 
-        assertThat(new Frm2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new Frm2Action().execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(405);
         verify(record, never()).saveFormRecord(any(), any());
@@ -161,8 +161,9 @@ class Frm2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
         when(record.createActionURL("graph", "graph", "1373", "0"))
                 .thenReturn("graph?demographic_no=1373&formId=0");
 
-        assertThat(new Frm2Action().execute()).isEqualTo("graph");
+        assertThat(new Frm2Action().execute()).isEqualTo(PageSupport.NONE);
 
+        assertThat(response.getForwardedUrl()).as("the servlet that draws the graph").isEqualTo("/form/createpdf?formId=0");
         assertThat(response.getStatus()).isEqualTo(200);
         verify(security).hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("r"), isNull());
         verify(record).getGraph(any(LoggedInInfo.class), eq(1373), eq(0));
@@ -191,7 +192,7 @@ class Frm2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
                 .thenThrow(new StaleFormRevisionException());
         when(removedForms.explainUnsaved(request, response, "Rourke2017")).thenReturn(true);
 
-        assertThat(new Frm2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new Frm2Action().execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).as("the explanation, not an error page").isEqualTo(200);
         verify(removedForms).explainUnsaved(request, response, "Rourke2017");
@@ -199,7 +200,7 @@ class Frm2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRejectTheRetiredLetterCommand_withoutAuditingAnUpdate() {
+    void shouldRejectTheRetiredLetterCommand_withoutAuditingAnUpdate() throws Exception {
         request.setMethod("POST");
         request.setParameter("submit", "saveFormLetter");
 

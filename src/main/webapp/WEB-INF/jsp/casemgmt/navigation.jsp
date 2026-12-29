@@ -419,7 +419,7 @@
                                 <c:if test="${cf.hidden}">
                                     <%-- Legacy form_value stores paths like "../form/formX.jsp?demographic_no=".
                                          Form JSPs now live under /WEB-INF/jsp/form/ and are served by the
-                                         form/* Struts wildcard action, so translate the legacy path to the
+                                         wildcard address form/*, so translate the legacy path to the
                                          new action route to avoid 404s. Fall back to the legacy value for
                                          forms not in the allow-list. --%>
                                     <%

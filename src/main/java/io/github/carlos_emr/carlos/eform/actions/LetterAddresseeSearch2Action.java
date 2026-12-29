@@ -6,14 +6,17 @@ package io.github.carlos_emr.carlos.eform.actions;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.form.JSONUtil;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Finds consultants for the addressee box of a Rich Text Letter.
@@ -29,7 +32,8 @@ import org.apache.struts2.ServletActionContext;
  *
  * @since 2026-12-24
  */
-public class LetterAddresseeSearch2Action extends ActionSupport {
+@PageController
+public class LetterAddresseeSearch2Action extends PageSupport {
     private static final int SHORTEST_KEYWORD = 2;
 
     // transient: ActionSupport is Serializable, these collaborators are not, and an action serves one request.
@@ -43,14 +47,15 @@ public class LetterAddresseeSearch2Action extends ActionSupport {
         this.professionalSpecialistDao = professionalSpecialistDao;
     }
 
-    @Override
+    // The address must not end in .json: such addresses are files.
+    @RequestMapping(path = "/eform/searchLetterAddressee", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(ServletActionContext.getRequest());
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(CurrentRequest.getRequest());
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_con", SecurityInfoManager.READ, null)) {
             throw new SecurityException("missing required sec object (_con)");
         }
 
-        String keyword = StringUtils.trimToEmpty(ServletActionContext.getRequest().getParameter("keyword"));
+        String keyword = StringUtils.trimToEmpty(CurrentRequest.getRequest().getParameter("keyword"));
         ArrayNode found = objectMapper.createArrayNode();
         if (keyword.length() >= SHORTEST_KEYWORD) {
             for (ProfessionalSpecialist specialist : professionalSpecialistDao.search(keyword)) {
@@ -65,7 +70,7 @@ public class LetterAddresseeSearch2Action extends ActionSupport {
                         .put("fax", StringUtils.trimToEmpty(specialist.getFaxNumber()));
             }
         }
-        JSONUtil.jsonResponse(ServletActionContext.getResponse(), found.toString());
+        JSONUtil.jsonResponse(CurrentRequest.getResponse(), found.toString());
         return NONE;
     }
 }

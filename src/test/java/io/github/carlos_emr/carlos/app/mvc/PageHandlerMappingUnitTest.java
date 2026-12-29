@@ -106,7 +106,9 @@ class PageHandlerMappingUnitTest {
                 Arguments.of(TwoTargets.class, "needs exactly one target, not 2"),
                 Arguments.of(NoTarget.class, "needs exactly one target, not 0"),
                 Arguments.of(TwiceNamed.class, "declared twice"),
-                Arguments.of(NamedNone.class, "other than \"none\""),
+                Arguments.of(NamedNone.class, "\"none\" cannot be the name of an outcome"),
+                Arguments.of(NamedBlank.class, "\" \" cannot be the name of an outcome"),
+                Arguments.of(NamedRedirect.class, "\"redirect:/page\" cannot be the name of an outcome"),
                 Arguments.of(ForeignRedirect.class, "is not a page or address of this application"),
                 Arguments.of(ConfigurationAsPage.class, "is not a page or address of this application"),
                 Arguments.of(StrangeStatus.class, "not a status"),
@@ -234,6 +236,24 @@ class PageHandlerMappingUnitTest {
         @Outcome(view = "/WEB-INF/jsp/b.jsp")
         public String page() {
             return "success";
+        }
+    }
+
+    @PageController
+    public static class NamedBlank {
+        @GetMapping("/page")
+        @Outcome(name = " ", view = "/WEB-INF/jsp/a.jsp")
+        public String page() {
+            return " ";
+        }
+    }
+
+    @PageController
+    public static class NamedRedirect {
+        @GetMapping("/page")
+        @Outcome(name = "redirect:/page", view = "/WEB-INF/jsp/a.jsp")
+        public String page() {
+            return "redirect:/page";
         }
     }
 

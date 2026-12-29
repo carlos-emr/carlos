@@ -21,10 +21,15 @@
  */
 package io.github.carlos_emr.carlos.casemgmt.web;
 
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.utility.LogSafe;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Refiles a note-browser document to a validated destination queue.
@@ -38,9 +43,12 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
  *
  * @since 2026-06-01
  */
+@PageController
 public class NoteBrowserDocumentRefile2Action extends AbstractNoteBrowserDocumentMutation2Action {
 
+    @FormField
     private String refileDocumentNo;
+    @FormField
     private String queueId;
 
     @Override
@@ -89,7 +97,13 @@ public class NoteBrowserDocumentRefile2Action extends AbstractNoteBrowserDocumen
     }
 
     public String getRefileDocumentNo() { return refileDocumentNo; }
-    @StrutsParameter public void setRefileDocumentNo(String v) { this.refileDocumentNo = v; }
+    public void setRefileDocumentNo(String v) { this.refileDocumentNo = v; }
     public String getQueueId() { return queueId; }
-    @StrutsParameter public void setQueueId(String v) { this.queueId = v; }
+    public void setQueueId(String v) { this.queueId = v; }
+
+    @RequestMapping(path = "/casemgmt/NoteBrowserDocumentRefile", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "methodNotAllowed", status = 405)
+    public String noteBrowserDocumentRefile() throws Exception {
+        return execute();
+    }
 }

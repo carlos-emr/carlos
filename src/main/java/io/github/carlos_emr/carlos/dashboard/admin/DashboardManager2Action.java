@@ -27,12 +27,16 @@ import java.util.List;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionOperations;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.Dashboard;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.DashboardManager;
@@ -50,7 +54,8 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  *
  * @since 2026-11-03
  */
-public class DashboardManager2Action extends ActionSupport {
+@PageController
+public class DashboardManager2Action extends PageSupport {
     private static final String MANAGER_PATH = "/web/dashboard/admin/DashboardManager";
     private final transient DashboardManager dashboardManager;
     private final transient SecurityInfoManager securityInfoManager;
@@ -77,9 +82,11 @@ public class DashboardManager2Action extends ActionSupport {
      * @throws SecurityException when the caller lacks the required dashboard privilege
      * @throws IOException when an HTTP refusal or redirect cannot be written
      */
-    @Override
+    @RequestMapping(path = "/web/dashboard/admin/DashboardManager", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/web/dashboard/admin/DashboardManager.jsp")
+    @Outcome(name = "submissionRefused", view = "/WEB-INF/jsp/common/formSubmissionRefused.jsp")
     public String execute() throws IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletRequest request = CurrentRequest.getRequest();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         requireDashboardPrivilege(loggedInInfo, SecurityInfoManager.READ, "Dashboard read access denied");
 
@@ -89,7 +96,7 @@ public class DashboardManager2Action extends ActionSupport {
             requireDashboardPrivilege(loggedInInfo, SecurityInfoManager.WRITE, "Dashboard write access denied");
         }
 
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletResponse response = CurrentRequest.getResponse();
         String operation = request.getParameter("operation");
         if ((!post && !"GET".equals(method) && !"HEAD".equals(method)) || (!post && operation != null)) {
             response.setHeader("Allow", operation == null ? "GET, HEAD, POST" : "POST");

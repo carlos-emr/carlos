@@ -27,14 +27,18 @@
 
 package io.github.carlos_emr.carlos.casemgmt.web;
 
-import org.apache.struts2.action.UploadedFilesAware;
-import org.apache.struts2.ActionSupport;
 
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.dispatcher.multipart.UploadedFile;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import org.springframework.dao.DataAccessException;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
+import io.github.carlos_emr.carlos.app.mvc.upload.UploadReceiver;
+import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.casemgmt.model.ClientImage;
 import io.github.carlos_emr.carlos.casemgmt.service.ClientImageManager;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -63,13 +67,16 @@ import java.util.List;
  * read: it held whichever popup was opened last, so with two patients' popups open Clear Photo in the
  * first cleared the second patient's photo (issue #4546).</p>
  */
-public class ClientImage2Action extends ActionSupport implements UploadedFilesAware {
+@PageController
+public class ClientImage2Action extends PageSupport implements UploadReceiver {
     private static final String PHOTO_ERROR = "photoError";
+    private static final String WRONG_IMAGE_TYPE = "Only GIF and JPG image types are allowed for the client photo.";
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private File clientImage;
+    @FormField
     private String clientImageFileName;
     private boolean frameworkUpload;
 
@@ -79,6 +86,10 @@ public class ClientImage2Action extends ActionSupport implements UploadedFilesAw
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
     // Execute on struts action call — routes to saveImage or deleteImage based on method parameter
+    @RequestMapping(path = "/ClientImage", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "photoError", view = "/WEB-INF/jsp/casemgmt/uploadimage.jsp")
+    @Outcome(name = "input", view = "/WEB-INF/jsp/casemgmt/uploadimage.jsp")
+    @Outcome(view = "/WEB-INF/jsp/casemgmt/uploadimage.jsp")
     public String execute() {
         validateWritePrivilege();
         if (!isPostRequest()) return NONE;
@@ -119,8 +130,7 @@ public class ClientImage2Action extends ActionSupport implements UploadedFilesAw
         log.info("extension = " + type);
 
         if (!"jpeg".equals(type) && !"gif".equals(type)) {
-            return imageError("Only GIF and JPG image types are allowed for the client photo.",
-                    HttpServletResponse.SC_BAD_REQUEST);
+            return imageError(WRONG_IMAGE_TYPE, HttpServletResponse.SC_BAD_REQUEST);
         }
 
         File validatedImage;
@@ -277,6 +287,11 @@ public class ClientImage2Action extends ActionSupport implements UploadedFilesAw
     @Override
     public void withUploadedFiles(List<UploadedFile> uploadedFiles) {
         if (uploadedFiles != null && !uploadedFiles.isEmpty()) {
+            if (!uploadedFiles.stream().allMatch(file -> "image/jpeg".equals(file.getContentType())
+                    || "image/gif".equals(file.getContentType()))) {
+                addActionError(WRONG_IMAGE_TYPE);
+                return;
+            }
             UploadedFile uploaded = uploadedFiles.get(0);
             this.clientImage = new File(uploaded.getAbsolutePath());
             this.clientImageFileName = uploaded.getOriginalName();
@@ -284,14 +299,12 @@ public class ClientImage2Action extends ActionSupport implements UploadedFilesAw
         }
     }
 
-    @StrutsParameter
     public void setClientImage(File clientImage) {
         this.clientImage = clientImage; 
         // Parameter binding must not retain the provenance of a framework-created file.
         this.frameworkUpload = false;
     }
 
-    @StrutsParameter
     public void setClientImageFileName(String name) { 
         this.clientImageFileName = name; 
     }

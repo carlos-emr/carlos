@@ -23,11 +23,15 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Legacy URL alias for {@code billing/CA/ON/ViewBillingONStatus}. Enforces
@@ -37,16 +41,18 @@ import org.apache.struts2.ServletActionContext;
  *
  * @since 2026-04-13
  */
-public class ViewBillStatus2Action extends ActionSupport {
+@PageController
+public class ViewBillStatus2Action extends PageSupport {
 
     private final SecurityInfoManager securityInfoManager;
 
     public ViewBillStatus2Action(SecurityInfoManager securityInfoManager) {
         this.securityInfoManager = securityInfoManager;
     }
-    @Override
+    @RequestMapping(path = "/billing/CA/ON/ViewBillStatus", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(forward = "/billing/CA/ON/ViewBillingONStatus")
     public String execute() throws Exception {
-        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletRequest request = CurrentRequest.getRequest();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)) {

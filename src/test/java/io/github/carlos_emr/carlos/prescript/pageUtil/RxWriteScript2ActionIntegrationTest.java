@@ -23,6 +23,7 @@ package io.github.carlos_emr.carlos.prescript.pageUtil;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -33,7 +34,6 @@ import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 
 import jakarta.servlet.http.HttpServletResponse;
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -277,7 +277,7 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
         drug.setCdsCurrentness("CURRENT");
         drug.setRowVersion(4L);
         when(mockDrugDao.find(id)).thenReturn(drug);
-        assertThat(executeActionMethod(action, "updateLongTermStatus")).isEqualTo(ActionSupport.NONE);
+        assertThat(executeActionMethod(action, "updateLongTermStatus")).isEqualTo(PageSupport.NONE);
         assertThat(getMockResponse().getStatus()).isEqualTo("bad".equals(version) ? 400 : 409);
         verify(mockDrugDao, never()).persist(any(Drug.class));
         verify(mockRxManager, never()).archiveDrug(any(), anyInt(), anyInt(), any(String.class), any());
@@ -303,7 +303,7 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
         when(mockDrugDao.find(id)).thenReturn(drug);
         var versions = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.class);
         replaceSpringUtilsBean(io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.class, versions);
-        assertThat(executeActionMethod(action, "updateLongTermStatus")).isEqualTo(ActionSupport.NONE);
+        assertThat(executeActionMethod(action, "updateLongTermStatus")).isEqualTo(PageSupport.NONE);
         assertThat(OBJECT_MAPPER.readTree(getMockResponse().getContentAsString()).get("success").asBoolean()).isTrue();
         verify(versions).updateImportedLongTerm(any(), eq(patient), eq(id), eq(4L), eq(true));
         verify(mockDrugDao, never()).persist(any(Drug.class));
@@ -534,7 +534,7 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
 
         String result = executeActionMethod(action, "updateLongTermStatus");
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(getMockResponse().getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
         verify(mockDrugDao, never()).persist(any(Drug.class));
         verify(mockRxManager, never()).archiveDrug(any(), anyInt(), anyInt(), any(String.class), any());
@@ -584,7 +584,7 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
         String result = executeActionMethod(action, "updateLongTermStatus");
 
         // JSON is written directly, so Struts processing ends with NONE rather than a bare null.
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(getMockResponse().getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         JsonNode responseBody = OBJECT_MAPPER.readTree(getMockResponse().getContentAsString());
         assertThat(responseBody.get("success").asBoolean()).isTrue();
@@ -628,7 +628,7 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
         when(mockDrugDao.find(drugId)).thenReturn(archivedDrug);
 
         String result = executeActionMethod(action, "updateLongTermStatus");
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(OBJECT_MAPPER.readTree(getMockResponse().getContentAsString()).get("success").asBoolean()).isFalse();
         verify(mockDrugDao, never()).persist(any(Drug.class));
         verify(mockRxManager, never()).archiveDrug(any(), anyInt(), anyInt(), any(String.class), any());
@@ -666,7 +666,7 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
         var versions = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.class);
         replaceSpringUtilsBean(io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.class, versions);
         String rollbackResult = executeActionMethod(action, "updateLongTermStatus");
-        assertThat(rollbackResult).isEqualTo(ActionSupport.NONE);
+        assertThat(rollbackResult).isEqualTo(PageSupport.NONE);
         assertThat(OBJECT_MAPPER.readTree(getMockResponse().getContentAsString()).get("success").asBoolean()).isFalse();
         var writes = org.mockito.Mockito.inOrder(mockDrugDao, mockRxManager);
         writes.verify(mockDrugDao).persist(any(Drug.class));
@@ -679,7 +679,7 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
         when(txManager.getTransaction(any())).thenReturn(racingTransaction);
         when(mockRxManager.archiveDrug(any(), eq(activeDrugId), eq(demographicNo), any(String.class), any()))
                 .thenThrow(new io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.Conflict());
-        assertThat(executeActionMethod(action, "updateLongTermStatus")).isEqualTo(ActionSupport.NONE);
+        assertThat(executeActionMethod(action, "updateLongTermStatus")).isEqualTo(PageSupport.NONE);
         assertThat(getMockResponse().getStatus()).isEqualTo(409);
         assertThat(OBJECT_MAPPER.readTree(getMockResponse().getContentAsString()).get("error").asText()).isEqualTo("RX_SOURCE_CHANGED");
         verify(txManager).rollback(racingTransaction);
@@ -690,7 +690,7 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
         org.mockito.Mockito.clearInvocations(mockDrugDao, mockRxManager);
         org.mockito.Mockito.doThrow(new io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.Conflict())
                 .when(versions).checkSources(eq(demographicNo), any());
-        assertThat(executeActionMethod(action, "updateLongTermStatus")).isEqualTo(ActionSupport.NONE);
+        assertThat(executeActionMethod(action, "updateLongTermStatus")).isEqualTo(PageSupport.NONE);
         assertThat(getMockResponse().getStatus()).isEqualTo(409);
         verify(mockDrugDao, never()).persist(any(Drug.class));
         verify(mockRxManager, never()).archiveDrug(any(), anyInt(), anyInt(), any(String.class), any());
@@ -711,7 +711,7 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
 
         String result = executeActionMethod(action, "updateReRxDrug");
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(getMockResponse().getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
         assertThat(bean.getReRxDrugIdList()).isEmpty();
     }
@@ -763,7 +763,7 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
 
         String result = executeActionMethod(action, "updateReRxDrug");
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(getMockResponse().getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
         assertThat(bean.getReRxDrugIdList()).isEmpty();
         verify(mockDrugDao, never()).find(anyInt());
@@ -779,7 +779,7 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
 
         String result = executeActionMethod(action, "updateReRxDrug");
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(getMockResponse().getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
         assertThat(bean.getReRxDrugIdList()).isEmpty();
     }
@@ -874,7 +874,7 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
 
         String result = executeActionMethod(action, "updateReRxDrug");
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(getMockResponse().getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
         assertThat(bean.getReRxDrugIdList()).isEmpty();
         // Rejection happens before any lookup, so the drug is never read.
@@ -888,7 +888,7 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
 
         String result = executeActionMethod(action, "updateReRxDrug");
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(getMockResponse().getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
         assertThat(bean.getReRxDrugIdList()).isEmpty();
         verify(mockDrugDao, never()).find(anyInt());
@@ -904,7 +904,7 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
 
         String result = executeActionMethod(action, "updateReRxDrug");
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(getMockResponse().getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         // CSRFGuard does not cover GET, so the rejection has to land before anything is staged.
         assertThat(bean.getReRxDrugIdList()).isEmpty();
@@ -921,7 +921,7 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
 
         String result = executeActionMethod(action, "updateReRxDrug");
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(getMockResponse().getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(bean.getReRxDrugIdList()).isEmpty();
         verify(mockDrugDao, never()).find(anyInt());
@@ -1058,7 +1058,7 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
 
         String result = executeActionMethod(action, "updateSaveAllDrugs");
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(getMockResponse().getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         assertThat(RxReprintWorkspace.find(getMockSession(), 1001)).isNotNull();
         assertThat(bean.getStashSize()).isZero();
@@ -1138,7 +1138,7 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
         try (MockedStatic<LogAction> logAction = mockStatic(LogAction.class)) {
             String result = executeActionMethod(action, "updateSaveAllDrugs");
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(getMockResponse().getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
             logAction.verifyNoInteractions();
         }
@@ -1156,7 +1156,7 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
         try (MockedStatic<LogAction> logAction = mockStatic(LogAction.class)) {
             String result = executeActionMethod(action, "updateSaveAllDrugs");
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(getMockResponse().getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
             logAction.verifyNoInteractions();
         }

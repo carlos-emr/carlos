@@ -71,7 +71,7 @@ class PhoneWriterInventoryUnitTest {
             writer(directory + "AddReferralDoc2ActionPhoneUnitTest", java("billings/ca/bc/pageUtil/AddReferralDoc2Action", "phones.check()"), columns),
             writer("billings/ca/on/service/OnThirdPartyAddressEdit2ActionPhoneUnitTest", addressEditor, thirdParty, columns),
             writer("billings/ca/on/service/BcThirdPartyAddressEdit2ActionPhoneUnitTest", jsp("billing/CA/BC/onAddEdit3rdAddr", "addrModel.telephone"),
-                    new Call("src/main/webapp/WEB-INF/classes/struts-billing.xml", "/WEB-INF/jsp/billing/CA/BC/onAddEdit3rdAddr.jsp"),
+                    java("billings/ca/bc/pageUtil/OnAddEdit3rdAddr2Action", "/WEB-INF/jsp/billing/CA/BC/onAddEdit3rdAddr.jsp"),
                     bcGate, addressEditor, thirdParty, columns)
         );
     }

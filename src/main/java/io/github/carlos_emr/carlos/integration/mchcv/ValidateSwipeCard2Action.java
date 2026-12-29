@@ -32,30 +32,33 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
 /**
- * Struts 2 action for validating health card magnetic stripe data.
+ * Validates health card magnetic stripe data.
  * <p>
  * This action processes magnetic stripe data from a health card reader,
  * validates the health card number and version, and returns the validation
  * result. Used for verifying patient health card information via card swipe.
- * <p>
- * The magnetic stripe property is automatically populated by Struts 2 from
- * the request parameter.
  *
  * @since 2006-04-20
  */
-public class ValidateSwipeCard2Action extends ActionSupport {
+@PageController
+public class ValidateSwipeCard2Action extends PageSupport {
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     /**
      * Validates health card magnetic stripe data.
@@ -66,14 +69,12 @@ public class ValidateSwipeCard2Action extends ActionSupport {
      * <li>Validates the health card information using the appropriate HC validator</li>
      * <li>Sets validation results and parsed data as request attributes</li>
      * </ul>
-     * <p>
-     * The magneticStripe property is populated automatically by Struts 2 from
-     * the request parameter before this method is called.
      *
      * @return "success" for a parsed card, or "none" after rejecting non-POST or malformed input
      * @throws Exception if authorization, the response, or health-card validation fails
      */
-    @Override
+    @RequestMapping(path = "/demographic/ValidateSwipeCard", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/demographic/demographicswipe.jsp")
     public String execute() throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)) {
@@ -86,7 +87,7 @@ public class ValidateSwipeCard2Action extends ActionSupport {
             return NONE;
         }
 
-        // Struts merges query and body parameters; track data must only arrive in the body.
+        // A form field may come from the address as well as from the body; track data must only arrive in the body.
         if (SwipeCardQueryGuard.hasInvalidOrTrackQueryString(request)) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
@@ -112,10 +113,8 @@ public class ValidateSwipeCard2Action extends ActionSupport {
 
     /**
      * Raw magnetic stripe data read from the health card.
-     * <p>
-     * This property is automatically set by Struts 2 from the magneticStripe
-     * request parameter before the execute() method is called.
      */
+    @FormField
     private String magneticStripe;
 
     /**
@@ -129,13 +128,9 @@ public class ValidateSwipeCard2Action extends ActionSupport {
 
     /**
      * Sets the raw magnetic stripe data from the health card.
-     * <p>
-     * This setter is called automatically by Struts 2 when the magneticStripe
-     * parameter is present in the request.
      *
      * @param magneticStripe String raw magnetic stripe data
      */
-    @StrutsParameter
     public void setMagneticStripe(String magneticStripe) {
         this.magneticStripe = magneticStripe;
     }

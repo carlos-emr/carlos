@@ -5,7 +5,7 @@
  *
  * User path: log in through the login form as a login holding ONE seeded role (er_clerk = no sec
  * objects, receptionist, nurse, doctor), then request read/view/search/list/report routes that
- * role does not hold the sec object for. The routes are the Struts gates reached from the schedule
+ * role does not hold the sec object for. The routes are the pages reached from the schedule
  * top bar, the Administration panel, the Master Record and the E-Chart (scripts/lib/authz-read-routes.js).
  *
  * Asserted: for every pinned (role, route) pair the application refuses GET (403 "Security Exception")

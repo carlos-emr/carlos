@@ -31,6 +31,8 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.OnMohLReportViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.validator.OnMohFilenameValidator;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.OnMohLReportViewModel;
@@ -48,8 +50,6 @@ import javax.xml.transform.Transformer;
 import javax.xml.transform.TransformerFactory;
 import javax.xml.transform.stream.StreamResult;
 import javax.xml.transform.stream.StreamSource;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -104,10 +104,10 @@ class OnMohLReportWorkflowUnitTest {
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/billing/CA/ON/billingLreport");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        try (MockedStatic<ServletActionContext> servletMock = mockStatic(ServletActionContext.class);
+        try (MockedStatic<CurrentRequest> servletMock = mockStatic(CurrentRequest.class);
              MockedStatic<LoggedInInfo> loginMock = mockStatic(LoggedInInfo.class)) {
-            servletMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletMock.when(ServletActionContext::getResponse).thenReturn(response);
+            servletMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletMock.when(CurrentRequest::getResponse).thenReturn(response);
             loginMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                     .thenReturn(loggedInInfo);
 
@@ -134,15 +134,15 @@ class OnMohLReportWorkflowUnitTest {
         request.setParameter("filename", "L1ES9999.xml");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        try (MockedStatic<ServletActionContext> servletMock = mockStatic(ServletActionContext.class);
+        try (MockedStatic<CurrentRequest> servletMock = mockStatic(CurrentRequest.class);
              MockedStatic<LoggedInInfo> loginMock = mockStatic(LoggedInInfo.class)) {
-            servletMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletMock.when(ServletActionContext::getResponse).thenReturn(response);
+            servletMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletMock.when(CurrentRequest::getResponse).thenReturn(response);
             loginMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                     .thenReturn(loggedInInfo);
 
             OnMohLReport2Action action = new OnMohLReport2Action(security, validator, assembler);
-            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         }
 
         OnMohLReportViewModel vm = (OnMohLReportViewModel) request.getAttribute(OnMohLReport2Action.VIEW_MODEL_ATTR);
@@ -172,15 +172,15 @@ class OnMohLReportWorkflowUnitTest {
         request.setParameter("filename", "L1ES0001.xml");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        try (MockedStatic<ServletActionContext> servletMock = mockStatic(ServletActionContext.class);
+        try (MockedStatic<CurrentRequest> servletMock = mockStatic(CurrentRequest.class);
              MockedStatic<LoggedInInfo> loginMock = mockStatic(LoggedInInfo.class)) {
-            servletMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletMock.when(ServletActionContext::getResponse).thenReturn(response);
+            servletMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletMock.when(CurrentRequest::getResponse).thenReturn(response);
             loginMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                     .thenReturn(loggedInInfo);
 
             OnMohLReport2Action action = new OnMohLReport2Action(security, validator, assembler);
-            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         }
 
         OnMohLReportViewModel vm = (OnMohLReportViewModel) request.getAttribute(OnMohLReport2Action.VIEW_MODEL_ATTR);
@@ -220,15 +220,15 @@ class OnMohLReportWorkflowUnitTest {
         request.setParameter("filename", "L1ESLINK.xml");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        try (MockedStatic<ServletActionContext> servletMock = mockStatic(ServletActionContext.class);
+        try (MockedStatic<CurrentRequest> servletMock = mockStatic(CurrentRequest.class);
              MockedStatic<LoggedInInfo> loginMock = mockStatic(LoggedInInfo.class)) {
-            servletMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletMock.when(ServletActionContext::getResponse).thenReturn(response);
+            servletMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletMock.when(CurrentRequest::getResponse).thenReturn(response);
             loginMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                     .thenReturn(loggedInInfo);
 
             OnMohLReport2Action action = new OnMohLReport2Action(security, validator, assembler);
-            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         }
 
         OnMohLReportViewModel vm = (OnMohLReportViewModel) request.getAttribute(OnMohLReport2Action.VIEW_MODEL_ATTR);
@@ -244,15 +244,15 @@ class OnMohLReportWorkflowUnitTest {
         request.setParameter("filename", "L1ES0002.xml");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        try (MockedStatic<ServletActionContext> servletMock = mockStatic(ServletActionContext.class);
+        try (MockedStatic<CurrentRequest> servletMock = mockStatic(CurrentRequest.class);
              MockedStatic<LoggedInInfo> loginMock = mockStatic(LoggedInInfo.class)) {
-            servletMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletMock.when(ServletActionContext::getResponse).thenReturn(response);
+            servletMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletMock.when(CurrentRequest::getResponse).thenReturn(response);
             loginMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                     .thenReturn(loggedInInfo);
 
             OnMohLReport2Action action = new OnMohLReport2Action(security, validator, assembler);
-            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         }
 
         OnMohLReportViewModel vm = (OnMohLReportViewModel) request.getAttribute(OnMohLReport2Action.VIEW_MODEL_ATTR);
@@ -371,15 +371,15 @@ class OnMohLReportWorkflowUnitTest {
 
     private void executeAndAssertBadRequest(
             MockHttpServletRequest request, MockHttpServletResponse response) throws Exception {
-        try (MockedStatic<ServletActionContext> servletMock = mockStatic(ServletActionContext.class);
+        try (MockedStatic<CurrentRequest> servletMock = mockStatic(CurrentRequest.class);
              MockedStatic<LoggedInInfo> loginMock = mockStatic(LoggedInInfo.class)) {
-            servletMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletMock.when(ServletActionContext::getResponse).thenReturn(response);
+            servletMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletMock.when(CurrentRequest::getResponse).thenReturn(response);
             loginMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                     .thenReturn(loggedInInfo);
 
             OnMohLReport2Action action = new OnMohLReport2Action(security, validator, assembler);
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
             assertThat(request.getAttribute(OnMohLReport2Action.VIEW_MODEL_ATTR)).isNull();
             assertThat(request.getAttribute(OnMohLReport2Action.ERROR_MESSAGE_ATTR)).isNull();

@@ -48,8 +48,6 @@ import java.util.stream.Stream;
 
 import javax.xml.parsers.DocumentBuilderFactory;
 
-import org.apache.struts2.ActionContext;
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -63,6 +61,8 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.w3c.dom.Document;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.dashboard.admin.ExportResults2Action;
@@ -464,15 +464,14 @@ class DashboardQuerySecurityUnitTest extends CarlosUnitTestBase {
         when(dashboardManager.getRequestedProviderNo(loggedInInfo))
                 .thenThrow(new IllegalArgumentException("Invalid dashboard providerNo"));
 
-        ActionContext original = ActionContext.getContext();
         try {
             // DisplayDashboard2Action
             MockHttpServletRequest req1 = new MockHttpServletRequest("GET", "/web/dashboard/display/DashboardDisplay");
             MockHttpServletResponse resp1 = new MockHttpServletResponse();
             LoggedInInfo.setLoggedInInfoIntoSession(req1.getSession(), loggedInInfo);
             req1.setParameter("dashboardId", "1");
-            ActionContext.bind(ActionContext.of().withServletRequest(req1).withServletResponse(resp1));
-            assertThat(new DisplayDashboard2Action().execute()).isEqualTo(ActionSupport.NONE);
+            PageRequests.open(req1, resp1);
+            assertThat(new DisplayDashboard2Action().execute()).isEqualTo(PageSupport.NONE);
             assertThat(resp1.getStatus()).isEqualTo(400);
 
             // DisplayDrilldown2Action
@@ -480,8 +479,8 @@ class DashboardQuerySecurityUnitTest extends CarlosUnitTestBase {
             MockHttpServletResponse resp2 = new MockHttpServletResponse();
             LoggedInInfo.setLoggedInInfoIntoSession(req2.getSession(), loggedInInfo);
             req2.setParameter("indicatorTemplateId", "not-a-number");
-            ActionContext.bind(ActionContext.of().withServletRequest(req2).withServletResponse(resp2));
-            assertThat(new DisplayDrilldown2Action().execute()).isEqualTo(ActionSupport.NONE);
+            PageRequests.open(req2, resp2);
+            assertThat(new DisplayDrilldown2Action().execute()).isEqualTo(PageSupport.NONE);
             assertThat(resp2.getStatus()).isEqualTo(400);
 
             // DisplayIndicator2Action
@@ -489,8 +488,8 @@ class DashboardQuerySecurityUnitTest extends CarlosUnitTestBase {
             MockHttpServletResponse resp3 = new MockHttpServletResponse();
             LoggedInInfo.setLoggedInInfoIntoSession(req3.getSession(), loggedInInfo);
             req3.setParameter("indicatorId", "1");
-            ActionContext.bind(ActionContext.of().withServletRequest(req3).withServletResponse(resp3));
-            assertThat(new DisplayIndicator2Action().execute()).isEqualTo(ActionSupport.NONE);
+            PageRequests.open(req3, resp3);
+            assertThat(new DisplayIndicator2Action().execute()).isEqualTo(PageSupport.NONE);
             assertThat(resp3.getStatus()).isEqualTo(400);
 
             // ExportResults2Action
@@ -498,15 +497,11 @@ class DashboardQuerySecurityUnitTest extends CarlosUnitTestBase {
             MockHttpServletResponse resp4 = new MockHttpServletResponse();
             LoggedInInfo.setLoggedInInfoIntoSession(req4.getSession(), loggedInInfo);
             req4.setParameter("indicatorId", "1");
-            ActionContext.bind(ActionContext.of().withServletRequest(req4).withServletResponse(resp4));
-            assertThat(new ExportResults2Action().execute()).isEqualTo(ActionSupport.NONE);
+            PageRequests.open(req4, resp4);
+            assertThat(new ExportResults2Action().execute()).isEqualTo(PageSupport.NONE);
             assertThat(resp4.getStatus()).isEqualTo(400);
         } finally {
-            if (original == null) {
-                ActionContext.clear();
-            } else {
-                ActionContext.bind(original);
-            }
+            PageRequests.clear();
         }
     }
 
@@ -519,19 +514,14 @@ class DashboardQuerySecurityUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(loggedInInfo, "_tickler", SecurityInfoManager.WRITE, null)).thenReturn(true);
         when(security.hasPrivilege(loggedInInfo, "_demographic", SecurityInfoManager.READ, null)).thenReturn(false);
 
-        ActionContext original = ActionContext.getContext();
         try {
             MockHttpServletRequest req = new MockHttpServletRequest("POST", "/web/dashboard/display/ExportResults");
             MockHttpServletResponse resp = new MockHttpServletResponse();
             LoggedInInfo.setLoggedInInfoIntoSession(req.getSession(), loggedInInfo);
-            ActionContext.bind(ActionContext.of().withServletRequest(req).withServletResponse(resp));
+            PageRequests.open(req, resp);
             assertThat(new ExportResults2Action().execute()).isEqualTo("unauthorized");
         } finally {
-            if (original == null) {
-                ActionContext.clear();
-            } else {
-                ActionContext.bind(original);
-            }
+            PageRequests.clear();
         }
     }
 

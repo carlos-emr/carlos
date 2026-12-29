@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
 
+import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.documentManager.inbox.InboxPageRowViewModel.ItemKind;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.ResponseSanitizationFilter;
@@ -31,6 +32,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Renders {@code oscarMDS/Page.jsp}, the page of results the classic inbox script asks for, and checks
@@ -47,6 +50,7 @@ class InboxContentPageUnitTest {
     /** The same page behind the response filter every CARLOS answer goes through. */
     private static final String FILTERED_PAGE = "/FilteredInboxPage";
     private static final String ERROR_PAGE = "/FakeErrorPage";
+    private static final String FAILING_VIEWER = "/FakeFailingViewer";
 
     @TempDir
     static Path directory;
@@ -56,7 +60,7 @@ class InboxContentPageUnitTest {
     static void startServer() throws Exception {
         JspRenderServer.Builder builder = JspRenderServer.builder(directory).jsp(PAGE_JSP).grantRole("doctor", "x")
                 .file(FILTERED_PAGE, "").servlet(FILTERED_PAGE, new FilteredPage())
-                .servlet(ERROR_PAGE, new ErrorPage());
+                .servlet(ERROR_PAGE, new ErrorPage()).controller(FailingViewer.class, FailingViewer::new);
         for (String viewer : List.of("/documentManager/ViewShowDocument", "/hospitalReportManager/Display",
                 "/oscarMDS/ViewSegmentDisplay", "/lab/CA/ON/ViewCMLDisplay", "/lab/CA/ALL/ViewLabDisplayAjax",
                 "/lab/CA/BC/ViewLabDisplay", "/encounter/ViewRequest")) {
@@ -107,13 +111,22 @@ class InboxContentPageUnitTest {
                 case "9500" -> throw new ServletException("FAKE failure");
                 case "9501" -> request.getRequestDispatcher(ERROR_PAGE).forward(request, response);
                 case "9502" -> {
-                    // What Struts does with an exception that no mapping takes.
-                    request.setAttribute(RequestDispatcher.ERROR_EXCEPTION, new IllegalStateException("FAKE failure"));
-                    response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+                    request.getRequestDispatcher(FAILING_VIEWER).include(request, response);
+                    // The controller was found, and it failed.
+                    assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
                 }
                 case "9204" -> response.resetBuffer();
                 default -> { }
             }
+        }
+    }
+
+    /** A viewer that fails where every real one runs, behind the page servlet. */
+    @PageController
+    public static class FailingViewer {
+        @RequestMapping(path = FAILING_VIEWER, method = RequestMethod.GET)
+        public String show() {
+            throw new IllegalStateException("FAKE failure");
         }
     }
 

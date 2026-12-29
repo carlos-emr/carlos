@@ -187,7 +187,7 @@ equality of entire signed requests or PDF files containing timestamps.
 | FHIR | DSTU3 message builder, JSON compatibility and R4 profile validation in `FhirR4ConformanceAndO19RegressionUnitTest`. |
 | Reports | `HtmlPdfRenderServiceUnitTest`, SVG text, clinical form Jasper rendering Jasper exporter compatibility and the Ontario MOH report stylesheet. |
 | SOAP | `PublishedWsdlContractUnitTest` compares generated contracts to all 13 published WSDLs. Local CXF endpoint tests cover Allergy, Booking, Demographic, LabUpload, Measurement, Prescription, Prevention, Program, Provider, Schedule and SystemInfo. Separate shared tests cover authentication, fault mapping, access rules and transport. |
-| Configuration | Struts global configuration and action class references, startup listener and clinical startup coordinator tests. |
+| Configuration | Page addresses and page class references, startup listener and clinical startup coordinator tests. |
 
 ### Ubuntu 26.04 installed application
 

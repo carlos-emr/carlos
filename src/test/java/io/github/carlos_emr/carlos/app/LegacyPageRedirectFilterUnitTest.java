@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.app;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -39,7 +40,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 class LegacyPageRedirectFilterUnitTest {
 
     private static final Path WEB_XML = Path.of("src/main/webapp/WEB-INF/web.xml");
-    private static final Path STRUTS_CONFIG_DIR = Path.of("src/main/webapp/WEB-INF/classes");
 
     private final LegacyPageRedirectFilter filter = new LegacyPageRedirectFilter();
     private final MockHttpServletResponse response = new MockHttpServletResponse();
@@ -172,7 +172,7 @@ class LegacyPageRedirectFilterUnitTest {
             "/oscarprevention/index.jsp",
             "/oscarPrevention/index.jsp/extra",
             "/x/oscarPrevention/index.jsp",
-            // The routes themselves are left to Struts.
+            // The routes themselves are left to the page servlet.
             "/eform/efmformadd_data",
             "/prevention/ViewPreventionIndex",
             "/WEB-INF/jsp/prevention/index.jsp"
@@ -188,26 +188,18 @@ class LegacyPageRedirectFilterUnitTest {
     }
 
     @Test
-    @DisplayName("should point every legacy page at an action Struts really maps")
-    void shouldTargetMappedStrutsActions_forEveryListedRoute() throws IOException {
-        StringBuilder struts = new StringBuilder();
-        try (var files = Files.list(STRUTS_CONFIG_DIR)) {
-            for (Path file : files.filter(f -> f.getFileName().toString().matches("struts-.*\\.xml")).toList()) {
-                struts.append(Files.readString(file, StandardCharsets.UTF_8));
-            }
-        }
-
+    @DisplayName("should point every legacy page at an address that exists")
+    void shouldTargetPageAddresses_forEveryListedRoute() {
         assertThat(LegacyPageRedirectFilter.LEGACY_PAGES).isNotEmpty().allSatisfy((legacyPage, route) -> {
             assertThat(legacyPage).startsWith("/").endsWith(".jsp");
-            assertThat(struts.toString())
-                    .as("route for %s", legacyPage)
-                    .contains("<action name=\"" + route.substring(1) + "\"");
+            assertThat(PageRoutes.has(route)).as("%s for %s", route, legacyPage).isTrue();
+            assertThat(PageRoutes.of(route).methods()).as(route).contains("GET");
         });
     }
 
     @Test
-    @DisplayName("should sit after the login filter and before Struts in web.xml, on REQUEST only")
-    void shouldBeMappedBetweenLoginFilterAndStruts_inWebXml() throws IOException {
+    @DisplayName("should sit after the login filter in web.xml, on REQUEST only")
+    void shouldBeMappedAfterLoginFilter_inWebXml() throws IOException {
         String webXml = Files.readString(WEB_XML, StandardCharsets.UTF_8);
         List<String> order = new ArrayList<>();
         String ownMapping = null;
@@ -224,8 +216,7 @@ class LegacyPageRedirectFilterUnitTest {
         assertThat(order).containsOnlyOnce("LegacyPageRedirectFilter");
         int own = order.indexOf("LegacyPageRedirectFilter");
         // A visitor without a session must reach the login page, not learn which paths are known.
-        assertThat(own).isGreaterThan(order.indexOf("LoginFilter"));
-        assertThat(own).isLessThan(order.indexOf("struts2-prepare"));
+        assertThat(order.indexOf("LoginFilter")).isNotNegative().isLessThan(own);
         assertThat(ownMapping)
                 .contains("<url-pattern>/*</url-pattern>")
                 .contains("<dispatcher>REQUEST</dispatcher>")

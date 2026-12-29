@@ -17,7 +17,7 @@
  *
  * WHY THIS ONE EXISTS. CLAUDE.md devotes a whole section to direct-response
  * actions, and it was written from real incidents: an action that streams bytes
- * and then returns a named Struts result gets its download replaced by a JSP
+ * and then returns a named result gets its download replaced by a JSP
  * forward, and one that fails before writing gets `CARLOS Error: 0` because
  * errorpage.jsp has no real HTTP status after result resolution fails (PR #2043).
  * Both failures are HTTP 200 with a Content-Type that is not a PDF. Nothing in

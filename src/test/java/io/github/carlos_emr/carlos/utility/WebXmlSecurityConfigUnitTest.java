@@ -159,8 +159,7 @@ class WebXmlSecurityConfigUnitTest {
                 .isLessThan(WebXmlFilterMappings.indexOf(mappings, "RootEntryRedirectFilter"))
                 .isLessThan(WebXmlFilterMappings.indexOf(mappings, "CSRFGuard"))
                 .isLessThan(WebXmlFilterMappings.indexOf(mappings, "HttpMethodGuardFilter"))
-                .isLessThan(WebXmlFilterMappings.indexOf(mappings, "LoginFilter"))
-                .isLessThan(WebXmlFilterMappings.indexOf(mappings, "struts2-prepare"));
+                .isLessThan(WebXmlFilterMappings.indexOf(mappings, "LoginFilter"));
     }
 
     @Test

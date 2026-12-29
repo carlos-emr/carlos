@@ -434,11 +434,10 @@ public class HttpMethodGuardFilter implements Filter {
     );
 
     /**
-     * Non-Struts extensionless endpoints that are served by servlets or other infrastructure.
-     * These paths must not be treated as Struts action names when the filter is mapped to
-     * {@code /*} for extensionless action support.
+     * Extensionless endpoints that are served by other servlets than the pages. These paths must
+     * not be judged by the name of a page.
      */
-    static final Set<String> NON_STRUTS_PREFIXES = Set.of(
+    static final Set<String> OTHER_SERVLETS = Set.of(
             "/ws/",
             "/servlet/",
             "/csrfguard",
@@ -447,8 +446,6 @@ public class HttpMethodGuardFilter implements Filter {
             "/patientlistbyappt",
             "/imageRenderingServlet",
             "/contentRenderingServlet/",
-            "/download",
-            "/report/reportDownload",
             "/form/createpdf",
             "/form/createcustomedpdf",
             "/carlosrx/createcustomedpdf",
@@ -459,7 +456,7 @@ public class HttpMethodGuardFilter implements Filter {
             "/EFormApCacheForPdfGenerationServlet"
     );
 
-    private static final Set<String> NON_STRUTS_PREFIXES_LOWER = NON_STRUTS_PREFIXES.stream()
+    private static final Set<String> OTHER_SERVLETS_LOWER = OTHER_SERVLETS.stream()
             .map(prefix -> prefix.toLowerCase(Locale.ROOT))
             .collect(Collectors.toUnmodifiableSet());
 
@@ -820,7 +817,7 @@ public class HttpMethodGuardFilter implements Filter {
             return false;
         }
         String normalized = path.toLowerCase(Locale.ROOT);
-        for (String prefix : NON_STRUTS_PREFIXES_LOWER) {
+        for (String prefix : OTHER_SERVLETS_LOWER) {
             if (normalized.startsWith(prefix)) {
                 return false;
             }

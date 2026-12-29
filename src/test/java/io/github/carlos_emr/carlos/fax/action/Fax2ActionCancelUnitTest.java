@@ -21,14 +21,17 @@
  */
 package io.github.carlos_emr.carlos.fax.action;
 
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
 import io.github.carlos_emr.carlos.managers.FaxManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -98,9 +101,9 @@ class Fax2ActionCancelUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_fax"), eq("r"), isNull()))
                 .thenReturn(false);
 
-        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
             Fax2Action action = new Fax2Action();
             action.setTransactionType("CONSULTATION");
@@ -120,9 +123,9 @@ class Fax2ActionCancelUnitTest extends CarlosUnitTestBase {
         setUpCommonMocks();
         when(faxManager.flush(any(LoggedInInfo.class), anyString())).thenReturn(false);
 
-        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
             Fax2Action action = new Fax2Action();
             action.setTransactionType("CONSULTATION");
@@ -148,9 +151,9 @@ class Fax2ActionCancelUnitTest extends CarlosUnitTestBase {
         setUpCommonMocks();
         when(faxManager.flush(any(LoggedInInfo.class), anyString())).thenReturn(true);
 
-        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
             Fax2Action action = new Fax2Action();
             action.setTransactionType("CONSULTATION");
@@ -174,9 +177,9 @@ class Fax2ActionCancelUnitTest extends CarlosUnitTestBase {
         setUpCommonMocks();
         when(faxManager.flush(any(LoggedInInfo.class), anyString())).thenReturn(true);
 
-        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
             Fax2Action action = new Fax2Action();
             action.setTransactionType("EFORM");
@@ -193,15 +196,38 @@ class Fax2ActionCancelUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    /** The last ones are names of outcomes: the text of the request must not choose a page. */
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"FAKE", "preview", "eFormError", "renderBusy"})
+    @DisplayName("should answer 400 when the transaction type is none of the three that can be faxed")
+    void shouldAnswerBadRequest_whenTransactionTypeIsUnknown(String type) {
+        setUpCommonMocks();
+
+        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
+
+            Fax2Action action = new Fax2Action();
+            action.setTransactionType(type);
+            action.setTransactionId(55);
+
+            assertThat(action.cancel()).isEqualTo(Fax2Action.NONE);
+            assertThat(response.getStatus()).isEqualTo(400);
+            assertThat(response.getErrorMessage()).isEqualTo("Unknown transaction type");
+            assertThat(response.getRedirectedUrl()).isNull();
+        }
+    }
+
     @Test
     @DisplayName("should return preview with faxCleanupFailed set for an EFORM cancel when flush fails")
     void shouldReturnPreviewWithCleanupFailedAttribute_forEformWhenFlushFails() {
         setUpCommonMocks();
         when(faxManager.flush(any(LoggedInInfo.class), anyString())).thenReturn(false);
 
-        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletActionContextMock = mockStatic(CurrentRequest.class)) {
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+            servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
             Fax2Action action = new Fax2Action();
             action.setTransactionType("EFORM");
@@ -230,9 +256,9 @@ class Fax2ActionCancelUnitTest extends CarlosUnitTestBase {
     void shouldRejectCancellation_whenClaimBindingDiffers(int eform, int patient, String provider) {
         setUpCommonMocks();
         var claims = claim(eform, patient, provider);
-        try (var context = mockStatic(ServletActionContext.class)) {
-            context.when(ServletActionContext::getRequest).thenReturn(request);
-            context.when(ServletActionContext::getResponse).thenReturn(response);
+        try (var context = mockStatic(CurrentRequest.class)) {
+            context.when(CurrentRequest::getRequest).thenReturn(request);
+            context.when(CurrentRequest::getResponse).thenReturn(response);
             var action = eformCancel();
             assertThat(action.cancel()).isEqualTo(Fax2Action.NONE);
             assertThat(response.getStatus()).isEqualTo(403);
@@ -247,9 +273,9 @@ class Fax2ActionCancelUnitTest extends CarlosUnitTestBase {
     void shouldRejectCancellation_whenPathIsUnclaimed(String path) {
         setUpCommonMocks();
         var claims = claim(77, 10, "999998");
-        try (var context = mockStatic(ServletActionContext.class)) {
-            context.when(ServletActionContext::getRequest).thenReturn(request);
-            context.when(ServletActionContext::getResponse).thenReturn(response);
+        try (var context = mockStatic(CurrentRequest.class)) {
+            context.when(CurrentRequest::getRequest).thenReturn(request);
+            context.when(CurrentRequest::getResponse).thenReturn(response);
             var action = eformCancel();
             action.setFaxFilePath(path);
             assertThat(action.cancel()).isEqualTo(Fax2Action.NONE);
@@ -271,10 +297,10 @@ class Fax2ActionCancelUnitTest extends CarlosUnitTestBase {
         } else {
             when(faxManager.flush(any(), anyString())).thenReturn(false, true);
         }
-        try (var context = mockStatic(ServletActionContext.class);
+        try (var context = mockStatic(CurrentRequest.class);
              var logs = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(Fax2Action.class)) {
-            context.when(ServletActionContext::getRequest).thenReturn(request);
-            context.when(ServletActionContext::getResponse).thenReturn(response);
+            context.when(CurrentRequest::getRequest).thenReturn(request);
+            context.when(CurrentRequest::getResponse).thenReturn(response);
             var action = eformCancel();
             assertThat(action.cancel()).isEqualTo("preview");
             assertThat(claims.get(APP_TEMP_ROOT + "/fax.pdf").cancelled()).isTrue();
@@ -294,9 +320,9 @@ class Fax2ActionCancelUnitTest extends CarlosUnitTestBase {
     void shouldRejectCancellation_whenQueueAlreadyConsumedClaim() {
         setUpCommonMocks();
         claim(77, 10, "999998");
-        try (var context = mockStatic(ServletActionContext.class)) {
-            context.when(ServletActionContext::getRequest).thenReturn(request);
-            context.when(ServletActionContext::getResponse).thenReturn(response);
+        try (var context = mockStatic(CurrentRequest.class)) {
+            context.when(CurrentRequest::getRequest).thenReturn(request);
+            context.when(CurrentRequest::getResponse).thenReturn(response);
             var action = eformCancel();
             assertThat((String) org.springframework.test.util.ReflectionTestUtils.invokeMethod(
                     action, "consumeClaimedFaxFilePathFromSession")).isEqualTo(APP_TEMP_ROOT + "/fax.pdf");

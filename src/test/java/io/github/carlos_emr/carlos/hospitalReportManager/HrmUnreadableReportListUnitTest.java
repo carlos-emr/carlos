@@ -2,6 +2,7 @@
 package io.github.carlos_emr.carlos.hospitalReportManager;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.service.InboxDateSearchTypeResolver;
@@ -32,7 +33,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -161,9 +161,9 @@ class HrmUnreadableReportListUnitTest {
     private boolean openedAsTooLarge(int id) throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/hospitalReportManager/Display");
         request.setParameter("id", String.valueOf(id));
-        try (var servlet = Mockito.mockStatic(ServletActionContext.class);
+        try (var servlet = Mockito.mockStatic(CurrentRequest.class);
              var session = Mockito.mockStatic(LoggedInInfo.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
             session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(user);
             new HrmReportDisplay2Action(security, documents, patients, providers, null).execute();
         }

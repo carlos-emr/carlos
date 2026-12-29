@@ -30,14 +30,14 @@ import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnEditPrivateCodeViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.service.ServiceCodePersister;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import jakarta.servlet.http.HttpServletRequest;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -79,7 +79,7 @@ class BillingOnEditPrivateCodeButtonValuesUnitTest {
     private static final Pattern SUBMIT_CONTROL = Pattern.compile("<(?:input|button)\\b[^>]*\\bname=\"submit\"[^>]*>");
     private static final Pattern VALUE = Pattern.compile("\\bvalue=\"([^\"]*)\"");
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mockitoCloseable;
 
@@ -95,10 +95,10 @@ class BillingOnEditPrivateCodeButtonValuesUnitTest {
     void setUp() {
         mockitoCloseable = MockitoAnnotations.openMocks(this);
         mockRequest = new MockHttpServletRequest();
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenAnswer(invocation -> mockRequest);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenAnswer(invocation -> mockRequest);
         mockResponse = new MockHttpServletResponse();
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(mockResponse);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mockLoggedInInfo);
@@ -150,7 +150,7 @@ class BillingOnEditPrivateCodeButtonValuesUnitTest {
 
         for (String value : mutations) {
             clearInvocations(mockPersister);
-            assertThat(post(value)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(post(value)).isEqualTo(PageSupport.SUCCESS);
             ArgumentCaptor<ServiceCodePersister.PrivateCodeMutationRequest> request =
                     ArgumentCaptor.forClass(ServiceCodePersister.PrivateCodeMutationRequest.class);
             verify(mockPersister).saveOrDeletePrivateCode(request.capture());
@@ -158,7 +158,7 @@ class BillingOnEditPrivateCodeButtonValuesUnitTest {
         }
 
         clearInvocations(mockPersister);
-        assertThat(post("Search")).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(post("Search")).isEqualTo(PageSupport.SUCCESS);
         verify(mockPersister, never()).saveOrDeletePrivateCode(any());
     }
 
@@ -175,7 +175,7 @@ class BillingOnEditPrivateCodeButtonValuesUnitTest {
     void shouldReturnConflictWithoutRendering_whenTheSaveTransactionWasRefused(RuntimeException conflict)
             throws Exception {
         when(mockPersister.saveOrDeletePrivateCode(any())).thenThrow(conflict);
-        assertThat(post("Save")).isEqualTo(ActionSupport.NONE);
+        assertThat(post("Save")).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(409);
         assertThat(mockResponse.getErrorMessage()).contains("search the service code first");
         verify(mockAssembler, never()).assemble(any(), any(), any());

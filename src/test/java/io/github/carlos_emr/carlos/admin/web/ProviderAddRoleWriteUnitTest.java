@@ -1,11 +1,11 @@
 /* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 package io.github.carlos_emr.carlos.admin.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -30,7 +30,7 @@ class ProviderAddRoleWriteUnitTest {
     private final LoggedInInfo viewer = mock(LoggedInInfo.class);
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<ServletActionContext> servlet;
+    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> loggedIn;
     private MockedStatic<SpringUtils> spring;
 
@@ -38,9 +38,9 @@ class ProviderAddRoleWriteUnitTest {
     void setUp() {
         request = new MockHttpServletRequest();
         response = new MockHttpServletResponse();
-        servlet = mockStatic(ServletActionContext.class);
-        servlet.when(ServletActionContext::getRequest).thenReturn(request);
-        servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        servlet = mockStatic(CurrentRequest.class);
+        servlet.when(CurrentRequest::getRequest).thenReturn(request);
+        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         loggedIn = mockStatic(LoggedInInfo.class);
         loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(viewer);
         spring = mockStatic(SpringUtils.class);
@@ -59,12 +59,12 @@ class ProviderAddRoleWriteUnitTest {
     void shouldAllowDisplayAndSearch_withoutOfferingSave_whenViewerHasReadOnly(String object) throws Exception {
         when(security.hasPrivilege(viewer, object, "r", null)).thenReturn(true);
         request.setMethod("GET");
-        assertThat(new ProviderAddRole2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new ProviderAddRole2Action().execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("canSaveRole")).isEqualTo(false);
         request.addParameter("submit", "Search");
         for (String method : new String[]{"GET", "POST"}) {
             request.setMethod(method);
-            assertThat(new ProviderAddRole2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(new ProviderAddRole2Action().execute()).isEqualTo(PageSupport.SUCCESS);
             assertThat(request.getAttribute("canSaveRole")).isEqualTo(false);
         }
     }
@@ -88,7 +88,7 @@ class ProviderAddRoleWriteUnitTest {
         when(security.hasPrivilege(viewer, object, "w", null)).thenReturn(true);
         request.setMethod("POST");
         request.addParameter("submit", "Save");
-        assertThat(new ProviderAddRole2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new ProviderAddRole2Action().execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("canSaveRole")).isEqualTo(true);
     }
 
@@ -99,7 +99,7 @@ class ProviderAddRoleWriteUnitTest {
         when(security.hasPrivilege(viewer, object, "w", null)).thenReturn(true);
         request.setMethod(method);
         request.addParameter("submit", "Save");
-        assertThat(new ProviderAddRole2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new ProviderAddRole2Action().execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
     }

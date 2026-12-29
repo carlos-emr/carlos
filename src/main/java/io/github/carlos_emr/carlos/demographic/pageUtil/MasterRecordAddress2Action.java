@@ -16,22 +16,27 @@ import java.io.IOException;
 import java.util.List;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletResponse;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /** Authenticated lookup of public address data. Never query demographics or log search terms. */
-public class MasterRecordAddress2Action extends ActionSupport {
+@PageController
+public class MasterRecordAddress2Action extends PageSupport {
     private static final ObjectMapper JSON = new ObjectMapper();
 
-    @Override
+    @RequestMapping(path = "/demographic/MasterRecordAddress", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws IOException {
-        var request = ServletActionContext.getRequest();
-        var response = ServletActionContext.getResponse();
+        var request = CurrentRequest.getRequest();
+        var response = CurrentRequest.getResponse();
         response.setHeader("Cache-Control", "private, no-store");
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");

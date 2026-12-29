@@ -30,6 +30,12 @@
 
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.managers.ProfessionalSpecialistsManager;
 import io.github.carlos_emr.carlos.phone.PhoneColumnForm;
 import io.github.carlos_emr.carlos.phone.PhoneFormResult;
@@ -45,6 +51,8 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -55,13 +63,11 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.CarlosProperties;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 
-public class EctConAddSpecialist2Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+@PageController
+public class EctConAddSpecialist2Action extends PageSupport {
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
 
     private static final Logger logger = MiscUtils.getLogger();
@@ -69,7 +75,10 @@ public class EctConAddSpecialist2Action extends ActionSupport {
     private ProfessionalSpecialistDao professionalSpecialistDao = (ProfessionalSpecialistDao) SpringUtils.getBean(ProfessionalSpecialistDao.class);
     private final SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
-    @Override
+    @RequestMapping(path = "/encounter/AddSpecialist", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "phoneError", view = "/WEB-INF/jsp/common/phoneFormError.jsp")
+    @Outcome(view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/config/AddSpecialist.jsp")
+    @Outcome(name = "edited", view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/config/EditSpecialists.jsp")
     public String execute()
             throws ServletException, IOException {
 
@@ -270,26 +279,46 @@ public class EctConAddSpecialist2Action extends ActionSupport {
 
     String fName;
     String lName;
+    @FormField
     String proLetters;
+    @FormField
     String address;
+    @FormField
     String phone;
+    @FormField
     String fax;
+    @FormField
     String website;
+    @FormField
     String email;
+    @FormField
     String specType;
+    @FormField
     String transType;
+    @FormField
     String specId;
+    @FormField
     int whichType;
+    @FormField
     String annotation;
+    @FormField
     String institution;
+    @FormField
     String department;
+    @FormField
     String privatePhoneNumber;
+    @FormField
     String cellPhoneNumber;
+    @FormField
     String pagerNumber;
+    @FormField
     String salutation;
+    @FormField
     Boolean hideFromView;
+    @FormField
     Integer eformId;
 
+    @FormField
     private String referralNo;
 
     public int getwhichType() {
@@ -301,7 +330,6 @@ public class EctConAddSpecialist2Action extends ActionSupport {
         return transType;
     }
 
-    @StrutsParameter
     public void setTransType(String str) {
         transType = str;
     }
@@ -311,8 +339,7 @@ public class EctConAddSpecialist2Action extends ActionSupport {
         return fName;
     }
 
-    @StrutsParameter
-    public void setFirstName(String str) {
+    public void setFirstName(@FormField String str) {
         fName = str;
     }
 
@@ -321,87 +348,86 @@ public class EctConAddSpecialist2Action extends ActionSupport {
         return lName;
     }
 
-    @StrutsParameter
-    public void setLastName(String str) {
+    public void setLastName(@FormField String str) {
         lName = str;
     }
 
+    @PageAttribute
     public String getProLetters() {
         if (proLetters == null) proLetters = new String();
         return proLetters;
     }
 
-    @StrutsParameter
     public void setProLetters(String str) {
         proLetters = str;
     }
 
+    @PageAttribute
     public String getAddress() {
         if (address == null) address = new String();
         return address;
     }
 
-    @StrutsParameter
     public void setAddress(String str) {
         address = str;
     }
 
+    @PageAttribute
     public String getPhone() {
         if (phone == null) phone = new String();
         return phone;
     }
 
-    @StrutsParameter
     public void setPhone(String str) {
         phone = str;
     }
 
+    @PageAttribute
     public String getFax() {
         if (fax == null) fax = new String();
         return fax;
     }
 
-    @StrutsParameter
     public void setFax(String str) {
         fax = str;
     }
 
+    @PageAttribute
     public String getWebsite() {
         if (website == null) website = new String();
         return website;
     }
 
-    @StrutsParameter
     public void setWebsite(String str) {
         website = str;
     }
 
+    @PageAttribute
     public String getEmail() {
         if (email == null) email = new String();
         return email;
     }
 
-    @StrutsParameter
     public void setEmail(String str) {
         email = str;
     }
 
+    @PageAttribute
     public String getSpecType() {
         if (specType == null) specType = new String();
         return specType;
     }
 
-    @StrutsParameter
     public void setSpecType(String str) {
         specType = str;
     }
 
+    @PageAttribute
     public String getSpecId() {
         if (specId == null) specId = new String();
         return specId;
     }
 
-    @StrutsParameter
     public void setSpecId(String str) {
         specId = str;
     }
@@ -445,97 +471,96 @@ public class EctConAddSpecialist2Action extends ActionSupport {
      *
      * @param whichType The whichType to set
      */
-    @StrutsParameter
     public void setWhichType(int whichType) {
         this.whichType = whichType;
     }
 
+    @PageAttribute
     public String getAnnotation() {
         return annotation;
     }
 
-    @StrutsParameter
     public void setAnnotation(String annotation) {
         this.annotation = annotation;
     }
 
-    @StrutsParameter
     public void setReferralNo(String referralNo) {
         this.referralNo = referralNo;
     }
 
+    @PageAttribute
     public String getReferralNo() {
         return referralNo;
     }
 
+    @PageAttribute
     public String getInstitution() {
         return institution;
     }
 
-    @StrutsParameter
     public void setInstitution(String institution) {
         this.institution = institution;
     }
 
+    @PageAttribute
     public String getDepartment() {
         return department;
     }
 
-    @StrutsParameter
     public void setDepartment(String department) {
         this.department = department;
     }
 
+    @PageAttribute
     public String getPrivatePhoneNumber() {
         return privatePhoneNumber;
     }
 
-    @StrutsParameter
     public void setPrivatePhoneNumber(String privatePhoneNumber) {
         this.privatePhoneNumber = privatePhoneNumber;
     }
 
+    @PageAttribute
     public String getCellPhoneNumber() {
         return cellPhoneNumber;
     }
 
-    @StrutsParameter
     public void setCellPhoneNumber(String cellPhoneNumber) {
         this.cellPhoneNumber = cellPhoneNumber;
     }
 
+    @PageAttribute
     public String getPagerNumber() {
         return pagerNumber;
     }
 
-    @StrutsParameter
     public void setPagerNumber(String pagerNumber) {
         this.pagerNumber = pagerNumber;
     }
 
+    @PageAttribute
     public String getSalutation() {
         return salutation;
     }
 
-    @StrutsParameter
     public void setSalutation(String salutation) {
         this.salutation = salutation;
     }
 
+    @PageAttribute
     public Boolean getHideFromView() {
         return hideFromView;
     }
 
-    @StrutsParameter
     public void setHideFromView(Boolean hideFromView) {
         this.hideFromView = hideFromView;
     }
 
+    @PageAttribute
     public Integer getEformId() {
         return eformId;
     }
 
-    @StrutsParameter
     public void setEformId(Integer eformId) {
         this.eformId = eformId;
     }

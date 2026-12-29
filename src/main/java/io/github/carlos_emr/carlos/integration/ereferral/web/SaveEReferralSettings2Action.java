@@ -23,6 +23,11 @@
 package io.github.carlos_emr.carlos.integration.ereferral.web;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLogDao;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralPartnerCredentialService;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
@@ -48,12 +53,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * {@code POST /admin/ereferral/saveSettings}: POST-only admin mutator persisting validated
@@ -61,7 +65,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  *
  * @since 2026-12-21
  */
-public class SaveEReferralSettings2Action extends ActionSupport {
+@PageController
+public class SaveEReferralSettings2Action extends PageSupport {
 
     private static final long serialVersionUID = 1L;
 
@@ -80,14 +85,23 @@ public class SaveEReferralSettings2Action extends ActionSupport {
     private final transient Clock clock;
     private transient TransactionTemplate transactionTemplate;
 
+    @FormField
     private boolean enabled;
+    @FormField
     private boolean directMessagingEnabled;
+    @FormField
     private boolean contextualLaunchEnabled;
+    @FormField
     private String fhirBaseUrl;
+    @FormField
     private String pccgEndpointUrl;
+    @FormField
     private String otnhubLaunchUrl;
+    @FormField
     private String allowedPartnerOrigins;
+    @FormField
     private int maxRetryAttempts = 5;
+    @FormField
     private String partnerCredential;
 
     public SaveEReferralSettings2Action(
@@ -115,55 +129,47 @@ public class SaveEReferralSettings2Action extends ActionSupport {
         this.transactionTemplate = transactionManager != null ? new TransactionTemplate(transactionManager) : null;
     }
 
-    @StrutsParameter
     public void setEnabled(boolean enabled) {
         this.enabled = enabled;
     }
 
-    @StrutsParameter
     public void setDirectMessagingEnabled(boolean directMessagingEnabled) {
         this.directMessagingEnabled = directMessagingEnabled;
     }
 
-    @StrutsParameter
     public void setContextualLaunchEnabled(boolean contextualLaunchEnabled) {
         this.contextualLaunchEnabled = contextualLaunchEnabled;
     }
 
-    @StrutsParameter
     public void setFhirBaseUrl(String fhirBaseUrl) {
         this.fhirBaseUrl = fhirBaseUrl;
     }
 
-    @StrutsParameter
     public void setPccgEndpointUrl(String pccgEndpointUrl) {
         this.pccgEndpointUrl = pccgEndpointUrl;
     }
 
-    @StrutsParameter
     public void setOtnhubLaunchUrl(String otnhubLaunchUrl) {
         this.otnhubLaunchUrl = otnhubLaunchUrl;
     }
 
-    @StrutsParameter
     public void setAllowedPartnerOrigins(String allowedPartnerOrigins) {
         this.allowedPartnerOrigins = allowedPartnerOrigins;
     }
 
-    @StrutsParameter
     public void setMaxRetryAttempts(int maxRetryAttempts) {
         this.maxRetryAttempts = maxRetryAttempts;
     }
 
-    @StrutsParameter
     public void setPartnerCredential(String partnerCredential) {
         this.partnerCredential = partnerCredential;
     }
 
-    @Override
+    @RequestMapping(path = "/admin/ereferral/saveSettings", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "invalid", view = "/WEB-INF/jsp/integration/ereferral/adminSettings.jsp")
     public String execute() throws IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.EREFERRAL_ADMIN, "w", null)) {

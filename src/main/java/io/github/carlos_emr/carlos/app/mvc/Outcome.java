@@ -27,7 +27,8 @@ import java.lang.annotation.Target;
  * </pre>
  *
  * <p>A handler that has written the response itself returns {@code NONE} or {@code null} and needs
- * no outcome for that.</p>
+ * no outcome for that. One that sends the browser to an address computed from the request returns
+ * {@code REDIRECT} and a {@link LocalAddress}.</p>
  *
  * @since 2026-12-28
  */

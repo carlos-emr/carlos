@@ -23,10 +23,10 @@ package io.github.carlos_emr.carlos.security;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.apache.struts2.ServletActionContext;
 import org.springframework.stereotype.Component;
 
 /**
@@ -104,7 +104,7 @@ public class CarlosMethodSecurity {
     }
 
     private LoggedInInfo getCurrentLoggedInInfo() {
-        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletRequest request = CurrentRequest.getRequest();
         if (request == null) {
             return null;
         }

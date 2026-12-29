@@ -30,6 +30,11 @@
 
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
 
 import java.io.IOException;
@@ -40,18 +45,33 @@ import jakarta.servlet.http.HttpServletResponse;
 
 
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
-public final class RxClearPending2Action extends ActionSupport {
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
+@PageController
+public final class RxClearPending2Action extends PageSupport {
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
+
+    @RequestMapping(path = "/carlosrx/clearPending", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/carlosrx/SearchDrug.jsp")
+    @Outcome(name = "close", view = "/carlosrx/close.html")
+    public String clearPending() throws IOException, ServletException {
+        return execute();
+    }
+
+    @RequestMapping(path = "/rx/clearPending", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/rx/SearchDrug3.jsp")
+    @Outcome(name = "close", view = "/rx/close.html")
+    public String rxClearPending() throws IOException, ServletException {
+        return execute();
+    }
 
     /**
      * Changes the staged Rx state of the patient the request names ({@code demographicNo}); never the
@@ -103,13 +123,13 @@ public final class RxClearPending2Action extends ActionSupport {
         return SUCCESS;
     }
 
+    @FormField
     private String action = null;
 
     public String getAction() {
         return this.action;
     }
 
-    @StrutsParameter
     public void setAction(String RHS) {
         this.action = RHS;
     }

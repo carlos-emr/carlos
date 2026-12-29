@@ -21,11 +21,18 @@
  */
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.encounter.display.EchartPatientDoctorResolver;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+
+import jakarta.servlet.ServletException;
+import java.io.IOException;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * The eChart's Family Doctor panel at the top of the left navigation column (OSCAR 19's "fDoc" widget),
@@ -33,6 +40,7 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  *
  * @since 2026-10-16
  */
+@PageController
 public class EctDisplayFamilyDoctor2Action extends EctDisplayPatientDoctorAction {
 
     static final String CMD = "fDoc";
@@ -59,5 +67,12 @@ public class EctDisplayFamilyDoctor2Action extends EctDisplayPatientDoctorAction
     @Override
     public String getCmd() {
         return CMD;
+    }
+
+    @RequestMapping(path = "/encounter/displayFamilyDoctor", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp")
+    @Outcome(name = "error", view = "/WEB-INF/jsp/encounter/LeftNavBarError.jsp", onFailure = true)
+    public String displayFamilyDoctor() throws IOException, ServletException {
+        return execute();
     }
 }

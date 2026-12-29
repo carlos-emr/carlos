@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.lab;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.FileUploadCheckDao;
 import io.github.carlos_emr.carlos.lab.ca.all.pageUtil.LabUpload2Action;
 import io.github.carlos_emr.carlos.lab.ca.all.web.SubmitLabByForm2Action;
@@ -43,7 +44,6 @@ import java.nio.file.Path;
 import java.security.PublicKey;
 import java.util.ArrayList;
 import java.util.List;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -350,14 +350,14 @@ class LabUploadEntryPointsUnitTest extends CarlosUnitTestBase {
         request.setParameter("use_http_response_code", "true");
         PublicKey key = mock(PublicKey.class);
         boolean[] replay = {false};
-        try (MockedStatic<ServletActionContext> context = mockStatic(ServletActionContext.class);
+        try (MockedStatic<CurrentRequest> context = mockStatic(CurrentRequest.class);
                 MockedStatic<PathValidationUtils> paths = mockStatic(PathValidationUtils.class);
                 MockedStatic<Utilities> utilities = mockStatic(Utilities.class);
                 MockedStatic<HandlerClassFactory> handlers = mockStatic(HandlerClassFactory.class);
                 MockedStatic<LabUpload2Action> feed = mockStatic(LabUpload2Action.class, invocation -> replay[0]
                         ? invocation.callRealMethod() : RETURNS_DEFAULTS.answer(invocation))) {
-            context.when(ServletActionContext::getRequest).thenReturn(request);
-            context.when(ServletActionContext::getResponse).thenReturn(response);
+            context.when(CurrentRequest::getRequest).thenReturn(request);
+            context.when(CurrentRequest::getResponse).thenReturn(response);
             paths.when(() -> PathValidationUtils.validateUpload(uploaded.toFile())).thenReturn(uploaded.toFile());
             paths.when(() -> PathValidationUtils.createSecureTempFile("LabUploadVerify", ".tmp"))
                     .thenReturn(staged.toFile());
@@ -421,7 +421,7 @@ class LabUploadEntryPointsUnitTest extends CarlosUnitTestBase {
         request.setParameter("test_1.id", "1");
         request.setParameter("test_1.valDate", "2026-09-25 12:00");
         request.setParameter("test_1.lab_test_name", "Synthetic test");
-        try (MockedStatic<ServletActionContext> context = mockStatic(ServletActionContext.class);
+        try (MockedStatic<CurrentRequest> context = mockStatic(CurrentRequest.class);
                 MockedStatic<CarlosProperties> properties = mockStatic(CarlosProperties.class);
                 MockedStatic<PathValidationUtils> paths = mockStatic(PathValidationUtils.class);
                 MockedStatic<Utilities> utilities = mockStatic(Utilities.class);
@@ -432,8 +432,8 @@ class LabUploadEntryPointsUnitTest extends CarlosUnitTestBase {
                         throw new IllegalStateException("synthetic routing failure");
                     }).when(router).routeMagic(anyInt(), anyString(), anyString());
                 })) {
-            context.when(ServletActionContext::getRequest).thenReturn(request);
-            context.when(ServletActionContext::getResponse).thenReturn(response);
+            context.when(CurrentRequest::getRequest).thenReturn(request);
+            context.when(CurrentRequest::getResponse).thenReturn(response);
             CarlosProperties config = mock(CarlosProperties.class);
             properties.when(CarlosProperties::getInstance).thenReturn(config);
             when(config.getProperty("DOCUMENT_DIR")).thenReturn(root.toString());

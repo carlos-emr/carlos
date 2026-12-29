@@ -1,6 +1,8 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.lab.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.IncomingLabRulesDao;
 import io.github.carlos_emr.carlos.commn.model.IncomingLabRules;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -12,8 +14,6 @@ import java.util.List;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -39,7 +39,7 @@ class ForwardingRules2ActionUnitTest extends CarlosUnitTestBase {
 
     private final MockHttpServletRequest request = new MockHttpServletRequest();
     private final LoggedInInfo info = mock(LoggedInInfo.class);
-    private MockedStatic<ServletActionContext> context;
+    private MockedStatic<CurrentRequest> context;
     private SecurityInfoManager security;
     private IncomingLabRulesDao dao;
 
@@ -48,9 +48,9 @@ class ForwardingRules2ActionUnitTest extends CarlosUnitTestBase {
         security = createAndRegisterMock(SecurityInfoManager.class);
         when(info.getLoggedInProviderNo()).thenReturn(PROVIDER);
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), info);
-        context = mockStatic(ServletActionContext.class);
-        context.when(ServletActionContext::getRequest).thenReturn(request);
-        context.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+        context = mockStatic(CurrentRequest.class);
+        context.when(CurrentRequest::getRequest).thenReturn(request);
+        context.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
         dao = createAndRegisterMock(IncomingLabRulesDao.class);
         when(security.hasPrivilege(info, "_lab", "w", null)).thenReturn(true);
     }
@@ -67,10 +67,10 @@ class ForwardingRules2ActionUnitTest extends CarlosUnitTestBase {
         request.addParameter("operation", operation);
         for (String verb : List.of("GET", "HEAD")) {
             MockHttpServletResponse response = new MockHttpServletResponse();
-            context.when(ServletActionContext::getResponse).thenReturn(response);
+            context.when(CurrentRequest::getResponse).thenReturn(response);
             request.setMethod(verb);
 
-            assertThat(new ForwardingRules2Action().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(new ForwardingRules2Action().execute()).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(405);
             assertThat(response.getHeader("Allow")).isEqualTo("POST");
         }
@@ -82,7 +82,7 @@ class ForwardingRules2ActionUnitTest extends CarlosUnitTestBase {
         request.setMethod("GET");
         request.addParameter("providerNo", PROVIDER);
 
-        assertThat(new ForwardingRules2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new ForwardingRules2Action().execute()).isEqualTo(PageSupport.SUCCESS);
         verifyNoInteractions(dao);
     }
 
@@ -102,7 +102,7 @@ class ForwardingRules2ActionUnitTest extends CarlosUnitTestBase {
         when(dao.findRules(PROVIDER)).thenReturn(List.<Object[]>of(new Object[]{activeRule, recipient}));
         when(dao.findCurrentByProviderNo(PROVIDER)).thenReturn(List.of(activeRule));
 
-        assertThat(new ForwardingRules2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new ForwardingRules2Action().execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(directFiling.getArchive()).isEqualTo("1");
         assertThat(activeRule.getStatus()).isEqualTo("N");
         verify(dao).merge(directFiling);
@@ -122,7 +122,7 @@ class ForwardingRules2ActionUnitTest extends CarlosUnitTestBase {
         IncomingLabRules rule = new IncomingLabRules();
         when(dao.findByProviderNoAndFrwdProvider(PROVIDER, "100")).thenReturn(List.of(rule));
 
-        assertThat(new ForwardingRules2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new ForwardingRules2Action().execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(rule.getArchive()).isEqualTo("1");
         verify(dao).merge(rule);
     }
@@ -179,7 +179,7 @@ class ForwardingRules2ActionUnitTest extends CarlosUnitTestBase {
         IncomingLabRules rule = new IncomingLabRules();
         when(dao.findByProviderNo(owner)).thenReturn(List.of(rule));
 
-        assertThat(new ForwardingRules2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new ForwardingRules2Action().execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(rule.getArchive()).isEqualTo("1");
         verify(dao).merge(rule);
     }

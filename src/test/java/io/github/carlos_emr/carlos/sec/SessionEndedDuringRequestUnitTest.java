@@ -70,7 +70,7 @@ class SessionEndedDuringRequestUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should decide on the address the client asked for, not the error page's")
     void shouldAnswerWithStatus_forDownloadRouteTheClientRequested() throws Exception {
-        MockHttpServletRequest request = endedSessionRequest("/carlos/Download/report.pdf");
+        MockHttpServletRequest request = endedSessionRequest("/carlos/servlet/OscarDownload/report.pdf");
         request.addHeader("Accept", "text/html");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
@@ -182,10 +182,10 @@ class SessionEndedDuringRequestUnitTest extends CarlosUnitTestBase {
     @DisplayName("should decide on the request's own address when it was not forwarded from another")
     void shouldAnswerWithStatus_whenErrorPageRequestWasNotForwarded() throws Exception {
         MockHttpServletRequest direct = endedSessionRequest(SCHEDULE_URI);
-        direct.setRequestURI("/carlos/Download/report.pdf");
+        direct.setRequestURI("/carlos/servlet/OscarDownload/report.pdf");
         direct.removeAttribute(RequestDispatcher.FORWARD_REQUEST_URI);
-        MockHttpServletRequest forwardedToItself = endedSessionRequest("/carlos/Download/report.pdf");
-        forwardedToItself.setRequestURI("/carlos/Download/report.pdf");
+        MockHttpServletRequest forwardedToItself = endedSessionRequest("/carlos/servlet/OscarDownload/report.pdf");
+        forwardedToItself.setRequestURI("/carlos/servlet/OscarDownload/report.pdf");
 
         for (MockHttpServletRequest request : new MockHttpServletRequest[] {direct, forwardedToItself}) {
             MockHttpServletResponse response = new MockHttpServletResponse();

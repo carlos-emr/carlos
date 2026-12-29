@@ -23,6 +23,12 @@
 package io.github.carlos_emr.carlos.integration.ereferral.web;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
@@ -50,9 +56,6 @@ import java.util.Objects;
 import java.util.Optional;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 
 /**
  * {@code GET /ereferral/printPacket}: read-only consolidated eReferral + SDC Questionnaire PDF
@@ -60,7 +63,8 @@ import org.apache.struts2.interceptor.parameter.StrutsParameter;
  *
  * @since 2026-12-21
  */
-public class PrintEReferralPacket2Action extends ActionSupport {
+@PageController
+public class PrintEReferralPacket2Action extends PageSupport {
 
     private static final long serialVersionUID = 1L;
     private static final Logger LOG = LogManager.getLogger(PrintEReferralPacket2Action.class);
@@ -76,6 +80,7 @@ public class PrintEReferralPacket2Action extends ActionSupport {
     private transient DemographicDao demographicDao;
     private transient ConsultationRequestDao consultationRequestDao;
 
+    @FormField
     private String serviceRequestId;
 
     public PrintEReferralPacket2Action() {
@@ -123,15 +128,14 @@ public class PrintEReferralPacket2Action extends ActionSupport {
         return serviceRequestId;
     }
 
-    @StrutsParameter
     public void setServiceRequestId(String serviceRequestId) {
         this.serviceRequestId = serviceRequestId;
     }
 
-    @Override
+    @RequestMapping(path = "/ereferral/printPacket", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         if (!"GET".equalsIgnoreCase(request.getMethod())) {
             response.setHeader("Allow", "GET");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);

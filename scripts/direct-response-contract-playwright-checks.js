@@ -2,7 +2,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Direct-response contract of the download servlets, the hidden-but-live admin download pages and the MOH
- * files download (coverage-plan area: direct responses outside the Struts route measurement).
+ * files download (coverage-plan area: direct responses outside the measurement of page addresses).
  *
  * WHY. /servlet/BackupDownload, /servlet/OscarDownload, admin/ViewAdminBackupDownload and
  * admin/ViewOscarLogging stream files from server directories (database and document backups, the OHIP

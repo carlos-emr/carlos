@@ -33,6 +33,11 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.BcClaimStatus;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.MSPReconcile;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.BcPrivatePaymentService;
@@ -40,9 +45,6 @@ import io.github.carlos_emr.carlos.commn.dao.BillingDao;
 import io.github.carlos_emr.carlos.commn.model.Billing;
 import io.github.carlos_emr.carlos.entities.Billingmaster;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 
 import java.io.IOException;
 import java.util.List;
@@ -53,6 +55,8 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Receives a payment, or a refund, that a patient makes on one line of a private BC bill (Receive
@@ -60,12 +64,13 @@ import org.springframework.transaction.support.TransactionTemplate;
  * and the line is settled as paid private when nothing is owed on it, in one commit made by
  * {@link BcPrivatePaymentService}, which refuses a bill that was deleted.
  */
+@PageController
 public class ReceivePayment2Action
-        extends ActionSupport {
+        extends PageSupport {
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     /** Request attribute under which receivePayment.jsp finds this action. */
     static final String FORM_ATTRIBUTE = "receivePaymentActionForm";
@@ -105,6 +110,9 @@ public class ReceivePayment2Action
      * before anything is read or written. A malformed submission re-renders the form with the
      * payment methods rather than saving.
      */
+    @RequestMapping(path = "/billing/CA/BC/receivePaymentAction", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "submissionRefused", view = "/WEB-INF/jsp/common/formSubmissionRefused.jsp")
+    @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/receivePayment.jsp")
     public String execute() throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
@@ -247,21 +255,28 @@ public class ReceivePayment2Action
         return value != null && pattern.matcher(value).matches();
     }
 
+    @FormField
     private String amountReceived;
+    @FormField
     private String payment;
+    @FormField
     private String paymentMethod;
     private List paymentMethodList;
+    @FormField
     private String billingmasterNo;
+    @FormField
     private String billNo;
+    @FormField
     private boolean paymentReceived;
+    @FormField
     private String isRefund;
+    @FormField
     private String payeeProviderNo;
 
     public String getAmountReceived() {
         return amountReceived;
     }
 
-    @StrutsParameter
     public void setAmountReceived(String amountReceived) {
         this.amountReceived = amountReceived;
     }
@@ -270,7 +285,6 @@ public class ReceivePayment2Action
         return payment;
     }
 
-    @StrutsParameter
     public void setPayment(String payment) {
         this.payment = payment;
     }
@@ -279,17 +293,14 @@ public class ReceivePayment2Action
         return paymentMethod;
     }
 
-    @StrutsParameter
     public void setPaymentMethod(String paymentMethod) {
         this.paymentMethod = paymentMethod;
     }
 
-    @StrutsParameter(depth = 1)
     public List getPaymentMethodList() {
         return paymentMethodList;
     }
 
-    @StrutsParameter
     public void setPaymentMethodList(List paymentMethodList) {
         this.paymentMethodList = paymentMethodList;
     }
@@ -298,7 +309,6 @@ public class ReceivePayment2Action
         return billingmasterNo;
     }
 
-    @StrutsParameter
     public void setBillingmasterNo(String billingmasterNo) {
         this.billingmasterNo = billingmasterNo;
     }
@@ -307,7 +317,6 @@ public class ReceivePayment2Action
         return billNo;
     }
 
-    @StrutsParameter
     public void setBillNo(String billNo) {
         this.billNo = billNo;
     }
@@ -316,7 +325,6 @@ public class ReceivePayment2Action
         return paymentReceived;
     }
 
-    @StrutsParameter
     public void setPaymentReceived(boolean paymentReceived) {
         this.paymentReceived = paymentReceived;
     }
@@ -325,7 +333,6 @@ public class ReceivePayment2Action
         return isRefund;
     }
 
-    @StrutsParameter
     public void setIsRefund(String isRefund) {
         this.isRefund = isRefund;
     }
@@ -334,7 +341,6 @@ public class ReceivePayment2Action
         return payeeProviderNo;
     }
 
-    @StrutsParameter
     public void setPayeeProviderNo(String payeeProviderNo) {
         this.payeeProviderNo = payeeProviderNo;
     }

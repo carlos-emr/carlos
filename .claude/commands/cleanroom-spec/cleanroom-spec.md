@@ -41,7 +41,7 @@ Read the target source file completely. Also read:
 - Parent/base classes it extends
 - Key interfaces it implements
 - Model/entity classes it uses (to understand data shapes)
-- Configuration files that affect its behavior (Struts XML, Spring config)
+- Configuration files that affect its behavior (page addresses, Spring config)
 - Related utility classes it calls (to understand side effects)
 
 For each public entry point, extract:

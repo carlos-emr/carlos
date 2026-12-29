@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.appointment.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.OtherIdManager;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
@@ -39,8 +41,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.waitinglist.WaitingList;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -93,7 +93,7 @@ class AppointmentAuditUnitTest extends CarlosUnitTestBase {
 
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<ServletActionContext> servlet;
+    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<OtherIdManager> otherIds;
     private MockedStatic<WaitingList> waitingLists;
 
@@ -117,9 +117,9 @@ class AppointmentAuditUnitTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), info);
         when(info.getLoggedInProviderNo()).thenReturn("999998");
 
-        servlet = mockStatic(ServletActionContext.class);
-        servlet.when(ServletActionContext::getRequest).thenAnswer(inv -> request);
-        servlet.when(ServletActionContext::getResponse).thenAnswer(inv -> response);
+        servlet = mockStatic(CurrentRequest.class);
+        servlet.when(CurrentRequest::getRequest).thenAnswer(inv -> request);
+        servlet.when(CurrentRequest::getResponse).thenAnswer(inv -> response);
         otherIds = mockStatic(OtherIdManager.class);
         WaitingList noWaitingList = mock(WaitingList.class);
         when(noWaitingList.getFound()).thenReturn(false);
@@ -217,7 +217,7 @@ class AppointmentAuditUnitTest extends CarlosUnitTestBase {
             result = new AppointmentAddRecord2Action().execute();
         }
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo(PageSupport.SUCCESS);
         logActionMock.verify(() -> LogAction.addLog(info, LogConst.ADD, LogConst.CON_APPT, "501", "42", null), times(1));
         assertNoAppointmentTextIsAudited();
     }
@@ -262,7 +262,7 @@ class AppointmentAuditUnitTest extends CarlosUnitTestBase {
 
         String result = new AppointmentUpdateRecord2Action().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo(PageSupport.SUCCESS);
         // The schedule manager writes the edit's one audit row (ScheduleManagerUnitTest); a second
         // row from the popup action would record the same edit twice.
         verify(schedule).updateAppointment(eq(info), eq(77), any(), any());
@@ -303,7 +303,7 @@ class AppointmentAuditUnitTest extends CarlosUnitTestBase {
 
         String result = new AppointmentDeleteRecord2Action().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo(PageSupport.SUCCESS);
         // The row is written in the request thread, for the appointment the manager archived and removed.
         verify(schedule).removeAppointment(eq(info), eq(77), any());
         logActionMock.verify(() -> LogAction.addLogSynchronous(info, LogConst.DELETE, LogConst.CON_APPT, "77", "42",
@@ -347,7 +347,7 @@ class AppointmentAuditUnitTest extends CarlosUnitTestBase {
 
         String result = new AppointmentCutRecord2Action().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo(PageSupport.SUCCESS);
         // The action name and "id=N" data are the receipt the cut-recovery check reads.
         logActionMock.verify(() -> LogAction.addLogSynchronous(info, "Appointment.cut", LogConst.CON_APPT, "77", "42",
                 "id=77"), times(1));

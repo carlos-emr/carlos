@@ -38,24 +38,30 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.commons.lang3.StringUtils;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.commn.dao.ReportByExamplesFavoriteDao;
 import io.github.carlos_emr.carlos.commn.model.ReportByExamplesFavorite;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.report.bean.RptByExampleQueryBeanHandler;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
-public class RptByExamplesFavorite2Action extends ActionSupport {
+@PageController
+public class RptByExamplesFavorite2Action extends PageSupport {
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
 
     private ReportByExamplesFavoriteDao dao = SpringUtils.getBean(ReportByExamplesFavoriteDao.class);
@@ -73,6 +79,9 @@ public class RptByExamplesFavorite2Action extends ActionSupport {
      * @throws SecurityException if authorization or provider ownership validation fails
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @RequestMapping(path = "/oscarReport/RptByExamplesFavorite", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "edit", view = "/WEB-INF/jsp/oscarReport/RptByExamplesFavorite.jsp")
+    @Outcome(view = "/WEB-INF/jsp/oscarReport/RptByExamplesAllFavorites.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public String execute() throws ServletException, IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -203,27 +212,33 @@ public class RptByExamplesFavorite2Action extends ActionSupport {
     }
 
 
+    @FormField
     String favoriteName = "";
+    @FormField
     String query;
+    @FormField
     String newQuery;
+    @FormField
     String newName;
+    @FormField
     String toDelete;
+    @FormField
     String id;
 
+    @PageAttribute
     public String getFavoriteName() {
         return favoriteName;
     }
 
-    @StrutsParameter
     public void setFavoriteName(String favoriteName) {
         this.favoriteName = favoriteName;
     }
 
+    @PageAttribute
     public String getQuery() {
         return query;
     }
 
-    @StrutsParameter
     public void setQuery(String query) {
         this.query = query;
     }
@@ -232,7 +247,6 @@ public class RptByExamplesFavorite2Action extends ActionSupport {
         return newQuery;
     }
 
-    @StrutsParameter
     public void setNewQuery(String newQuery) {
         this.newQuery = newQuery;
     }
@@ -241,7 +255,6 @@ public class RptByExamplesFavorite2Action extends ActionSupport {
         return newName;
     }
 
-    @StrutsParameter
     public void setNewName(String newName) {
         this.newName = newName;
     }
@@ -250,16 +263,15 @@ public class RptByExamplesFavorite2Action extends ActionSupport {
         return toDelete;
     }
 
-    @StrutsParameter
     public void setToDelete(String toDelete) {
         this.toDelete = toDelete;
     }
 
+    @PageAttribute
     public String getId() {
         return id;
     }
 
-    @StrutsParameter
     public void setId(String id) {
         this.id = id;
     }

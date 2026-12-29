@@ -2,6 +2,7 @@
 // Copyright (c) 2026 CARLOS Contributors
 package io.github.carlos_emr.carlos.inboxhub.display;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -10,7 +11,6 @@ import io.github.carlos_emr.carlos.inboxhub.inboxdata.LabDataController;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.mds.data.CategoryData;
 import java.util.ArrayList;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullSource;
@@ -28,9 +28,9 @@ class ManageInboxhub2ActionUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest request = new MockHttpServletRequest();
         if (method != null) request.setParameter("method", method);
         createAndRegisterMock(SecurityInfoManager.class);
-        try (MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class);
+        try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class);
              MockedConstruction<LabDataController> controllers = mockConstruction(LabDataController.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
             assertThat(new ManageInboxhub2Action().execute()).isEqualTo("unauthorized");
             assertThat(controllers.constructed()).isEmpty();
         }
@@ -52,10 +52,10 @@ class ManageInboxhub2ActionUnitTest extends CarlosUnitTestBase {
         SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(info, "_appointment.doctorLink", SecurityInfoManager.READ, null)).thenReturn(true);
         try (MockedStatic<InboxViewModelAssembler> flags = mockStatic(InboxViewModelAssembler.class);
-             MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class);
+             MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class);
              MockedConstruction<LabDataController> controllers = mockConstruction(LabDataController.class,
                 (mock, context) -> when(mock.getLabData(eq(info), any())).thenReturn(items))) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
             var markers = java.util.List.of("*");
             flags.when(() -> InboxViewModelAssembler.unreadMarkers(items, "999998")).thenReturn(markers);
             ManageInboxhub2Action action = new ManageInboxhub2Action();
@@ -82,12 +82,12 @@ class ManageInboxhub2ActionUnitTest extends CarlosUnitTestBase {
         SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(info, "_appointment.doctorLink", SecurityInfoManager.READ, null)).thenReturn(true);
         CategoryData categories = mock(CategoryData.class);
-        try (MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class);
+        try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class);
              MockedConstruction<LabDataController> controllers = mockConstruction(LabDataController.class, (mock, context) -> {
                  when(mock.getCategoryData(any(), any())).thenReturn(categories);
                  when(mock.getTotalResultsCountBasedOnQuery(any(), eq(categories))).thenReturn(new int[] {2, 3, 4, 9});
              })) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
             ManageInboxhub2Action action = new ManageInboxhub2Action(); assertThat(action.execute()).isEqualTo("success");
             assertThat(request.getAttribute("totalDocsCount")).isEqualTo(2);
             assertThat(request.getAttribute("totalLabsCount")).isEqualTo(3);

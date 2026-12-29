@@ -13,6 +13,8 @@
  */
 package io.github.carlos_emr.carlos.eform;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
+import io.github.carlos_emr.carlos.eform.gate.ViewVisualEFormEditor2Action;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -42,8 +44,6 @@ class VisualEFormEditorDefaultEditRegressionTest {
     private static final Path FOOTER_JSPF = EFORM_JSP_DIR.resolve("efmFooter.jspf");
     private static final Path LEFT_NAV_JSPF =
             Path.of("src", "main", "webapp", "WEB-INF", "jsp", "administration", "leftNav.jspf");
-    private static final Path STRUTS_EFORM =
-            Path.of("src", "main", "webapp", "WEB-INF", "classes", "struts-eform.xml");
 
     private static String read(Path path) throws Exception {
         return Files.readString(path, StandardCharsets.UTF_8).replaceAll("\\s+", " ");
@@ -109,9 +109,7 @@ class VisualEFormEditorDefaultEditRegressionTest {
                 .contains("var INITIAL_EFORM_FID = <%= visualEditorInitialFid %>;")
                 .contains("if (INITIAL_EFORM_FID > 0) { loadEformById(INITIAL_EFORM_FID); }")
                 .doesNotContain("request.getParameter(\"fid\")");
-        assertThat(read(STRUTS_EFORM)).contains(
-                "<action name=\"eform/visualEformEditor\" "
-                        + "class=\"io.github.carlos_emr.carlos.eform.gate.ViewVisualEFormEditor2Action\"/>");
+        assertThat(PageRoutes.of("/eform/visualEformEditor").controllerType()).isEqualTo(ViewVisualEFormEditor2Action.class);
     }
 
     @Test

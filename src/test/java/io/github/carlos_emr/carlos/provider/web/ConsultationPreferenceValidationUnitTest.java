@@ -1,11 +1,11 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.provider.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.BeforeEach;
@@ -37,9 +37,9 @@ class ConsultationPreferenceValidationUnitTest extends CarlosUnitTestBase {
         var request = new MockHttpServletRequest("POST", "/provider/UserPreference");
         var properties = mock(UserPropertyDAO.class);
         registerMock(UserPropertyDAO.class, properties);
-        try (var servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+        try (var servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
             var action = new UserPreference2Action();
 
             assertThatThrownBy(action::execute)
@@ -65,9 +65,9 @@ class ConsultationPreferenceValidationUnitTest extends CarlosUnitTestBase {
         request.setParameter("pref.colour", "blue");
         request.setParameter("pref." + UserProperty.CONSULTATION_TIME_PERIOD_WARNING, "6 months");
         request.setParameter("new_password", "FAKE-new-password");
-        try (var servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        try (var servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             var action = spy(new UserPreference2Action());
             doNothing().when(action).init();
             doReturn("Enter a positive whole number of months").when(action).getText("provider.consultationWarning.invalid");
@@ -88,9 +88,9 @@ class ConsultationPreferenceValidationUnitTest extends CarlosUnitTestBase {
         registerMock(UserPropertyDAO.class, properties);
         var submitted = new UserProperty();
         submitted.setValue("6 months");
-        try (var servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        try (var servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             var action = spy(new ProviderProperty2Action());
             doReturn("Enter a positive whole number of months").when(action).getText("provider.consultationWarning.invalid");
             action.setDateProperty(submitted);
@@ -110,9 +110,9 @@ class ConsultationPreferenceValidationUnitTest extends CarlosUnitTestBase {
         registerMock(UserPropertyDAO.class, properties);
         var submitted = new UserProperty();
         submitted.setValue(" 006 ");
-        try (var servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+        try (var servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
             var action = spy(new ProviderProperty2Action());
             doReturn("Enter a positive whole number of months").when(action).getText("provider.consultationWarning.invalid");
             action.setDateProperty(submitted);
@@ -153,9 +153,9 @@ class ConsultationPreferenceValidationUnitTest extends CarlosUnitTestBase {
         stored.setName(UserProperty.CONSULTATION_TIME_PERIOD_WARNING);
         stored.setValue("6");
         when(properties.getDemographicProperties("999998")).thenReturn(List.of(stored));
-        try (var servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+        try (var servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
             var action = spy(new UserPreference2Action());
             doNothing().when(action).init();
             assertThat(action.execute()).isEqualTo("form");

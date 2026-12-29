@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.AllergyDao;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.model.Allergy;
@@ -39,7 +40,6 @@ import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -92,7 +92,7 @@ class RxWriteScript2ActionCreateNewRxUnitTest extends CarlosUnitTestBase {
     /** The request attribute naming the staging pane's notice by bundle key. */
     private static final String STAGE_ERROR_KEY = "rxStageErrorKey";
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private MockedStatic<RxPatientData> patientDataMock;
     private MockedStatic<RxInteractionData> interactionDataMock;
@@ -137,9 +137,9 @@ class RxWriteScript2ActionCreateNewRxUnitTest extends CarlosUnitTestBase {
         MockHttpServletResponse response = new MockHttpServletResponse();
         request.setMethod("POST");
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mockLoggedInInfo);
@@ -301,7 +301,7 @@ class RxWriteScript2ActionCreateNewRxUnitTest extends CarlosUnitTestBase {
         otherRequest.setParameter("randomId", "5151");
         otherRequest.setParameter("name", "FAKE CUSTOM DRUG");
         storeDefaultQuantity(otherRequest, "999997", null);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(otherRequest);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(otherRequest);
         RxWriteScript2Action other = new RxWriteScript2Action(mockSignatureStampService);
 
         // The first card waits for DrugRef; the second one is staged completely in that gap.

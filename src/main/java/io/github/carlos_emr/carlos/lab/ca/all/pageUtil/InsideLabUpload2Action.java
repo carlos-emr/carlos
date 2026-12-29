@@ -59,6 +59,12 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.upload.UploadReceiver;
+import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.commn.model.enumerator.LabType;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
@@ -75,17 +81,16 @@ import io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.MessageHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.util.Utilities;
 
 import org.apache.logging.log4j.CloseableThreadContext;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.action.UploadedFilesAware;
-import org.apache.struts2.dispatcher.multipart.UploadedFile;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
-public class InsideLabUpload2Action extends ActionSupport implements UploadedFilesAware {
+@PageController
+public class InsideLabUpload2Action extends PageSupport implements UploadReceiver {
     static final String UPLOAD_REFERENCE_HEADER = "X-Carlos-Lab-Upload-Reference";
     static final String UPLOAD_LOG_CONTEXT = "labUploadReference";
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private enum FileStatus {
         COMPLETED,
@@ -119,9 +124,11 @@ public class InsideLabUpload2Action extends ActionSupport implements UploadedFil
         }
     }
 
-    @Override
+    @RequestMapping(path = "/lab/CA/ALL/insideLabUpload", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/lab/CA/ALL/testUploader.jsp")
+    @Outcome(name = "input", view = "/WEB-INF/jsp/lab/CA/ALL/testUploader.jsp")
     public String execute() {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(ServletActionContext.getRequest());
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(CurrentRequest.getRequest());
         checkUserPrivilege(loggedInInfo);
 
         if (importFiles == null || importFiles.isEmpty()) {
@@ -133,7 +140,7 @@ public class InsideLabUpload2Action extends ActionSupport implements UploadedFil
             return INPUT;
         }
 
-        HttpServletRequest upload = ServletActionContext.getRequest();
+        HttpServletRequest upload = CurrentRequest.getRequest();
         String fileType = getFileType(upload);
         if (isTypedByHand(upload)) {
             Optional<String> known = findKnownType(fileType);
@@ -160,8 +167,8 @@ public class InsideLabUpload2Action extends ActionSupport implements UploadedFil
             }
         }
         
-        ServletActionContext.getRequest().setAttribute("filesStatusMap", filesStatusMap);
-        ServletActionContext.getRequest().setAttribute("firstUploadNotes", firstUploadNotes);
+        CurrentRequest.getRequest().setAttribute("filesStatusMap", filesStatusMap);
+        CurrentRequest.getRequest().setAttribute("firstUploadNotes", firstUploadNotes);
         return SUCCESS;
     }
 
@@ -181,7 +188,7 @@ public class InsideLabUpload2Action extends ActionSupport implements UploadedFil
                 return FileStatus.FAILED;
             }
             // Continue with your existing processing logic
-            return processFile(loggedInInfo, ServletActionContext.getRequest(), filePath, fileType);
+            return processFile(loggedInInfo, CurrentRequest.getRequest(), filePath, fileType);
         } catch (IOException | SecurityException e) {
             // SecurityException covers PathValidationUtils rejecting a misconfigured DOCUMENT_DIR or a
             // bad saved path; fail just this file (like an IOException) instead of aborting the batch.
@@ -195,7 +202,7 @@ public class InsideLabUpload2Action extends ActionSupport implements UploadedFil
         try (InputStream content = PathValidationUtils.openValidatedUploadInputStream(file)) {
             return FileUploadCheck.findFirstUpload(content).filter(first -> first.uploadedOn() != null).map(first -> {
                 ResourceBundle messages = ResourceBundle.getBundle("oscarResources",
-                        ServletActionContext.getRequest().getLocale());
+                        CurrentRequest.getRequest().getLocale());
                 String date = UtilDateUtilities.DateToString(first.uploadedOn(), "yyyy-MM-dd HH:mm");
                 // For "Other" and for a listed type without a reader of its own an internal name is stored,
                 // not the choice, so no type is named.

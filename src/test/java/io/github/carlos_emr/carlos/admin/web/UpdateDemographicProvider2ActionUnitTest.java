@@ -5,13 +5,13 @@
 package io.github.carlos_emr.carlos.admin.web;
 
 import io.github.carlos_emr.carlos.admin.service.DemographicProviderReassignmentService;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -46,7 +46,7 @@ class UpdateDemographicProvider2ActionUnitTest extends CarlosUnitTestBase {
     private LoggedInInfo loggedInInfo;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<ServletActionContext> servletContextMock;
+    private MockedStatic<CurrentRequest> servletContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
     @BeforeEach
@@ -58,9 +58,9 @@ class UpdateDemographicProvider2ActionUnitTest extends CarlosUnitTestBase {
         request.setContextPath("/carlos");
         response = new MockHttpServletResponse();
 
-        servletContextMock = mockStatic(ServletActionContext.class);
-        servletContextMock.when(ServletActionContext::getRequest).thenAnswer(inv -> request);
-        servletContextMock.when(ServletActionContext::getResponse).thenAnswer(inv -> response);
+        servletContextMock = mockStatic(CurrentRequest.class);
+        servletContextMock.when(CurrentRequest::getRequest).thenAnswer(inv -> request);
+        servletContextMock.when(CurrentRequest::getResponse).thenAnswer(inv -> response);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -83,7 +83,7 @@ class UpdateDemographicProvider2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = new UpdateDemographicProvider2Action().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo(PageSupport.SUCCESS);
         verifyNoInteractions(reassignmentService);
     }
 
@@ -96,7 +96,7 @@ class UpdateDemographicProvider2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = new UpdateDemographicProvider2Action().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(reassignmentService);
@@ -141,7 +141,7 @@ class UpdateDemographicProvider2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = new UpdateDemographicProvider2Action().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("reassignedProviderCount")).isEqualTo(3);
         verify(reassignmentService).reassign(loggedInInfo, parts[0], "1001", "1002", "A", "Z");
     }
@@ -153,7 +153,7 @@ class UpdateDemographicProvider2ActionUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.setParameter("update", "UnknownOp");
 
-        assertThat(new UpdateDemographicProvider2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new UpdateDemographicProvider2Action().execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
 
         response = new MockHttpServletResponse();
@@ -161,7 +161,7 @@ class UpdateDemographicProvider2ActionUnitTest extends CarlosUnitTestBase {
         when(reassignmentService.reassign(any(), any(), any(), any(), any(), any()))
                 .thenThrow(new IllegalArgumentException("invalid range"));
 
-        assertThat(new UpdateDemographicProvider2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new UpdateDemographicProvider2Action().execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
     }
 }

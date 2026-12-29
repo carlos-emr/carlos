@@ -21,6 +21,12 @@
  */
 package io.github.carlos_emr.carlos.casemgmt.web;
 
+import io.github.carlos_emr.carlos.app.ContainerRequestPath;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.LocalAddress;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
@@ -40,8 +46,8 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.util.WebUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -51,7 +57,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  *
  * @since 2026-10-25
  */
-public class GroupNoteSelect2Action extends ActionSupport {
+@PageController
+public class GroupNoteSelect2Action extends PageSupport {
     private final SecurityInfoManager security = SpringUtils.getBean(SecurityInfoManager.class);
     private final CaseManagementManager notes = SpringUtils.getBean(CaseManagementManager.class);
     private final DemographicDao demographics = SpringUtils.getBean(DemographicDao.class);
@@ -65,10 +72,11 @@ public class GroupNoteSelect2Action extends ActionSupport {
     /** @param earlierVersion the chart still shows a version older than the one open now */
     public record Member(String id, String name, boolean anonymous, boolean earlierVersion) { }
 
-    @Override
+    @RequestMapping(path = "/casemgmt/ViewGroupNoteSelect", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/casemgmt/groupNoteSelect.jsp")
     public String execute() throws Exception {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         if (!"GET".equals(request.getMethod()) && !"HEAD".equals(request.getMethod())) {
             return refuse(response, 405, "GET, HEAD");
         }
@@ -103,9 +111,10 @@ public class GroupNoteSelect2Action extends ActionSupport {
         return SUCCESS;
     }
 
+    @RequestMapping(path = "/casemgmt/SaveGroupNoteSelection", method = {RequestMethod.GET, RequestMethod.POST})
     public String save() throws Exception {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         if (!"POST".equals(request.getMethod())) return refuse(response, 405, "POST");
         Selection selection = authorize(request, response);
         if (selection == null) return NONE;
@@ -156,7 +165,15 @@ public class GroupNoteSelect2Action extends ActionSupport {
                 selection.form().setGroupNoteTotalAnonymous(detached.getGroupNoteTotalAnonymous());
             }
         }
-        return SUCCESS;
+        LocalAddress saved = LocalAddress.of("/casemgmt/ViewGroupNoteSelectAction")
+                .withOptional("demographicNo", demographicNo)
+                .withOptional("programId", programId)
+                .withOptional("chartContext", chartContext)
+                .withOptional("groupNoteId", groupNoteId)
+                .withOptional("groupNoteCharts", groupNoteCharts);
+        response.setStatus(HttpServletResponse.SC_SEE_OTHER);
+        response.setHeader("Location", response.encodeRedirectURL(ContainerRequestPath.localPath(request, saved.toString())));
+        return NONE;
     }
 
     protected void saveGroupNote(LoggedInInfo login, CaseManagementEntryFormBean form, String program) {

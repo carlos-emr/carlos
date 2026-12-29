@@ -24,10 +24,10 @@ package io.github.carlos_emr.carlos.chartspace;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ActionContext;
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -89,7 +89,7 @@ class ChartSpaceLayoutActionUnitTest {
         LoggedInInfo info = mock(LoggedInInfo.class);
         when(info.getLoggedInProviderNo()).thenReturn("999998");
         session.setAttribute(SESSION_KEY, info);
-        ActionContext.of().withServletRequest(request).withServletResponse(response).bind();
+        PageRequests.open(request, response);
         securityInfoManager = mock(SecurityInfoManager.class);
         layoutService = mock(ChartSpaceLayoutService.class);
         when(layoutService.resolve("999998")).thenReturn(NOW);
@@ -98,7 +98,7 @@ class ChartSpaceLayoutActionUnitTest {
 
     @AfterEach
     void tearDown() {
-        ActionContext.clear();
+        PageRequests.clear();
     }
 
     private void grant(String object) {
@@ -118,7 +118,7 @@ class ChartSpaceLayoutActionUnitTest {
         request.setMethod(method);
         ask("save", "provider");
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
@@ -147,7 +147,7 @@ class ChartSpaceLayoutActionUnitTest {
             request.setParameter("scope", scope);
         }
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(securityInfoManager, layoutService);
@@ -191,7 +191,7 @@ class ChartSpaceLayoutActionUnitTest {
         when(layoutService.saveProviderLayout("999998", LAYOUT, "p-now", "c-now"))
                 .thenReturn(written(ChartSpaceLayoutService.WriteStatus.STORED));
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
         verify(layoutService).saveProviderLayout("999998", LAYOUT, "p-now", "c-now");
         verify(layoutService, never()).saveProviderLayout(eq("100"), anyString(), any(), any());
@@ -231,7 +231,7 @@ class ChartSpaceLayoutActionUnitTest {
         when(layoutService.saveProviderLayout("999998", LAYOUT, "p-older", null))
                 .thenReturn(written(ChartSpaceLayoutService.WriteStatus.CONFLICT));
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getContentType()).startsWith("application/json");
@@ -296,7 +296,7 @@ class ChartSpaceLayoutActionUnitTest {
 
         try (io.github.carlos_emr.carlos.test.logging.LogCapture log =
                      io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(ChartSpaceLayoutAction.class)) {
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
             assertThat(response.getStatus()).isEqualTo(500);
             assertThat(response.getContentType()).as("no layout answer for the page to adopt").isNull();
@@ -493,7 +493,7 @@ class ChartSpaceLayoutActionUnitTest {
         ask("check", "provider");
         when(layoutService.checkLayout(LAYOUT)).thenReturn(Optional.of(ChartSpacePreset.CARDIOLOGY.layout()));
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
         JsonNode answer = JSON.readTree(response.getContentAsString());
         assertThat(answer.get("checked").asBoolean()).isTrue();
@@ -550,13 +550,13 @@ class ChartSpaceLayoutActionUnitTest {
         assertThat(response.getStatus()).isEqualTo(400);
 
         response = new MockHttpServletResponse();
-        ActionContext.of().withServletRequest(request).withServletResponse(response).bind();
+        PageRequests.open(request, response);
         request.setParameter("preset", "cardiology");
         action.execute();
         assertThat(response.getStatus()).as("a layout and a preset").isEqualTo(400);
 
         response = new MockHttpServletResponse();
-        ActionContext.of().withServletRequest(request).withServletResponse(response).bind();
+        PageRequests.open(request, response);
         ask("check", "clinic");
         request.removeParameter("preset");
         action.execute();

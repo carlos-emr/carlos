@@ -12,6 +12,11 @@
  */
 package io.github.carlos_emr.carlos.login.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
 /**
  * Gate for public login/error utility pages that only need GET/HEAD
  * enforcement before forwarding to a {@code WEB-INF} JSP.
@@ -22,5 +27,47 @@ package io.github.carlos_emr.carlos.login.gate;
  *
  * @since 2026-04-15
  */
+@PageController
 public final class ViewPublicPage2Action extends BaseLoginPageView2Action {
+    @RequestMapping(path = "/index", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/login/index.jsp")
+    public String index() throws Exception {
+        return execute();
+    }
+
+    @RequestMapping(path = "/logoutPage", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/login/logout.jsp")
+    public String logoutPage() throws Exception {
+        return execute();
+    }
+
+    @RequestMapping(path = "/loginfailed", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/login/loginfailed.jsp")
+    public String loginfailed() throws Exception {
+        return execute();
+    }
+
+    @RequestMapping(path = "/securityError", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/error/securityError.jsp")
+    public String securityError() throws Exception {
+        return execute();
+    }
+
+    @RequestMapping(path = "/errorpage", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/error/errorpage.jsp")
+    public String errorpage() throws Exception {
+        return execute();
+    }
+
+    @RequestMapping(path = "/failure", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/error/failure.jsp")
+    public String failure() throws Exception {
+        return execute();
+    }
+
+    @RequestMapping(path = "/closenreload", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/common/closenreload.jsp")
+    public String closenreload() throws Exception {
+        return execute();
+    }
 }

@@ -12,10 +12,10 @@
  */
 package io.github.carlos_emr.carlos.integration.dhir;
 
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.*;
 
 import static org.assertj.core.api.Assertions.*;
@@ -84,9 +84,9 @@ class SubmitImmunization2ActionTest extends CarlosWebTestBase {
             when(config.getProperty("dhir.url")).thenReturn("https://registry.invalid");
             when(config.getProperty("dhir.timeout", "60")).thenReturn("10");
             var action = new SubmitImmunization2Action(mockSecurityInfoManager, transport);
-            assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
             assertThat(mockRequest.getAttribute("dhirSubmitted")).isEqualTo(succeeds);
-            assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
             assertThat(mockRequest.getAttribute("dhirSubmitted")).isEqualTo(false);
             verify(audit).claim(argThat(rows -> rows.size() == 1 && rows.getFirst().getPreventionId() == 37
                     && rows.getFirst().getDemographicNo() == 91));
@@ -112,12 +112,12 @@ class SubmitImmunization2ActionTest extends CarlosWebTestBase {
             when(config.getProperty("dhir.url")).thenReturn("https://registry.invalid");
             when(config.getProperty("dhir.timeout", "60")).thenReturn("10");
             var action = new SubmitImmunization2Action(mockSecurityInfoManager, transport);
-            assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
             assertThat(mockRequest.getAttribute("dhirSubmitted")).isEqualTo(false);
             assertThat(mockRequest.getAttribute("dhirRejected")).isEqualTo(true);
             assertThat(mockRequest.getAttribute("dhirPending")).isNull();
             verify(audit).reject(argThat(rows -> rows.size() == 1 && rows.getFirst().getPreventionId() == 37));
-            assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
             verify(transport).submit(any(), any(), anyString(), anyString(), anyString());
         }
     }
@@ -142,7 +142,7 @@ class SubmitImmunization2ActionTest extends CarlosWebTestBase {
             when(config.getProperty("dhir.url")).thenReturn("https://registry.invalid");
             when(config.getProperty("dhir.timeout", "60")).thenReturn("10");
             var action = new SubmitImmunization2Action(mockSecurityInfoManager, transport);
-            assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
             assertThat(mockRequest.getAttribute("dhirSubmitted")).isEqualTo(false);
             assertThat(mockRequest.getAttribute("dhirNotSent")).isEqualTo(true);
             assertThat(mockRequest.getAttribute("dhirPending")).isNull();
@@ -152,7 +152,7 @@ class SubmitImmunization2ActionTest extends CarlosWebTestBase {
                     any(), anyString(), eq("unit-id")));
             org.mockito.Mockito.verify(transport, org.mockito.Mockito.never()).client(any());
             mockRequest.removeAttribute("dhirNotSent");
-            assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
             assertThat(mockRequest.getAttribute("dhirSubmitted")).isEqualTo(true);
             verify(audit, times(2)).claim(anyList());
             verify(audit).acknowledge(anyList(), eq("tx"), eq("response"));
@@ -178,14 +178,14 @@ class SubmitImmunization2ActionTest extends CarlosWebTestBase {
             when(config.getProperty("dhir.url")).thenReturn("https://registry.invalid");
             when(config.getProperty("dhir.timeout", "60")).thenReturn("10");
             var action = new SubmitImmunization2Action(mockSecurityInfoManager, transport);
-            assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
             assertThat(mockRequest.getAttribute("dhirSubmitted")).isEqualTo(false);
             assertThat(mockRequest.getAttribute("dhirNotSent")).isEqualTo(true);
             assertThat(mockRequest.getAttribute("dhirPending")).isNull();
             verify(audit).release(argThat(rows -> rows.size() == 1 && rows.getFirst().getPreventionId() == 37));
             assertThat(((java.util.Map<?, ?>) mockSession.getAttribute("bundles")).containsKey("unit-id")).isTrue();
             mockRequest.removeAttribute("dhirNotSent");
-            assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
             assertThat(mockRequest.getAttribute("dhirSubmitted")).isEqualTo(true);
             verify(audit, times(2)).claim(anyList());
             verify(audit).acknowledge(anyList(), eq("tx"), eq("response"));
@@ -211,7 +211,7 @@ class SubmitImmunization2ActionTest extends CarlosWebTestBase {
             when(config.getProperty("dhir.url")).thenReturn("https://registry.invalid");
             when(config.getProperty("dhir.timeout", "60")).thenReturn("10");
             var action = new SubmitImmunization2Action(mockSecurityInfoManager, transport);
-            assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
             assertThat(mockRequest.getAttribute("dhirPending")).isEqualTo(true);
             assertThat(mockRequest.getAttribute("dhirNotSent")).isNull();
             assertThat(((java.util.Map<?, ?>) mockSession.getAttribute("bundles")).containsKey("unit-id")).isFalse();
@@ -225,7 +225,7 @@ class SubmitImmunization2ActionTest extends CarlosWebTestBase {
     void shouldReturnSuccess_whenWritePrivilegeGranted() throws Exception {
         allowPrivilege("_prevention", "w");
         assertThat(executeAction(new SubmitImmunization2Action()))
-                .isEqualTo(ActionSupport.SUCCESS);
+                .isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test

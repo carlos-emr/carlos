@@ -5,14 +5,22 @@
 package io.github.carlos_emr.carlos.casemgmt.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.PMmodule.service.ProviderManager;
+import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementIssueDAO;
+import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
+import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteExtDAO;
+import io.github.carlos_emr.carlos.casemgmt.dao.IssueDAO;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.casemgmt.service.ClientImageManager;
 import io.github.carlos_emr.carlos.casemgmt.web.CaseManagementViewAction.IssueDisplay;
 import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFormBean;
+import io.github.carlos_emr.carlos.commn.dao.CasemgmtNoteLockDao;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsSourceFieldPresenceResolver;
@@ -21,6 +29,8 @@ import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceReso
 import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferences;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.model.security.Secrole;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -67,9 +77,10 @@ import org.springframework.web.context.WebApplicationContext;
  * the Node tests read JSP text or a fake form. The request state here is what
  * {@code CaseManagementEntry2Action} leaves for each result: the editor's form bean in the session
  * under {@code ChartProgramContext.formKey} (no chart-context token, the legacy key
- * {@code caseManagementEntryForm<patient>}), and the {@code IssueSearch} attributes. Struts resolves
- * {@code ${showList}} and {@code ${newIssueCheckList}} from the action's properties; with no Struts
- * here they are request attributes with the same names. The editor's billing row looks its
+ * {@code caseManagementEntryForm<patient>}), and the {@code IssueSearch} attributes. The page servlet
+ * hands {@code ${showList}} and {@code ${newIssueCheckList}} to the page from the action's getters; most
+ * tests here have no action and set request attributes with the same names, and
+ * {@code shouldListWhatTheSearchFound_throughTheRealAction} asks the action. The editor's billing row looks its
  * {@code CaseManagementManager} up in the root web application context, so each editor render puts
  * a mock context in the fixture's own servlet context. None of the classes these pages load keeps a
  * {@code SpringUtils} bean in a static field.</p>
@@ -87,6 +98,8 @@ class ChartIssueIdentityJspIntegrationTest {
     private static final String FORM_KEY = "caseManagementEntryForm" + PATIENT;
     private static final String HOSTILE_DESCRIPTION = "FAKE <img src=x onerror=alert(1)> & co";
 
+    private static final CaseManagementManager CASES = mock(CaseManagementManager.class);
+
     @TempDir
     static Path directory;
     private static JspRenderServer server;
@@ -95,9 +108,16 @@ class ChartIssueIdentityJspIntegrationTest {
     static void startServer() throws Exception {
         EchartDisplayPreferenceResolver preferences = mock(EchartDisplayPreferenceResolver.class);
         when(preferences.resolve(PROVIDER)).thenReturn(EchartDisplayPreferences.defaults());
+        SecurityInfoManager security = mock(SecurityInfoManager.class);
+        when(security.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
         server = JspRenderServer.builder(directory)
                 .jsp(CLASSIC_EDITOR, CHART_NOTES, ISSUE_SEARCH, NOTE_SEARCH)
-                .grantRole("doctor", "x")
+                .controller(CaseManagementEntry2Action.class, () -> new CaseManagementEntry2Action(
+                        mock(CaseManagementNoteDAO.class), mock(CaseManagementIssueDAO.class),
+                        mock(CaseManagementNoteExtDAO.class), mock(IssueDAO.class), mock(CasemgmtNoteLockDao.class),
+                        mock(TicklerManager.class), security, CASES, mock(ClientImageManager.class),
+                        mock(ProviderManager.class)))
+                .grantRole("doctor", "x", security)
                 .bean(DemographicManager.class, mock(DemographicManager.class))
                 .bean(ProgramManager2.class, mock(ProgramManager2.class))
                 .bean(EchartDisplayPreferenceResolver.class, preferences)
@@ -333,6 +353,38 @@ class ChartIssueIdentityJspIntegrationTest {
         Element add = form.selectFirst("input[name=submit_add_issue]");
         assertThat(add.attr("onclick")).contains("this.form.method.value='issueAdd'", "this.form.submit()");
         assertThat(html.select("input[name=change_diagnosis_id]")).isEmpty();
+    }
+
+    /** The rows are those of this search, not of the one before: "add checked issue" sends only their positions. */
+    @Test
+    void shouldListWhatTheSearchFound_throughTheRealAction() throws Exception {
+        when(CASES.searchIssues(PROVIDER, null, "FAKE diagnosis")).thenReturn(List.of(
+                replacement(61L, "FAKE-R61", "FAKE Replacement diagnosis").getIssue(),
+                replacement(62L, "FAKE-R62", "FAKE Other diagnosis").getIssue()));
+        CaseManagementEntryFormBean editor = new CaseManagementEntryFormBean();
+        editor.setNewIssueCheckList(new CheckIssueBoxBean[] {replacement(60L, "FAKE-R60", "FAKE Earlier diagnosis")});
+
+        Document html = server.open("/CaseManagementEntry").post()
+                .parameter("method", "issueSearch")
+                .parameter("demographicNo", PATIENT)
+                .parameter("providerNo", PROVIDER)
+                .parameter("searString", "FAKE diagnosis")
+                .parameter("change_diagnosis", "true")
+                .parameter("changeDiagnosisIssueId", "5101")
+                .render(request -> {
+                    signInToChart(request);
+                    request.getSession().setAttribute(FORM_KEY, editor);
+                })
+                .assertOk()
+                .document();
+
+        assertThat(html.select("table tr:not(.title) td:nth-child(3)").eachText()).containsExactly("FAKE-R61", "FAKE-R62");
+        assertThat(html.select("input[type=checkbox]").eachAttr("name"))
+                .containsExactly("newIssueCheckList[0].checked", "newIssueCheckList[1].checked");
+        assertThat(editor.getNewIssueCheckList()).extracting(row -> row.getIssue().getCode())
+                .containsExactly("FAKE-R61", "FAKE-R62");
+        assertThat(html.select("input[name=changeDiagnosisIssueId]").eachAttr("value")).containsExactly("5101");
+        assertThat(html.select("input[name=change_diagnosis]").eachAttr("value")).containsExactly("true");
     }
 
     @Test

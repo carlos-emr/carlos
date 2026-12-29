@@ -37,6 +37,11 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementGroupDao;
 import io.github.carlos_emr.carlos.commn.model.MeasurementGroup;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -45,18 +50,22 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 
-public class EctEditMeasurementGroup2Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
+@PageController
+public class EctEditMeasurementGroup2Action extends PageSupport {
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
 
     private MeasurementGroupDao dao = SpringUtils.getBean(MeasurementGroupDao.class);
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
+    @RequestMapping(path = "/encounter/oscarMeasurements/EditMeasurementGroup",
+            method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/encounter/oscarMeasurements/ProcessEditMeasurementGroupAction.jsp")
     public String execute()
             throws ServletException, IOException {
         // Writes only from the form's POST: a link, image tag or prefetch must never change the
@@ -105,46 +114,46 @@ public class EctEditMeasurementGroup2Action extends ActionSupport {
         }
     }
 
+    @FormField
     private String[] selectedAddTypes;
 
     public String[] getSelectedAddTypes() {
         return selectedAddTypes;
     }
 
-    @StrutsParameter
     public void setSelectedAddTypes(String[] selectedAddTypes) {
         this.selectedAddTypes = selectedAddTypes;
     }
 
+    @FormField
     private String[] selectedDeleteTypes;
 
     public String[] getSelectedDeleteTypes() {
         return selectedDeleteTypes;
     }
 
-    @StrutsParameter
     public void setSelectedDeleteTypes(String[] selectedDeleteTypes) {
         this.selectedDeleteTypes = selectedDeleteTypes;
     }
 
+    @FormField
     private String forward;
 
     public String getForward() {
         return forward;
     }
 
-    @StrutsParameter
     public void setForward(String forward) {
         this.forward = forward;
     }
 
+    @FormField
     private String groupName;
 
     public String getGroupName() {
         return groupName;
     }
 
-    @StrutsParameter
     public void setGroupName(String groupName) {
         this.groupName = groupName;
     }

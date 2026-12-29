@@ -21,10 +21,13 @@
  */
 package io.github.carlos_emr.carlos.casemgmt.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFormBean;
+import io.github.carlos_emr.carlos.clinical.gate.ViewClinical2Action;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.GroupNoteDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -36,9 +39,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import javax.xml.parsers.DocumentBuilderFactory;
-import javax.xml.xpath.XPathFactory;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
@@ -51,7 +51,7 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-/** Actual action entrypoints plus shipped native routing; no JSP mutation or verb waiver.
+/** Actual entry points plus the shipped routes; no JSP mutation or verb waiver.
  * @since 2026-10-25
  */
 @Tag("unit") @Tag("casemgmt")
@@ -59,7 +59,7 @@ class GroupNoteSelect2ActionUnitTest extends CarlosUnitTestBase {
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private MockHttpSession session;
-    private MockedStatic<ServletActionContext> servlet;
+    private MockedStatic<CurrentRequest> servlet;
     private SecurityInfoManager security;
     private CaseManagementManager notes;
     private DemographicDao demographics;
@@ -98,9 +98,9 @@ class GroupNoteSelect2ActionUnitTest extends CarlosUnitTestBase {
         ChartProgramContext.remember(request, "7"); token = ChartProgramContext.token(request);
         request.setParameter("chartContext", token);
         response = new MockHttpServletResponse();
-        servlet = mockStatic(ServletActionContext.class);
-        servlet.when(ServletActionContext::getRequest).thenReturn(request);
-        servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        servlet = mockStatic(CurrentRequest.class);
+        servlet.when(CurrentRequest::getRequest).thenReturn(request);
+        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         when(security.hasPrivilege(eq(login), anyString(), anyString(), anyString())).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(eq(login), anyInt())).thenReturn(true);
         when(notes.isClientInProgramDomain(eq("4250"), anyString())).thenReturn(true);
@@ -132,9 +132,9 @@ class GroupNoteSelect2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(action.saved).isNull();
     }
     @Test
-    void shouldSaveDetachedSelectionThenLeaveRedirectToMappedGet_whenUsingNativeGroupSelection() throws Exception {
+    void shouldSaveDetachedSelectionThenSendTheBrowserOn_whenUsingNativeGroupSelection() throws Exception {
         request.setMethod("POST"); request.setParameter("group_client_id", "202");
-        assertThat(action.save()).isEqualTo("success");
+        assertSentOn(action.save());
         assertThat(action.saved).isNotSameAs(form);
         assertThat(action.saved.getNoteId()).isEqualTo("51");
         assertThat(action.saved.getGroupNoteClientIds()).containsExactly("202");
@@ -154,9 +154,7 @@ class GroupNoteSelect2ActionUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest @NullSource @ValueSource(strings={"52"})
     void shouldSaveSelectedClinicalNote_whenLegacyNoteIdIsAbsentOrStale(String legacyNoteId) throws Exception {
         form.setNoteId(legacyNoteId); request.setMethod("POST"); request.setParameter("group_client_id","202");
-        String result = action.save();
-        assertThat(response.getStatus()).isEqualTo(200);
-        assertThat(result).isEqualTo("success");
+        assertSentOn(action.save());
         assertThat(action.saved.getNoteId()).isEqualTo("51");
         assertThat(action.saved.getGroupNoteClientIds()).containsExactly("202");
         assertThat(form.getNoteId()).isEqualTo(legacyNoteId);
@@ -193,7 +191,7 @@ class GroupNoteSelect2ActionUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldAllowEmptySelectionToClearExistingSharing_whenUsingNativeGroupSelection() throws Exception {
         request.setMethod("POST");
-        assertThat(action.save()).isEqualTo("success");
+        assertSentOn(action.save());
         assertThat(action.saved.getGroupNoteClientIds()).isEmpty();
         assertThat(action.saved.getGroupNoteTotalAnonymous()).isZero();
     }
@@ -202,7 +200,7 @@ class GroupNoteSelect2ActionUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST"); request.setParameter("group_client_id", "202");
         var replacement = new CaseManagementEntryFormBean(); replacement.setCaseNote(selectedNote(52L));
         action.duringSave = () -> session.setAttribute(key, replacement);
-        assertThat(action.save()).isEqualTo("success");
+        assertSentOn(action.save());
         assertThat(session.getAttribute(key)).isSameAs(replacement);
         assertThat(replacement.isGroupNote()).isFalse();
         assertThat(form.isGroupNote()).isFalse();
@@ -223,7 +221,7 @@ class GroupNoteSelect2ActionUnitTest extends CarlosUnitTestBase {
         form.setNoteId("51"); request.setMethod("POST"); request.setParameter("group_client_id","202");
         var replacement = selectedNote(52L);
         action.duringSave = () -> form.setCaseNote(replacement);
-        assertThat(action.save()).isEqualTo("success"); assertThat(response.getStatus()).isEqualTo(200);
+        assertSentOn(action.save());
         assertThat(action.saved.getNoteId()).isEqualTo("51");
         assertThat(session.getAttribute(key)).isSameAs(form);
         assertThat(form.getCaseNote()).isSameAs(replacement);
@@ -365,57 +363,32 @@ class GroupNoteSelect2ActionUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldDefaultAnonymousCountToZero_whenOmittedFromGroupNoteSelectionForm() throws Exception {
         request.setMethod("POST");request.setParameter("group_client_id","202");
-        assertThat(action.save()).isEqualTo("success");
+        assertSentOn(action.save());
         assertThat(action.saved).isNotNull();assertThat(action.saved.getGroupNoteTotalAnonymous()).isZero();
     }
     @Test
     void shouldRenderTheActual303Location_whenTheOriginatingContextIsCaptured() throws Exception {
         request.setMethod("POST");request.setContextPath("/carlos");request.setParameter("group_client_id","202");
-        assertThat(action.save()).isEqualTo("success");
-        var factory=DocumentBuilderFactory.newInstance();factory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd",false);
-        var doc=factory.newDocumentBuilder().parse(Path.of("src/main/webapp/WEB-INF/classes/struts-clinical.xml").toFile());
-        var xpath=XPathFactory.newInstance().newXPath();
-        var result=(org.w3c.dom.Element)xpath.evaluate("//action[@name='casemgmt/SaveGroupNoteSelection']/result[@name='success']",doc,javax.xml.xpath.XPathConstants.NODE);
-        var parameters=new java.util.LinkedHashMap<String,String>();var nodes=result.getElementsByTagName("param");
-        for(int i=0;i<nodes.getLength();i++){var entry=(org.w3c.dom.Element)nodes.item(i);parameters.put(entry.getAttribute("name"),entry.getTextContent().trim());}
-        var previous=org.apache.struts2.ActionContext.getContext();var previousDispatcher=org.apache.struts2.dispatcher.Dispatcher.getInstance();
-        var dispatcher=new org.apache.struts2.dispatcher.Dispatcher(request.getServletContext(),java.util.Map.of("config","struts-default.xml","struts.action.extension",""));dispatcher.init();
-        try {
-            var container=dispatcher.getContainer();container.getInstance(org.apache.struts2.ognl.ThreadAllowlist.class).allowClassHierarchy(action.getClass());
-            var stack=container.getInstance(org.apache.struts2.util.ValueStackFactory.class).createValueStack();stack.push(action);
-            var context=stack.getActionContext().withContainer(container).withValueStack(stack).withServletRequest(request).withServletResponse(response).bind();
-            var config=new org.apache.struts2.config.entities.ResultConfig.Builder("success",org.apache.struts2.result.ServletActionRedirectResult.class.getName()).addParams(parameters).build();
-            var actionConfig=new org.apache.struts2.config.entities.ActionConfig.Builder("clinical","casemgmt/SaveGroupNoteSelection",action.getClass().getName()).addResultConfig(config).build();
-            var proxy=mock(org.apache.struts2.ActionProxy.class);when(proxy.getConfig()).thenReturn(actionConfig);
-            var invocation=mock(org.apache.struts2.ActionInvocation.class);when(invocation.getProxy()).thenReturn(proxy);when(invocation.getInvocationContext()).thenReturn(context);
-            when(invocation.getStack()).thenReturn(stack);when(invocation.getResultCode()).thenReturn("success");
-            var redirect=new org.apache.struts2.result.ServletActionRedirectResult("/",parameters.get("actionName"),null);container.inject(redirect);
-            redirect.setSuppressEmptyParameters(true);redirect.setStatusCode(Integer.parseInt(parameters.get("statusCode")));redirect.execute(invocation);
-            assertThat(response.getStatus()).isEqualTo(303);
-            var location=java.net.URI.create(response.getHeader("Location"));
-            assertThat(location.getPath()).isEqualTo("/carlos/casemgmt/ViewGroupNoteSelectAction");
-            var values=java.util.Arrays.stream(location.getRawQuery().split("&")).map(value->value.split("=",2))
-                .collect(java.util.stream.Collectors.toMap(value->value[0],value->java.net.URLDecoder.decode(value[1],java.nio.charset.StandardCharsets.UTF_8)));
-            assertThat(values).containsEntry("demographicNo","101").containsEntry("programId","7").containsEntry("chartContext",token);
-        } finally {
-            dispatcher.getContainer().getInstance(org.apache.struts2.ognl.ThreadAllowlist.class).clearAllowlist();dispatcher.cleanup();
-            if(previousDispatcher==null)org.apache.struts2.dispatcher.Dispatcher.clearInstance();else org.apache.struts2.dispatcher.Dispatcher.setInstance(previousDispatcher);
-            if(previous==null)org.apache.struts2.ActionContext.clear();else previous.bind();
-        }
+        assertSentOn(action.save());
+        var location=java.net.URI.create(response.getHeader("Location"));
+        assertThat(location.getPath()).isEqualTo("/carlos/casemgmt/ViewGroupNoteSelectAction");
+        var values=java.util.Arrays.stream(location.getRawQuery().split("&")).map(value->value.split("=",2))
+            .collect(java.util.stream.Collectors.toMap(value->value[0],value->java.net.URLDecoder.decode(value[1],java.nio.charset.StandardCharsets.UTF_8)));
+        // The closing page tells the chart window which note is in how many charts.
+        assertThat(values).containsOnly(entry("demographicNo","101"),entry("programId","7"),entry("chartContext",token),
+            entry("groupNoteId","51"),entry("groupNoteCharts","1"));
+        assertThat(response.getContentAsByteArray()).isEmpty();
     }
     @Test
     void shouldKeepNativeRoutesMappedAndRedirectPostToGet_whenUsingNativeGroupSelection() throws Exception {
-        var factory=DocumentBuilderFactory.newInstance();factory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd",false);
-        var doc=factory.newDocumentBuilder().parse(Path.of("src/main/webapp/WEB-INF/classes/struts-clinical.xml").toFile());
-        var xpath=XPathFactory.newInstance().newXPath();
-        String base="//action[@name='casemgmt/SaveGroupNoteSelection']";
-        assertThat(xpath.evaluate(base+"/@class",doc)).isEqualTo(GroupNoteSelect2Action.class.getName());
-        assertThat(xpath.evaluate(base+"/@method",doc)).isEqualTo("save");
-        assertThat(xpath.evaluate(base+"/result/@type",doc)).isEqualTo("redirectAction");
-        assertThat(xpath.evaluate(base+"/result/param[@name='statusCode']",doc)).isEqualTo("303");
-        assertThat(xpath.evaluate(base+"/result/param[@name='actionName']",doc)).isEqualTo("casemgmt/ViewGroupNoteSelectAction");
-        for(String name:List.of("demographicNo","programId","chartContext"))assertThat(xpath.evaluate(base+"/result/param[@name='"+name+"']",doc)).isEqualTo("${"+name+"}");
-        assertThat(xpath.evaluate("//action[@name='casemgmt/ViewGroupNoteSelectAction']/@class",doc)).endsWith(".ViewClinical2Action");
+        var saving=PageRoutes.of("/casemgmt/SaveGroupNoteSelection");
+        assertThat(saving.controllerType()).isEqualTo(GroupNoteSelect2Action.class);
+        assertThat(saving.handler()).isEqualTo("save");
+        assertThat(saving.outcomes()).isEmpty();
+        var closing=PageRoutes.of("/casemgmt/ViewGroupNoteSelectAction");
+        assertThat(closing.controllerType()).isEqualTo(ViewClinical2Action.class);
+        assertThat(closing.methods()).contains("GET");
+        assertThat(closing.page("success")).isEqualTo("/WEB-INF/jsp/casemgmt/groupNoteSelectAction.jsp");
         assertThat(Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/casemgmt/groupNoteSelect.jsp")))
                 .contains("name=\"group_client_id\"").doesNotContain("num_anonymous");
         assertThat(Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/casemgmt/groupNoteSelectAction.jsp"))).doesNotContain("saveGroupNote","setGroupNote","SpringUtils");
@@ -423,12 +396,12 @@ class GroupNoteSelect2ActionUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest @ValueSource(strings={"0","00","000","0000000000"})
     void shouldAcceptLegacyZeroCount_whenDigitsContainLeadingZeros(String count) throws Exception {
         request.setMethod("POST");request.setParameter("num_anonymous",count);
-        assertThat(action.save()).isEqualTo("success");
+        assertSentOn(action.save());
         assertThat(action.saved.getGroupNoteTotalAnonymous()).isZero();
     }
     @Test void shouldAcceptMatchingZeroAliases_whenCountsRepeat() throws Exception {
         request.setMethod("POST");request.setParameter("num_anonymous",new String[]{"0","00","000"});
-        assertThat(action.save()).isEqualTo("success");assertThat(action.saved.getGroupNoteTotalAnonymous()).isZero();
+        assertSentOn(action.save());assertThat(action.saved.getGroupNoteTotalAnonymous()).isZero();
     }
     @Test void shouldRejectPositiveAnonymousCounts_whenAnonymousClientsRetired() throws Exception {
         request.setMethod("POST");request.setParameter("num_anonymous",new String[]{"02","2"});
@@ -438,6 +411,12 @@ class GroupNoteSelect2ActionUnitTest extends CarlosUnitTestBase {
     void shouldKeepNonDecimalCountsRefused_whenZeroCompatibilityIsAllowed(String count) throws Exception {
         request.setMethod("POST");request.setParameter("num_anonymous",count);
         assertThat(action.save()).isEqualTo("none");assertThat(response.getStatus()).isEqualTo(400);assertThat(action.saved).isNull();
+    }
+
+    /** A saved selection is answered by sending the browser on, so that a reload does not save it again. */
+    private void assertSentOn(String result) {
+        assertThat(result).isEqualTo("none");
+        assertThat(response.getStatus()).isEqualTo(303);
     }
 
     private static CaseManagementNote selectedNote(long id) {

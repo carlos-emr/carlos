@@ -8,8 +8,8 @@ import java.time.format.DateTimeParseException;
 import java.util.Objects;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
-import org.apache.struts2.ActionSupport;
 
 /** Native booking text contract; notes retain the complete CDS 32K clinical field in MEDIUMTEXT storage. */
 final class AppointmentTextBounds {
@@ -81,9 +81,9 @@ final class AppointmentTextBounds {
             response.getWriter().write(violation.invalidUnicode()
                     ? "Appointment text contains an invalid Unicode character. Nothing was saved."
                     : "Appointment text exceeds the maximum length of " + violation.maximum() + " characters. Nothing was saved.");
-            return ActionSupport.NONE;
+            return PageSupport.NONE;
         }
-        return ActionSupport.INPUT;
+        return PageSupport.INPUT;
     }
 
     private static boolean canRedisplay(HttpServletRequest request) {

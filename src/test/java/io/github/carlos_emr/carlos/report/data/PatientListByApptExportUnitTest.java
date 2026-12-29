@@ -41,19 +41,21 @@ import java.util.Date;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import jakarta.servlet.ServletOutputStream;
 import jakarta.servlet.WriteListener;
 
+import io.github.carlos_emr.carlos.app.mvc.PageDispatcherServlet;
+import io.github.carlos_emr.carlos.app.mvc.ShippedServlets;
 import io.github.carlos_emr.carlos.appointment.dto.PatientAppointmentExportRow;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
@@ -73,9 +75,8 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  * <p>Two independent defects are pinned here:</p>
  * <ul>
  *   <li>Routing — {@code /patientlistbyappt} is a plain servlet declared in
- *       {@code web.xml}. Struts' global {@code struts.action.excludePattern}
- *       has to let it through, otherwise the Struts filter claims the request
- *       and answers 404 ("no Action mapped for namespace [/]").</li>
+ *       {@code web.xml}. Its mapping has to win over the page servlet, which
+ *       gets every address that nothing else claims and has no such page.</li>
  *   <li>Null appointment type — {@code appointment.appointment_type} is
  *       optional, so the export must not dereference it.</li>
  *   <li>Authorization — the servlet is directly addressable and must enforce
@@ -90,15 +91,11 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 @Tag("report")
 class PatientListByApptExportUnitTest extends CarlosUnitTestBase {
 
-    private static final Path STRUTS_XML =
-            resolveProjectPath(Path.of("src/main/webapp/WEB-INF/classes/struts.xml"));
     private static final Path WEB_XML =
             resolveProjectPath(Path.of("src/main/webapp/WEB-INF/web.xml"));
     private static final Path PATIENT_LIST_JSP =
             resolveProjectPath(Path.of(
                     "src/main/webapp/WEB-INF/jsp/oscarReport/patientlist.jsp"));
-    private static final Pattern STRUTS_ACTION_EXCLUDE_PATTERN = Pattern.compile(
-            "<constant name=\"struts\\.action\\.excludePattern\" value=\"([^\"]+)\"\\s*/>");
     private static final Pattern PATIENT_LIST_SERVLET = Pattern.compile(
             "<servlet>\\s*<servlet-name>PatientListByAppt</servlet-name>\\s*"
                     + "<servlet-class>io\\.github\\.carlos_emr\\.carlos\\.report\\.data\\."
@@ -154,19 +151,15 @@ class PatientListByApptExportUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("struts global config should let the patient list servlet route reach its web.xml mapping")
-    void shouldExcludePatientListByApptRoute_whenReadingStrutsGlobalConfig() throws IOException {
-        String globalStruts = Files.readString(STRUTS_XML, StandardCharsets.UTF_8);
-        Matcher matcher = STRUTS_ACTION_EXCLUDE_PATTERN.matcher(globalStruts);
-
-        assertThat(matcher.find()).isTrue();
-
-        Pattern excludePattern = Pattern.compile(matcher.group(1));
-        assertThat(excludePattern.matcher("/patientlistbyappt").matches()).isTrue();
-        assertThat(excludePattern.matcher("/carlos/patientlistbyappt").matches()).isTrue();
-        // The exclusion must stay anchored to this exact route, not swallow
-        // sibling Struts actions that merely share the prefix.
-        assertThat(excludePattern.matcher("/patientlistbyapptExtra").matches()).isFalse();
+    @DisplayName("the patient list address should reach the export servlet, and only that address")
+    void shouldReachTheExportServlet_onlyAtItsAddress(@TempDir Path application) throws Exception {
+        try (ShippedServlets servlets = ShippedServlets.start(application)) {
+            assertThat(servlets.answering("/patientlistbyappt")).isEqualTo("PatientListByAppt");
+            // The mapping must stay anchored to this exact address, not swallow
+            // pages that merely share the prefix.
+            assertThat(servlets.answering("/patientlistbyapptExtra")).isEqualTo(PageDispatcherServlet.NAME);
+            assertThat(servlets.answering("/patientlistbyappt/more")).isEqualTo(PageDispatcherServlet.NAME);
+        }
     }
 
     @Test

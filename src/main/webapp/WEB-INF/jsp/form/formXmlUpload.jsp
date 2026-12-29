@@ -40,7 +40,7 @@
  *
  * Main Features:
  * - CSRF-protected multipart file upload form (zip archive, field name "file1")
- * - Renders Struts actionErrors from a prior failed import attempt
+ * - Renders the action errors of a prior failed import attempt
  * - Inline tooltip warning about upload behavior (global.uploadWarningBody)
  *
  * Security Requirements:

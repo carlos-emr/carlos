@@ -23,10 +23,14 @@ package io.github.carlos_emr.carlos.integration.mcedt.gate;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.integration.mcedt.McedtSecurity;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Read-only view gate for MCEDT form JSPs that previously rendered by direct
@@ -36,7 +40,20 @@ import io.github.carlos_emr.carlos.integration.mcedt.McedtSecurity;
  *
  * @since 2026-03-20
  */
-public final class ViewMcedtForm2Action extends ActionSupport {
+@PageController
+public final class ViewMcedtForm2Action extends PageSupport {
+
+    @RequestMapping(path = "/mcedt/openUpdateUpload", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/mcedt/updateUpload.jsp")
+    public String openUpdateUpload() throws Exception {
+        return execute();
+    }
+
+    @RequestMapping(path = "/mcedt/openAddUploadMailbox", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/mcedt/mailbox/addUpload.jsp")
+    public String openAddUploadMailbox() throws Exception {
+        return execute();
+    }
 
     /**
      * Execute the privilege check and return success to forward to the JSP.
@@ -44,9 +61,8 @@ public final class ViewMcedtForm2Action extends ActionSupport {
      * @return String SUCCESS when the request is authorized
      * @throws Exception if the action fails during execution
      */
-    @Override
     public String execute() throws Exception {
-        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletRequest request = CurrentRequest.getRequest();
         McedtSecurity.requireRead(request);
         return SUCCESS;
     }

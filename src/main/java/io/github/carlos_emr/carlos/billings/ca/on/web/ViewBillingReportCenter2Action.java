@@ -26,14 +26,18 @@ import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingReportCenterViewModel;
 import io.github.carlos_emr.carlos.commn.dao.ReportProviderDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * View gate for {@code billing/CA/ON/billingReportCenter.jsp}. Enforces {@code _report}
@@ -51,7 +55,8 @@ import org.apache.struts2.ServletActionContext;
  *
  * @since 2026-04-13
  */
-public class ViewBillingReportCenter2Action extends ActionSupport {
+@PageController
+public class ViewBillingReportCenter2Action extends PageSupport {
 
     private final SecurityInfoManager securityInfoManager;
     private final ReportProviderDao reportProviderDao;
@@ -61,9 +66,11 @@ public class ViewBillingReportCenter2Action extends ActionSupport {
         this.securityInfoManager = securityInfoManager;
         this.reportProviderDao = reportProviderDao;
     }
-    @Override
+    @RequestMapping(path = "/billing/CA/ON/ViewBillingReportCenter", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/billingReportCenter.jsp")
+    @Outcome(name = "newReport", forward = "/billing/CA/ON/ViewBillingONNewReport")
     public String execute() throws Exception {
-        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletRequest request = CurrentRequest.getRequest();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null) {
             throw new SecurityException("missing session");

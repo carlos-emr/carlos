@@ -44,6 +44,10 @@ import org.apache.pdfbox.rendering.ImageType;
 import org.apache.pdfbox.rendering.PDFRenderer;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.PMmodule.utility.DateTimeFormatUtils;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteLink;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
@@ -66,6 +70,8 @@ import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.eform.util.EFormRendererRequestAuthorization;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.context.support.WebApplicationContextUtils;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -92,8 +98,6 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.*;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
@@ -125,7 +129,8 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * @see PathValidationUtils
  * @since 2008-09-10
  */
-public class ManageDocument2Action extends ActionSupport {
+@PageController
+public class ManageDocument2Action extends PageSupport {
 
     /** Suggestions the description typeahead returns. */
     private static final int DESCRIPTION_SUGGESTIONS = 20;
@@ -137,8 +142,8 @@ public class ManageDocument2Action extends ActionSupport {
     private static final String HEADER_ALLOW = "Allow";
     private static final ObjectMapper objectMapper = new ObjectMapper();
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private final Logger log = MiscUtils.getLogger();
 
@@ -242,6 +247,10 @@ public class ManageDocument2Action extends ActionSupport {
      *
      * @return String the Struts2 result name, or "error" if no valid handler is found
      */
+    @RequestMapping(path = "/documentManager/ManageDocument", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "displaySingleDoc", view = "/WEB-INF/jsp/documentManager/MultiPageDocDisplay.jsp")
+    @Outcome(name = "nextIncomingDoc", view = "/WEB-INF/jsp/documentManager/incomingDocs.jsp")
+    @Outcome(name = "error", view = "/WEB-INF/jsp/error/failure.jsp", onFailure = true)
     public String execute() {
         String method = request.getParameter("method");
         ActionHandler handler = ACTIONS.get(method);

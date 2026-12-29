@@ -12,6 +12,10 @@
  */
 package io.github.carlos_emr.carlos.form.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PagePath;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.form.engine.web.RemovedForms;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 
@@ -25,16 +29,16 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
-import org.apache.struts2.ActionContext;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Gated wildcard view action for legacy form pages moved under WEB-INF.
  *
  * @since 2026-04-15
  */
-public class ViewForm2Action extends ActionSupport {
+@PageController
+public class ViewForm2Action extends PageSupport {
     private static final java.util.Set<String> PATIENT_FREE_VIEWS = java.util.Set.of(
             "form/formbcarpg1namepopup", "form/formRourke2006intro",
             "form/formlatelifedisabilityvisualAid1", "form/formlatelifedisabilityvisualAid2",
@@ -46,10 +50,10 @@ public class ViewForm2Action extends ActionSupport {
             SpringUtils.getBean(SecurityInfoManager.class);
     private final FormViewVersionValidator versions = new FormViewVersionValidator();
 
-    @Override
+    @RequestMapping(path = "/form/*", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws ServletException, IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         String demographicNo = request.getParameter("demographic_no");
@@ -61,7 +65,7 @@ public class ViewForm2Action extends ActionSupport {
         if (alternate != null && !alternate.isBlank() && !alternate.equals(demographicNo)) {
             throw new SecurityException("Conflicting patient identifiers");
         }
-        String actionName = ActionContext.getContext().getActionName();
+        String actionName = PagePath.of(request).substring(1);
         String internalView = FormViewRoutes.resolveInternalViewFromAction(
                 actionName, request.getServletContext());
         if (internalView == null) {

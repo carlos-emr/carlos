@@ -30,11 +30,14 @@
 
 package io.github.carlos_emr.carlos.dxresearch.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import io.github.carlos_emr.carlos.commn.dao.AbstractCodeSystemDao;
 import io.github.carlos_emr.carlos.commn.dao.DxresearchDAO;
 import io.github.carlos_emr.carlos.commn.model.AbstractCodeSystemModel;
@@ -54,14 +57,21 @@ import java.util.Date;
 import java.util.List;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
-public class dxResearch2Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
+@PageController
+public class dxResearch2Action extends PageSupport {
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private static SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
+    @RequestMapping(path = "/oscarResearch/oscarDxResearch/dxResearch",
+            method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "failure", view = "/WEB-INF/jsp/oscarResearch/oscarDxResearch/dxResearch.jsp")
     @SuppressFBWarnings(value = {"IMPROPER_UNICODE", "UNVALIDATED_REDIRECT"}, justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
     public String execute()
             throws ServletException, IOException {
@@ -203,15 +213,25 @@ public class dxResearch2Action extends ActionSupport {
         return NONE;
     }
 
+    @FormField
     private String demographicNo;
+    @FormField
     private String providerNo;
+    @FormField
     private String xml_research1;
+    @FormField
     private String xml_research2;
+    @FormField
     private String xml_research3;
+    @FormField
     private String xml_research4;
+    @FormField
     private String xml_research5;
+    @FormField
     private String quickList;
+    @FormField
     private String[] quickListItems;
+    @FormField
     private String forward;
     private String curCodingSystem;
 
@@ -219,7 +239,6 @@ public class dxResearch2Action extends ActionSupport {
         return demographicNo;
     }
 
-    @StrutsParameter
     public void setDemographicNo(String demographicNo) {
         this.demographicNo = demographicNo;
     }
@@ -228,7 +247,6 @@ public class dxResearch2Action extends ActionSupport {
         return providerNo;
     }
 
-    @StrutsParameter
     public void setProviderNo(String providerNo) {
         this.providerNo = providerNo;
     }
@@ -237,7 +255,6 @@ public class dxResearch2Action extends ActionSupport {
         return xml_research1;
     }
 
-    @StrutsParameter
     public void setXml_research1(String xml_research1) {
         this.xml_research1 = xml_research1;
     }
@@ -246,7 +263,6 @@ public class dxResearch2Action extends ActionSupport {
         return xml_research2;
     }
 
-    @StrutsParameter
     public void setXml_research2(String xml_research2) {
         this.xml_research2 = xml_research2;
     }
@@ -255,7 +271,6 @@ public class dxResearch2Action extends ActionSupport {
         return xml_research3;
     }
 
-    @StrutsParameter
     public void setXml_research3(String xml_research3) {
         this.xml_research3 = xml_research3;
     }
@@ -264,7 +279,6 @@ public class dxResearch2Action extends ActionSupport {
         return xml_research4;
     }
 
-    @StrutsParameter
     public void setXml_research4(String xml_research4) {
         this.xml_research4 = xml_research4;
     }
@@ -273,16 +287,15 @@ public class dxResearch2Action extends ActionSupport {
         return xml_research5;
     }
 
-    @StrutsParameter
     public void setXml_research5(String xml_research5) {
         this.xml_research5 = xml_research5;
     }
 
+    @PageAttribute
     public String getQuickList() {
         return quickList;
     }
 
-    @StrutsParameter
     public void setQuickList(String quickList) {
         this.quickList = quickList;
     }
@@ -291,7 +304,6 @@ public class dxResearch2Action extends ActionSupport {
         return quickListItems;
     }
 
-    @StrutsParameter
     public void setQuickListItems(String[] quickListItems) {
         this.quickListItems = quickListItems;
     }
@@ -300,7 +312,6 @@ public class dxResearch2Action extends ActionSupport {
         return forward;
     }
 
-    @StrutsParameter
     public void setForward(String forward) {
         this.forward = forward;
     }
@@ -309,8 +320,7 @@ public class dxResearch2Action extends ActionSupport {
         return curCodingSystem;
     }
 
-    @StrutsParameter
-    public void setSelectedCodingSystem(String cs) {
+    public void setSelectedCodingSystem(@FormField String cs) {
         curCodingSystem = cs;
     }
 }

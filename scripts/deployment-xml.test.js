@@ -62,8 +62,7 @@ function shippedXml() {
 test('shouldParseEveryXmlAndTagLibraryFile_inTheWar', () => {
   const files = shippedXml();
   for (const required of ['src/main/resources/applicationContext.xml', 'src/main/resources/applicationContextOneId.xml',
-    'src/main/webapp/WEB-INF/web.xml', 'src/main/webapp/WEB-INF/classes/struts.xml',
-    'src/main/webapp/WEB-INF/carlos-tag.tld']) {
+    'src/main/webapp/WEB-INF/web.xml', 'src/main/webapp/WEB-INF/carlos-tag.tld']) {
     assert.ok(files.includes(required), required + ' was not checked');
   }
   assert.deepEqual(malformed(root, files), []);

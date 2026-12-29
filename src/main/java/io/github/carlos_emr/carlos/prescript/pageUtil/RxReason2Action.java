@@ -30,8 +30,10 @@
 
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.dao.DrugReasonDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
@@ -47,10 +49,15 @@ import io.github.carlos_emr.carlos.log.LogConst;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
 import java.util.Date;
 import java.util.List;
 
-public final class RxReason2Action extends ActionSupport {
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
+@PageController
+public final class RxReason2Action extends PageSupport {
 
     private static final String METHOD_ARCHIVE_REASON = "archiveReason";
     private static final String PARAM_DRUG_ID = "drugId";
@@ -58,10 +65,24 @@ public final class RxReason2Action extends ActionSupport {
     /** The shape of every id this action parses: 1-9 digits, so parseInt cannot overflow. */
     private static final String ID_PATTERN = "\\d{1,9}";
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+
+    @RequestMapping(path = "/carlosrx/RxReason", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "close", view = "/carlosrx/close.html")
+    @Outcome(view = "/WEB-INF/jsp/carlosrx/SelectReason.jsp")
+    public String rxReason() throws IOException {
+        return execute();
+    }
+
+    @RequestMapping(path = "/rx/RxReason", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "close", view = "/rx/close.html")
+    @Outcome(view = "/WEB-INF/jsp/rx/SelectReason.jsp")
+    public String rxRxReason() throws IOException {
+        return execute();
+    }
 
     /**
      * Opens the drug-reason popup for a patient's drug, or, on POST, adds or archives a reason.
@@ -76,7 +97,6 @@ public final class RxReason2Action extends ActionSupport {
      *         added, or {@code NONE} after a 405
      * @throws java.io.IOException when the 405 cannot be sent
      */
-    @Override
     public String execute() throws java.io.IOException {
         String method = request.getParameter("method");
         boolean write = METHOD_ARCHIVE_REASON.equals(method) || "addDrugReason".equals(method);

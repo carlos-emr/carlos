@@ -25,6 +25,9 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 import java.util.Date;
 import java.util.List;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.PatientEndYearStatementSummary;
 import io.github.carlos_emr.carlos.billings.ca.on.service.PatientEndYearStatementService;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -34,9 +37,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-import org.apache.struts2.ActionContext;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -53,10 +53,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
-import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -70,7 +68,7 @@ import static org.mockito.Mockito.when;
 @Tag("billing")
 class SearchEndYearStatement2ActionUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mockitoCloseable;
 
@@ -88,9 +86,9 @@ class SearchEndYearStatement2ActionUnitTest extends CarlosUnitTestBase {
         mockResponse = new MockHttpServletResponse();
         mockRequest.setMethod("POST");
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(mockResponse);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -99,15 +97,13 @@ class SearchEndYearStatement2ActionUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("r"), isNull()))
                 .thenReturn(true);
 
-        // ActionSupport.getText() reads from ActionContext.getContext(); bind
-        // a minimal one so the failure-path tests can call addActionError(getText(...))
-        // without an NPE.
-        ActionContext.of().bind();
+        // The messages are written in the language of the page's request, here English.
+        PageRequests.open(mockRequest, mockResponse);
     }
 
     @AfterEach
     void tearDown() throws Exception {
-        ActionContext.clear();
+        PageRequests.clear();
         if (loggedInInfoMock != null) loggedInInfoMock.close();
         if (servletActionContextMock != null) servletActionContextMock.close();
         if (mockitoCloseable != null) mockitoCloseable.close();
@@ -139,7 +135,7 @@ class SearchEndYearStatement2ActionUnitTest extends CarlosUnitTestBase {
         action.setFromDateParam("2025-01-01");
         action.setToDateParam("2025-12-31");
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(mockRequest.getAttribute("summary")).isSameAs(summary);
         assertThat(mockRequest.getAttribute("result")).isEqualTo(List.of());
         // Nothing for another window's print or page to pick up (issue #4673); the print
@@ -157,14 +153,11 @@ class SearchEndYearStatement2ActionUnitTest extends CarlosUnitTestBase {
                 .thenThrow(new PatientEndYearStatementService.Failure(
                         PatientEndYearStatementService.Reason.PATIENT_NOT_FOUND));
 
-        // ActionSupport.getText() needs a Struts Container that isn't
-        // wired in unit context; spy and short-circuit it to the i18n key.
-        SearchEndYearStatement2Action action = spy(
-                new SearchEndYearStatement2Action(mockSecurityInfoManager, mockService));
-        doReturn("error.billingReport.invalidPatientName").when(action).getText(any(String.class));
+        SearchEndYearStatement2Action action =
+                new SearchEndYearStatement2Action(mockSecurityInfoManager, mockService);
 
         assertThat(action.execute()).isEqualTo("failure");
-        assertThat(action.getActionErrors()).isNotEmpty();
+        assertThat(action.getActionErrors()).containsExactly("Can't find patient by name.");
     }
 
     @Test
@@ -175,12 +168,11 @@ class SearchEndYearStatement2ActionUnitTest extends CarlosUnitTestBase {
                 .thenThrow(new PatientEndYearStatementService.Failure(
                         PatientEndYearStatementService.Reason.DATABASE_ERROR));
 
-        SearchEndYearStatement2Action action = spy(
-                new SearchEndYearStatement2Action(mockSecurityInfoManager, mockService));
-        doReturn("errors.billing.ca.on.database").when(action).getText(any(String.class));
+        SearchEndYearStatement2Action action =
+                new SearchEndYearStatement2Action(mockSecurityInfoManager, mockService);
 
         assertThat(action.execute()).isEqualTo("failure");
-        assertThat(action.getActionErrors()).isNotEmpty();
+        assertThat(action.getActionErrors()).singleElement().asString().contains("Error accessing database");
     }
 
     @Test

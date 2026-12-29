@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.form.engine.status.HandlerProblem;
 import io.github.carlos_emr.carlos.form.engine.status.HandlerState;
 import io.github.carlos_emr.carlos.form.engine.history.FakeForms;
@@ -33,7 +34,6 @@ import io.github.carlos_emr.carlos.lab.LabRequestReportLink;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
-import org.apache.struts2.ServletActionContext;
 import org.jsoup.Jsoup;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -73,7 +73,7 @@ class EctDisplayForm2ActionUnitTest {
     private final FakeForms site = new FakeForms();
     private final HistoryMarkResolver marks = mock(HistoryMarkResolver.class);
     private MockedStatic<SpringUtils> spring;
-    private MockedStatic<ServletActionContext> servlet;
+    private MockedStatic<CurrentRequest> servlet;
     private MockHttpServletRequest request;
     private EctSessionBean session;
 
@@ -92,8 +92,8 @@ class EctDisplayForm2ActionUnitTest {
         spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(site.security);
         spring.when(() -> SpringUtils.getBean(FormHistory.class)).thenAnswer(_ -> site.history());
         spring.when(() -> SpringUtils.getBean(HistoryMarkResolver.class)).thenReturn(marks);
-        servlet = mockStatic(ServletActionContext.class);
-        servlet.when(ServletActionContext::getRequest).thenReturn(request);
+        servlet = mockStatic(CurrentRequest.class);
+        servlet.when(CurrentRequest::getRequest).thenReturn(request);
     }
 
     @AfterEach

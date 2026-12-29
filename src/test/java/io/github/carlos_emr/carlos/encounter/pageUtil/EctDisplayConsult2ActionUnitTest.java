@@ -28,6 +28,7 @@ import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EctViewConsultationRequestsUtil;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -39,7 +40,6 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.apache.struts2.ServletActionContext;
 import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -71,7 +71,7 @@ class EctDisplayConsult2ActionUnitTest {
         session.appointmentNo = "11";
 
         try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class);
-             MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class);
+             MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class);
              MockedConstruction<EctViewConsultationRequestsUtil> requests = mockConstruction(
                      EctViewConsultationRequestsUtil.class, (rows, construction) -> {
                          rows.ids = List.of("101", "102", "103");
@@ -81,7 +81,7 @@ class EctDisplayConsult2ActionUnitTest {
                          rows.status = Arrays.asList(null, "4", "1");
                      })) {
             spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
             EctDisplayConsult2Action action = spy(new EctDisplayConsult2Action());
             doReturn("Consultations").when(action).getText(anyString());
             NavBarDisplayDAO panel = new NavBarDisplayDAO();
@@ -153,7 +153,7 @@ class EctDisplayConsult2ActionUnitTest {
         String longService = "Otolaryngology Head and Neck Surgery Clinic";
 
         try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class);
-             MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class);
+             MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class);
              MockedConstruction<EctViewConsultationRequestsUtil> requests = mockConstruction(
                      EctViewConsultationRequestsUtil.class, (rows, construction) -> {
                          rows.ids = List.of("201", "202");
@@ -163,7 +163,7 @@ class EctDisplayConsult2ActionUnitTest {
                          rows.status = List.of("1", "1");
                      })) {
             spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
             EctDisplayConsult2Action action = spy(new EctDisplayConsult2Action());
             doReturn("Consultations").when(action).getText(anyString());
             NavBarDisplayDAO panel = new NavBarDisplayDAO();

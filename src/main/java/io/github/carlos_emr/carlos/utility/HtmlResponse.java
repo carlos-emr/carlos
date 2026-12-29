@@ -42,8 +42,9 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ActionSupport;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 
 /**
  * Centralized response handling for stored HTML content that must remain
@@ -287,7 +288,7 @@ public final class HtmlResponse {
         InputStream stream = bodyStream(charset);
         if (stream == null) {
             response.getWriter();
-            return ActionSupport.NONE;
+            return PageSupport.NONE;
         }
 
         char[] buffer = new char[BUFFER_SIZE];
@@ -299,7 +300,7 @@ public final class HtmlResponse {
                 writer.write(buffer, 0, count);
             }
         }
-        return ActionSupport.NONE;
+        return PageSupport.NONE;
     }
 
     private InputStream bodyStream(Charset charset) {

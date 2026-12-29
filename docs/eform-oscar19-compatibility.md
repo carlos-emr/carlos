@@ -64,7 +64,7 @@ line out; the heading and message still say what was not done. The page's
 `lang` and its text come from one locale, `LocaleUtils.resolveBundleLocale`, so a
 browser whose first language has no wording (German, then French) gets French text
 under `lang="fr"`, not `lang="de"`. Add a case by calling
-`EFormNotice.describe` (Struts result mapped to the page) or `EFormNotice.forward`
+`EFormNotice.describe` (when a page class shows the notice page) or `EFormNotice.forward`
 (servlet, or an action that returns `NONE`), with resource keys present in all five
 `oscarResources_*.properties` files. Set the status with `setStatus`; `sendError`
 hands the response to the container's error page and the explanation is lost.
@@ -185,7 +185,7 @@ in `release/`.
 ## The "legacy timer" advisory
 
 `eform-runtime-compat.js` warns when an enforced Content-Security-Policy stops a
-timer script. CARLOS also sends Struts' report-only nonce policy on every page, and a
+timer script. CARLOS also sends a report-only nonce policy on every page, and a
 report-only violation blocks nothing, so the shim ignores events whose `disposition`
 is `report`. Counting them had put the advisory on every eForm that has an inline
 event handler (`scripts/eform-timer-compat-report-only.test.js`).
@@ -244,9 +244,9 @@ the PDF alone: the printed fields would move off the boxes of the scanned page a
 
 `LegacyPageRedirectFilter` redirects GET and HEAD requests for a closed list of
 OSCAR 19 `.jsp` pages to the CARLOS route, keeping the query string. `.jsp` paths
-never reach Struts, so without it the links are a 404. To add a page, add one entry
+never reach the page servlet, so without it the links are a 404. To add a page, add one entry
 to `LEGACY_PAGES`; `LegacyPageRedirectFilterUnitTest` fails unless the target is a
-mapped Struts action. Never turn the list into a pattern: a rule that maps any
+page address. Never turn the list into a pattern: a rule that maps any
 `x.jsp` to a route would expose views that have no gate action.
 
 The consultation request page reads `service` (a service name) or `serviceId`, and

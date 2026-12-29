@@ -75,7 +75,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * {@code DbConnectionFilter}, before {@code RootEntryRedirectFilter},
  * {@code OneIdProtocolBoundaryFilter}, {@code CSRFGuard}, {@code HttpMethodGuardFilter},
  * {@code LoginFilter}, {@code CdsImportMaintenanceFilter}, {@code OneIdGrantEnforcementFilter},
- * and {@code struts2-prepare}). Never delegates to {@code chain.doFilter()}.</p>
+ * and the page servlet). Never delegates to {@code chain.doFilter()}.</p>
  *
  * @since 2026-12-21
  */

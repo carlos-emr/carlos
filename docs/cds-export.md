@@ -2706,8 +2706,8 @@ unconfirmed, naming the saved key to check before submitting again
 (`CDS_EXPORT_RESPONSE_UNCONFIRMED`). Until this change every request was given up after
 15 seconds in all. Known missing jobs return HTTP 404 and invalid state
 transitions return 409; unexpected failures are logged without exception messages,
-patient values or physical paths. A committed download never enters Struts error
-rendering. Fully written ciphertext with a failed final confirmation is audited as
+patient values or physical paths. A committed download is never followed by an
+error page. Fully written ciphertext with a failed final confirmation is audited as
 `DOWNLOAD_COMPLETION_UNCONFIRMED`, rather than as confirmed delivery or no delivery.
 
 Unpublished DDL is safe to replay after an interrupted statement sequence. The

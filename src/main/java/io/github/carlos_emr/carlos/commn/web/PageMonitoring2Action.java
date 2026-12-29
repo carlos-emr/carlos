@@ -39,6 +39,9 @@ import java.util.Locale;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.util.DateUtils;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -49,9 +52,10 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Slot-lock and viewer-count endpoint ({@code /PageMonitoringService}) used by
@@ -63,11 +67,12 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
  * made every refresh from a booker fail with a 403, which left the viewer notice at "N/A", let a
  * second booker take the same slot, and left the patient Search button disabled after a time change.
  */
-public class PageMonitoring2Action extends ActionSupport {
+@PageController
+public class PageMonitoring2Action extends PageSupport {
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
 
     PageMonitorDao pageMonitorDao = SpringUtils.getBean(PageMonitorDao.class);
@@ -90,6 +95,7 @@ public class PageMonitoring2Action extends ActionSupport {
      * @return {@code NONE} after refusing any method other than POST, otherwise the result of the dispatched operation
      * @throws SecurityException when there is no session or the caller lacks {@code _appointment} w
      */
+    @RequestMapping(path = "/PageMonitoringService", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws Exception{
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         // Same right as the Add Appointment page that drives this endpoint; see the class Javadoc.

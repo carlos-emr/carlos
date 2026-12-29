@@ -33,7 +33,7 @@
     - Navigation actions: Back (browser history) and Exit (main schedule)
     - Optional support contact information from LoginResourceBean
   Parameters:
-    - _responseStatus: Existing HTTP error status, or 500 for a successful Struts error forward
+    - _responseStatus: Existing HTTP error status, or 500 for a response that still says success
     - LoginResourceBean.supportLink: URL for support contact link (optional)
     - LoginResourceBean.supportName: Support contact display name (optional)
     - LoginResourceBean.supportText: Support contact descriptive text or HTML (optional)
@@ -54,7 +54,7 @@
         return;
     }
 %>
-<%-- Struts exception mappings dispatch this JSP as a normal result, leaving the
+<%-- A forward to this page as the answer of a failed controller can leave the
      response at 200 with no servlet error status. Preserve an
      existing HTTP error status, but normalize a successful response to 500. --%>
 <%
@@ -217,7 +217,7 @@
     <div id="error-code">
         <h2><fmt:message key="error.msgException"/>:</h2>
         <p>CARLOS Error: ${carlos:forHtml(_responseStatus)}</p>
-        <%-- Set by CarlosExceptionMappingInterceptor when an action's uncaught exception was
+        <%-- Set by PageExceptionResolver when a controller's uncaught exception was
              mapped here. The same id appears on the server log entry with the trace. --%>
         <c:if test="${not empty carlosIncidentId}">
             <p id="incident-reference"><fmt:message key="error.incidentReference"/>:

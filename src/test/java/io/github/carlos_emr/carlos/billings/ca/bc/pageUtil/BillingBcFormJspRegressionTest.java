@@ -31,6 +31,8 @@ import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -51,7 +53,6 @@ class BillingBcFormJspRegressionTest {
     private static final Path BILLING_BC_JSP = Path.of("src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingBC.jsp");
     private static final Path BILL_RECEIPT_JSP = Path.of("src/main/webapp/WEB-INF/jsp/billing/CA/BC/billReceipt.jsp");
     private static final Path BILLING_VIEW_JSP = Path.of("src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingView.jsp");
-    private static final Path STRUTS_BILLING_XML = Path.of("src/main/webapp/WEB-INF/classes/struts-billing.xml");
     private static final Path WCB_CLOSE_JSP = Path.of("src/main/webapp/WEB-INF/jsp/billing/CA/BC/wcbClose.jsp");
 
     private static String read(Path path) throws IOException {
@@ -134,7 +135,8 @@ class BillingBcFormJspRegressionTest {
                         "function toggleWCB() {",
                         "if (jQuery(\"#wcbForms\").children().length === 0) {",
                         "callReplacementWebService(\"<%= request.getContextPath() %>/billing/CA/BC/ViewWcbForms<%=wcb%>\", 'wcbForms');");
-        assertThat(read(STRUTS_BILLING_XML)).contains("<action name=\"billing/CA/BC/ViewWcbForms\"");
+        assertThat(PageRoutes.of("/billing/CA/BC/ViewWcbForms").page("success"))
+                .isEqualTo("/WEB-INF/jsp/billing/CA/BC/wcbForms.jsp");
     }
 
     /**
@@ -170,13 +172,9 @@ class BillingBcFormJspRegressionTest {
     @Test
     @DisplayName("should show the updated invoice's own whole receipt after Update Invoice")
     void shouldRedirectToUpdatedInvoice_afterUpdateInvoice() throws IOException {
-        String xml = read(STRUTS_BILLING_XML);
-        Matcher mapping = Pattern.compile(
-                "<action name=\"billing/CA/BC/UpdateBilling\"[^>]*>(.*?)</action>", Pattern.DOTALL).matcher(xml);
-        assertThat(mapping.find()).isTrue();
-
-        assertThat(mapping.group(1).replaceAll("(?s)<!--.*?-->", ""))
-                .contains("<result name=\"success\" type=\"redirect\">${receiptView}</result>");
+        // BillingUpdateBilling2ActionUnitTest shows where the update redirects to.
+        assertThat(PageRoutes.of("/billing/CA/BC/UpdateBilling").controllerType())
+                .isEqualTo(BillingUpdateBilling2Action.class);
         assertThat(read(BILL_RECEIPT_JSP)).containsSubsequence(
                 "<form action=\"${pageContext.request.contextPath}/billing/CA/BC/UpdateBilling\" method=\"post\">",
                 "<c:forEach var=\"receiptBillingNo\" items=\"${requestScope.receiptBillingNos}\">",

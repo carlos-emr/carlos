@@ -40,14 +40,21 @@ import jakarta.servlet.http.HttpServletResponse;
 import ca.ontario.health.edt.Detail;
 import ca.ontario.health.edt.EDTDelegate;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 
-public class Info2Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
-    @Override
+@PageController
+public class Info2Action extends PageSupport {
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
+
+    @RequestMapping(path = "/mcedt/info", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "info", view = "/WEB-INF/jsp/mcedt/info.jsp")
     public String execute() throws Exception {
         McedtSecurity.requireRead(request);
         List<BigInteger> resourceIds = getResourceIds(request);

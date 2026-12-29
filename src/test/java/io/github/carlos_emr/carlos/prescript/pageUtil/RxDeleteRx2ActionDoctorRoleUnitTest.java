@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
@@ -33,7 +34,6 @@ import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -86,9 +86,9 @@ class RxDeleteRx2ActionDoctorRoleUnitTest extends CarlosUnitTestBase {
         SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
         var request = new MockHttpServletRequest();
         request.setMethod("POST");
-        try (var servlet = mockStatic(ServletActionContext.class);
+        try (var servlet = mockStatic(CurrentRequest.class);
              var loggedIn = mockStatic(LoggedInInfo.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
             loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(null);
             var action = new RxDeleteRx2Action();
 
@@ -146,14 +146,14 @@ class RxDeleteRx2ActionDoctorRoleUnitTest extends CarlosUnitTestBase {
         WebApplicationContext webCtx = mock(WebApplicationContext.class);
         when(webCtx.getBean(CaseManagementManager.class)).thenReturn(caseManagementManager);
 
-        try (var servlet = mockStatic(ServletActionContext.class);
+        try (var servlet = mockStatic(CurrentRequest.class);
              var loggedIn = mockStatic(LoggedInInfo.class);
              var contexts = mockStatic(WebApplicationContextUtils.class);
              var programs = mockConstruction(EctProgram.class,
                      (program, ctx) -> when(program.getProgram("999998")).thenReturn("1"));
              var documents = mockStatic(EDocUtil.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(login);
             contexts.when(() -> WebApplicationContextUtils.getRequiredWebApplicationContext(any())).thenReturn(webCtx);
             documents.when(EDocUtil::getDmsDateTimeAsDate).thenReturn(new Date());

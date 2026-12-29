@@ -31,8 +31,6 @@ import java.util.Map;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -49,6 +47,8 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.admin.gate.ViewProviderUpdateProvider2Action;
 import io.github.carlos_emr.carlos.admin.gate.ViewSecurityUpdateSecurity2Action;
 import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.MyGroupDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderSiteDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
@@ -98,7 +98,7 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
     private LoggedInInfo actor;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<ServletActionContext> servletCtx;
+    private MockedStatic<CurrentRequest> servletCtx;
     private MockedStatic<LoggedInInfo> loggedInInfoStatic;
     private String previousMultisites;
 
@@ -117,9 +117,9 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
 
         request = new MockHttpServletRequest("POST", "/admin/test");
         response = new MockHttpServletResponse();
-        servletCtx = mockStatic(ServletActionContext.class);
-        servletCtx.when(ServletActionContext::getRequest).thenReturn(request);
-        servletCtx.when(ServletActionContext::getResponse).thenReturn(response);
+        servletCtx = mockStatic(CurrentRequest.class);
+        servletCtx.when(CurrentRequest::getRequest).thenReturn(request);
+        servletCtx.when(CurrentRequest::getResponse).thenReturn(response);
         loggedInInfoStatic = mockStatic(LoggedInInfo.class);
         loggedInInfoStatic.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(actor);
@@ -203,12 +203,12 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             ProviderRole2Action action = new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao);
 
             request.setParameter("roleId", " 2147483647 ");
-            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
             verify(secuserroleDao).findById(Integer.MAX_VALUE);
             verify(targetValidator).mayManageExistingRole(actor, "doctor");
 
             request.setParameter("roleId", "2147483648");
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         }
 
@@ -228,7 +228,7 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
 
             ProviderRole2Action action = new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao);
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         }
 
@@ -242,7 +242,7 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
 
             ProviderRole2Action action = new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao);
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         }
 
@@ -263,7 +263,7 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
 
             ProviderRole2Action action = new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao);
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         }
 
         @Test
@@ -288,23 +288,23 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             request.setParameter("roleId", "   ");
             when(targetValidator.mayAssignRole(actor, "doctor")).thenReturn(true);
             assertThat(new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao).execute())
-                    .isEqualTo(ActionSupport.SUCCESS);
+                    .isEqualTo(PageSupport.SUCCESS);
 
             // Add never reads the row's roleId, so a row that no longer exists does not refuse it
             request.setParameter("roleId", "999");
             when(secuserroleDao.findById(999)).thenReturn(null);
             assertThat(new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao).execute())
-                    .isEqualTo(ActionSupport.SUCCESS);
+                    .isEqualTo(PageSupport.SUCCESS);
 
             // Missing roleId row on Delete -> 400
             request.setParameter("submit", "Delete");
             assertThat(new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao).execute())
-                    .isEqualTo(ActionSupport.NONE);
+                    .isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
 
             // Owned role row with null roleName -> SUCCESS
             response = new MockHttpServletResponse();
-            servletCtx.when(ServletActionContext::getResponse).thenReturn(response);
+            servletCtx.when(CurrentRequest::getResponse).thenReturn(response);
             Secuserrole nullNameRole = new Secuserrole();
             nullNameRole.setId(88);
             nullNameRole.setProviderNo("200");
@@ -312,7 +312,7 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             when(secuserroleDao.findById(88)).thenReturn(nullNameRole);
             request.setParameter("roleId", "88");
             assertThat(new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao).execute())
-                    .isEqualTo(ActionSupport.SUCCESS);
+                    .isEqualTo(PageSupport.SUCCESS);
 
             // Owned role row holding unassignable admin role -> SecurityException
             Secuserrole privilegedExisting = new Secuserrole();
@@ -347,7 +347,7 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
 
             request.setParameter("submit", "Add");
             assertThat(new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao).execute())
-                    .isEqualTo(ActionSupport.SUCCESS);
+                    .isEqualTo(PageSupport.SUCCESS);
             verify(secuserroleDao, never()).findById(90);
 
             request.setParameter("submit", "Delete");
@@ -382,7 +382,7 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             request.addPreferredLocale(java.util.Locale.FRENCH);
             request.setParameter("submit", "Add");
             assertThat(new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao).execute())
-                    .isEqualTo(ActionSupport.SUCCESS);
+                    .isEqualTo(PageSupport.SUCCESS);
             verify(secuserroleDao, never()).findById(90);
 
             // The label itself is no word the page posts: the row is checked.
@@ -394,7 +394,7 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             // Without a roleId there is no row to check.
             request.setParameter("roleId", "");
             assertThat(new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao).execute())
-                    .isEqualTo(ActionSupport.SUCCESS);
+                    .isEqualTo(PageSupport.SUCCESS);
         }
 
         @Test
@@ -411,53 +411,53 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             request.setParameter("providerId", "999");
             request.setParameter("roleNew", "admin");
             assertThat(new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao).execute())
-                    .isEqualTo(ActionSupport.NONE);
+                    .isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
 
             // Mixed: buttonSetPrimaryRole + submit -> 400
             response = new MockHttpServletResponse();
-            servletCtx.when(ServletActionContext::getResponse).thenReturn(response);
+            servletCtx.when(CurrentRequest::getResponse).thenReturn(response);
             request.removeAllParameters();
             request.setParameter("buttonSetPrimaryRole", "Update Primary");
             request.setParameter("submit", "Add");
             assertThat(new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao).execute())
-                    .isEqualTo(ActionSupport.NONE);
+                    .isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
 
             // Single blank write parameter on POST -> 400
             response = new MockHttpServletResponse();
-            servletCtx.when(ServletActionContext::getResponse).thenReturn(response);
+            servletCtx.when(CurrentRequest::getResponse).thenReturn(response);
             request.removeAllParameters();
             request.setParameter("buttonSetPrimaryRole", "   ");
             assertThat(new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao).execute())
-                    .isEqualTo(ActionSupport.NONE);
+                    .isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
 
             // buttonUpdate with missing roleId -> 400 (prevents JSP 500 NumberFormatException)
             response = new MockHttpServletResponse();
-            servletCtx.when(ServletActionContext::getResponse).thenReturn(response);
+            servletCtx.when(CurrentRequest::getResponse).thenReturn(response);
             request.removeAllParameters();
             request.setParameter("buttonUpdate", "Update");
             request.setParameter("providerId", "200");
             request.setParameter("roleNew", "doctor");
             assertThat(new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao).execute())
-                    .isEqualTo(ActionSupport.NONE);
+                    .isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
 
             // submit=Delete with missing or overflowing roleId -> 400
             response = new MockHttpServletResponse();
-            servletCtx.when(ServletActionContext::getResponse).thenReturn(response);
+            servletCtx.when(CurrentRequest::getResponse).thenReturn(response);
             request.removeAllParameters();
             request.setParameter("submit", "Delete");
             request.setParameter("providerId", "200");
             request.setParameter("roleId", "99999999999");
             assertThat(new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao).execute())
-                    .isEqualTo(ActionSupport.NONE);
+                    .isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
 
             // Valid 10-digit roleId owned by target provider -> SUCCESS
             response = new MockHttpServletResponse();
-            servletCtx.when(ServletActionContext::getResponse).thenReturn(response);
+            servletCtx.when(CurrentRequest::getResponse).thenReturn(response);
             Secuserrole tenDigitRole = new Secuserrole();
             tenDigitRole.setId(1234567890);
             tenDigitRole.setProviderNo("200");
@@ -465,27 +465,27 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             when(secuserroleDao.findById(1234567890)).thenReturn(tenDigitRole);
             request.setParameter("roleId", "1234567890");
             assertThat(new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao).execute())
-                    .isEqualTo(ActionSupport.SUCCESS);
+                    .isEqualTo(PageSupport.SUCCESS);
 
             // Non-positive ("0") and sub-'0' ("/") roleId -> 400
             for (String badRoleId : List.of("0", "/")) {
                 response = new MockHttpServletResponse();
-                servletCtx.when(ServletActionContext::getResponse).thenReturn(response);
+                servletCtx.when(CurrentRequest::getResponse).thenReturn(response);
                 request.setParameter("roleId", badRoleId);
                 assertThat(new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao).execute())
-                        .isEqualTo(ActionSupport.NONE);
+                        .isEqualTo(PageSupport.NONE);
                 assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
             }
 
             // Delete from a French page with missing roleId -> 400
             response = new MockHttpServletResponse();
-            servletCtx.when(ServletActionContext::getResponse).thenReturn(response);
+            servletCtx.when(CurrentRequest::getResponse).thenReturn(response);
             request.removeAllParameters();
             request.addPreferredLocale(java.util.Locale.FRENCH);
             request.setParameter("submit", "Delete");
             request.setParameter("providerId", "200");
             assertThat(new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao).execute())
-                    .isEqualTo(ActionSupport.NONE);
+                    .isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
 
             // Out-of-scope primaryRoleProvider -> SecurityException
@@ -506,10 +506,10 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             when(nullLocaleReq.getParameter("submit")).thenReturn("Add");
             when(nullLocaleReq.getParameter("providerId")).thenReturn("200");
             when(nullLocaleReq.getParameter("roleNew")).thenReturn("doctor");
-            servletCtx.when(ServletActionContext::getRequest).thenReturn(nullLocaleReq);
+            servletCtx.when(CurrentRequest::getRequest).thenReturn(nullLocaleReq);
             assertThat(new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao).execute())
-                    .isEqualTo(ActionSupport.SUCCESS);
-            servletCtx.when(ServletActionContext::getRequest).thenReturn(request);
+                    .isEqualTo(PageSupport.SUCCESS);
+            servletCtx.when(CurrentRequest::getRequest).thenReturn(request);
         }
 
         @Test
@@ -527,9 +527,9 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             // has no login to show without a checked identifier.
             for (String badKeyword : List.of("  ", "not-numeric", "-5", "0", "99999999999")) {
                 response = new MockHttpServletResponse();
-                servletCtx.when(ServletActionContext::getResponse).thenReturn(response);
+                servletCtx.when(CurrentRequest::getResponse).thenReturn(response);
                 request.setParameter("keyword", badKeyword);
-                assertThat(new ViewSecurityUpdateSecurity2Action().execute()).isEqualTo(ActionSupport.NONE);
+                assertThat(new ViewSecurityUpdateSecurity2Action().execute()).isEqualTo(PageSupport.NONE);
                 assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
             }
         }
@@ -615,12 +615,12 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             when(targetValidator.sharesActiveSiteWith(actor, "200")).thenReturn(true);
             request.setParameter("provider_no1", "200");
             assertThat(new AdminSaveMyGroup2Action(securityInfoManager, targetValidator).execute())
-                    .isEqualTo(ActionSupport.SUCCESS);
+                    .isEqualTo(PageSupport.SUCCESS);
 
             // Null data parameter under site-scoped actor -> SUCCESS
             request.removeAllParameters();
             assertThat(new AdminSaveMyGroup2Action(securityInfoManager, targetValidator).execute())
-                    .isEqualTo(ActionSupport.SUCCESS);
+                    .isEqualTo(PageSupport.SUCCESS);
         }
 
         @Test
@@ -642,44 +642,44 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             request.setParameter("provider_no", "200");
             request.setParameter("sites", new String[]{"not-a-number"});
             assertThat(new ProviderAddARecord2Action(securityInfoManager, targetValidator).execute())
-                    .isEqualTo(ActionSupport.NONE);
+                    .isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
 
             response = new MockHttpServletResponse();
-            servletCtx.when(ServletActionContext::getResponse).thenReturn(response);
+            servletCtx.when(CurrentRequest::getResponse).thenReturn(response);
             assertThat(new ProviderUpdate2Action(securityInfoManager, targetValidator).execute())
-                    .isEqualTo(ActionSupport.NONE);
+                    .isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
 
             // Valid in-scope site -> SUCCESS on both
             response = new MockHttpServletResponse();
-            servletCtx.when(ServletActionContext::getResponse).thenReturn(response);
+            servletCtx.when(CurrentRequest::getResponse).thenReturn(response);
             request.setParameter("sites", new String[]{"1"});
             assertThat(new ProviderAddARecord2Action(securityInfoManager, targetValidator).execute())
-                    .isEqualTo(ActionSupport.SUCCESS);
+                    .isEqualTo(PageSupport.SUCCESS);
             assertThat(new ProviderUpdate2Action(securityInfoManager, targetValidator).execute())
-                    .isEqualTo(ActionSupport.SUCCESS);
+                    .isEqualTo(PageSupport.SUCCESS);
 
             // Null sites under site-scoped multisite -> SUCCESS on both
             request.removeParameter("sites");
             assertThat(new ProviderAddARecord2Action(securityInfoManager, targetValidator).execute())
-                    .isEqualTo(ActionSupport.SUCCESS);
+                    .isEqualTo(PageSupport.SUCCESS);
             assertThat(new ProviderUpdate2Action(securityInfoManager, targetValidator).execute())
-                    .isEqualTo(ActionSupport.SUCCESS);
+                    .isEqualTo(PageSupport.SUCCESS);
 
             // Multisite enabled + non-site-scoped actor -> skips site validation on both
             when(targetValidator.isSiteScoped(actor)).thenReturn(false);
             assertThat(new ProviderAddARecord2Action(securityInfoManager, targetValidator).execute())
-                    .isEqualTo(ActionSupport.SUCCESS);
+                    .isEqualTo(PageSupport.SUCCESS);
             assertThat(new ProviderUpdate2Action(securityInfoManager, targetValidator).execute())
-                    .isEqualTo(ActionSupport.SUCCESS);
+                    .isEqualTo(PageSupport.SUCCESS);
 
             // Multisite disabled -> skips site validation on both
             CarlosProperties.getInstance().setProperty("multisites", "off");
             assertThat(new ProviderAddARecord2Action(securityInfoManager, targetValidator).execute())
-                    .isEqualTo(ActionSupport.SUCCESS);
+                    .isEqualTo(PageSupport.SUCCESS);
             assertThat(new ProviderUpdate2Action(securityInfoManager, targetValidator).execute())
-                    .isEqualTo(ActionSupport.SUCCESS);
+                    .isEqualTo(PageSupport.SUCCESS);
         }
 
         @Test
@@ -708,7 +708,7 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             when(securityInfoManager.hasPrivilege(actor, "_admin", "w", null)).thenReturn(true);
             request.setMethod("GET");
             GroupPreference2Action getSave = new GroupPreference2Action();
-            assertThat(getSave.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(getSave.execute()).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             verifyNoInteractions(myGroupDao);
         }
@@ -774,7 +774,7 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             List<LabelValueBean> recallProviders = (List<LabelValueBean>) request.getAttribute("providerSelect");
             assertThat(recallProviders).extracting(LabelValueBean::getValue).containsExactly("", "101");
 
-            assertThat(action.viewTicklerTaskAssignee()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(action.viewTicklerTaskAssignee()).isEqualTo(PageSupport.SUCCESS);
             List<LabelValueBean> ticklerProviders = (List<LabelValueBean>) request.getAttribute("providerSelect");
             assertThat(ticklerProviders).extracting(LabelValueBean::getValue).containsExactly("", "101");
             verify(providerDao, never()).getProviders(true);
@@ -823,32 +823,32 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             // execute() with unknown method (non-mutating fallback to view) and null method
             request.setMethod("GET");
             request.setParameter("method", "unknownMethod");
-            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
             request.removeParameter("method");
-            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
             // Site-scoped saveTicklerTaskAssignee: blank, -1, out-of-site -> error; shared -> success
             request.setMethod("POST");
             request.setParameter("taskAssigneeSelection.value", " ");
             request.setParameter("taskAssigneeMRP.value", "provider");
-            assertThat(action.saveTicklerTaskAssignee()).isEqualTo(ActionSupport.ERROR);
+            assertThat(action.saveTicklerTaskAssignee()).isEqualTo(PageSupport.ERROR);
 
             request.setParameter("taskAssigneeSelection.value", "-1");
-            assertThat(action.saveTicklerTaskAssignee()).isEqualTo(ActionSupport.ERROR);
+            assertThat(action.saveTicklerTaskAssignee()).isEqualTo(PageSupport.ERROR);
 
             request.setParameter("taskAssigneeSelection.value", "300");
-            assertThat(action.saveTicklerTaskAssignee()).isEqualTo(ActionSupport.ERROR);
+            assertThat(action.saveTicklerTaskAssignee()).isEqualTo(PageSupport.ERROR);
 
             request.setParameter("taskAssigneeSelection.value", "101");
             assertThat(action.saveTicklerTaskAssignee()).isEqualTo("complete");
 
             // Null return from findActiveProvidersBySharedSites and getProviders(true)
             when(providerSiteDao.findActiveProvidersBySharedSites("100")).thenReturn(null);
-            assertThat(action.viewTicklerTaskAssignee()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(action.viewTicklerTaskAssignee()).isEqualTo(PageSupport.SUCCESS);
 
             when(securityInfoManager.hasPrivilegeOrThrow(actor, "_site_access_privacy", "r", null)).thenReturn(false);
             when(providerDao.getProviders(true)).thenReturn(null);
-            assertThat(action.viewTicklerTaskAssignee()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(action.viewTicklerTaskAssignee()).isEqualTo(PageSupport.SUCCESS);
 
             // Non-site-scoped saveTicklerTaskAssignee rejecting "-1" active provider
             Provider systemProvider = new Provider();
@@ -856,7 +856,7 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             systemProvider.setStatus("1");
             when(providerDao.getProvider("-1")).thenReturn(systemProvider);
             request.setParameter("taskAssigneeSelection.value", "-1");
-            assertThat(action.saveTicklerTaskAssignee()).isEqualTo(ActionSupport.ERROR);
+            assertThat(action.saveTicklerTaskAssignee()).isEqualTo(PageSupport.ERROR);
 
             // saveLabRecallPrefs rejecting system provider "-1" even if present in getProviders(true)
             when(securityInfoManager.hasPrivilege(actor, "_lab", "w", null)).thenReturn(true);

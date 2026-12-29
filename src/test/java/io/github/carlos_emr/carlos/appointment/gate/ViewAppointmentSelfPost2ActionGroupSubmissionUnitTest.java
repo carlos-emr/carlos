@@ -29,8 +29,6 @@ import jakarta.servlet.ServletResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -45,6 +43,8 @@ import org.springframework.mock.web.MockHttpSession;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.appointment.pageUtil.AppointmentGroupSubmission;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -71,7 +71,7 @@ class ViewAppointmentSelfPost2ActionGroupSubmissionUnitTest extends CarlosUnitTe
     private final MockHttpSession session = new MockHttpSession();
     private final LoggedInInfo user = mock(LoggedInInfo.class);
     private final List<String> pageRuns = Collections.synchronizedList(new ArrayList<>());
-    private MockedStatic<ServletActionContext> servletActionContext;
+    private MockedStatic<CurrentRequest> servletActionContext;
     private MockedStatic<LoggedInInfo> loggedInInfo;
     private ViewAppointmentSelfPost2Action action;
     private Page page;
@@ -84,7 +84,7 @@ class ViewAppointmentSelfPost2ActionGroupSubmissionUnitTest extends CarlosUnitTe
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_appointment"), eq("w"), isNull())).thenReturn(true);
         registerMock(SecurityInfoManager.class, security);
-        servletActionContext = mockStatic(ServletActionContext.class);
+        servletActionContext = mockStatic(CurrentRequest.class);
         loggedInInfo = mockStatic(LoggedInInfo.class);
         loggedInInfo.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class))).thenReturn(user);
         action = new ViewAppointmentSelfPost2Action();
@@ -149,8 +149,8 @@ class ViewAppointmentSelfPost2ActionGroupSubmissionUnitTest extends CarlosUnitTe
     }
 
     private String execute(Page request) throws Exception {
-        servletActionContext.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContext.when(ServletActionContext::getResponse).thenReturn(request.response);
+        servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContext.when(CurrentRequest::getResponse).thenReturn(request.response);
         return action.execute();
     }
 
@@ -172,7 +172,7 @@ class ViewAppointmentSelfPost2ActionGroupSubmissionUnitTest extends CarlosUnitTe
 
         String result = execute(post(GROUP_URI, operation, token));
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(pageRuns).containsExactly(AppointmentGroupSubmission.VIEW);
         assertThat(page.response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         // The page reported its save through the claim, so the token is spent with this action as its result.
@@ -224,7 +224,7 @@ class ViewAppointmentSelfPost2ActionGroupSubmissionUnitTest extends CarlosUnitTe
             assertThat(secondResult.isDone()).isFalse();
             releaseFirst.countDown();
 
-            assertThat(firstResult.get(10, TimeUnit.SECONDS)).isEqualTo(ActionSupport.NONE);
+            assertThat(firstResult.get(10, TimeUnit.SECONDS)).isEqualTo(PageSupport.NONE);
             assertThat(secondResult.get(10, TimeUnit.SECONDS)).isEqualTo(AppointmentGroupSubmission.SAVED_RESULT);
         } finally {
             releaseFirst.countDown();
@@ -236,10 +236,10 @@ class ViewAppointmentSelfPost2ActionGroupSubmissionUnitTest extends CarlosUnitTe
 
     /** Static mocks are per thread: a submission run off the test thread mocks them for its own thread. */
     private String executeOnThisThread(Page request) throws Exception {
-        try (MockedStatic<ServletActionContext> context = mockStatic(ServletActionContext.class);
+        try (MockedStatic<CurrentRequest> context = mockStatic(CurrentRequest.class);
              MockedStatic<LoggedInInfo> info = mockStatic(LoggedInInfo.class)) {
-            context.when(ServletActionContext::getRequest).thenReturn(request);
-            context.when(ServletActionContext::getResponse).thenReturn(request.response);
+            context.when(CurrentRequest::getRequest).thenReturn(request);
+            context.when(CurrentRequest::getResponse).thenReturn(request.response);
             info.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class))).thenReturn(user);
             return action.execute();
         }
@@ -255,9 +255,9 @@ class ViewAppointmentSelfPost2ActionGroupSubmissionUnitTest extends CarlosUnitTe
             page.response.setStatus(HttpServletResponse.SC_CONFLICT);
         };
 
-        assertThat(execute(post(GROUP_URI, "Group Update", token))).isEqualTo(ActionSupport.NONE);
+        assertThat(execute(post(GROUP_URI, "Group Update", token))).isEqualTo(PageSupport.NONE);
         assertThat(page.response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
-        assertThat(execute(post(GROUP_URI, "Group Update", token))).isEqualTo(ActionSupport.NONE);
+        assertThat(execute(post(GROUP_URI, "Group Update", token))).isEqualTo(PageSupport.NONE);
         assertThat(page.response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
 
         assertThat(pageRuns).hasSize(2);
@@ -281,7 +281,7 @@ class ViewAppointmentSelfPost2ActionGroupSubmissionUnitTest extends CarlosUnitTe
         execute(post(GROUP_URI, "Group Delete", token));
         pageBehaviour = AppointmentGroupSubmissionPage::saves;
 
-        assertThat(execute(post(GROUP_URI, "Group Delete", token))).isEqualTo(ActionSupport.NONE);
+        assertThat(execute(post(GROUP_URI, "Group Delete", token))).isEqualTo(PageSupport.NONE);
         assertThat(pageRuns).hasSize(2);
         assertThat(verdictOf(token)).isEqualTo(FormSubmissionGuard.Verdict.ALREADY_SAVED);
     }
@@ -348,10 +348,10 @@ class ViewAppointmentSelfPost2ActionGroupSubmissionUnitTest extends CarlosUnitTe
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"Add Group Appointment", "Group Update", "Group Cancel", "Group Delete"})
     void shouldKeepThePreviousBehaviour_whenTheGroupActionCarriesNoToken(String operation) throws Exception {
-        assertThat(execute(post(GROUP_URI, operation, null))).isEqualTo(ActionSupport.SUCCESS);
-        assertThat(execute(post(GROUP_URI, operation, null))).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute(post(GROUP_URI, operation, null))).isEqualTo(PageSupport.SUCCESS);
+        assertThat(execute(post(GROUP_URI, operation, null))).isEqualTo(PageSupport.SUCCESS);
 
-        assertThat(pageRuns).as("Struts renders the page through its success result, as before").isEmpty();
+        assertThat(pageRuns).as("the success outcome renders the page, as before").isEmpty();
         assertThat(page.response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
     }
 
@@ -360,7 +360,7 @@ class ViewAppointmentSelfPost2ActionGroupSubmissionUnitTest extends CarlosUnitTe
         // The Add and Edit Appointment popups post to the page to render it: no group action yet.
         String token = issue();
 
-        assertThat(execute(post(GROUP_URI, null, token))).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute(post(GROUP_URI, null, token))).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(pageRuns).isEmpty();
         assertThat(verdictOf(token)).isEqualTo(FormSubmissionGuard.Verdict.PROCEED);
@@ -370,7 +370,7 @@ class ViewAppointmentSelfPost2ActionGroupSubmissionUnitTest extends CarlosUnitTe
     void shouldNotClaimTheToken_whenTheGroupValueIsNotAWritingAction() throws Exception {
         String token = issue();
 
-        assertThat(execute(post(GROUP_URI, "", token))).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute(post(GROUP_URI, "", token))).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(pageRuns).isEmpty();
         assertThat(verdictOf(token)).isEqualTo(FormSubmissionGuard.Verdict.PROCEED);
@@ -381,7 +381,7 @@ class ViewAppointmentSelfPost2ActionGroupSubmissionUnitTest extends CarlosUnitTe
     void shouldLeaveTheRepeatBookingPagesUnguarded_forTheirGroupActions(String uri) throws Exception {
         String token = issue();
 
-        assertThat(execute(post(uri, "Group Update", token))).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute(post(uri, "Group Update", token))).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(pageRuns).isEmpty();
         assertThat(verdictOf(token)).isEqualTo(FormSubmissionGuard.Verdict.PROCEED);
@@ -393,7 +393,7 @@ class ViewAppointmentSelfPost2ActionGroupSubmissionUnitTest extends CarlosUnitTe
         Page get = post(GROUP_URI, "Group Delete", token);
         get.setMethod("GET");
 
-        assertThat(execute(get)).isEqualTo(ActionSupport.NONE);
+        assertThat(execute(get)).isEqualTo(PageSupport.NONE);
 
         assertThat(get.response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(pageRuns).isEmpty();

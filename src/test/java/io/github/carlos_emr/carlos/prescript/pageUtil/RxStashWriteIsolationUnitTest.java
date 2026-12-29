@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -30,8 +32,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.encounter.data.EctProgramManager;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -88,7 +88,7 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
     private static final int DEMOGRAPHIC_NO = 1001;
     private static final String PROVIDER_NO = "999998";
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mocks;
 
@@ -126,9 +126,9 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mockLoggedInInfo);
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
         // The patient is open in Rx and is the session's active (fallback) patient: exactly the
         // state in which a stale window for another chart would otherwise write here.
@@ -178,7 +178,7 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
 
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(405);
             assertThat(response.getHeader("Allow")).isEqualTo("POST");
             assertThat(bean.getStashSize()).isEqualTo(2);
@@ -196,7 +196,7 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
 
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(409);
             assertThat(response.getRedirectedUrl()).isNull();
             assertThat(bean.getStashSize()).isEqualTo(2);
@@ -220,7 +220,7 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
 
             String result = action.execute();
 
-            assertThat(result).isEqualTo("close".equals(resultAction) ? "close" : ActionSupport.SUCCESS);
+            assertThat(result).isEqualTo("close".equals(resultAction) ? "close" : PageSupport.SUCCESS);
             assertThat(bean.getStashSize()).isZero();
             assertThat(bean.getStashIndex()).isEqualTo(-1);
             assertThat(bean.getReRxDrugIdList()).isEmpty();
@@ -248,7 +248,7 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
                 return null;
             }).when(resetBean).clearStash();
 
-            assertThat(new RxClearPending2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(new RxClearPending2Action().execute()).isEqualTo(PageSupport.SUCCESS);
 
             assertThat(resetBean.getStashSize()).isZero();
             assertThat(resetBean.getReRxDrugIdList()).isEmpty();
@@ -285,7 +285,7 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
             RxSessionBeanResolver.register(request.getSession(), racingBean);
 
             try {
-                assertThat(new RxClearPending2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+                assertThat(new RxClearPending2Action().execute()).isEqualTo(PageSupport.SUCCESS);
             } finally {
                 if (staging.get() != null) {
                     staging.get().join(TimeUnit.SECONDS.toMillis(5));
@@ -314,7 +314,7 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
             RxDeleteRx2Action action = new RxDeleteRx2Action();
             action.setDrugList("77");
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
             assertThat(response.getStatus()).isEqualTo(409);
             assertThat(response.getRedirectedUrl()).isNull();
@@ -331,7 +331,7 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
             request.getSession().removeAttribute(RxSessionBeanResolver.BEANS_ATTRIBUTE);
             request.setParameter("deleteRxId", "del_77");
 
-            assertThat(new RxDeleteRx2Action().Delete2()).isEqualTo(ActionSupport.NONE);
+            assertThat(new RxDeleteRx2Action().Delete2()).isEqualTo(PageSupport.NONE);
 
             assertThat(response.getStatus()).isEqualTo(409);
             assertThat(response.getRedirectedUrl()).isNull();
@@ -381,7 +381,7 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
                 assertThat(bean.getStashSize()).isZero();
                 assertThat(bean.getReRxDrugIdList()).isEmpty();
             } else {
-                assertThat(result).isEqualTo(ActionSupport.NONE);
+                assertThat(result).isEqualTo(PageSupport.NONE);
                 assertThat(response.getStatus()).isEqualTo(409);
                 assertThat(bean.getStashList()).containsExactly(stagedCard, second);
                 assertThat(bean.getReRxDrugIdList()).containsExactly("55");
@@ -409,7 +409,7 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
             action.setDrugList(selection);
 
             assertThat(action.getDrugList()).isEqualTo(selection);
-            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
             verifyNoInteractions(mockDrugDao);
             logActionMock.verifyNoInteractions();
         }
@@ -420,7 +420,7 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
             request.setParameter("drugId", "77,78");
             request.setParameter("reason", "allergy");
 
-            assertThat(new RxDeleteRx2Action().Discontinue()).isEqualTo(ActionSupport.NONE);
+            assertThat(new RxDeleteRx2Action().Discontinue()).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
             verifyNoInteractions(mockDrugDao);
             logActionMock.verifyNoInteractions();
@@ -437,7 +437,7 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
 
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
             verifyNoInteractions(mockDrugDao);
             logActionMock.verifyNoInteractions();
@@ -476,7 +476,7 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
                 default -> action.Discontinue();
             };
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(403);
             assertThat(owned.isArchived()).isFalse();
             assertThat(unowned.isArchived()).isFalse();
@@ -494,7 +494,7 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
                 request.setParameter("deleteRxId", rawId);
             }
 
-            assertThat(new RxDeleteRx2Action().Delete2()).isEqualTo(ActionSupport.NONE);
+            assertThat(new RxDeleteRx2Action().Delete2()).isEqualTo(PageSupport.NONE);
 
             assertThat(response.getStatus()).isEqualTo(400);
             verifyNoInteractions(mockDrugDao);
@@ -553,7 +553,7 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
 
             RxDeleteRx2Action action = new RxDeleteRx2Action();
             action.setDrugList("77");
-            assertThat(bulk ? action.execute() : action.Delete2()).isEqualTo(ActionSupport.NONE);
+            assertThat(bulk ? action.execute() : action.Delete2()).isEqualTo(PageSupport.NONE);
 
             assertThat(response.getStatus()).isEqualTo(500);
             logActionMock.verifyNoInteractions();
@@ -570,7 +570,7 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
                 request.setParameter("reason", reason);
             }
 
-            assertThat(new RxDeleteRx2Action().Discontinue()).isEqualTo(ActionSupport.NONE);
+            assertThat(new RxDeleteRx2Action().Discontinue()).isEqualTo(PageSupport.NONE);
 
             assertThat(response.getStatus()).isEqualTo(400);
             verifyNoInteractions(mockDrugDao);
@@ -588,7 +588,7 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
             drug.setArchivedReason("doseChange");
             when(mockDrugDao.find(77)).thenReturn(drug);
             when(mockDrugDao.archiveIfActive(eq(77), eq(DEMOGRAPHIC_NO), anyString(), any())).thenReturn(0);
-            assertThat(new RxDeleteRx2Action().Discontinue()).isEqualTo(ActionSupport.NONE);
+            assertThat(new RxDeleteRx2Action().Discontinue()).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(409);
             assertThat(drug.getArchivedReason()).isEqualTo("doseChange");
             assertThat(response.getContentAsString()).contains("STALE_RX_DISCONTINUE");
@@ -638,7 +638,7 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
                             .addCaseMgmtNoteLink(any())).thenThrow(new IllegalStateException("Link unavailable"));
                 }
 
-                assertThat(new RxDeleteRx2Action().Discontinue()).isEqualTo(ActionSupport.NONE);
+                assertThat(new RxDeleteRx2Action().Discontinue()).isEqualTo(PageSupport.NONE);
 
                 verify(manager).saveNoteSimpleReturnID(any());
             }
@@ -743,7 +743,7 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
                 contexts.when(() -> org.springframework.web.context.support.WebApplicationContextUtils
                         .getRequiredWebApplicationContext(any())).thenReturn(context);
 
-                assertThat(new RxDeleteRx2Action().Discontinue()).isEqualTo(ActionSupport.NONE);
+                assertThat(new RxDeleteRx2Action().Discontinue()).isEqualTo(PageSupport.NONE);
 
                 if (fromChart) verify(programs.constructed().getFirst()).requireAvailableProgram(PROVIDER_NO, "2");
                 verify(manager).saveNoteSimpleReturnID(note.capture());
@@ -780,7 +780,7 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
             String result = action.execute();
 
             assertThat(response.getStatus()).isEqualTo(200);
-            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(result).isEqualTo(PageSupport.SUCCESS);
             verify(mockDrugDao).archiveIfActive(eq(77), eq(DEMOGRAPHIC_NO), eq(Drug.DELETED), any());
             verify(mockDrugDao).archiveIfActive(eq(78), eq(DEMOGRAPHIC_NO), eq(Drug.DELETED), any());
         }
@@ -925,7 +925,7 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
             action.setFavoriteName("My inhaler");
             when(stagedCard.AddToFavorites(PROVIDER_NO, "My inhaler")).thenReturn(false);
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
             assertThat(response.getStatus()).isEqualTo(500);
             assertThat(response.getRedirectedUrl()).isNull();
@@ -945,7 +945,7 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
                 prescriptions.when(() -> RxPrescriptionData.addToFavorites(PROVIDER_NO, "My inhaler", drug))
                         .thenReturn(false);
 
-                assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+                assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
                 prescriptions.verify(() -> RxPrescriptionData.addToFavorites(PROVIDER_NO, "My inhaler", drug));
                 assertThat(response.getStatus()).isEqualTo(500);
@@ -976,7 +976,7 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
 
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(result).isEqualTo(PageSupport.SUCCESS);
             verify(stagedCard).AddToFavorites(PROVIDER_NO, "fav");
         }
 
@@ -1046,7 +1046,7 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
 
             String result = new RxStash2Action().execute();
 
-            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(result).isEqualTo(PageSupport.SUCCESS);
             assertThat(bean.getStashIndex()).isEqualTo(1);
             assertThat(bean.getStashSize()).isEqualTo(2);
         }
@@ -1061,7 +1061,7 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
                 action.setAction(legacyAction);
                 action.setStashId(stashId);
 
-                assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+                assertThat(action.execute()).isEqualTo(PageSupport.NONE);
                 assertThat(response.getStatus()).isEqualTo(409);
                 assertThat(bean.getStashIndex()).isEqualTo(1);
                 assertThat(bean.getStashSize()).isEqualTo(2);
@@ -1077,7 +1077,7 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
             request.setParameter("randomId", randomId);
             action.setFavoriteName("fav");
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
             verify(stagedCard, never()).AddToFavorites(anyString(), anyString());
         }
@@ -1128,7 +1128,7 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
 
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(result).isEqualTo(PageSupport.SUCCESS);
             assertThat(bean.getStashSize()).isEqualTo(1);
         }
 

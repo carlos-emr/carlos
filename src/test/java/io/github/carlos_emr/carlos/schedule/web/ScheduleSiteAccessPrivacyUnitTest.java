@@ -34,7 +34,6 @@ import static org.mockito.Mockito.when;
 
 import java.util.List;
 
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -44,6 +43,7 @@ import org.mockito.MockedStatic;
 import org.mockito.MockitoAnnotations;
 
 import io.github.carlos_emr.RscheduleBean;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.Site;
@@ -171,28 +171,28 @@ class ScheduleSiteAccessPrivacyUnitTest extends CarlosWebTestBase {
             addRequestParameter("provider_no", SAME_SITE_PROVIDER);
             addRequestParameter("bFirstDisp", "1");
             assertThat(executeAction(new ScheduleTemplateApplying2Action(mockSecurityInfoManager)))
-                    .isEqualTo(ActionSupport.SUCCESS);
+                    .isEqualTo(PageSupport.SUCCESS);
             assertThat(executeAction(new ScheduleCreateDate2Action(mockSecurityInfoManager)))
-                    .isEqualTo(ActionSupport.SUCCESS);
+                    .isEqualTo(PageSupport.SUCCESS);
             assertThat(executeAction(new ScheduleDatePopup2Action(mockSecurityInfoManager)))
-                    .isEqualTo(ActionSupport.SUCCESS);
+                    .isEqualTo(PageSupport.SUCCESS);
             assertThat(executeAction(new ScheduleFlipView2Action(mockSecurityInfoManager)))
-                    .isEqualTo(ActionSupport.SUCCESS);
+                    .isEqualTo(PageSupport.SUCCESS);
             assertThat(executeAction(new ScheduleDateFinal2Action(mockSecurityInfoManager)))
-                    .isEqualTo(ActionSupport.SUCCESS);
+                    .isEqualTo(PageSupport.SUCCESS);
 
             // Self provider is always allowed without SiteDao lookup
             addRequestParameter("provider_no", CALLER_PROVIDER);
             assertThat(executeAction(new ScheduleTemplateApplying2Action(mockSecurityInfoManager)))
-                    .isEqualTo(ActionSupport.SUCCESS);
+                    .isEqualTo(PageSupport.SUCCESS);
 
             // Public template allowed on template actions
             addRequestParameter("providerid", "Public");
             addRequestParameter("dboperation", "Save");
             assertThat(executeAction(new ScheduleEditTemplate2Action(mockSecurityInfoManager)))
-                    .isEqualTo(ActionSupport.SUCCESS);
+                    .isEqualTo(PageSupport.SUCCESS);
             assertThat(executeAction(new ScheduleDisplayTemplate2Action(mockSecurityInfoManager)))
-                    .isEqualTo(ActionSupport.SUCCESS);
+                    .isEqualTo(PageSupport.SUCCESS);
         }
     }
 
@@ -221,7 +221,7 @@ class ScheduleSiteAccessPrivacyUnitTest extends CarlosWebTestBase {
             when(mockOverrideService.replaceOverride(any(), any(), any())).thenReturn(true);
             addRequestParameter("reason", "Clinic A");
             assertThat(executeAction(new ScheduleDateSave2Action(mockSecurityInfoManager, mockOverrideService)))
-                    .isEqualTo(ActionSupport.SUCCESS);
+                    .isEqualTo(PageSupport.SUCCESS);
         }
     }
 
@@ -234,14 +234,14 @@ class ScheduleSiteAccessPrivacyUnitTest extends CarlosWebTestBase {
             mockRequest.setMethod("POST");
             addRequestParameter("provider_no", OTHER_SITE_PROVIDER);
             assertThat(executeAction(new ScheduleTemplateApplying2Action(mockSecurityInfoManager)))
-                    .isEqualTo(ActionSupport.SUCCESS);
+                    .isEqualTo(PageSupport.SUCCESS);
 
             // Multisite ON, but caller has no _site_access_privacy
             props.when(IsPropertiesOn::isMultisitesEnable).thenReturn(true);
             when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class),
                     eq("_site_access_privacy"), eq(SecurityInfoManager.READ), isNull())).thenReturn(false);
             assertThat(executeAction(new ScheduleTemplateApplying2Action(mockSecurityInfoManager)))
-                    .isEqualTo(ActionSupport.SUCCESS);
+                    .isEqualTo(PageSupport.SUCCESS);
         }
     }
 
@@ -310,7 +310,7 @@ class ScheduleSiteAccessPrivacyUnitTest extends CarlosWebTestBase {
             when(mockOverrideService.replaceOverride(any(), any(), any())).thenReturn(true);
             addRequestParameter("reason", "Clinic A");
             assertThat(executeAction(new ScheduleDateSave2Action(mockSecurityInfoManager, mockOverrideService)))
-                    .isEqualTo(ActionSupport.SUCCESS);
+                    .isEqualTo(PageSupport.SUCCESS);
 
             // Self-edit with own site (Clinic B) succeeds without extra target lookup
             addRequestParameter("provider_no", CALLER_PROVIDER);
@@ -319,7 +319,7 @@ class ScheduleSiteAccessPrivacyUnitTest extends CarlosWebTestBase {
                     new RscheduleBean(CALLER_PROVIDER, "2031-01-01", "2031-12-31", "1", "4", "", "<WED>0900-1700</WED>", "FAKE"));
             setSessionAttribute("scheduleDateBeanProvider", CALLER_PROVIDER);
             assertThat(executeAction(new ScheduleDateSave2Action(mockSecurityInfoManager, mockOverrideService)))
-                    .isEqualTo(ActionSupport.SUCCESS);
+                    .isEqualTo(PageSupport.SUCCESS);
 
             // Blank and NONE site names remain permitted as unscoped schedule reasons
             ScheduleSiteAccessValidator.requireSiteNameAccess(

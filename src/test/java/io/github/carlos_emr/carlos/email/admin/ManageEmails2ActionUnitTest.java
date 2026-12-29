@@ -22,7 +22,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -36,6 +35,8 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.EmailAttachment;
 import io.github.carlos_emr.carlos.commn.model.EmailLog;
@@ -77,7 +78,7 @@ class ManageEmails2ActionUnitTest extends CarlosUnitTestBase {
     private EmailManager emailManager;
     private SecurityInfoManager securityInfoManager;
     private DocumentAttachmentManager documentAttachmentManager;
-    private MockedStatic<ServletActionContext> servletActionContext;
+    private MockedStatic<CurrentRequest> servletActionContext;
     private final MockHttpSession session = new MockHttpSession();
 
     @BeforeEach
@@ -99,7 +100,7 @@ class ManageEmails2ActionUnitTest extends CarlosUnitTestBase {
         when(emailComposeManager.getRecipients(any(), anyInt())).thenReturn(new List<?>[]{List.of(), List.of()});
         when(emailComposeManager.getAllSenderAccounts()).thenReturn(List.of());
         when(demographicManager.getDemographicFormattedName(any(), anyInt())).thenReturn("FAKE Patient");
-        servletActionContext = mockStatic(ServletActionContext.class);
+        servletActionContext = mockStatic(CurrentRequest.class);
     }
 
     @AfterEach
@@ -126,8 +127,8 @@ class ManageEmails2ActionUnitTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(session, new LoggedInInfo());
         request.setParameter("method", "resendEmail");
         request.setParameter("logId", String.valueOf(logId));
-        servletActionContext.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContext.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+        servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContext.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
         String result = new ManageEmails2Action().execute();
         assertThat(result).isEqualTo("compose");
         return request;
@@ -204,10 +205,10 @@ class ManageEmails2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("method", "resendEmail");
         request.setParameter("logId", "7001");
         MockHttpServletResponse response = new MockHttpServletResponse();
-        servletActionContext.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
 
-        assertThat(new ManageEmails2Action().execute()).isEqualTo(org.apache.struts2.ActionSupport.NONE);
+        assertThat(new ManageEmails2Action().execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getContentAsString()).contains("may still be sending", "15 minutes");
@@ -313,10 +314,10 @@ class ManageEmails2ActionUnitTest extends CarlosUnitTestBase {
             request.setParameter("logId", logId);
         }
         MockHttpServletResponse response = new MockHttpServletResponse();
-        servletActionContext.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
 
-        assertThat(new ManageEmails2Action().execute()).isEqualTo(org.apache.struts2.ActionSupport.NONE);
+        assertThat(new ManageEmails2Action().execute()).isEqualTo(PageSupport.NONE);
         return response;
     }
 

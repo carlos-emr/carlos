@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.commn.model.ClinicalProgramReferral;
 import io.github.carlos_emr.carlos.programs.dto.PatientProgramSummary;
 import io.github.carlos_emr.carlos.programs.service.ProgramReferralManager;
@@ -28,9 +30,14 @@ import io.github.carlos_emr.carlos.util.StringUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 
+import java.io.IOException;
 import java.util.List;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Encounter right-sidebar tile showing the patient's active Clinical Programs and a 1-click
@@ -38,6 +45,7 @@ import java.util.List;
  *
  * @since 2026-12-13
  */
+@PageController
 public class EctDisplayPrograms2Action extends EctDisplayAction {
 
     private static final long serialVersionUID = 1L;
@@ -109,5 +117,12 @@ public class EctDisplayPrograms2Action extends EctDisplayAction {
     @Override
     public String getCmd() {
         return CMD;
+    }
+
+    @RequestMapping(path = "/encounter/displayPrograms", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp")
+    @Outcome(name = "error", view = "/WEB-INF/jsp/encounter/LeftNavBarError.jsp", onFailure = true)
+    public String displayPrograms() throws IOException, ServletException {
+        return execute();
     }
 }

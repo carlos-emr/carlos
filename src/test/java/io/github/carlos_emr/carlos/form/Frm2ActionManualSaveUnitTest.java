@@ -19,13 +19,13 @@
  */
 package io.github.carlos_emr.carlos.form;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -67,9 +67,9 @@ class Frm2ActionManualSaveUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographic_no", "123");
         request.setParameter("formId", "7");
         request.setParameter("submit", "save");
-        try (var servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        try (var servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             action = new Frm2Action();
         }
     }
@@ -85,10 +85,10 @@ class Frm2ActionManualSaveUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @CsvSource({"save,p3_immunization", "exit,p4_immunization", "autosaveAjax,__rourke2017NotesVersion"})
-    void shouldRejectRepeatedLegacyNoteValuesBeforeReducingTheRequestToProperties(String submit, String name) {
+    void shouldRejectRepeatedLegacyNoteValuesBeforeReducingTheRequestToProperties(String submit, String name) throws Exception {
         legacyPost(submit);
         request.addParameter(name, "duplicate");
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(request.getAttribute("saveSuccess")).isNull();
         logActionMock.verifyNoInteractions();
@@ -107,7 +107,7 @@ class Frm2ActionManualSaveUnitTest extends CarlosUnitTestBase {
         });
         try (var _ = mockConstruction(FrmRecordFactory.class,
                 (factory, _) -> when(factory.factory("Rourke2017")).thenReturn(record))) {
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         }
         assertThat(response.getStatus()).isEqualTo(503);
         assertThat(request.getAttribute("nativeFormStorageUnavailable")).isEqualTo(true);

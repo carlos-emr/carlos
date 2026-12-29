@@ -2,10 +2,11 @@
 package io.github.carlos_emr.carlos.admin.web;
 
 import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -41,9 +42,9 @@ class ProviderRecordWriteGateUnitTest extends CarlosUnitTestBase {
         authorizeEndpoint("r", "_admin", "_admin.userAdmin");
 
         MockHttpServletRequest request = request("POST");
-        try (var context = mockStatic(ServletActionContext.class)) {
-            context.when(ServletActionContext::getRequest).thenReturn(request);
-            context.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+        try (var context = mockStatic(CurrentRequest.class)) {
+            context.when(CurrentRequest::getRequest).thenReturn(request);
+            context.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
 
             assertThatThrownBy(new ProviderAddARecord2Action()::execute).isInstanceOf(SecurityException.class);
             assertThatThrownBy(new ProviderUpdate2Action()::execute).isInstanceOf(SecurityException.class);
@@ -56,12 +57,12 @@ class ProviderRecordWriteGateUnitTest extends CarlosUnitTestBase {
         authorizeEndpoint("w", privilege);
 
         MockHttpServletRequest request = request("POST");
-        try (var context = mockStatic(ServletActionContext.class)) {
-            context.when(ServletActionContext::getRequest).thenReturn(request);
-            context.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+        try (var context = mockStatic(CurrentRequest.class)) {
+            context.when(CurrentRequest::getRequest).thenReturn(request);
+            context.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
 
-            assertThat(new ProviderAddARecord2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
-            assertThat(new ProviderUpdate2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(new ProviderAddARecord2Action().execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(new ProviderUpdate2Action().execute()).isEqualTo(PageSupport.SUCCESS);
         }
     }
 
@@ -70,13 +71,13 @@ class ProviderRecordWriteGateUnitTest extends CarlosUnitTestBase {
     void shouldRefuseProviderWrites_whenRequestIsNotPost(String verb) throws Exception {
         authorizeEndpoint("w", "_admin");
         MockHttpServletRequest request = request(verb);
-        try (var context = mockStatic(ServletActionContext.class)) {
-            context.when(ServletActionContext::getRequest).thenReturn(request);
-            for (ActionSupport action : List.of(new ProviderAddARecord2Action(), new ProviderUpdate2Action())) {
+        try (var context = mockStatic(CurrentRequest.class)) {
+            context.when(CurrentRequest::getRequest).thenReturn(request);
+            for (PageSupport action : List.of(new ProviderAddARecord2Action(), new ProviderUpdate2Action())) {
                 MockHttpServletResponse response = new MockHttpServletResponse();
-                context.when(ServletActionContext::getResponse).thenReturn(response);
+                context.when(CurrentRequest::getResponse).thenReturn(response);
 
-                assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+                assertThat(PageRequests.call(action, "execute")).isEqualTo(PageSupport.NONE);
                 assertThat(response.getStatus()).isEqualTo(405);
                 assertThat(response.getHeader("Allow")).isEqualTo("POST");
             }

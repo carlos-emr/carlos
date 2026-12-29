@@ -19,8 +19,8 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 class JSONActionUnitTest {
 
     @Test
-    @DisplayName("should not throw when action context is absent")
-    void shouldNotThrow_whenActionContextIsAbsent() {
+    @DisplayName("should not throw outside a page request")
+    void shouldNotThrow_outsideAPageRequest() {
         TestJsonAction action = new TestJsonAction();
         ObjectNode json = JSONAction.objectMapper.createObjectNode().put("ok", true);
 

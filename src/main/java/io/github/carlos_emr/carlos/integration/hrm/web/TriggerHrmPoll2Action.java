@@ -22,6 +22,9 @@
  */
 package io.github.carlos_emr.carlos.integration.hrm.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.integration.hrm.model.HrmPollRun;
 import io.github.carlos_emr.carlos.integration.hrm.service.HrmFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.hrm.service.HrmSftpPollingOrchestrator;
@@ -31,8 +34,9 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Struts 7 POST-only action serving {@code POST admin/TriggerHrmPoll} to invoke an
@@ -41,7 +45,8 @@ import org.apache.struts2.ServletActionContext;
  *
  * @since 2026-12-20
  */
-public class TriggerHrmPoll2Action extends ActionSupport {
+@PageController
+public class TriggerHrmPoll2Action extends PageSupport {
 
     private static final long serialVersionUID = 1L;
 
@@ -71,10 +76,10 @@ public class TriggerHrmPoll2Action extends ActionSupport {
         this.pollingOrchestrator = pollingOrchestrator;
     }
 
-    @Override
+    @RequestMapping(path = "/admin/TriggerHrmPoll", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
 
         if (!HrmAdminSupport.requirePost(request, response)) {
             return NONE;

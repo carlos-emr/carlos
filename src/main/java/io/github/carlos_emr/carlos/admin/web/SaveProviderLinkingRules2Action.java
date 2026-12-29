@@ -30,12 +30,15 @@ import java.io.IOException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.lab.service.ProviderLinkingRulesService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Saves the clinic-wide Provider Linking Rules switch.
@@ -49,7 +52,8 @@ import org.apache.struts2.ServletActionContext;
  *
  * @since 2026-09-26
  */
-public class SaveProviderLinkingRules2Action extends ActionSupport {
+@PageController
+public class SaveProviderLinkingRules2Action extends PageSupport {
 
     // transient: ActionSupport implements Serializable; Spring-managed beans are not serializable.
     private final transient SecurityInfoManager securityInfoManager;
@@ -61,12 +65,12 @@ public class SaveProviderLinkingRules2Action extends ActionSupport {
         this.providerLinkingRulesService = providerLinkingRulesService;
     }
 
-    @Override
+    @RequestMapping(path = "/admin/saveProviderLinkingRules", method = {RequestMethod.GET, RequestMethod.POST})
     @edu.umd.cs.findbugs.annotations.SuppressFBWarnings(value = "UNVALIDATED_REDIRECT",
             justification = "Container context path plus a constant application route; no request parameter determines the destination")
     public String execute() throws IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);

@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
+import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdPrivileges;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLogoutService;
@@ -30,6 +31,9 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
 /**
  * Struts 2 action for {@code POST /oneId/disconnect} (§7.2): disconnects ONE ID from the current
  * browser session while preserving local CARLOS password sessions on Step-Up and invalidating the
@@ -37,6 +41,7 @@ import jakarta.servlet.http.HttpServletResponse;
  *
  * @since 2026-12-05
  */
+@PageController
 public class OneIdDisconnect2Action extends OneIdActionSupport {
 
     private static final long serialVersionUID = 1L;
@@ -60,7 +65,7 @@ public class OneIdDisconnect2Action extends OneIdActionSupport {
         this.logoutService = logoutService;
     }
 
-    @Override
+    @RequestMapping(path = "/oneId/disconnect", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws Exception {
         HttpServletRequest req = request();
         HttpServletResponse resp = response();

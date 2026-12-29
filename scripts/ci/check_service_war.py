@@ -19,6 +19,9 @@ RETIRED = (
     "jakarta/ws/rs/",
     "javax/ws/rs/",
     "com/fasterxml/jackson/jakarta/rs/",
+    "org/apache/struts2/",
+    "ognl/",
+    "freemarker/",
 )
 REQUIRED = {
     "org/springframework/web/servlet/DispatcherServlet.class",
@@ -31,7 +34,7 @@ def check(war_path):
     def inspect(origin, name):
         name = re.sub(r"^META-INF/versions/[0-9]+/", "", name)
         if name.endswith(".class") and name.startswith(RETIRED):
-            raise ValueError(f"{origin} includes retired service classes: {name}")
+            raise ValueError(f"{origin} includes retired classes: {name}")
         missing.discard(name)
 
     with ZipFile(war_path) as war:
@@ -39,9 +42,9 @@ def check(war_path):
             if entry.startswith("WEB-INF/classes/"):
                 inspect("WEB-INF/classes", entry.removeprefix("WEB-INF/classes/"))
             if entry.startswith("WEB-INF/lib/") and entry.endswith(".jar"):
-                if re.match(r"(?:jaxws-rt|cxf|wsdl4j|ha-api|jersey|hk2|(?:jakarta|javax)\.ws\.rs|jackson-jakarta-rs)(?:-|[.])",
-                            Path(entry).name):
-                    raise ValueError(f"Retired service library: {entry}")
+                if re.match(r"(?:jaxws-rt|cxf|wsdl4j|ha-api|jersey|hk2|(?:jakarta|javax)\.ws\.rs|jackson-jakarta-rs"
+                            r"|struts2|ognl|freemarker)(?:-|[.])", Path(entry).name):
+                    raise ValueError(f"Retired library: {entry}")
                 with ZipFile(BytesIO(war.read(entry))) as jar:
                     for name in jar.namelist():
                         inspect(entry, name)
@@ -62,4 +65,4 @@ if __name__ == "__main__":
     parser.add_argument("war", type=Path)
     check(parser.parse_args().war)
     print("Verified Spring MVC and packaged Ontario contracts. "
-          "No Metro, CXF, wsdl4j, ha-api, Jersey, HK2 or JAX-RS in the WAR.")
+          "No Metro, CXF, wsdl4j, ha-api, Jersey, HK2, JAX-RS or Struts in the WAR.")

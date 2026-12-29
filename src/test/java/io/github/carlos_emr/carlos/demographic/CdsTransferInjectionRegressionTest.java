@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.demographic;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.carlos_emr.carlos.app.mvc.PageController;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -37,6 +38,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.beans.factory.config.ConfigurableBeanFactory;
+import org.springframework.context.annotation.Scope;
+import org.springframework.core.annotation.AnnotatedElementUtils;
 
 /**
  * Regression coverage for CDS transfer action dependency injection conventions.
@@ -50,7 +54,6 @@ class CdsTransferInjectionRegressionTest {
 
     private static final Path DEMOGRAPHIC_SOURCE_DIR =
             Path.of("src/main/java/io/github/carlos_emr/carlos/demographic");
-    private static final Path STRUTS_CONFIG = Path.of("src/main/webapp/WEB-INF/classes/struts.xml");
 
     /**
      * Matches a field declaration initialized from {@code SpringUtils.getBean(...)}.
@@ -94,25 +97,31 @@ class CdsTransferInjectionRegressionTest {
     }
 
     @Test
-    @DisplayName(
-            "should use the Spring object factory without the startup-breaking constructor autowire"
-                    + " strategy")
-    void shouldUseSpringObjectFactory_withoutGlobalConstructorAutowire() throws IOException {
-        String strutsConfig = Files.readString(STRUTS_CONFIG, StandardCharsets.UTF_8);
+    @DisplayName("should let Spring build every CDS action anew, through its only constructor")
+    void shouldBeSpringManagedPrototypes_withOneConstructor() throws IOException {
+        List<Class<?>> actions;
+        try (Stream<Path> sourceFiles = CdsTransferActionTestSources.actions()) {
+            actions = sourceFiles.<Class<?>>map(CdsTransferInjectionRegressionTest::typeOf).toList();
+        }
 
-        // The Spring object factory is required so actions are Spring-managed.
-        assertThat(strutsConfig)
-                .contains("<constant name=\"struts.objectFactory\" value=\"spring\"/>");
+        assertThat(actions).allSatisfy(action -> {
+            assertThat(AnnotatedElementUtils.hasAnnotation(action, PageController.class)).isTrue();
+            // One object per request: the actions keep the posted values in fields.
+            assertThat(AnnotatedElementUtils.findMergedAnnotation(action, Scope.class).value())
+                    .isEqualTo(ConfigurableBeanFactory.SCOPE_PROTOTYPE);
+            assertThat(action.getDeclaredConstructors()).hasSize(1);
+        });
+    }
 
-        // Setting the global autowire strategy to "constructor" makes Struts attempt
-        // AUTOWIRE_CONSTRUCTOR on already-instantiated framework objects (interceptors,
-        // results, validators), which Spring rejects ("AUTOWIRE_CONSTRUCTOR not supported
-        // for existing bean instance") and the whole webapp fails to start. Actions are
-        // instead built through named prototype beans, or legacy no-arg constructors
-        // delegating through SpringUtils. Neither requires changing this global strategy.
-        assertThat(strutsConfig)
-                .as("global constructor autowire strategy breaks webapp startup")
-                .doesNotContain("struts.objectFactory.spring.autoWire");
+    private static Class<?> typeOf(Path source) {
+        String name = DEMOGRAPHIC_SOURCE_DIR.relativize(source).toString().replaceAll("[/\\\\]", ".")
+                .replaceAll("\\.java$", "");
+        try {
+            return Class.forName(CdsTransferInjectionRegressionTest.class.getPackageName() + "." + name, false,
+                    CdsTransferInjectionRegressionTest.class.getClassLoader());
+        } catch (ClassNotFoundException missing) {
+            throw new IllegalStateException("No class for " + source, missing);
+        }
     }
 
     @Test

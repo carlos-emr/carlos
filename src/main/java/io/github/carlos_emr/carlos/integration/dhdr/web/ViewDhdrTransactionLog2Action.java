@@ -22,6 +22,10 @@
  */
 package io.github.carlos_emr.carlos.integration.dhdr.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.integration.dhdr.assembler.DhdrTransactionLogViewModelAssembler;
 import io.github.carlos_emr.carlos.integration.dhdr.assembler.DhdrTransactionLogViewModelAssembler.Problem;
 import io.github.carlos_emr.carlos.integration.dhdr.command.DhdrTransactionLogCommand;
@@ -41,8 +45,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 import java.io.IOException;
 import java.util.HashMap;
@@ -64,7 +68,8 @@ import java.util.ResourceBundle;
  *
  * @since 2026-12-08
  */
-public class ViewDhdrTransactionLog2Action extends ActionSupport {
+@PageController
+public class ViewDhdrTransactionLog2Action extends PageSupport {
 
     private static final long serialVersionUID = 1L;
 
@@ -96,10 +101,11 @@ public class ViewDhdrTransactionLog2Action extends ActionSupport {
         this.assembler = assembler;
     }
 
-    @Override
+    @RequestMapping(path = "/admin/dhdr/transactionLog", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/admin/dhdr/transactionLog.jsp")
     public String execute() throws IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, DhdrPrivileges.ADMIN_AUDIT, "r", null)) {
             throw new SecurityException("missing required sec object (" + DhdrPrivileges.ADMIN_AUDIT + ")");

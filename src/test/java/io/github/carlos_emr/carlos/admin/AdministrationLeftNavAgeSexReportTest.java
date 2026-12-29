@@ -24,7 +24,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Verifies the administration left navigation routes the Age-Sex Report through
- * the Struts action that replaced the legacy public JSP controller.
+ * the action that replaced the legacy public JSP controller.
  *
  * @since 2026-05-03
  */
@@ -38,7 +38,7 @@ class AdministrationLeftNavAgeSexReportTest {
             Path.of("src/main/webapp/WEB-INF/jsp/administration/leftNav.jspf");
 
     @Test
-    @DisplayName("should post age sex report to Struts action")
+    @DisplayName("should post age sex report to its action")
     void shouldSubmitAgeSexReportForm_whenLinkClicked() throws Exception {
         String jsp = Files.readString(LEFT_NAV);
 
@@ -47,7 +47,7 @@ class AdministrationLeftNavAgeSexReportTest {
                 .doesNotContain("/oscarReport/dbReportAgeSex.jsp");
 
         assertThat(jsp)
-                .as("Age-Sex Report should reference the migrated Struts action")
+                .as("Age-Sex Report should reference the migrated action")
                 .contains("${carlos:forHtmlAttribute(ctx)}/oscarReport/DbReportAgeSex");
 
         assertThat(jsp)

@@ -1,97 +1,34 @@
 #!/bin/bash
 # Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
-# DTD-validate every struts*.xml the way Struts does at deploy time.
+# Refuse Apache Struts anywhere in the application: its configuration, its classes, its tags and its libraries.
 #
-# Why this exists: the config files are only DTD-validated when the webapp
-# context starts. A change that is perfectly well-formed XML -- a <result>
-# accidentally landing at package level next to a self-closing <action/>, for
-# example -- passes every XML parse, compiles, packages, and then takes the
-# WHOLE application down at deploy with "Dispatcher initialization failed". That
-# exact failure shipped in a local build once. The CI source-lint job runs this
-# check with JDK 25, and it remains useful locally before pushing struts*.xml changes.
-#
-# The DTD is vendored under scripts/lint/dtd so the check is hermetic -- no jar
-# hunting, no Maven, no network -- and it validates with a tiny SAX program that
-# needs only a JDK. If a config ever declares a DTD version that is not vendored
-# (e.g. after a Struts upgrade), the check FAILS LOUDLY asking for the new DTD
-# rather than silently validating against a stale one.
+# CARLOS answers every page through Spring MVC (docs/web-pages.md). A file that brings Struts back could compile
+# on a developer's machine and then do nothing, or answer addresses past the checks of the page servlet.
+# The file keeps its old name because the CI workflow calls it.
 set -euo pipefail
-cd "$(dirname "$0")/../.."
+cd "${1:-$(dirname "$0")/../..}"
 
-DTD_DIR="scripts/lint/dtd"
-CONFIGS=(src/main/webapp/WEB-INF/classes/struts*.xml)
+[ -f pom.xml ] && [ -d src/main ] || { echo "FAIL: $PWD is no CARLOS checkout, so nothing was checked."; exit 2; }
 
-# Fail if any config points at a DTD we have not vendored.
-missing=0
-for f in "${CONFIGS[@]}"; do
-    dtd=$(grep -o 'struts-[0-9.]*\.dtd' "$f" | head -1 || true)
-    [ -z "$dtd" ] && { echo "WARN: $f declares no struts DTD DOCTYPE"; continue; }
-    if [ ! -f "$DTD_DIR/$dtd" ]; then
-        echo "MISSING VENDORED DTD: $f needs $DTD_DIR/$dtd — extract it from the struts2-core jar (unzip -j <jar> '$dtd' -d $DTD_DIR) and commit it."
-        missing=1
-    fi
-done
-[ "$missing" = 0 ] || exit 1
-
-JAVAC=$(command -v javac || echo "${JAVA_HOME:-}/bin/javac")
-JAVA=$(command -v java || echo "${JAVA_HOME:-}/bin/java")
-# No javac means this check validated NOTHING. Exiting 0 there makes the script
-# report success on any machine without a JDK -- including a CI runner missing
-# its setup-java step, which is precisely where a silent pass is most harmful,
-# since the deploy-time failure this guards against takes the whole webapp down.
-# Fail by default and require an explicit opt-out to skip.
-if [ ! -x "$JAVAC" ]; then
-    if [ "${STRUTS_DTD_LINT_ALLOW_SKIP:-0}" = "1" ]; then
-        echo "SKIP: no javac available to run the DTD validation (STRUTS_DTD_LINT_ALLOW_SKIP=1)"
-        exit 0
-    fi
-    echo "FAIL: no javac available, so no struts*.xml was validated."
-    echo "      Install a JDK, or set STRUTS_DTD_LINT_ALLOW_SKIP=1 to accept an unvalidated run."
-    exit 1
-fi
-
-WORK=$(mktemp -d)
-trap 'rm -rf "$WORK"' EXIT
-cat > "$WORK/DtdCheck.java" <<'JAVA'
-import javax.xml.parsers.*;
-import org.xml.sax.*;
-import org.xml.sax.helpers.DefaultHandler;
-import java.io.*;
-
-public class DtdCheck {
-    public static void main(String[] args) throws Exception {
-        String dtdDir = args[0];
-        boolean ok = true;
-        for (int i = 1; i < args.length; i++) {
-            File f = new File(args[i]);
-            SAXParserFactory spf = SAXParserFactory.newInstance();
-            spf.setValidating(true);
-            SAXParser sp = spf.newSAXParser();
-            final boolean[] failed = {false};
-            try {
-                sp.parse(f, new DefaultHandler() {
-                    @Override public InputSource resolveEntity(String pub, String sys) {
-                        if (sys == null || sys.isEmpty()) { return null; }
-                        String name = sys.substring(sys.lastIndexOf('/') + 1);
-                        try { return new InputSource(new FileInputStream(new File(dtdDir, name))); }
-                        catch (Exception e) { return null; }
-                    }
-                    @Override public void error(SAXParseException e) {
-                        System.out.println("INVALID " + f + ":" + e.getLineNumber() + " " + e.getMessage());
-                        failed[0] = true;
-                    }
-                    @Override public void fatalError(SAXParseException e) { error(e); }
-                });
-            } catch (Exception e) {
-                System.out.println("INVALID " + f + " " + e.getMessage());
-                failed[0] = true;
-            }
-            if (failed[0]) ok = false;
-        }
-        System.out.println(ok ? "Struts config DTD validation: PASS" : "Struts config DTD validation: FAIL");
-        System.exit(ok ? 0 : 1);
-    }
+found=0
+refuse() { # refuse <what it is> <the places>
+    [ -z "$2" ] && return
+    echo "FAIL: $1"
+    sed 's/^/      /' <<<"$2"
+    found=1
 }
-JAVA
-"$JAVAC" -d "$WORK" "$WORK/DtdCheck.java"
-"$JAVA" -cp "$WORK" DtdCheck "$DTD_DIR" "${CONFIGS[@]}"
+# grep answers 1 when nothing matches, which this check hopes for, and 2 when it could not look.
+search() { grep -rnE "$@" || [ $? = 1 ]; }
+
+configuration=$(find src -name 'struts*.xml' -o -name 'struts*.properties' -o -name 'xwork*.xml')
+classes=$(search --include='*.java' '^\s*import\s+(static\s+)?(org\.apache\.struts|com\.opensymphony\.|ognl\.)' src)
+pages=$(search --include='*.jsp' --include='*.jspf' --include='*.tag' --include='*.xml' \
+    'org\.apache\.struts2|com\.opensymphony\.|uri\s*=\s*"/?struts' src)
+libraries=$(search '<(groupId>org\.apache\.struts|artifactId>struts)' pom.xml)
+
+refuse "Struts configuration; the address of a page stands on its controller" "$configuration"
+refuse "a Struts class in Java code" "$classes"
+refuse "a Struts class or tag library in a page or a configuration file" "$pages"
+refuse "a Struts library in the build file" "$libraries"
+[ "$found" = 0 ] || exit 1
+echo "No Struts: PASS"

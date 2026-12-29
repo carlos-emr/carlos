@@ -23,13 +23,17 @@ package io.github.carlos_emr.carlos.billings.ca.pageUtil;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Cross-province billing entry router. Decides whether a request is heading
@@ -61,7 +65,8 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  *
  * @since 2026-04-27
  */
-public final class Billing2Action extends ActionSupport {
+@PageController
+public final class Billing2Action extends PageSupport {
 
     private final SecurityInfoManager securityInfoManager;
 
@@ -73,9 +78,11 @@ public final class Billing2Action extends ActionSupport {
         this.securityInfoManager = securityInfoManager;
     }
 
-    @Override
+    @RequestMapping(path = "/billing", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "BC", forward = "/billing/CA/BC/billingSetup")
+    @Outcome(name = "ON", forward = "/billing/CA/ON/billingView")
     public String execute() {
-        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletRequest request = CurrentRequest.getRequest();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)) {
             throw new SecurityException("missing required sec object (_billing)");

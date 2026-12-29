@@ -64,7 +64,7 @@
       ycoord         - scroll offset restored after a save round-trip
 
     Security: _flowsheet r to view (enforced below and again by the _eChart r
-    Struts gate), _flowsheet w to see the entry controls, _measurement w on the
+    gate), _flowsheet w to see the entry controls, _measurement w on the
     save endpoint itself.
 
     @since 2026-09-20

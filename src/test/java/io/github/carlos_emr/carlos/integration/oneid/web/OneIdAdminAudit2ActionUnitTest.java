@@ -23,6 +23,7 @@
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
@@ -34,7 +35,6 @@ import io.github.carlos_emr.carlos.integration.oneid.model.OneIdSecurityAudit;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdAccountNameResolver;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdFederatedDenyLatch;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader;
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -151,7 +151,7 @@ class OneIdAdminAudit2ActionUnitTest {
             assertThat(new OneIdAdminAudit2Action(OneIdActionScenario.ontario(), page.securityInfoManager,
                     runtimeLoader, dao, mock(OneIdTokenCleanupQueueDao.class), mock(OneIdNotificationOutboxDao.class),
                     mock(OneIdFederatedDenyLatch.class), new OneIdAccountNameResolver(securityDao, providerDao))
-                    .execute()).isEqualTo(ActionSupport.SUCCESS);
+                    .execute()).isEqualTo(PageSupport.SUCCESS);
             return page;
         } catch (Exception | AssertionError failure) {
             // The static mocks left open would fail every later test of the thread.

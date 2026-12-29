@@ -31,7 +31,6 @@
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<%@ taglib uri="/struts-tags" prefix="s" %>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
@@ -52,12 +51,11 @@
     <link rel="stylesheet" href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
 </head>
 <body class="bg-light">
-<s:set var="msgForm" scope="page" value="clinicMessage"/>
 <div class="container py-3" style="max-width: 720px;">
     <div class="d-flex justify-content-between align-items-center mb-3">
         <h4 class="mb-0">
             <c:choose>
-                <c:when test="${not empty msgForm.id}">Edit Clinic Message</c:when>
+                <c:when test="${not empty clinicMessage.id}">Edit Clinic Message</c:when>
                 <c:otherwise>New Clinic Message</c:otherwise>
             </c:choose>
         </h4>
@@ -76,12 +74,12 @@
         <div class="card-body">
             <form action="${pageContext.request.contextPath}/ClinicMessage" method="post">
                 <input type="hidden" name="method" value="save"/>
-                <input type="hidden" name="clinicMessage.id" value="${carlos:forHtmlAttribute(msgForm.id)}"/>
+                <input type="hidden" name="clinicMessage.id" value="${carlos:forHtmlAttribute(clinicMessage.id)}"/>
 
                 <div class="mb-3">
                     <label for="clinicMessageText" class="form-label fw-semibold">Message</label>
                     <textarea id="clinicMessageText" name="clinicMessage.message" class="form-control" rows="4"
-                              maxlength="4000" required>${carlos:forHtml(msgForm.message)}</textarea>
+                              maxlength="4000" required>${carlos:forHtml(clinicMessage.message)}</textarea>
                     <div class="form-text">Plain text only (no patient health information). Shown on the schedule banner until expiry.</div>
                 </div>
 
@@ -90,7 +88,7 @@
                         <label for="clinicMessageSiteId" class="form-label fw-semibold">Site</label>
                         <select id="clinicMessageSiteId" name="clinicMessage.siteId" class="form-select">
                             <c:if test="${not siteRestricted}">
-                                <option value="" <c:if test="${empty msgForm.siteId}">selected</c:if>>All Clinics</option>
+                                <option value="" <c:if test="${empty clinicMessage.siteId}">selected</c:if>>All Clinics</option>
                             </c:if>
                             <c:if test="${not empty inactiveSelectedSite}">
                                 <option value="${carlos:forHtmlAttribute(inactiveSelectedSite.siteId)}" selected>
@@ -99,7 +97,7 @@
                             </c:if>
                             <c:forEach var="site" items="${availableSites}">
                                 <option value="${carlos:forHtmlAttribute(site.siteId)}"
-                                        <c:if test="${msgForm.siteId == site.siteId}">selected</c:if>>
+                                        <c:if test="${clinicMessage.siteId == site.siteId}">selected</c:if>>
                                     ${carlos:forHtml(site.name)}
                                 </option>
                             </c:forEach>
@@ -111,12 +109,12 @@
                     <div class="col-sm-6">
                         <label for="clinicMessageExpiryDate" class="form-label fw-semibold">Expiry Date</label>
                         <input id="clinicMessageExpiryDate" type="date" name="clinicMessage.expiryDate" class="form-control"
-                               value="${carlos:forHtmlAttribute(msgForm.expiryDate)}" required/>
+                               value="${carlos:forHtmlAttribute(clinicMessage.expiryDate)}" required/>
                     </div>
                     <div class="col-sm-6">
                         <label for="clinicMessageExpiryTime" class="form-label fw-semibold">Expiry Time (24h)</label>
                         <input id="clinicMessageExpiryTime" type="time" name="clinicMessage.expiryTime" class="form-control"
-                               value="${carlos:forHtmlAttribute(msgForm.expiryTime)}" required/>
+                               value="${carlos:forHtmlAttribute(clinicMessage.expiryTime)}" required/>
                     </div>
                 </div>
 

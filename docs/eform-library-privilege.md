@@ -16,9 +16,9 @@ eForm templates and shared scripts run on the application origin with the privil
 
 | Surface | Routes | Required access |
 | --- | --- | --- |
-| Struts library template changes | `eform/editForm`, `eform/uploadHtml`, `eform/manageEForm?method=importEForm`, `eform/restoreEForm`, `eform/delEForm` | Library write |
-| Struts shared-asset changes | `eform/imageUpload`, `eform/deleteImage` | Library write |
-| Struts group changes | `eform/addGroup`, `eform/addToGroup`, `eforms/removeFromGroup`, `eforms/delGroup` | Library write |
+| Library template changes | `eform/editForm`, `eform/uploadHtml`, `eform/manageEForm?method=importEForm`, `eform/restoreEForm`, `eform/delEForm` | Library write |
+| Shared-asset changes | `eform/imageUpload`, `eform/deleteImage` | Library write |
+| Group changes | `eform/addGroup`, `eform/addToGroup`, `eforms/removeFromGroup`, `eforms/delGroup` | Library write |
 | Management pages | `eform/efmformmanager`, `eform/efmformmanagerdeleted`, `eform/efmformmanageredit`, `eform/efmimagemanager`, `eform/efmmanageformgroups`, `eform/Eform_dbtags` | Library write |
 | Upload and import pages | `eform/partials/upload`, `eform/partials/import`, `eform/partials/upload_image` | Library write |
 | Editors | `eform/eformGenerator`, `eform/visualEformEditor` | Library write, plus `_eform` read to pre-load an existing template in the visual editor |
@@ -81,4 +81,4 @@ find . -maxdepth 1 -type f \( -iname '*.js' -o -iname '*.mjs' -o -iname '*.html'
 
 ## 7. Adding a library endpoint
 
-Use `EFormLibraryAccess.requireWrite` in Struts and `EFormLibraryAccess.canWrite` in REST. Add coverage to the library authorization unit and browser checks.
+Use `EFormLibraryAccess.requireWrite` in a page class and `EFormLibraryAccess.canWrite` in REST. Add coverage to the library authorization unit and browser checks.

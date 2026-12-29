@@ -12,6 +12,11 @@
  */
 package io.github.carlos_emr.carlos.prevention.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
 /**
  * View gate for {@code prevention/AddPreventionDataDisambiguate.jsp}. Enforces
  * {@code _prevention r} before forwarding to the JSP at its
@@ -20,10 +25,18 @@ package io.github.carlos_emr.carlos.prevention.gate;
  *
  * @since 2026-04-13
  */
+@PageController
 public final class ViewAddPreventionDataDisambiguate2Action extends AbstractPreventionGate2Action {
 
     @Override
     protected String privilegeType() {
         return "r";
+    }
+
+    @RequestMapping(path = "/prevention/ViewAddPreventionDataDisambiguate",
+            method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/prevention/AddPreventionDataDisambiguate.jsp")
+    public String viewAddPreventionDataDisambiguate() throws Exception {
+        return execute();
     }
 }

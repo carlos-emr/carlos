@@ -36,8 +36,6 @@ import java.util.Locale;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -49,6 +47,8 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -76,7 +76,7 @@ class ViewProviderUpdatePassword2ActionUnitTest extends CarlosUnitTestBase {
     private final SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
     private final LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
     private final CarlosProperties properties = mock(CarlosProperties.class);
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
@@ -90,9 +90,9 @@ class ViewProviderUpdatePassword2ActionUnitTest extends CarlosUnitTestBase {
         session.setAttribute("user", "999998");
         request.setSession(session);
         response = new MockHttpServletResponse();
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenAnswer(invocation -> request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenAnswer(invocation -> response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenAnswer(invocation -> request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenAnswer(invocation -> response);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -116,7 +116,7 @@ class ViewProviderUpdatePassword2ActionUnitTest extends CarlosUnitTestBase {
     void shouldForwardToUpdatePage_whenPasswordMeetsPolicy() throws Exception {
         submitPassword(COMPLIANT);
 
-        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getRedirectedUrl()).isNull();
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
     }
@@ -126,7 +126,7 @@ class ViewProviderUpdatePassword2ActionUnitTest extends CarlosUnitTestBase {
     void shouldRefuseBeforeUpdatePage_whenPasswordIsTooShort() throws Exception {
         submitPassword(TOO_SHORT);
 
-        assertThat(execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(execute()).isEqualTo(PageSupport.NONE);
         assertThat(refusalMessage()).isEqualTo("Password is too short, minimum length is 8 symbols.");
     }
 
@@ -135,7 +135,7 @@ class ViewProviderUpdatePassword2ActionUnitTest extends CarlosUnitTestBase {
     void shouldRefuseBeforeUpdatePage_whenPasswordUsesTooFewGroups() throws Exception {
         submitPassword(TWO_GROUPS);
 
-        assertThat(execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(execute()).isEqualTo(PageSupport.NONE);
         assertThat(refusalMessage()).isEqualTo("Password must contain at least 3"
                 + " of the following: capital chars, lower chars, digits, special chars.");
     }
@@ -146,7 +146,7 @@ class ViewProviderUpdatePassword2ActionUnitTest extends CarlosUnitTestBase {
         when(properties.getProperty("password_min_length")).thenReturn("12");
         submitPassword(COMPLIANT);
 
-        assertThat(execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(execute()).isEqualTo(PageSupport.NONE);
         assertThat(refusalMessage()).isEqualTo("Password is too short, minimum length is 12 symbols.");
     }
 
@@ -155,7 +155,7 @@ class ViewProviderUpdatePassword2ActionUnitTest extends CarlosUnitTestBase {
     void shouldRefuse_whenWeakPasswordIsSubmittedAlone() throws Exception {
         request.setParameter("mypassword", TOO_SHORT);
 
-        assertThat(execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).startsWith("/carlos/provider/ViewProviderChangePassword?errormsg=");
     }
 
@@ -165,7 +165,7 @@ class ViewProviderUpdatePassword2ActionUnitTest extends CarlosUnitTestBase {
         when(properties.getProperty("IGNORE_PASSWORD_REQUIREMENTS")).thenReturn("true");
         submitPassword(TOO_SHORT);
 
-        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getRedirectedUrl()).isNull();
     }
 
@@ -177,7 +177,7 @@ class ViewProviderUpdatePassword2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("confirmpassword", "");
         submitPin("2026", "4821");
 
-        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getRedirectedUrl()).isNull();
     }
 
@@ -186,7 +186,7 @@ class ViewProviderUpdatePassword2ActionUnitTest extends CarlosUnitTestBase {
     void shouldRefuseBeforeUpdatePage_whenPinIsTooShort() throws Exception {
         submitPin("2026", "12");
 
-        assertThat(execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(execute()).isEqualTo(PageSupport.NONE);
         assertThat(refusalMessage()).isEqualTo("PIN is too short, minimum length is 4 digits.");
     }
 
@@ -196,7 +196,7 @@ class ViewProviderUpdatePassword2ActionUnitTest extends CarlosUnitTestBase {
         submitPassword(TOO_SHORT);
         submitPin("2026", "4821");
 
-        assertThat(execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(execute()).isEqualTo(PageSupport.NONE);
         assertThat(refusalMessage()).startsWith("Password is too short");
     }
 
@@ -217,7 +217,7 @@ class ViewProviderUpdatePassword2ActionUnitTest extends CarlosUnitTestBase {
         request.setMethod("GET");
         submitPassword(TOO_SHORT);
 
-        assertThat(execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(response.getRedirectedUrl()).isNull();
     }

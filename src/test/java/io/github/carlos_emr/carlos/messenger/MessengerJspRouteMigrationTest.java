@@ -34,7 +34,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Guards the messenger attachment-preview JSP migration so merges do not
- * regress the new Struts-backed routes or accidentally keep conflict markers
+ * regress the routes behind a controller or accidentally keep conflict markers
  * in the checked-in JSPs.
  */
 @DisplayName("Messenger JSP route migration tests")

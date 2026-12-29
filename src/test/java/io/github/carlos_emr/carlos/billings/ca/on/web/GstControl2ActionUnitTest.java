@@ -26,17 +26,20 @@ import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.service.GstSettingsService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.apache.struts2.ActionSupport;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -58,6 +61,11 @@ class GstControl2ActionUnitTest {
     private static final String NOT_SAVED =
             "Enter the GST percent as a whole number, for example 5 or 13. Nothing was saved.";
 
+    @AfterEach
+    void endPageRequest() {
+        PageRequests.clear();
+    }
+
     private GstSettingsService newService() {
         GstSettingsService gstSettingsService = mock(GstSettingsService.class);
         when(gstSettingsService.getCurrentPercent()).thenReturn(new BigDecimal("13.00"));
@@ -68,10 +76,10 @@ class GstControl2ActionUnitTest {
         SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
         when(securityInfoManager.hasPrivilege(nullable(LoggedInInfo.class), eq("_admin.billing"), eq("w"), isNull()))
                 .thenReturn(true);
-        GstControl2Action action = new GstControl2Action(securityInfoManager, service);
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setMethod(method);
-        action.withServletRequest(request);
+        PageRequests.open(request, new MockHttpServletResponse());
+        GstControl2Action action = new GstControl2Action(securityInfoManager, service);
         action.setGstPercent(percent);
         return action;
     }
@@ -81,7 +89,7 @@ class GstControl2ActionUnitTest {
         GstSettingsService service = newService();
         GstControl2Action action = newAction(service, "POST", "");
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(action.getActionErrors()).containsExactly(NOT_SAVED);
         verify(service, never()).setCurrentPercent(any(BigDecimal.class));
@@ -93,7 +101,7 @@ class GstControl2ActionUnitTest {
         GstSettingsService service = newService();
         GstControl2Action action = newAction(service, "POST", value);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(action.getActionErrors()).isEmpty();
         verify(service, times(1)).setCurrentPercent(new BigDecimal(value));
@@ -105,7 +113,7 @@ class GstControl2ActionUnitTest {
         GstSettingsService service = newService();
         GstControl2Action action = newAction(service, "POST", value);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(action.getActionErrors()).containsExactly(NOT_SAVED);
         verify(service, never()).setCurrentPercent(any(BigDecimal.class));
@@ -153,15 +161,15 @@ class GstControl2ActionUnitTest {
         when(securityInfoManager.hasPrivilege(nullable(LoggedInInfo.class), eq("_admin.billing"), eq("w"), isNull()))
                 .thenReturn(true);
         when(gstSettingsService.getCurrentPercent()).thenReturn(new BigDecimal("13.00"));
-        GstControl2Action action = new GstControl2Action(securityInfoManager, gstSettingsService);
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setMethod("POST");
-        action.withServletRequest(request);
+        PageRequests.open(request, new MockHttpServletResponse());
+        GstControl2Action action = new GstControl2Action(securityInfoManager, gstSettingsService);
         action.setGstPercent("not-a-number");
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(action.getActionErrors()).containsExactly(NOT_SAVED);
         assertThat(request.getAttribute("gstControlModel")).isNotNull();
         verify(gstSettingsService, never()).setCurrentPercent(any(BigDecimal.class));
@@ -174,15 +182,15 @@ class GstControl2ActionUnitTest {
         when(securityInfoManager.hasPrivilege(nullable(LoggedInInfo.class), eq("_admin.billing"), eq("w"), isNull()))
                 .thenReturn(true);
         when(gstSettingsService.getCurrentPercent()).thenReturn(new BigDecimal("13.00"));
-        GstControl2Action action = new GstControl2Action(securityInfoManager, gstSettingsService);
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setMethod("GET");
-        action.withServletRequest(request);
+        PageRequests.open(request, new MockHttpServletResponse());
+        GstControl2Action action = new GstControl2Action(securityInfoManager, gstSettingsService);
         action.setGstPercent("15.00");
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo(PageSupport.SUCCESS);
         verify(gstSettingsService, never()).setCurrentPercent(any(BigDecimal.class));
         assertThat(request.getAttribute("gstControlModel")).isNotNull();
     }

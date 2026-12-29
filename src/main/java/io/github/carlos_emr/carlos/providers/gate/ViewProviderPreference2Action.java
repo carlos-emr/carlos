@@ -12,6 +12,11 @@
  */
 package io.github.carlos_emr.carlos.providers.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
 /**
  * View gate for {@code provider/providerpreference.jsp}. Enforces
  * {@code _pref} {@code r} privilege before forwarding to the JSP — matches
@@ -20,6 +25,7 @@ package io.github.carlos_emr.carlos.providers.gate;
  *
  * @since 2026-04-13
  */
+@PageController
 public final class ViewProviderPreference2Action extends BaseProviderViewGate2Action {
 
     @Override
@@ -30,5 +36,11 @@ public final class ViewProviderPreference2Action extends BaseProviderViewGate2Ac
     @Override
     protected String getAccessRight() {
         return "r";
+    }
+
+    @RequestMapping(path = "/provider/ViewProviderPreference", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/provider/providerpreference.jsp")
+    public String viewProviderPreference() throws Exception {
+        return execute();
     }
 }

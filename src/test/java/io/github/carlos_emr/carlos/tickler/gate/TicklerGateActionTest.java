@@ -12,10 +12,10 @@
  */
 package io.github.carlos_emr.carlos.tickler.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -66,7 +66,7 @@ class TicklerGateActionTest extends CarlosWebTestBase {
     @DisplayName("ViewIndex should return success when _tickler r granted")
     void shouldAllowViewIndex_whenReadGranted() throws Exception {
         allowPrivilege("_tickler", "r");
-        assertThat(executeAction(new ViewIndex2Action())).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(executeAction(new ViewIndex2Action())).isEqualTo(PageSupport.SUCCESS);
         verifySecurityCheck("_tickler", "r");
     }
 
@@ -82,7 +82,7 @@ class TicklerGateActionTest extends CarlosWebTestBase {
     @DisplayName("ViewTicklerMain should return success when _tickler r granted")
     void shouldAllowViewTicklerMain_whenReadGranted() throws Exception {
         allowPrivilege("_tickler", "r");
-        assertThat(executeAction(new ViewTicklerMain2Action())).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(executeAction(new ViewTicklerMain2Action())).isEqualTo(PageSupport.SUCCESS);
         verifySecurityCheck("_tickler", "r");
     }
 
@@ -98,7 +98,7 @@ class TicklerGateActionTest extends CarlosWebTestBase {
     @DisplayName("ViewTicklerDemoMain should return success when _tickler w granted")
     void shouldAllowViewTicklerDemoMain_whenWriteGranted() throws Exception {
         allowPrivilege("_tickler", "w");
-        assertThat(executeAction(new ViewTicklerDemoMain2Action())).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(executeAction(new ViewTicklerDemoMain2Action())).isEqualTo(PageSupport.SUCCESS);
         verifySecurityCheck("_tickler", "w");
     }
 
@@ -122,7 +122,7 @@ class TicklerGateActionTest extends CarlosWebTestBase {
         when(manager.getTickler(mockLoggedInInfo, 19)).thenReturn(tickler);
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 42)).thenReturn(true, false);
         addRequestParameter("tickler_no", "19");
-        assertThat(executeAction(new ViewTicklerEdit2Action())).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(executeAction(new ViewTicklerEdit2Action())).isEqualTo(PageSupport.SUCCESS);
         assertThat(mockRequest.getAttribute("authorizedTickler")).isSameAs(tickler);
         assertThatThrownBy(() -> executeAction(new ViewTicklerEdit2Action())).isInstanceOf(SecurityException.class);
     }
@@ -139,7 +139,7 @@ class TicklerGateActionTest extends CarlosWebTestBase {
     @DisplayName("ViewTicklerSuggestedText should return success when _tickler w granted")
     void shouldAllowViewTicklerSuggestedText_whenWriteGranted() throws Exception {
         allowPrivilege("_tickler", "w");
-        assertThat(executeAction(new ViewTicklerSuggestedText2Action())).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(executeAction(new ViewTicklerSuggestedText2Action())).isEqualTo(PageSupport.SUCCESS);
         verifySecurityCheck("_tickler", "w");
     }
 
@@ -155,7 +155,7 @@ class TicklerGateActionTest extends CarlosWebTestBase {
     @DisplayName("ViewAddTickler should return success when _tickler w granted")
     void shouldAllowViewAddTickler_whenWriteGranted() throws Exception {
         allowPrivilege("_tickler", "w");
-        assertThat(executeAction(new ViewAddTickler2Action())).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(executeAction(new ViewAddTickler2Action())).isEqualTo(PageSupport.SUCCESS);
         verifySecurityCheck("_tickler", "w");
     }
 

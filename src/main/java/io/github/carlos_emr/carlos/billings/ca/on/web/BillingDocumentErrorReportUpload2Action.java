@@ -22,13 +22,17 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
-import org.apache.struts2.ActionSupport;
 
 import org.apache.commons.lang3.StringUtils;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.action.UploadedFilesAware;
-import org.apache.struts2.dispatcher.multipart.UploadedFile;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.upload.UploadReceiver;
+import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.commn.dao.BatchEligibilityDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
@@ -69,9 +73,8 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * ({@code _admin.billing w}) because it also exposes broader file-management
  * navigation.
  */
-@org.springframework.stereotype.Component
-@org.springframework.context.annotation.Scope("prototype")
-public class BillingDocumentErrorReportUpload2Action extends ActionSupport implements UploadedFilesAware {
+@PageController
+public class BillingDocumentErrorReportUpload2Action extends PageSupport implements UploadReceiver {
     private static final String CONFIG_ERROR_MESSAGE = "MOH report directory is not configured.";
     private static final String FILE_ACCESS_ERROR_MESSAGE = "MOH report file could not be read.";
     private static final String IMPORT_ERROR_MESSAGE = "MOH report import failed; no rows were saved.";
@@ -109,8 +112,13 @@ public class BillingDocumentErrorReportUpload2Action extends ActionSupport imple
         this.claimsErrorReportImportService = claimsErrorReportImportService;
         this.obecOutputApplyService = obecOutputApplyService;
     }
+    @RequestMapping(path = "/oscarBilling/DocumentErrorReportUpload", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "input", view = "/WEB-INF/jsp/billing/CA/ON/billingOBECEA.jsp")
+    @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/billingEAreport.jsp")
+    @Outcome(name = "outside", forward = "/billing/CA/ON/billingLreport")
+    @Outcome(name = "error", view = "/WEB-INF/jsp/billing/CA/ON/billingOBECEA.jsp")
     public String execute() throws ServletException, IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletRequest request = CurrentRequest.getRequest();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
             throw new SecurityException("missing required sec object (_billing)");
@@ -118,7 +126,7 @@ public class BillingDocumentErrorReportUpload2Action extends ActionSupport imple
 
         String filename = request.getParameter("filename");
         if (requiresPost(filename) && !isPost(request)) {
-            return rejectNonPost(ServletActionContext.getResponse());
+            return rejectNonPost(CurrentRequest.getResponse());
         }
 
         if (StringUtils.isBlank(filename)) {

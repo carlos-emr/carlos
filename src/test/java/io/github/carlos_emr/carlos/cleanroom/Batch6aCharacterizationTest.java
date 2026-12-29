@@ -34,6 +34,9 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
@@ -52,9 +55,6 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.ArrayList;
 import java.util.List;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.action.Action;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -77,7 +77,6 @@ import org.springframework.transaction.PlatformTransactionManager;
 @DisplayName("Batch 6a document upload and split characterization")
 class Batch6aCharacterizationTest extends CarlosUnitTestBase {
 
-    private static final String STRUTS_DOCUMENT_XML = "struts-document.xml";
     private static final String VIEW_UPLOADER_ACTION = "documentManager/ViewDocumentUploader";
     private static final String UPLOAD_ACTION = "documentManager/documentUpload";
     private static final String SPLIT_ACTION = "documentManager/SplitDocument";
@@ -92,7 +91,7 @@ class Batch6aCharacterizationTest extends CarlosUnitTestBase {
     private QueueDocumentLinkDao queueDocumentLinkDao;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private LoggedInInfo loggedInInfo;
 
     @BeforeEach
@@ -126,9 +125,9 @@ class Batch6aCharacterizationTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
         request.getSession().setAttribute("user", "999998");
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
     }
 
     @AfterEach
@@ -138,35 +137,31 @@ class Batch6aCharacterizationTest extends CarlosUnitTestBase {
         }
     }
 
+    private String answer(String address) throws Exception {
+        return PageRoutes.of("/" + address).call(request, response);
+    }
+
     @Test
-    void shouldDeclareExternalRoutes_inStrutsDocumentXml() throws Exception {
-        assertThat(StrutsActionDispatchTestHarness.resolveActionClass(STRUTS_DOCUMENT_XML, VIEW_UPLOADER_ACTION))
-                .isPresent();
-        assertThat(StrutsActionDispatchTestHarness.resolveActionClass(STRUTS_DOCUMENT_XML, UPLOAD_ACTION))
-                .isPresent();
-        assertThat(StrutsActionDispatchTestHarness.resolveActionClass(STRUTS_DOCUMENT_XML, SPLIT_ACTION))
-                .isPresent();
-        assertThat(StrutsActionDispatchTestHarness.resolveActionClass(STRUTS_DOCUMENT_XML, VIEW_SPLIT_ACTION))
-                .isPresent();
+    void shouldDeclareExternalRoutes_forDocuments() {
+        assertThat(PageRoutes.has("/" + VIEW_UPLOADER_ACTION)).isTrue();
+        assertThat(PageRoutes.has("/" + UPLOAD_ACTION)).isTrue();
+        assertThat(PageRoutes.has("/" + SPLIT_ACTION)).isTrue();
+        assertThat(PageRoutes.has("/" + VIEW_SPLIT_ACTION)).isTrue();
     }
 
     @Test
     void shouldEnforceEdocWritePrivilege_onViewDocumentUploader() throws Exception {
         request.setMethod("GET");
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", null)).thenReturn(false);
-        Action action = instantiateMappedAction(VIEW_UPLOADER_ACTION);
-
-        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> answer(VIEW_UPLOADER_ACTION)).isInstanceOf(SecurityException.class);
     }
 
     @Test
     void shouldReturn405WithAllowPost_whenUploadCalledWithGet() throws Exception {
         request.setMethod("GET");
-        Action action = instantiateMappedAction(UPLOAD_ACTION);
+        String result = answer(UPLOAD_ACTION);
 
-        String result = action.execute();
-
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(securityInfoManager);
@@ -177,9 +172,7 @@ class Batch6aCharacterizationTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.setParameter("method", "unknownUploadOperation");
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", null)).thenReturn(false);
-        Action action = instantiateMappedAction(UPLOAD_ACTION);
-
-        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> answer(UPLOAD_ACTION)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(userPropertyDao);
     }
 
@@ -188,11 +181,9 @@ class Batch6aCharacterizationTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.setParameter("method", "unknownUploadOperation");
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", null)).thenReturn(true);
-        Action action = instantiateMappedAction(UPLOAD_ACTION);
+        String result = answer(UPLOAD_ACTION);
 
-        String result = action.execute();
-
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
     }
 
@@ -202,11 +193,9 @@ class Batch6aCharacterizationTest extends CarlosUnitTestBase {
         request.setParameter("method", "setUploadDestination");
         request.setParameter("destination", "arbitraryDir");
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", null)).thenReturn(true);
-        Action action = instantiateMappedAction(UPLOAD_ACTION);
+        String result = answer(UPLOAD_ACTION);
 
-        String result = action.execute();
-
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(userPropertyDao);
     }
@@ -230,9 +219,7 @@ class Batch6aCharacterizationTest extends CarlosUnitTestBase {
             return null;
         }).when(userPropertyDao).saveProp(anyString(), anyString(), anyString());
 
-        Action action = instantiateMappedAction(UPLOAD_ACTION);
-
-        action.execute();
+        answer(UPLOAD_ACTION);
 
         assertThat(savedProps).hasSize(1);
         assertThat(savedProps.get(0)[0]).isEqualTo("999998");
@@ -246,11 +233,9 @@ class Batch6aCharacterizationTest extends CarlosUnitTestBase {
         request.setParameter("method", "setUploadIncomingDocumentFolder");
         request.setParameter("destFolder", "../etc");
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", null)).thenReturn(true);
-        Action action = instantiateMappedAction(UPLOAD_ACTION);
+        String result = answer(UPLOAD_ACTION);
 
-        String result = action.execute();
-
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(userPropertyDao);
     }
@@ -274,9 +259,7 @@ class Batch6aCharacterizationTest extends CarlosUnitTestBase {
             return null;
         }).when(userPropertyDao).saveProp(anyString(), anyString(), anyString());
 
-        Action action = instantiateMappedAction(UPLOAD_ACTION);
-
-        action.execute();
+        answer(UPLOAD_ACTION);
 
         assertThat(savedProps).hasSize(1);
         assertThat(savedProps.get(0)[0]).isEqualTo("999998");
@@ -288,9 +271,7 @@ class Batch6aCharacterizationTest extends CarlosUnitTestBase {
     void shouldReturnSingleElementJsonErrorArray_whenUploadFileMissing() throws Exception {
         request.setMethod("POST");
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", null)).thenReturn(true);
-        Action action = instantiateMappedAction(UPLOAD_ACTION);
-
-        action.execute();
+        answer(UPLOAD_ACTION);
 
         assertThat(response.getContentType()).startsWith("application/json");
         JsonNode root = JSON.readTree(response.getContentAsString());
@@ -303,11 +284,9 @@ class Batch6aCharacterizationTest extends CarlosUnitTestBase {
     void shouldReturn405JsonWithNoStore_whenSplitCalledWithGet() throws Exception {
         request.setMethod("GET");
         request.setParameter("method", "split");
-        Action action = instantiateMappedAction(SPLIT_ACTION);
+        String result = answer(SPLIT_ACTION);
 
-        String result = action.execute();
-
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
@@ -323,11 +302,9 @@ class Batch6aCharacterizationTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.setParameter("method", "deleteAll");
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", null)).thenReturn(true);
-        Action action = instantiateMappedAction(SPLIT_ACTION);
+        String result = answer(SPLIT_ACTION);
 
-        String result = action.execute();
-
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
         JsonNode body = JSON.readTree(response.getContentAsString());
@@ -342,11 +319,9 @@ class Batch6aCharacterizationTest extends CarlosUnitTestBase {
         request.setParameter("method", "split");
         request.setParameter("document", "42");
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", null)).thenReturn(false);
-        Action action = instantiateMappedAction(SPLIT_ACTION);
+        String result = answer(SPLIT_ACTION);
 
-        String result = action.execute();
-
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
         JsonNode body = JSON.readTree(response.getContentAsString());
@@ -360,11 +335,9 @@ class Batch6aCharacterizationTest extends CarlosUnitTestBase {
         request.setParameter("method", "split");
         request.setParameter("document", "42");
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", null)).thenReturn(true);
-        Action action = instantiateMappedAction(SPLIT_ACTION);
+        String result = answer(SPLIT_ACTION);
 
-        String result = action.execute();
-
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
         JsonNode body = JSON.readTree(response.getContentAsString());
@@ -385,13 +358,13 @@ class Batch6aCharacterizationTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_lab", "r", null)).thenReturn(true);
         request.setParameter("document", "0");
         ViewSplit2Action invalidDocAction = new ViewSplit2Action();
-        assertThat(invalidDocAction.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(invalidDocAction.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
 
         request.setParameter("document", "42");
         response = new MockHttpServletResponse();
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_edoc"), eq("r"), isNull())).thenReturn(true);
         Document activeDoc = new Document();
         activeDoc.setStatus('A');
@@ -401,11 +374,8 @@ class Batch6aCharacterizationTest extends CarlosUnitTestBase {
         when(queueDocumentLinkDao.getQueueFromDocument(42)).thenReturn(List.of());
 
         ViewSplit2Action allowedAction = new ViewSplit2Action();
-        assertThat(allowedAction.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(allowedAction.execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
     }
 
-    private Action instantiateMappedAction(String actionName) throws Exception {
-        return (Action) StrutsActionDispatchTestHarness.instantiateAction(STRUTS_DOCUMENT_XML, actionName);
-    }
 }

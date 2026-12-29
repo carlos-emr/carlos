@@ -36,9 +36,7 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.ArrayList;
 import java.util.Date;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -75,7 +73,6 @@ class CaseManagementStaleDraftUnitTest extends CarlosUnitTestBase {
     private SecurityInfoManager security;
     private LoggedInInfo login;
     private CarlosProperties properties;
-    private Map<String, Object> forms;
     private CaseManagementTmpSave draft;
     private CaseManagementNote older;
     private CaseManagementNote newest;
@@ -100,7 +97,6 @@ class CaseManagementStaleDraftUnitTest extends CarlosUnitTestBase {
         properties = mock(CarlosProperties.class);
         when(properties.getProperty(anyString(), anyString())).thenAnswer(call -> call.getArgument(1));
         when(properties.isPropertyActive("encounter.empty_new_note")).thenReturn(true);
-        forms = new HashMap<>();
 
         request = new MockHttpServletRequest("POST", "/carlos/CaseManagementEntry");
         request.setContextPath("/carlos");
@@ -341,7 +337,6 @@ class CaseManagementStaleDraftUnitTest extends CarlosUnitTestBase {
         action.caseManagementMgr = manager;
         ReflectionTestUtils.setField(action, "casemgmtNoteLockDao", locks);
         ReflectionTestUtils.setField(action, "securityInfoManager", security);
-        action.withSession(forms);
         doReturn("FAKE-Last, FAKE-First").when(action).getDemoName(anyString());
         doReturn("40").when(action).getDemoAge(anyString());
         doReturn("1986-01-01").when(action).getDemoDOB(anyString());
@@ -350,7 +345,7 @@ class CaseManagementStaleDraftUnitTest extends CarlosUnitTestBase {
             props.when(CarlosProperties::getInstance).thenReturn(properties);
             assertThat(action.edit()).isEqualTo("view");
         }
-        return (CaseManagementEntryFormBean) forms.get(ChartProgramContext.formKey(request, PATIENT));
+        return (CaseManagementEntryFormBean) session.getAttribute(ChartProgramContext.formKey(request, PATIENT));
     }
 
     private CaseManagementNote note(long id, String provider, boolean signed, String text) {

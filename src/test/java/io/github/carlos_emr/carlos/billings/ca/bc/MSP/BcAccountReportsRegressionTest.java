@@ -34,6 +34,8 @@ import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -45,7 +47,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * at, three PDFs printed a report parameter the action no longer set ({@code provider}), and the
  * spreadsheet Payments and Refunds summary named a template file that was not shipped.
  *
- * <p>These tests read the page, the action, the struts mapping and the report templates, so a change
+ * <p>These tests read the page, the action, the route table and the report templates, so a change
  * on one side alone fails the build.</p>
  *
  * @since 2026-10-17
@@ -56,7 +58,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 class BcAccountReportsRegressionTest {
 
     private static final Path PAGE = Path.of("src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingAccountReports.jsp");
-    private static final Path STRUTS_BILLING = Path.of("src/main/webapp/WEB-INF/classes/struts-billing.xml");
     private static final Path ACTION =
             Path.of("src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/CreateBillingReport2Action.java");
     private static final Path REPORTS = Path.of("src/main/resources/oscar/oscarBilling/ca/bc/reports");
@@ -146,7 +147,8 @@ class BcAccountReportsRegressionTest {
         // The page sets <base href> to the application root, so a relative action resolves there.
         assertThat(read(PAGE)).contains(
                 "<form action=\"<%= request.getContextPath() %>/billing/CA/BC/createBillingReportAction\" method=\"post\">");
-        assertThat(read(STRUTS_BILLING)).contains("<action name=\"billing/CA/BC/createBillingReportAction\"");
+        assertThat(PageRoutes.of("/billing/CA/BC/createBillingReportAction").controllerType())
+                .isEqualTo(CreateBillingReport2Action.class);
     }
 
     @Test

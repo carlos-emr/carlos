@@ -23,6 +23,6 @@
 #
 # Modifications by CARLOS Contributors, 2026.
 
-# Validate every action in the modular Struts configuration without fetching DTDs.
+# Validate the table of page addresses. The file keeps its name because the script regression workflow calls it.
 set -euo pipefail
-exec python3 "$(dirname "$0")/validate_struts_actions.py" "$@"
+exec python3 "$(dirname "$0")/validate_page_routes.py" "$@"

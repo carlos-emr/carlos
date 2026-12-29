@@ -19,6 +19,7 @@
  */
 package io.github.carlos_emr.carlos.form.engine.web;
 
+import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
@@ -30,11 +31,15 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.Optional;
 
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
 /**
  * {@code form/nativeAsset}: an image or PDF of an approved release. The request names a manifest digest and a path that
  * are looked up in the compiled plan; neither ever becomes a file name. The bytes are compared with the approved digest
  * each time, so a file that was changed on disk is not served.
  */
+@PageController
 public class NativeFormAsset2Action extends FormRouteAction {
     private final transient FormCatalog catalog;
     private final transient SecurityInfoManager security;
@@ -77,5 +82,10 @@ public class NativeFormAsset2Action extends FormRouteAction {
         response.setHeader("Cache-Control", "private, max-age=31536000, immutable");
         response.setHeader("X-Content-Type-Options", "nosniff");
         response.setHeader("ETag", tag);
+    }
+
+    @RequestMapping(path = "/form/nativeAsset", method = {RequestMethod.GET, RequestMethod.POST})
+    public String nativeAsset() throws IOException {
+        return execute();
     }
 }

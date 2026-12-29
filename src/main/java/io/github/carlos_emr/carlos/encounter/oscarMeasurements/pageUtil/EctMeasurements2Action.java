@@ -32,6 +32,10 @@ package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.service.NoteLockLostException;
@@ -80,16 +84,17 @@ import org.apache.commons.codec.digest.DigestUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.math.NumberUtils;
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.owasp.encoder.Encode;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
-public class EctMeasurements2Action extends ActionSupport {
-    private final HttpServletRequest request = ServletActionContext.getRequest();
-    private final HttpServletResponse response = ServletActionContext.getResponse();
+@PageController
+public class EctMeasurements2Action extends PageSupport {
+    private final HttpServletRequest request = CurrentRequest.getRequest();
+    private final HttpServletResponse response = CurrentRequest.getResponse();
     private final SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
     private static final ObjectMapper objectMapper = new ObjectMapper();
     private static final Logger logger = MiscUtils.getLogger();
@@ -109,6 +114,24 @@ public class EctMeasurements2Action extends ActionSupport {
         } catch (DateTimeParseException invalid) {
             return null;
         }
+    }
+
+    @RequestMapping(path = "/encounter/Measurements", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/encounter/oscarMeasurements/ProcessMeasurementsSubmission.jsp")
+    @Outcome(name = "submissionRefused", view = "/WEB-INF/jsp/common/formSubmissionRefused.jsp")
+    @Outcome(name = "submissionErrors",
+            view = "/WEB-INF/jsp/encounter/oscarMeasurements/ProcessMeasurementsSubmission.jsp")
+    public String measurements() throws ServletException, IOException {
+        return execute();
+    }
+
+    @RequestMapping(path = "/encounter/Measurements2", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/encounter/oscarMeasurements/close.jsp")
+    @Outcome(name = "submissionRefused", view = "/WEB-INF/jsp/common/formSubmissionRefused.jsp")
+    @Outcome(name = "submissionErrors",
+            view = "/WEB-INF/jsp/encounter/oscarMeasurements/ProcessMeasurementsSubmission.jsp")
+    public String measurements2() throws ServletException, IOException {
+        return execute();
     }
 
     // Comparison of the HTTP method

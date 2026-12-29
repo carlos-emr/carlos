@@ -5,6 +5,8 @@
  */
 package io.github.carlos_emr.carlos.billing.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingFormConfigurationService;
 import io.github.carlos_emr.carlos.commn.model.CtlBillingService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -13,8 +15,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -56,7 +56,7 @@ class DbManageBillingformService2ActionUnitTest extends CarlosUnitTestBase {
                 new IllegalArgumentException("PRIVATE_BILLING_CAUSE")))
                 .when(billingFormConfigurationService).replaceServiceCodes(eq("42"), any());
         try (var logs = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(DbManageBillingformService2Action.class)) {
-            assertThat(new DbManageBillingformService2Action().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(new DbManageBillingformService2Action().execute()).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(persistenceFailure ? 500 : 400);
             // parseServiceOrder wraps the numeric exception; neither its sensitive cause
             // nor its message may be attached to the emitted validation diagnostic.
@@ -67,7 +67,7 @@ class DbManageBillingformService2ActionUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private SecurityInfoManager securityInfoManager;
     private BillingFormConfigurationService billingFormConfigurationService;
@@ -90,9 +90,9 @@ class DbManageBillingformService2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("type", "Family Medicine");
         response = new MockHttpServletResponse();
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -122,7 +122,7 @@ class DbManageBillingformService2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = new DbManageBillingformService2Action().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         verify(billingFormConfigurationService, never()).replaceServiceCodes(any(), any());
     }
@@ -138,7 +138,7 @@ class DbManageBillingformService2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = new DbManageBillingformService2Action().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/billing/CA/ON/ManageBillingform");
         verify(billingFormConfigurationService).replaceServiceCodes(eq("42"), any(List.class));
     }

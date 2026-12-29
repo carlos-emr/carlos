@@ -38,8 +38,6 @@ import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -52,6 +50,8 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.mock.web.MockServletContext;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.login.Login2Action;
 import io.github.carlos_emr.carlos.login.Logout2Action;
 import io.github.carlos_emr.carlos.login.OAuthData;
@@ -242,18 +242,18 @@ class CanonicalContextDestinationUnitTest extends CarlosUnitTestBase {
             }
         };
 
-        try (MockedStatic<ServletActionContext> struts = mockStatic(ServletActionContext.class)) {
-            struts.when(ServletActionContext::getRequest).thenReturn(request);
-            struts.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> struts = mockStatic(CurrentRequest.class)) {
+            struts.when(CurrentRequest::getRequest).thenReturn(request);
+            struts.when(CurrentRequest::getResponse).thenReturn(response);
 
-            assertThat(gate.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(gate.execute()).isEqualTo(PageSupport.NONE);
             assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/logoutPage");
 
             MockHttpServletRequest postReq = new MockHttpServletRequest(sc, "POST", "/carlos/select_facility");
             postReq.setContextPath("//evil.example");
             MockHttpServletResponse postResp = new MockHttpServletResponse();
-            struts.when(ServletActionContext::getRequest).thenReturn(postReq);
-            struts.when(ServletActionContext::getResponse).thenReturn(postResp);
+            struts.when(CurrentRequest::getRequest).thenReturn(postReq);
+            struts.when(CurrentRequest::getResponse).thenReturn(postResp);
         }
     }
 
@@ -337,12 +337,12 @@ class CanonicalContextDestinationUnitTest extends CarlosUnitTestBase {
         request.setCookies(new Cookie("JSESSIONID", "abc"));
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        try (MockedStatic<ServletActionContext> struts = mockStatic(ServletActionContext.class)) {
-            struts.when(ServletActionContext::getRequest).thenReturn(request);
-            struts.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> struts = mockStatic(CurrentRequest.class)) {
+            struts.when(CurrentRequest::getRequest).thenReturn(request);
+            struts.when(CurrentRequest::getResponse).thenReturn(response);
 
             Logout2Action action = new Logout2Action();
-            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
             List<String> paths = java.util.Arrays.stream(response.getCookies())
                     .map(Cookie::getPath)

@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.documentManager;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -49,8 +50,6 @@ public class PendingDocumentsJspRegressionTest {
 
     private static final Path PENDING_DOCUMENTS_JSP =
             Path.of("src/main/webapp/WEB-INF/jsp/oscarMDS/documentsInQueues.jsp");
-    private static final Path STRUTS_DOCUMENT_XML =
-            Path.of("src/main/webapp/WEB-INF/classes/struts-document.xml");
     private static final Map<String, Path> LOCALE_BUNDLES = Map.of(
             "en", Path.of("src/main/resources/oscarResources_en.properties"),
             "fr", Path.of("src/main/resources/oscarResources_fr.properties"),
@@ -112,12 +111,10 @@ public class PendingDocumentsJspRegressionTest {
     @DisplayName("pending documents should load documents through the routed show document action")
     void shouldLoadDocumentDetails_throughRoutedShowDocumentAction() throws IOException {
         String jsp = Files.readString(PENDING_DOCUMENTS_JSP, StandardCharsets.UTF_8);
-        String struts = Files.readString(STRUTS_DOCUMENT_XML, StandardCharsets.UTF_8);
 
         assertThat(jsp).contains("/documentManager/ViewShowDocument");
-        assertThat(struts)
-                .contains("<action name=\"documentManager/ViewShowDocument\"")
-                .contains("/WEB-INF/jsp/documentManager/showDocument.jsp");
+        assertThat(PageRoutes.of("/documentManager/ViewShowDocument").page("success"))
+                .isEqualTo("/WEB-INF/jsp/documentManager/showDocument.jsp");
     }
 
     @Test

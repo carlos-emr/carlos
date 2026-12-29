@@ -1,6 +1,10 @@
 /* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 package io.github.carlos_emr.carlos.report.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.service.ReportProviderRoleService;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -10,22 +14,25 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.ResourceBundle;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Read-only report access never grants permission to change provider security roles.
  *
  * @since 2026-10-17
  */
-public class ReportProviderRoles2Action extends ActionSupport {
+@PageController
+public class ReportProviderRoles2Action extends PageSupport {
     private final SecurityInfoManager security = SpringUtils.getBean(SecurityInfoManager.class);
     private final ReportProviderRoleService roles = SpringUtils.getBean(ReportProviderRoleService.class);
 
-    @Override
+    @RequestMapping(path = "/report/ViewReportonbilledvisitprovider", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/report/reportonbilledvisitprovider.jsp")
     public String execute() throws Exception {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         LoggedInInfo user = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (user == null || !security.hasPrivilege(user, "_report", "r", null)) {
             throw new SecurityException("missing required sec object (_report r)");

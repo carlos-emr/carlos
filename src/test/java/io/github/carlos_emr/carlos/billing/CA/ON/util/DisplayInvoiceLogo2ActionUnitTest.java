@@ -29,13 +29,13 @@ import java.util.List;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
 import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -76,7 +76,7 @@ class DisplayInvoiceLogo2ActionUnitTest extends CarlosUnitTestBase {
     @TempDir
     Path documentDir;
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private SecurityInfoManager securityInfoManager;
     private DocumentDao documentDao;
@@ -96,9 +96,9 @@ class DisplayInvoiceLogo2ActionUnitTest extends CarlosUnitTestBase {
 
         request = new MockHttpServletRequest("GET", "/carlos/billing/ca/on/DisplayInvoiceLogo");
         response = new MockHttpServletResponse();
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -146,7 +146,7 @@ class DisplayInvoiceLogo2ActionUnitTest extends CarlosUnitTestBase {
     void shouldServeLetterheadBytes_whenLetterheadIsPng() throws Exception {
         letterhead("FAKE-letterhead.png", PNG);
 
-        assertThat(new DisplayInvoiceLogo2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new DisplayInvoiceLogo2Action().execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         assertThat(response.getContentType()).startsWith("image/png");
@@ -175,7 +175,7 @@ class DisplayInvoiceLogo2ActionUnitTest extends CarlosUnitTestBase {
     void shouldAnswerNotFound_whenLetterheadIsNotAnImage(String fileName) throws Exception {
         letterhead(fileName, "<p>FAKE</p>".getBytes(java.nio.charset.StandardCharsets.UTF_8));
 
-        assertThat(new DisplayInvoiceLogo2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new DisplayInvoiceLogo2Action().execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
         assertThat(response.getContentAsByteArray()).isEmpty();
@@ -187,7 +187,7 @@ class DisplayInvoiceLogo2ActionUnitTest extends CarlosUnitTestBase {
     void shouldAnswerNotFound_whenNoLetterheadExists() throws Exception {
         when(documentDao.findByDoctype(DOCTYPE)).thenReturn(List.of());
 
-        assertThat(new DisplayInvoiceLogo2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new DisplayInvoiceLogo2Action().execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
     }
@@ -197,7 +197,7 @@ class DisplayInvoiceLogo2ActionUnitTest extends CarlosUnitTestBase {
     void shouldAnswerNotFound_whenLetterheadFileIsMissing() throws Exception {
         letterhead("FAKE-missing.png", null);
 
-        assertThat(new DisplayInvoiceLogo2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new DisplayInvoiceLogo2Action().execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
     }
@@ -208,7 +208,7 @@ class DisplayInvoiceLogo2ActionUnitTest extends CarlosUnitTestBase {
         letterhead("FAKE-letterhead.png", PNG);
         CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", documentDir.resolve("absent").toString());
 
-        assertThat(new DisplayInvoiceLogo2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new DisplayInvoiceLogo2Action().execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
         assertThat(response.getContentAsByteArray()).isEmpty();

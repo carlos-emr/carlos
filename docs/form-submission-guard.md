@@ -253,8 +253,8 @@ otherwise refuse the repeat as a duplicate of the patient it just created.
    instead (see `ViewBillingOnReview2Action`). A page that echoes every request parameter back
    (the Ontario bill review) must skip `carlosFormSubmission`.
 3. In the action, call `attempt()` after the method and privilege checks. Handle the verdicts as
-   in the table above, wrap the save in `try (Claim claim = attempt.claim())`, and map
-   `submissionRefused` in the action's `struts-*.xml` entry.
+   in the table above, wrap the save in `try (Claim claim = attempt.claim())`, and show
+   `/WEB-INF/jsp/common/formSubmissionRefused.jsp` for `submissionRefused`.
 
 `PreventionSubmissionGuard` (#4410) and `EFormSubmissionGuard` predate this class. They keep
 form-specific state (the DHIR review, opener-session effects) and stay separate.

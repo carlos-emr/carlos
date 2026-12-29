@@ -28,13 +28,13 @@
 <!DOCTYPE html>
 <%--
     Authentication / authorization is enforced by BillingOnUpload2Action
-    (struts mapping billing/CA/ON/billingONUpload), which gates _admin.billing
+    (address billing/CA/ON/billingONUpload), which gates _admin.billing
     w privilege before forwarding to this page. The form's onSubmit handler
     reroutes the multipart POST to the appropriate upload endpoint
     (DocumentUploadServlet for MOH diskette files, DocumentErrorReportUpload
     for error reports), so this page does not POST back to the gate action.
-    The DocumentErrorReportUpload form target uses an extensionless Struts
-    route, so no JSP-side project_home lookup is needed.
+    The DocumentErrorReportUpload form target uses an extensionless
+    address, so no JSP-side project_home lookup is needed.
 --%>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>

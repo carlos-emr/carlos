@@ -36,12 +36,15 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.casemgmt.util.ExtPrintRegistry;
 import io.github.carlos_emr.carlos.casemgmt.util.ExtPrint;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -53,11 +56,12 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
  *
  * @since 2019-10-11
  */
-public class ExtPrintRegistry2Action extends ActionSupport {
+@PageController
+public class ExtPrintRegistry2Action extends PageSupport {
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
 
     private static Logger logger = MiscUtils.getLogger();
@@ -68,7 +72,7 @@ public class ExtPrintRegistry2Action extends ActionSupport {
      * @return no view; registration is an AJAX operation
      * @throws IOException if an error response cannot be written
      */
-    @Override
+    @RequestMapping(path = "/casemgmt/ExtPrintRegistry", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws IOException {
         return register();
     }

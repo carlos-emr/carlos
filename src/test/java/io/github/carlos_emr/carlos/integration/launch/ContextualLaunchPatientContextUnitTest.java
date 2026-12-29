@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.integration.launch;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -49,8 +50,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.Collections;
 import java.util.Optional;
-import org.apache.struts2.ActionContext;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -250,13 +249,13 @@ class ContextualLaunchPatientContextUnitTest {
         // The server cannot tell which of them has come back; only the window knows its patient.
         request.setMethod("GET");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), clinician());
-        ActionContext.of().bind();
+        PageRequests.clear();
         try {
-            ServletActionContext.setRequest(request);
-            ServletActionContext.setResponse(new MockHttpServletResponse());
+            PageRequests.request(request);
+            PageRequests.response(new MockHttpServletResponse());
             assertThat(new EConsultResume2Action(securityInfoManager, launchService).execute()).isEqualTo("success");
         } finally {
-            ActionContext.clear();
+            PageRequests.clear();
         }
 
         assertThat(request.getAttribute("econsultResumeStatus")).isEqualTo("CONNECTED");
@@ -326,15 +325,15 @@ class ContextualLaunchPatientContextUnitTest {
         MockHttpServletResponse response = new MockHttpServletResponse();
         request.setMethod("GET");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), clinician());
-        ActionContext.of().bind();
+        PageRequests.clear();
         try {
-            ServletActionContext.setRequest(request);
-            ServletActionContext.setResponse(response);
+            PageRequests.request(request);
+            PageRequests.response(response);
             EConsult2Action action = new EConsult2Action(securityInfoManager, launchService, demographicDao);
             action.setDemographicNo(String.valueOf(demographicNo));
             action.execute();
         } finally {
-            ActionContext.clear();
+            PageRequests.clear();
         }
         return response;
     }

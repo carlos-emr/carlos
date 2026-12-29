@@ -13,11 +13,11 @@
  */
 package io.github.carlos_emr.carlos.prevention.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.*;
 
 import static org.assertj.core.api.Assertions.*;
@@ -51,7 +51,7 @@ class PreventionGate2ActionTest extends CarlosWebTestBase {
         void shouldReturnSuccess_whenReadPrivilegeGranted() throws Exception {
             allowPrivilege("_prevention", "r");
             assertThat(executeAction(new ViewPreventionIndex2Action()))
-                    .isEqualTo(ActionSupport.SUCCESS);
+                    .isEqualTo(PageSupport.SUCCESS);
         }
 
         @Test
@@ -73,7 +73,7 @@ class PreventionGate2ActionTest extends CarlosWebTestBase {
         void shouldReturnSuccess_whenWritePrivilegeGranted() throws Exception {
             allowPrivilege("_prevention", "w");
             assertThat(executeAction(new ViewAddPreventionData2Action()))
-                    .isEqualTo(ActionSupport.SUCCESS);
+                    .isEqualTo(PageSupport.SUCCESS);
         }
 
         @Test
@@ -95,7 +95,7 @@ class PreventionGate2ActionTest extends CarlosWebTestBase {
         void shouldReturnSuccess_whenReadPrivilegeGranted() throws Exception {
             allowPrivilege("_prevention", "r");
             assertThat(executeAction(new ViewAddPreventionDataDisambiguate2Action()))
-                    .isEqualTo(ActionSupport.SUCCESS);
+                    .isEqualTo(PageSupport.SUCCESS);
         }
 
         @Test
@@ -117,7 +117,7 @@ class PreventionGate2ActionTest extends CarlosWebTestBase {
             allowPrivilege("_prevention", "w");
             getMockRequest().setMethod("GET");
             assertThat(executeAction(new ViewPreventionManager2Action()))
-                    .isEqualTo(ActionSupport.SUCCESS);
+                    .isEqualTo(PageSupport.SUCCESS);
         }
 
         @Test
@@ -127,7 +127,7 @@ class PreventionGate2ActionTest extends CarlosWebTestBase {
             getMockRequest().setMethod("POST");
             addRequestParameter("formAction", "update");
             assertThat(executeAction(new ViewPreventionManager2Action()))
-                    .isEqualTo(ActionSupport.SUCCESS);
+                    .isEqualTo(PageSupport.SUCCESS);
         }
 
         @Test
@@ -139,7 +139,7 @@ class PreventionGate2ActionTest extends CarlosWebTestBase {
 
             String result = executeAction(new ViewPreventionManager2Action());
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(getMockResponse().getStatus())
                     .isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         }
@@ -160,7 +160,7 @@ class PreventionGate2ActionTest extends CarlosWebTestBase {
             getMockRequest().setMethod("GET");
             addRequestParameter("formAction", "");
             assertThat(executeAction(new ViewPreventionManager2Action()))
-                    .isEqualTo(ActionSupport.SUCCESS);
+                    .isEqualTo(PageSupport.SUCCESS);
         }
 
         @Test
@@ -170,7 +170,7 @@ class PreventionGate2ActionTest extends CarlosWebTestBase {
             getMockRequest().setMethod("post");
             addRequestParameter("formAction", "update");
             assertThat(executeAction(new ViewPreventionManager2Action()))
-                    .isEqualTo(ActionSupport.SUCCESS);
+                    .isEqualTo(PageSupport.SUCCESS);
         }
     }
 
@@ -184,7 +184,7 @@ class PreventionGate2ActionTest extends CarlosWebTestBase {
             allowPrivilege("_prevention", "w");
             getMockRequest().setMethod("GET");
             assertThat(executeAction(new ViewPreventionListManager2Action()))
-                    .isEqualTo(ActionSupport.SUCCESS);
+                    .isEqualTo(PageSupport.SUCCESS);
         }
 
         @Test
@@ -196,7 +196,7 @@ class PreventionGate2ActionTest extends CarlosWebTestBase {
 
             String result = executeAction(new ViewPreventionListManager2Action());
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(getMockResponse().getStatus())
                     .isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         }

@@ -23,6 +23,8 @@
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.app.mvc.BarePage;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.filter.OneIdProtocolBoundaryFilter;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLogoutService;
@@ -35,6 +37,9 @@ import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
 /**
  * Struts 2 action for optional OIDC Back-Channel Logout 1.0 ({@code POST /oneId/backchannelLogout})
  * mapped with {@code carlosBasicStack} and wrapped in {@code SessionCreationForbiddenRequestWrapper}
@@ -42,6 +47,7 @@ import java.nio.charset.StandardCharsets;
  *
  * @since 2026-12-05
  */
+@PageController
 public class OneIdBackchannelLogout2Action extends OneIdActionSupport {
 
     private static final long serialVersionUID = 1L;
@@ -63,8 +69,9 @@ public class OneIdBackchannelLogout2Action extends OneIdActionSupport {
     }
 
     // FindSecBugs XSS_SERVLET: writes static allowlisted JSON status codes only, never user HTML.
+    @RequestMapping(path = "/oneId/backchannelLogout", method = {RequestMethod.GET, RequestMethod.POST})
+    @BarePage
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "writes static allowlisted JSON status codes only")
-    @Override
     public String execute() throws Exception {
         HttpServletRequest req = request();
         HttpServletResponse resp = response();

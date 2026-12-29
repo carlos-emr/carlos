@@ -183,7 +183,7 @@ order. It reads each shipped descriptor's setting independently. The matrix cove
   default happens to emit; it does not make that default a supported deployment.
 
 The fixture's fixed synthetic authenticated session bypasses login. It does not
-load Spring, Struts, WAF, JDBC or the entire application. Validate those gates with
+load Spring, the page servlet, WAF, JDBC or the entire application. Validate those gates with
 the built WAR and installed Debian packages, using synthetic data and the existing
 `scripts/login-playwright-checks.js` and `scripts/deb-login-playwright-checks.js`.
 The packaged first-login check must exercise the forced reset through nginx/TLS;

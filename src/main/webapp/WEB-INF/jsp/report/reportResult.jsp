@@ -39,8 +39,7 @@
     if (request.getParameter("submit") != null && request.getParameter("submit").equals("Report in CSV")) {
         if (true) {
             out.clearBuffer();
-            // This JSP lives below WEB-INF; use the registered servlet name so relocation and
-            // the Struts URL mapper cannot turn the authenticated CSV export into a 404.
+            // The export servlet has a name but no address of its own; this page asks for it by name.
             request.getServletContext().getNamedDispatcher("reportDownload").forward(request, response);
             return;
         }

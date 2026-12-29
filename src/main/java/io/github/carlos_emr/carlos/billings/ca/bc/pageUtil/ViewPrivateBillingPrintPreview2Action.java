@@ -14,12 +14,16 @@ package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * View gate for {@code billing/CA/BC/privateBilling/printPreview.jsp}. Enforces
@@ -29,7 +33,8 @@ import org.apache.struts2.ServletActionContext;
  *
  * @since 2026-04-13
  */
-public final class ViewPrivateBillingPrintPreview2Action extends ActionSupport {
+@PageController
+public final class ViewPrivateBillingPrintPreview2Action extends PageSupport {
 
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
@@ -42,10 +47,12 @@ public final class ViewPrivateBillingPrintPreview2Action extends ActionSupport {
      * @throws Exception if the underlying Struts framework signals an error
      * @since 2026-04-13
      */
+    @RequestMapping(path = "/billing/CA/BC/privateBilling/PrintPreview",
+            method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/privateBilling/printPreview.jsp")
     @edu.umd.cs.findbugs.annotations.SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "Destination has a fixed local route and encoded provider query value; the complete destination is checked by RedirectValidationUtils before redirecting")
-    @Override
     public String execute() throws Exception {
-        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletRequest request = CurrentRequest.getRequest();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)) {
@@ -59,10 +66,10 @@ public final class ViewPrivateBillingPrintPreview2Action extends ActionSupport {
             destination += "&providerview=" + java.net.URLEncoder.encode(provider, java.nio.charset.StandardCharsets.UTF_8);
         }
         if (!io.github.carlos_emr.carlos.utility.RedirectValidationUtils.isValidRelativeRedirect(destination)) {
-            ServletActionContext.getResponse().sendError(jakarta.servlet.http.HttpServletResponse.SC_BAD_REQUEST);
+            CurrentRequest.getResponse().sendError(jakarta.servlet.http.HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
-        ServletActionContext.getResponse().sendRedirect(destination);
+        CurrentRequest.getResponse().sendRedirect(destination);
         return NONE;
     }
 }

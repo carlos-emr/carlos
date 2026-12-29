@@ -37,6 +37,9 @@ import jakarta.servlet.ServletOutputStream;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ReportLettersDao;
 import io.github.carlos_emr.carlos.commn.model.ReportLetters;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -46,8 +49,8 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Streams a stored patient letter template or the bundled HTML starter template as a sandboxed
@@ -59,13 +62,14 @@ import org.apache.struts2.ServletActionContext;
  *
  * @since 2006-11-06
  */
-public class DownloadPatientLetters2Action extends ActionSupport {
+@PageController
+public class DownloadPatientLetters2Action extends PageSupport {
     /** A report_letters id: a positive int, no sign or spaces. */
     private static final Pattern TEMPLATE_ID = Pattern.compile("[1-9][0-9]{0,8}");
     private static final String STARTER_RESOURCE = "/patient-letter-templates/starter-letter.html";
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private static final Logger log = MiscUtils.getLogger();
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
@@ -83,7 +87,7 @@ public class DownloadPatientLetters2Action extends ActionSupport {
      *
      * @return String {@link ActionSupport#NONE} on every code path
      */
-    @Override
+    @RequestMapping(path = "/report/DownloadLetter", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() {
         PatientLetterTemplateAccess.requireManage(
                 securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request));

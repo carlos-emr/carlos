@@ -240,7 +240,7 @@ async function main(state = {}) {
 
   await screenshot(signedInPage, screenshotDir, 'authenticated-clinical-home');
 
-  // #6588 review: JavaMelody must still time the JSP Struts forwards to for a signed-in page.
+  // #6588 review: JavaMelody must still time the JSP a signed-in page is drawn with.
   // Count one known view before and after this session renders it, so neither the anonymous
   // login page nor an older entry for the view can satisfy the check. An anonymous request
   // context reads the counter: the loopback restriction and the monitoring account admit it,

@@ -24,6 +24,8 @@ final class PageTexts {
 
     private static MessageSource load() {
         ResourceBundleMessageSource texts = new ResourceBundleMessageSource();
+        // Without this, Spring takes the class loader of the thread that happens to ask first.
+        texts.setBeanClassLoader(PageTexts.class.getClassLoader());
         texts.setBasenames("MessageResources_mcedt", "oscarResources");
         texts.setDefaultEncoding("UTF-8");
         // An apostrophe is written twice in the files, also in texts without a placeholder.

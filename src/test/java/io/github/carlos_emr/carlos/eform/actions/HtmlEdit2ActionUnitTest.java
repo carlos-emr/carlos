@@ -1,13 +1,13 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.eform.actions;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.eform.EFormUtil;
 import io.github.carlos_emr.carlos.eform.data.EFormBase;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -41,16 +41,16 @@ class HtmlEdit2ActionUnitTest extends CarlosUnitTestBase {
         for (String fid : new String[] {"", "42"}) {
             MockHttpServletRequest request = new MockHttpServletRequest(method, "/eform/editForm");
             MockHttpServletResponse response = new MockHttpServletResponse();
-            try (MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class);
+            try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class);
                     MockedStatic<EFormUtil> forms = mockStatic(EFormUtil.class)) {
-                servlet.when(ServletActionContext::getRequest).thenReturn(request);
-                servlet.when(ServletActionContext::getResponse).thenReturn(response);
+                servlet.when(CurrentRequest::getRequest).thenReturn(request);
+                servlet.when(CurrentRequest::getResponse).thenReturn(response);
                 HtmlEdit2Action action = new HtmlEdit2Action();
                 action.setFid(fid);
                 action.setFormName("Synthetic template");
                 action.setFormHtml("Synthetic replacement");
 
-                assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+                assertThat(action.execute()).isEqualTo(PageSupport.NONE);
                 assertThat(response.getStatus()).isEqualTo(405);
                 assertThat(response.getHeader("Allow")).isEqualTo("POST");
                 forms.verifyNoInteractions();
@@ -64,11 +64,11 @@ class HtmlEdit2ActionUnitTest extends CarlosUnitTestBase {
     void shouldDenyWrite_forPostWithoutPrivilege() {
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         registerMock(SecurityInfoManager.class, security);
-        try (MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class);
+        try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class);
                 MockedStatic<EFormUtil> forms = mockStatic(EFormUtil.class)) {
-            servlet.when(ServletActionContext::getRequest)
+            servlet.when(CurrentRequest::getRequest)
                     .thenReturn(new MockHttpServletRequest("POST", "/eform/editForm"));
-            servlet.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+            servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
 
             assertThatThrownBy(() -> new HtmlEdit2Action().execute())
                     .isInstanceOf(SecurityException.class)
@@ -86,11 +86,11 @@ class HtmlEdit2ActionUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/eform/editForm");
         MockHttpServletResponse response = new MockHttpServletResponse();
         String html = "<html><body>Synthetic edited template</body></html>";
-        try (MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class);
+        try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class);
                 MockedStatic<LoggedInInfo> login = mockStatic(LoggedInInfo.class);
                 MockedStatic<EFormUtil> forms = mockStatic(EFormUtil.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(mock(LoggedInInfo.class));
             forms.when(() -> EFormUtil.saveEForm("Synthetic template", "Subject", "template.html",
                     html, false, false, "")).thenReturn("43");
@@ -101,7 +101,7 @@ class HtmlEdit2ActionUnitTest extends CarlosUnitTestBase {
             action.setFormFileName("template.html");
             action.setFormHtml(html);
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(request.getAttribute("success")).isEqualTo("true");
             if (fid.isEmpty()) {

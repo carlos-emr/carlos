@@ -22,6 +22,10 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
+import io.github.carlos_emr.carlos.app.mvc.BarePage;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdPrivileges;
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdErrorCatalog;
@@ -29,10 +33,12 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 
 import java.util.Map;
 import java.util.regex.Pattern;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * {@code GET /oneId/status} — Localized read-only failure and recovery view (mapped with
@@ -44,6 +50,7 @@ import java.util.regex.Pattern;
  *
  * @since 2026-12-05
  */
+@PageController
 public final class OneIdStatus2Action extends OneIdActionSupport {
 
     private static final long serialVersionUID = 1L;
@@ -89,7 +96,9 @@ public final class OneIdStatus2Action extends OneIdActionSupport {
     private final transient OneIdFeatureAvailability availability;
     private final transient SecurityInfoManager securityInfoManager;
 
+    @FormField
     private String reason;
+    @FormField
     private String ref;
 
     /**
@@ -104,17 +113,17 @@ public final class OneIdStatus2Action extends OneIdActionSupport {
         this.securityInfoManager = securityInfoManager;
     }
 
-    @StrutsParameter
     public void setReason(String reason) {
         this.reason = reason;
     }
 
-    @StrutsParameter
     public void setRef(String ref) {
         this.ref = ref;
     }
 
-    @Override
+    @RequestMapping(path = "/oneId/status", method = {RequestMethod.GET, RequestMethod.POST})
+    @BarePage
+    @Outcome(view = "/WEB-INF/jsp/login/oneIdStatus.jsp")
     public String execute() throws Exception {
         HttpServletRequest req = request();
         HttpServletResponse resp = response();

@@ -30,15 +30,19 @@
 
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.utility.LegacyXmlBeans;
 import cdsrourke.PatientDocument;
 import cdsrourke.PatientDocument.Patient;
 import org.apache.commons.codec.digest.DigestUtils;
-import org.apache.struts2.ActionSupport;
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import org.apache.xmlbeans.XmlOptions;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.DataExportDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
@@ -81,14 +85,15 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * Recorded export downloads require demographic and administrator read privileges,
  * and are restricted to the configured document directory.
  */
-public class RourkeExport2Action extends ActionSupport {
+@PageController
+public class RourkeExport2Action extends PageSupport {
     private static final String AUDIENCE_SUFFIX = ".patients";
 
     // Spring services belong to this request-scoped action, not its serializable form.
     private final transient SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private static final String TABLE = FormRourke2009.class.getAnnotation(jakarta.persistence.Table.class).name();
 
@@ -234,8 +239,9 @@ public class RourkeExport2Action extends ActionSupport {
         }
     }
 
+    @RequestMapping(path = "/demographic/eRourkeExport", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "display", view = "/WEB-INF/jsp/demographic/rourkeExport.jsp")
     @SuppressWarnings("rawtypes")
-    @Override
     public String execute() throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)) {
@@ -4082,28 +4088,32 @@ public class RourkeExport2Action extends ActionSupport {
         }
     }
 
+    @FormField
     private String patientSet;
 
     public String getPatientSet() {
         return patientSet;
     }
 
-    @StrutsParameter
     public void setPatientSet(String patientSet) {
         this.patientSet = patientSet;
     }
 
+    @FormField
     private String orgName;
+    @FormField
     private String vendorId;
+    @FormField
     private String vendorBusinessName;
+    @FormField
     private String vendorCommonName;
+    @FormField
     private String vendorSoftware;
 
     public String getOrgName() {
         return orgName;
     }
 
-    @StrutsParameter
     public void setOrgName(String orgName) {
         this.orgName = orgName;
     }
@@ -4112,7 +4122,6 @@ public class RourkeExport2Action extends ActionSupport {
         return vendorId;
     }
 
-    @StrutsParameter
     public void setVendorId(String vendorId) {
         this.vendorId = vendorId;
     }
@@ -4121,7 +4130,6 @@ public class RourkeExport2Action extends ActionSupport {
         return vendorBusinessName;
     }
 
-    @StrutsParameter
     public void setVendorBusinessName(String vendorBusinessName) {
         this.vendorBusinessName = vendorBusinessName;
     }
@@ -4130,7 +4138,6 @@ public class RourkeExport2Action extends ActionSupport {
         return vendorCommonName;
     }
 
-    @StrutsParameter
     public void setVendorCommonName(String vendorCommonName) {
         this.vendorCommonName = vendorCommonName;
     }
@@ -4139,7 +4146,6 @@ public class RourkeExport2Action extends ActionSupport {
         return vendorSoftware;
     }
 
-    @StrutsParameter
     public void setVendorSoftware(String vendorSoftware) {
         this.vendorSoftware = vendorSoftware;
     }
@@ -4148,7 +4154,6 @@ public class RourkeExport2Action extends ActionSupport {
         return vendorSoftwareCommonName;
     }
 
-    @StrutsParameter
     public void setVendorSoftwareCommonName(String vendorSoftwareCommonName) {
         this.vendorSoftwareCommonName = vendorSoftwareCommonName;
     }
@@ -4157,7 +4162,6 @@ public class RourkeExport2Action extends ActionSupport {
         return vendorSoftwareVer;
     }
 
-    @StrutsParameter
     public void setVendorSoftwareVer(String vendorSoftwareVer) {
         this.vendorSoftwareVer = vendorSoftwareVer;
     }
@@ -4166,7 +4170,6 @@ public class RourkeExport2Action extends ActionSupport {
         return installDate;
     }
 
-    @StrutsParameter
     public void setInstallDate(String installDate) {
         this.installDate = installDate;
     }
@@ -4175,7 +4178,6 @@ public class RourkeExport2Action extends ActionSupport {
         return contactLName;
     }
 
-    @StrutsParameter
     public void setContactLName(String contactLName) {
         this.contactLName = contactLName;
     }
@@ -4184,7 +4186,6 @@ public class RourkeExport2Action extends ActionSupport {
         return contactFName;
     }
 
-    @StrutsParameter
     public void setContactFName(String contactFName) {
         this.contactFName = contactFName;
     }
@@ -4193,7 +4194,6 @@ public class RourkeExport2Action extends ActionSupport {
         return contactPhone;
     }
 
-    @StrutsParameter
     public void setContactPhone(String contactPhone) {
         this.contactPhone = contactPhone;
     }
@@ -4202,7 +4202,6 @@ public class RourkeExport2Action extends ActionSupport {
         return contactEmail;
     }
 
-    @StrutsParameter
     public void setContactEmail(String contactEmail) {
         this.contactEmail = contactEmail;
     }
@@ -4211,26 +4210,33 @@ public class RourkeExport2Action extends ActionSupport {
         return contactUserName;
     }
 
-    @StrutsParameter
     public void setContactUserName(String contactUserName) {
         this.contactUserName = contactUserName;
     }
 
+    @FormField
     private String vendorSoftwareCommonName;
+    @FormField
     private String vendorSoftwareVer;
+    @FormField
     private String installDate;
+    @FormField
     private String contactLName;
+    @FormField
     private String contactFName;
+    @FormField
     private String contactPhone;
+    @FormField
     private String contactEmail;
+    @FormField
     private String contactUserName;
+    @FormField
     private String extractType;
 
     public String getExtractType() {
         return extractType;
     }
 
-    @StrutsParameter
     public void setExtractType(String extractType) {
         this.extractType = extractType;
     }

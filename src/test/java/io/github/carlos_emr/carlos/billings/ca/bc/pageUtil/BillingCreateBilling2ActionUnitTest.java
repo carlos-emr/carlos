@@ -27,6 +27,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingFormData;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingBillingManager.BillingItem;
@@ -44,8 +46,6 @@ import io.github.carlos_emr.carlos.commn.dao.DxresearchDAO;
 import io.github.carlos_emr.carlos.commn.model.BillingService;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -94,7 +94,7 @@ class BillingCreateBilling2ActionUnitTest extends CarlosUnitTestBase {
     private final MockHttpServletRequest request = new MockHttpServletRequest();
     private final MockHttpServletResponse response = new MockHttpServletResponse();
     private final SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private BillingmasterDAO billingmasterDao;
 
 
@@ -102,9 +102,9 @@ class BillingCreateBilling2ActionUnitTest extends CarlosUnitTestBase {
     void setUp() {
         registerMock(SecurityInfoManager.class, securityInfoManager);
         registerMock(GstSettingsService.class, mock(GstSettingsService.class));
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         registerMock(BillingServiceDao.class, mock(BillingServiceDao.class));
     }
 
@@ -147,7 +147,7 @@ class BillingCreateBilling2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(action.getActionErrors()).isEmpty();
     }
 
-    /** An action whose message lookup needs no Struts context. */
+    /** An action that words the refusal of a diagnosis code the same in every language. */
     private static BillingCreateBilling2Action dxCheckingAction() {
         BillingCreateBilling2Action action = spy(new BillingCreateBilling2Action());
         doReturn("Diagnostic code: ZZZZ doesn't exist in database").when(action)
@@ -185,7 +185,7 @@ class BillingCreateBilling2ActionUnitTest extends CarlosUnitTestBase {
         // A well-formed key whose bill was dropped for newer ones (or never opened).
         request.setParameter(BcBillStaging.KEY_PARAMETER, "AAAAAAAAAAAAAAAAAAAAAA");
 
-        assertThat(new BillingCreateBilling2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new BillingCreateBilling2Action().execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(response.getContentType()).isEqualTo("text/plain;charset=UTF-8");
@@ -233,7 +233,7 @@ class BillingCreateBilling2ActionUnitTest extends CarlosUnitTestBase {
             request.setParameter("WCBid", wcbId);
         }
 
-        assertThat(continueBill("WCB").execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(continueBill("WCB").execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(302);
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/billing?billKey=" + key);
@@ -260,7 +260,7 @@ class BillingCreateBilling2ActionUnitTest extends CarlosUnitTestBase {
         action.setXml_provider("999998");
         action.setXml_appointment_date("2026-12-01");
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/billing?billKey=" + key);
         BillingSessionBean staged = BcBillStaging.resume(request);
@@ -276,7 +276,7 @@ class BillingCreateBilling2ActionUnitTest extends CarlosUnitTestBase {
     void shouldNotAskForAWcbForm_whenTheBillIsNotAWcbBill(String billType) throws Exception {
         openBillForPatient(patient("9000000001", ""));
 
-        assertThat(continueBill(billType).execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(continueBill(billType).execute()).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(response.getRedirectedUrl()).isNull();
     }
@@ -289,7 +289,7 @@ class BillingCreateBilling2ActionUnitTest extends CarlosUnitTestBase {
             throws Exception {
         openBillForPatient(patient(hin, version));
 
-        assertThat(continueBill("MSP").execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(continueBill("MSP").execute()).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(BcBillStaging.resume(request).getPatientPHN()).isEqualTo(billed);
     }
@@ -349,7 +349,7 @@ class BillingCreateBilling2ActionUnitTest extends CarlosUnitTestBase {
         action.addActionError("Service code: FAKE1 requires a start time<br />");
 
         assertThat(action.refuse(bill, List.of("oscar.billing.CA.BC.billingBC.wcb.error.enterfee")))
-                .isEqualTo(ActionSupport.NONE);
+                .isEqualTo(PageSupport.NONE);
 
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/billing?billKey=" + key);
         MockHttpServletRequest formRender = new MockHttpServletRequest("GET", "/carlos/billing");

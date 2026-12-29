@@ -5,17 +5,20 @@
 package io.github.carlos_emr.carlos.app.mvc;
 
 import java.io.IOException;
-import java.util.Map;
+import java.util.List;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.apache.tomcat.util.http.InvalidParameterException;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.ErrorResponse;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 import org.springframework.web.servlet.ModelAndView;
 
+import io.github.carlos_emr.carlos.app.MalformedRequestParameters;
 import io.github.carlos_emr.carlos.app.PublicExceptionDetails;
 import io.github.carlos_emr.carlos.sec.SessionEndedDuringRequest;
 
@@ -29,22 +32,24 @@ import io.github.carlos_emr.carlos.sec.SessionEndedDuringRequest;
  */
 final class PageExceptionResolver implements HandlerExceptionResolver {
 
-    /** Request attribute with the incident id for the error pages. */
-    static final String INCIDENT_ATTRIBUTE = "carlosIncidentId";
-
     private static final OutcomeView REFUSAL_PAGE = new DispatchView("/WEB-INF/jsp/error/securityError.jsp");
     private static final OutcomeView ERROR_PAGE = new DispatchView("/WEB-INF/jsp/error/errorpage.jsp");
     private static final ModelAndView ANSWERED = new ModelAndView();
 
     private final PageHandlerMapping mapping;
-    private final Map<Class<? extends Exception>, OutcomeView> expected;
+    private final List<ExpectedFailure> expected;
 
     /**
-     * @param expected exceptions that tell the user something specific, each with its own answer
+     * An exception that tells the user something specific, with its own answer.
+     *
+     * @param controllers the package whose controllers mean this answer; elsewhere it is a fault
      */
-    PageExceptionResolver(PageHandlerMapping mapping, Map<Class<? extends Exception>, OutcomeView> expected) {
+    record ExpectedFailure(String controllers, Class<? extends Exception> type, OutcomeView answer) {
+    }
+
+    PageExceptionResolver(PageHandlerMapping mapping, List<ExpectedFailure> expected) {
         this.mapping = mapping;
-        this.expected = Map.copyOf(expected);
+        this.expected = List.copyOf(expected);
     }
 
     /** @return the answer; empty when the response is complete */
@@ -54,6 +59,11 @@ final class PageExceptionResolver implements HandlerExceptionResolver {
         Throwable cause = cause(failure);
         try {
             if (SessionEndedDuringRequest.answer(cause, request, response)) {
+                return ANSWERED;
+            }
+            InvalidParameterException unreadable = MalformedRequestParameters.in(cause);
+            if (unreadable != null) {
+                MalformedRequestParameters.refuse(unreadable, request, response);
                 return ANSWERED;
             }
             if (cause instanceof ErrorResponse known) {
@@ -66,20 +76,25 @@ final class PageExceptionResolver implements HandlerExceptionResolver {
         String controller = handler instanceof HandlerMethod method ? method.getBeanType().getName() : "none";
         if (cause instanceof SecurityException || isSpringRefusal(cause)) {
             show(request, IncidentLog.refusal(cause, controller, request));
-            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-            return new ModelAndView(REFUSAL_PAGE);
+            return page(REFUSAL_PAGE, HttpStatus.FORBIDDEN, request, response);
         }
-        for (Class<?> type = cause.getClass(); type != Throwable.class; type = type.getSuperclass()) {
-            OutcomeView answer = expected.get(type);
-            if (answer != null) {
+        for (ExpectedFailure known : expected) {
+            if (known.type().isInstance(cause) && controller.startsWith(known.controllers() + '.')) {
                 show(request, IncidentLog.expected(cause, controller, request));
                 request.setAttribute("exception", PublicExceptionDetails.forView((Exception) cause));
-                return new ModelAndView(answer);
+                return new ModelAndView(known.answer());
             }
         }
         show(request, IncidentLog.fault(cause, controller, request));
-        response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-        return new ModelAndView(failurePage(handler));
+        return page(failurePage(handler), HttpStatus.INTERNAL_SERVER_ERROR, request, response);
+    }
+
+    /** The container ignores the status of an included address, so the page around it finds it as an attribute. */
+    private static ModelAndView page(OutcomeView view, HttpStatus status, HttpServletRequest request,
+                                     HttpServletResponse response) {
+        request.setAttribute(IncidentLog.STATUS_ATTRIBUTE, status.value());
+        response.setStatus(status.value());
+        return new ModelAndView(view);
     }
 
     private OutcomeView failurePage(Object handler) {
@@ -89,7 +104,7 @@ final class PageExceptionResolver implements HandlerExceptionResolver {
     }
 
     private static void show(HttpServletRequest request, String incident) {
-        request.setAttribute(INCIDENT_ATTRIBUTE, incident);
+        request.setAttribute(IncidentLog.ATTRIBUTE, incident);
     }
 
     private static boolean isSpringRefusal(Throwable cause) {

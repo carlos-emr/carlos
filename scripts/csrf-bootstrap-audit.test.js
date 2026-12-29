@@ -328,9 +328,7 @@ test('a page that only mentions a fragment in a comment does not host it', () =>
   fs.writeFileSync(fragment, 'fetch("/x")');
   fs.writeFileSync(commentOnly, '  /* text\n  */ // Fragment.jsp\n');
   fs.writeFileSync(loader, '<jsp:include page="Fragment.jsp"/>');
-  const strutsDirectory = path.join(scratch, 'classes');
-  fs.mkdirSync(strutsDirectory);
-  assert.deepEqual(hostsOf(fragment, [fragment, commentOnly, loader], strutsDirectory, scratch), [loader]);
+  assert.deepEqual(hostsOf(fragment, [fragment, commentOnly, loader], [], scratch), [loader]);
 
   const chartNotesAjax = fs.readFileSync(path.join(
     __dirname, '..', 'src', 'main', 'webapp', 'WEB-INF', 'jsp', 'casemgmt', 'ChartNotesAjax.jsp',

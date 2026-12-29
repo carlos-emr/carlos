@@ -50,6 +50,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestExtDao;
 import io.github.carlos_emr.carlos.commn.model.ConsultationRequestExt;
@@ -86,8 +88,6 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -112,7 +112,7 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
 
     private static final String PDF_BASE64 = "JVBERi0xLjQK";
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mocks;
     private Path pdfPath;
@@ -164,9 +164,9 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
         registerMock(ProfessionalSpecialistDao.class, specialists);
         registerMock(DemographicManager.class, demographicManager);
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -238,7 +238,7 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getHeader("X-Consultation-Version"))
                 .isEqualTo(ConsultationEditVersion.of(current, List.of(), List.of()))
                 .isNotEqualTo(request.getParameter(ConsultationEditVersion.PARAMETER));
@@ -282,7 +282,7 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getContentType()).isEqualTo("application/json;charset=UTF-8");
         assertThat(response.getContentAsString()).contains("\"consultPDF\":\"" + PDF_BASE64 + "\"");
         assertThat(response.getContentAsString()).contains("\"errorMessage\":null");
@@ -306,7 +306,7 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getContentAsString()).contains("\"consultPDF\":\"" + PDF_BASE64 + "\"");
         assertThat(response.getContentAsString()).contains("The captured signature could not be saved and will not appear on the PDF.");
         assertThat(response.getContentAsString()).contains("\"signatureImg\":null");
@@ -329,7 +329,7 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getContentAsString()).contains("\"consultPDF\":\"" + PDF_BASE64 + "\"");
         assertThat(response.getContentAsString()).contains("The captured signature could not be saved and will not appear on the PDF.");
         assertThat(request.getAttribute(ConsultationSignatureService.SUPPRESS_SIGNATURE_ATTRIBUTE)).isEqualTo(Boolean.TRUE);
@@ -352,7 +352,7 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         JsonNode json = new ObjectMapper().readTree(response.getContentAsString());
         assertThat(json.get("consultPDF").asText()).isEqualTo(PDF_BASE64);
         assertThat(json.get("warningMessage").asText())
@@ -393,7 +393,7 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getContentAsString()).contains("Consultation request unavailable.");
         verify(consultationSignatureService, never()).saveManualSignatureForPreview(any(), anyInt(), anyInt(), any(), any(), any());
         verify(documentAttachmentManager, never()).renderConsultationFormWithAttachments(any(), any());
@@ -409,7 +409,7 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getContentAsString()).contains("Consultation request unavailable.");
         verify(consultationSignatureService, never()).saveManualSignatureForPreview(any(), anyInt(), anyInt(), any(), any(), any());
         verify(documentAttachmentManager, never()).renderConsultationFormWithAttachments(any(), any());
@@ -425,7 +425,7 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getContentAsString()).contains("Consultation request unavailable.");
         verify(securityInfoManager).hasPrivilege(loggedInInfo, "_con", "w", "2");
         verify(consultationRequestDao, never()).find(9);
@@ -451,7 +451,7 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
             assertThat(capture.events()).allMatch(event -> event.getThrown() == null);
         }
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getContentType()).isEqualTo("application/json;charset=UTF-8");
         assertThat(response.getContentAsString())
                 .contains("A print preview of this consultation could not be generated. Please try again or contact support.")
@@ -476,7 +476,7 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
         when(documentAttachmentManager.renderConsultationFormWithAttachments(request, response)).thenThrow(
                 new io.github.carlos_emr.carlos.utility.PDFGenerationException("PRIVATE_RENDER_MESSAGE", refused));
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getContentAsString()).contains("FAKE old scan", "JPEG 2000").doesNotContain("PRIVATE_RENDER_MESSAGE");
     }
 
@@ -535,7 +535,7 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.INPUT);
+        assertThat(result).isEqualTo(PageSupport.INPUT);
         verify(consultationManager, never()).archiveConsultationRequest(any(Integer.class));
         verifyNoInteractions(consultationRequestDao);
     }
@@ -553,7 +553,7 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.INPUT);
+        assertThat(result).isEqualTo(PageSupport.INPUT);
         assertThat(action.getActionErrors()).containsExactly("Consultation request unavailable");
         // The input result forwards to ViewRequest, so the form's alert reads this attribute; the
         // action errors do not survive the forward.
@@ -576,7 +576,7 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.INPUT);
+        assertThat(result).isEqualTo(PageSupport.INPUT);
         assertThat(action.getActionErrors()).containsExactly("Consultation request unavailable");
         verify(consultationManager, never()).archiveConsultationRequest(any(Integer.class));
         verify(consultationRequestDao, never()).merge(any());
@@ -742,7 +742,7 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
                 .when(documentAttachmentManager).attachToConsult(eq(loggedInInfo),
                         eq(io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType.LAB), any(), any(), any(), any());
 
-        assertThat(action.execute()).isEqualTo(org.apache.struts2.ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(400);
         var transactions = io.github.carlos_emr.carlos.utility.SpringUtils.getBean(org.springframework.transaction.PlatformTransactionManager.class);
@@ -783,7 +783,7 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
     /**
      * Regression for #2241. Both {@code serviceId} and {@code specId} are nullable columns, so a
      * blank field is a legitimate "not chosen" value. Parsing them eagerly threw out of the action
-     * into the Struts global {@code Exception -> error} mapping, which logs nothing, so the
+     * into an error mapping that logged nothing, so the
      * clinician's referral was discarded with only a blank page to show for it.
      *
      * <p>Every other create test in this class supplies both fields, which is exactly why the
@@ -818,7 +818,7 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
         action.setClinicalInformation("Entered clinical information");
         action.setAppointmentNotes("Entered appointment notes");
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.INPUT);
+        assertThat(action.execute()).isEqualTo(PageSupport.INPUT);
 
         assertThat(request.getAttribute("demographicId")).isEqualTo("1");
         assertThat(request.getAttribute("errorMessage")).asString().contains("active consultant");
@@ -842,7 +842,7 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
         action.setSpecialist(specialist);
         action.setReasonForConsultation("Unsaved reason");
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.INPUT);
+        assertThat(action.execute()).isEqualTo(PageSupport.INPUT);
 
         assertThat(stored.getProfessionalSpecialist()).isSameAs(original);
         assertThat(stored.getReasonForReferral()).isEqualTo("Original reason");
@@ -862,7 +862,7 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
         action.setSubmission("Submit");
         action.setSpecialist("8");
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.INPUT);
+        assertThat(action.execute()).isEqualTo(PageSupport.INPUT);
         verify(consultationRequestDao, never()).persist(any());
         verifyNoInteractions(consultationManager, digitalSignatureManager);
     }
@@ -959,7 +959,7 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
             case "duplicate" -> request.addParameter(ConsultationEditVersion.PARAMETER, "duplicate");
             default -> throw new AssertionError(change);
         }
-        assertThat(action.execute()).isEqualTo(ActionSupport.INPUT);
+        assertThat(action.execute()).isEqualTo(PageSupport.INPUT);
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
         assertThat(request.getAttribute("consultationEditConflict")).isEqualTo(true);
@@ -980,10 +980,10 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
         logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLogStrict(loggedInInfo,
                 "update", "consultationRequest", "9", "1", "Consultation edited"));
         response = new MockHttpServletResponse();
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         action.setRequestId("9");
         action.setClinicalInformation("Second editor's stale draft");
-        assertThat(action.execute()).isEqualTo(ActionSupport.INPUT);
+        assertThat(action.execute()).isEqualTo(PageSupport.INPUT);
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(current.getClinicalInfo()).isEqualTo("First editor's change");
         verify(consultationManager).archiveConsultationRequest(9);
@@ -1185,7 +1185,7 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         verify(consultationManager, never()).archiveConsultationRequest(anyInt());
         verify(consultationSignatureService, never()).saveConsultationStamp(any(), any(), any());
@@ -1204,7 +1204,7 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         verify(consultationSignatureService, never()).saveConsultationStamp(any(), any(), any());
         verify(consultationRequestDao, never()).persist(any());
@@ -1270,7 +1270,7 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verify(consultationRequestDao, never()).persist(any());
@@ -1556,7 +1556,7 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.INPUT);
+        assertThat(result).isEqualTo(PageSupport.INPUT);
         assertThat(request.getAttribute("errorMessage")).asString()
                 .startsWith("One or more attachments could not be verified for this patient.")
                 .doesNotContain("999");
@@ -1583,7 +1583,7 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.INPUT);
+        assertThat(result).isEqualTo(PageSupport.INPUT);
         assertThat(request.getAttribute("demographicId")).isEqualTo("1");
         assertThat(request.getAttribute("reqId")).isEqualTo("9");
         verify(consultationManager, never()).archiveConsultationRequest(any(Integer.class));
@@ -1606,7 +1606,7 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getContentAsString()).contains("Consultation request unavailable.");
         verify(consultationSignatureService, never()).saveManualSignatureForPreview(any(), anyInt(), anyInt(), any(), any(), any());
         verify(documentAttachmentManager, never()).renderConsultationFormWithAttachments(any(), any());
@@ -1742,7 +1742,7 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
         String firstPage = response.getRedirectedUrl();
         String second = submitNewConsultation("Submit Consultation Request");
 
-        assertThat(List.of(first, second)).containsOnly(ActionSupport.NONE);
+        assertThat(List.of(first, second)).containsOnly(PageSupport.NONE);
         assertThat(firstPage).contains("ViewConfirmConsultationRequest?de=1&transType=2");
         assertThat(firstPage.contains("signatureNotApplied=1")).isEqualTo(signatureFailed);
         assertThat(response.getRedirectedUrl()).isEqualTo(firstPage);
@@ -1807,9 +1807,9 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
         org.mockito.Mockito.doThrow(new SecurityException("not this patient's")).doNothing()
                 .when(documentAttachmentManager).verifyConsultAttachments(any(), any(), any(), any());
 
-        assertThat(submitNewConsultation("Submit Consultation Request")).isEqualTo(ActionSupport.INPUT);
+        assertThat(submitNewConsultation("Submit Consultation Request")).isEqualTo(PageSupport.INPUT);
         assertThat(persisted[0]).isNull();
-        assertThat(submitNewConsultation("Submit Consultation Request")).isEqualTo(ActionSupport.NONE);
+        assertThat(submitNewConsultation("Submit Consultation Request")).isEqualTo(PageSupport.NONE);
         assertThat(persisted[0]).isNotNull();
     }
 
@@ -1823,7 +1823,7 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
     /** One POST of the rendered form, with an action and a response of its own. */
     private String submitNewConsultation(String submission) throws Exception {
         response = new MockHttpServletResponse();
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         for (String attribute : List.of("signatureNotApplied", "transType")) request.removeAttribute(attribute);
         EctConsultationFormRequest2Action create = new EctConsultationFormRequest2Action();
         create.setSubmission(submission);

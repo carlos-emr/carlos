@@ -22,10 +22,14 @@
  */
 package io.github.carlos_emr.carlos.email.admin;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.*;
-import org.apache.struts2.ActionSupport;
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.commn.model.EmailAttachment;
 import io.github.carlos_emr.carlos.commn.model.EmailConfig;
 import io.github.carlos_emr.carlos.commn.model.EmailLog;
@@ -84,7 +88,8 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * @see DocumentAttachmentManager
  * @since 2026-01-24
  */
-public class ManageEmails2Action extends ActionSupport {
+@PageController
+public class ManageEmails2Action extends PageSupport {
     private static final String EMAIL_SECURITY_OBJECT = "_email";
     private static final String MISSING_EMAIL_PRIVILEGE_MESSAGE =
             "missing required sec object (" + EMAIL_SECURITY_OBJECT + ")";
@@ -93,8 +98,8 @@ public class ManageEmails2Action extends ActionSupport {
     private static final String STILL_SENDING_KEY = "admin.manageEmails.stillSending";
     private static final String EMAIL_LOG_NOT_FOUND_MESSAGE = "Email log not found";
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
     private static final Logger logger = MiscUtils.getLogger();
 
     private final DemographicManager demographicManager = SpringUtils.getBean(DemographicManager.class);
@@ -124,6 +129,10 @@ public class ManageEmails2Action extends ActionSupport {
      * @see #resendEmail()
      * @see #showEmailManager()
      */
+    @RequestMapping(path = "/admin/ManageEmails", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "show", view = "/WEB-INF/jsp/admin/manageEmails.jsp")
+    @Outcome(name = "emailstatus", view = "/WEB-INF/jsp/admin/emailStatusResults.jspf")
+    @Outcome(name = "compose", view = "/WEB-INF/jsp/email/emailCompose.jsp")
     public String execute() {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, EMAIL_SECURITY_OBJECT, SecurityInfoManager.READ, null)) {

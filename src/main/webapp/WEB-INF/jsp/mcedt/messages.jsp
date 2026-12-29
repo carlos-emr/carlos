@@ -29,37 +29,25 @@
 
 --%>
 
-<%@ taglib uri="/struts-tags" prefix="s"%>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 
-
-
-
-
-<!-- Display field errors -->
-<s:if test="hasFieldErrors()">
-    <s:iterator value="fieldErrors">
-        <s:iterator value="value">
-            <div class="alert alert-danger">
-                <p><s:property /></p>
-            </div>
-        </s:iterator>
-    </s:iterator>
-</s:if>
-
-<!-- Display action errors -->
-<s:if test="hasActionErrors()">
-    <s:iterator value="actionErrors">
+<c:forEach var="field" items="${fieldErrors}">
+    <c:forEach var="text" items="${field.value}">
         <div class="alert alert-danger">
-            <p style="white-space: pre-line"><s:property /></p>
+            <p><carlos:encode value="${text}"/></p>
         </div>
-    </s:iterator>
-</s:if>
+    </c:forEach>
+</c:forEach>
 
-<!-- Display action messages -->
-<s:if test="hasActionMessages()">
-    <s:iterator value="actionMessages">
-        <div class="alert alert-info">
-            <p style="white-space: pre-line"><s:property /></p>
-        </div>
-    </s:iterator>
-</s:if>
+<c:forEach var="text" items="${actionErrors}">
+    <div class="alert alert-danger">
+        <p style="white-space: pre-line"><carlos:encode value="${text}"/></p>
+    </div>
+</c:forEach>
+
+<c:forEach var="text" items="${actionMessages}">
+    <div class="alert alert-info">
+        <p style="white-space: pre-line"><carlos:encode value="${text}"/></p>
+    </div>
+</c:forEach>

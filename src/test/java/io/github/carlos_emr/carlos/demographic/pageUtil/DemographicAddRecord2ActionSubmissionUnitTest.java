@@ -17,6 +17,8 @@ import java.util.HashMap;
 import java.util.Map;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.test.util.ReflectionTestUtils;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -47,8 +49,6 @@ import io.github.carlos_emr.carlos.waitinglist.WaitingList;
 import io.github.carlos_emr.carlos.waitinglist.WaitingListAvailabilityService;
 import jakarta.servlet.http.HttpServletRequest;
 import org.apache.logging.log4j.Level;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.mockito.ArgumentCaptor;
 import org.junit.jupiter.api.BeforeEach;
@@ -126,7 +126,7 @@ class DemographicAddRecord2ActionSubmissionUnitTest extends CarlosUnitTestBase {
     private String waitingListId;
     private String consentChoice;
     private MockHttpServletResponse response;
-    private MockedStatic<ServletActionContext> servlet;
+    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> sessions;
     private MockedStatic<OtherIdManager> otherIds;
     private MockedStatic<WaitingList> waitingLists;
@@ -147,9 +147,9 @@ class DemographicAddRecord2ActionSubmissionUnitTest extends CarlosUnitTestBase {
         registerMock(AdmissionDao.class, mock(AdmissionDao.class));
         registerMock(PlatformTransactionManager.class, transactions);
 
-        servlet = mockStatic(ServletActionContext.class);
-        servlet.when(ServletActionContext::getRequest).thenAnswer(inv -> request);
-        servlet.when(ServletActionContext::getResponse).thenAnswer(inv -> response);
+        servlet = mockStatic(CurrentRequest.class);
+        servlet.when(CurrentRequest::getRequest).thenAnswer(inv -> request);
+        servlet.when(CurrentRequest::getResponse).thenAnswer(inv -> response);
         sessions = mockStatic(LoggedInInfo.class);
         sessions.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class))).thenReturn(info);
         // OtherIdManager resolves its DAO when the class is first loaded.
@@ -220,7 +220,7 @@ class DemographicAddRecord2ActionSubmissionUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"6045550123", "(604) 555-0123", "1-604-555-0123 x22"})
     void shouldSaveTheStoredForm_forEachUsualStyle(String phone) {
         fields.put("phone", phone);
-        assertThat(submit(rendering(), "FAKE")).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(submit(rendering(), "FAKE")).isEqualTo(PageSupport.SUCCESS);
         ArgumentCaptor<Demographic> saved = ArgumentCaptor.forClass(Demographic.class);
         verify(demographics).save(saved.capture());
         assertThat(ReflectionTestUtils.getField(saved.getValue(), "phone"))
@@ -237,7 +237,7 @@ class DemographicAddRecord2ActionSubmissionUnitTest extends CarlosUnitTestBase {
         assertThat(request.getAttribute("phoneFormErrors")).isEqualTo(Map.of("demo_cell", "phone.error.noteBesideNumber"));
         Mockito.verifyNoInteractions(demographics, extras, consents);
         fields.put("demo_cell", "");
-        assertThat(submit(token, "FAKE")).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(submit(token, "FAKE")).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
@@ -248,7 +248,7 @@ class DemographicAddRecord2ActionSubmissionUnitTest extends CarlosUnitTestBase {
         assertThat(submit(token, "FAKE")).isEqualTo("duplicate");
         assertShowsTheFormAgain();
         fields.put("hin", "");
-        assertThat(submit(token, "FAKE")).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(submit(token, "FAKE")).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("phoneMessagesByInput")).isNull();
     }
 
@@ -259,7 +259,7 @@ class DemographicAddRecord2ActionSubmissionUnitTest extends CarlosUnitTestBase {
         assertThat(submit(token, "FAKE")).isEqualTo("validationError");
         assertShowsTheFormAgain();
         fields.put("address", "1 FAKE Street");
-        assertThat(submit(token, "FAKE")).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(submit(token, "FAKE")).isEqualTo(PageSupport.SUCCESS);
     }
 
     /** What makes DemographicAdd2Action restore the entries, as after a refused phone number. */
@@ -274,7 +274,7 @@ class DemographicAddRecord2ActionSubmissionUnitTest extends CarlosUnitTestBase {
         fields.put("hPhoneExt", "");
         fields.put("wPhoneExt", "");
         fields.put("demo_cell", "");
-        assertThat(submit(rendering(), "FAKE")).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(submit(rendering(), "FAKE")).isEqualTo(PageSupport.SUCCESS);
         ArgumentCaptor<Demographic> saved = ArgumentCaptor.forClass(Demographic.class);
         verify(demographics).save(saved.capture());
         assertThat(saved.getValue().getPhone()).isEmpty();
@@ -289,7 +289,7 @@ class DemographicAddRecord2ActionSubmissionUnitTest extends CarlosUnitTestBase {
         assertThat(submit(token, "FAKE")).isEqualTo("phoneError");
         Mockito.verifyNoInteractions(demographics, extras, consents);
         fields.put("phone", "6045550123");
-        assertThat(submit(token, "FAKE")).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(submit(token, "FAKE")).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
@@ -297,7 +297,7 @@ class DemographicAddRecord2ActionSubmissionUnitTest extends CarlosUnitTestBase {
         fields.put("homePhoneBinding", "clinic:604");
         fields.put("phone", "604");
         String token = FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.DEMOGRAPHIC_ADD, "clinic:604");
-        assertThat(submit(token, "FAKE")).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(submit(token, "FAKE")).isEqualTo(PageSupport.SUCCESS);
         ArgumentCaptor<Demographic> saved = ArgumentCaptor.forClass(Demographic.class);
         verify(demographics).save(saved.capture());
         assertThat(saved.getValue().getPhone()).isEmpty();
@@ -316,7 +316,7 @@ class DemographicAddRecord2ActionSubmissionUnitTest extends CarlosUnitTestBase {
         fields.put("phone", "604=555-0123");
         assertThatThrownBy(() -> submit(token, "FAKE")).isInstanceOf(IllegalStateException.class);
         assertThat(transactions.rollbacks).isEqualTo(1);
-        assertThat(submit(token, "FAKE")).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(submit(token, "FAKE")).isEqualTo(PageSupport.SUCCESS);
         verify(originals, times(2)).save(any(), eq("321"));
     }
 
@@ -341,10 +341,10 @@ class DemographicAddRecord2ActionSubmissionUnitTest extends CarlosUnitTestBase {
             assertThat(transactions.commits).isZero();
 
             consentChoice = "1";
-            assertThat(submit(token, "FAKE-CONSENT")).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(submit(token, "FAKE-CONSENT")).isEqualTo(PageSupport.SUCCESS);
             verify(consents).addEditConsentRecord(info, 321, 1, true, true);
             consentChoice = "0";
-            assertThat(submit(rendering(), "FAKE-OPTIN")).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(submit(rendering(), "FAKE-OPTIN")).isEqualTo(PageSupport.SUCCESS);
             verify(consents).addEditConsentRecord(info, 321, 1, true, false);
         }
     }
@@ -366,7 +366,7 @@ class DemographicAddRecord2ActionSubmissionUnitTest extends CarlosUnitTestBase {
                     .isInstanceOf(IllegalStateException.class).hasMessageContaining("Consent");
             assertThat(transactions.commits).isZero();
             assertThat(transactions.rollbacks).isOne();
-            assertThat(submit(token, "FAKE-ROLLBACK")).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(submit(token, "FAKE-ROLLBACK")).isEqualTo(PageSupport.SUCCESS);
             assertThat(transactions.commits).isOne();
         }
     }
@@ -377,7 +377,7 @@ class DemographicAddRecord2ActionSubmissionUnitTest extends CarlosUnitTestBase {
         try (var properties = mockStatic(CarlosProperties.class)) {
             properties.when(CarlosProperties::getInstance).thenReturn(config);
             consentChoice = "invalid";
-            assertThat(submit(rendering(), "FAKE-NO-CONSENT")).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(submit(rendering(), "FAKE-NO-CONSENT")).isEqualTo(PageSupport.SUCCESS);
         }
         verify(consents, never()).getActiveConsentTypes();
     }
@@ -393,8 +393,8 @@ class DemographicAddRecord2ActionSubmissionUnitTest extends CarlosUnitTestBase {
         try (var properties = mockStatic(CarlosProperties.class)) {
             properties.when(CarlosProperties::getInstance).thenReturn(config);
             String token = rendering();
-            assertThat(submit(token, "FAKE-CUSTOM")).isEqualTo(ActionSupport.SUCCESS);
-            assertThat(submit(token, "FAKE-CUSTOM")).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(submit(token, "FAKE-CUSTOM")).isEqualTo(PageSupport.SUCCESS);
+            assertThat(submit(token, "FAKE-CUSTOM")).isEqualTo(PageSupport.SUCCESS);
             assertThat(request.getAttribute("demographicNo")).isEqualTo("321");
         }
         verify(extras).addKey(any(), eq(321), eq("FAKE_status"), eq("Active"), eq(""));
@@ -408,8 +408,8 @@ class DemographicAddRecord2ActionSubmissionUnitTest extends CarlosUnitTestBase {
         String first = submit(token, "FAKE-PW-RP");
         String reload = submit(token, "FAKE-PW-RP");
 
-        assertThat(first).isEqualTo(ActionSupport.SUCCESS);
-        assertThat(reload).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(first).isEqualTo(PageSupport.SUCCESS);
+        assertThat(reload).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("demographicNo")).isEqualTo("321");
         assertThat(request.getAttribute("bufName")).isEqualTo("FAKE-PW-RP,Check");
         verify(demographics, times(1)).save(any(Demographic.class));
@@ -433,7 +433,7 @@ class DemographicAddRecord2ActionSubmissionUnitTest extends CarlosUnitTestBase {
         // The patient row exists, so the reload shows it rather than registering a second patient.
         String reload = submit(token, "FAKE-PW-TAIL");
 
-        assertThat(reload).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(reload).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("demographicNo")).isEqualTo("321");
         verify(demographics, times(1)).save(any(Demographic.class));
     }
@@ -449,7 +449,7 @@ class DemographicAddRecord2ActionSubmissionUnitTest extends CarlosUnitTestBase {
 
         String repeat = submit(token, "FAKE-PW-EDITED");
 
-        assertThat(repeat).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(repeat).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("bufName")).isEqualTo("FAKE-PW-SAVED,Check");
         verify(demographics, times(1)).save(any(Demographic.class));
     }
@@ -468,7 +468,7 @@ class DemographicAddRecord2ActionSubmissionUnitTest extends CarlosUnitTestBase {
                 .isInstanceOf(IllegalStateException.class);
         String retry = submit(token, "FAKE-PW-RETRY");
 
-        assertThat(retry).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(retry).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("demographicNo")).isEqualTo("322");
         assertThat(transactions.rollbacks).isEqualTo(1);
     }
@@ -489,7 +489,7 @@ class DemographicAddRecord2ActionSubmissionUnitTest extends CarlosUnitTestBase {
         String corrected = submit(token, "FAKE-PW-FIXED");
 
         assertThat(refused).isEqualTo("validationError");
-        assertThat(corrected).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(corrected).isEqualTo(PageSupport.SUCCESS);
         verify(demographics, times(1)).save(any(Demographic.class));
     }
 
@@ -520,7 +520,7 @@ class DemographicAddRecord2ActionSubmissionUnitTest extends CarlosUnitTestBase {
         registerMock(WaitingListDao.class, waitingListRows);
         waitingListId = "FAKE-LIST";
 
-        assertThat(submit(rendering(), "FAKE-WL-ID")).isEqualTo(ActionSupport.NONE);
+        assertThat(submit(rendering(), "FAKE-WL-ID")).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
         verify(waitingListAvailability).isSelectable(isNull(), eq(-1));
         verify(demographics, never()).save(any(Demographic.class));
@@ -538,7 +538,7 @@ class DemographicAddRecord2ActionSubmissionUnitTest extends CarlosUnitTestBase {
         waitingListId = "12";
         fields.put("waiting_list_referral_date", "2026-03-15");
 
-        assertThat(submit(rendering(), "FAKE-WL-OK")).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(submit(rendering(), "FAKE-WL-OK")).isEqualTo(PageSupport.SUCCESS);
         verify(demographics).save(any(Demographic.class));
         ArgumentCaptor<io.github.carlos_emr.carlos.commn.model.WaitingList> persisted =
                 ArgumentCaptor.forClass(io.github.carlos_emr.carlos.commn.model.WaitingList.class);
@@ -553,7 +553,7 @@ class DemographicAddRecord2ActionSubmissionUnitTest extends CarlosUnitTestBase {
     void shouldSkipDuplicateLookup_whenTrimmedHinIsFiveOrFewerChars() {
         fields.put("hin", "  12345  ");
 
-        assertThat(submit(rendering(), "FAKE-HIN-SHORT")).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(submit(rendering(), "FAKE-HIN-SHORT")).isEqualTo(PageSupport.SUCCESS);
         verify(demographics, never()).searchByHealthCard(anyString());
         verify(demographics).save(any(Demographic.class));
     }
@@ -570,7 +570,7 @@ class DemographicAddRecord2ActionSubmissionUnitTest extends CarlosUnitTestBase {
                 .thenReturn(List.of(newborn, merged, mergedViaResolver));
         fields.put("hin", "  9876543225  ");
 
-        assertThat(submit(rendering(), "FAKE-HIN-SKIP")).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(submit(rendering(), "FAKE-HIN-SKIP")).isEqualTo(PageSupport.SUCCESS);
         verify(demographics).searchByHealthCard("9876543225");
         verify(demographics).save(any(Demographic.class));
     }
@@ -578,7 +578,7 @@ class DemographicAddRecord2ActionSubmissionUnitTest extends CarlosUnitTestBase {
     /** Issue #5128: the saved patient keeps Name Used whole in the alias; pref_name holds what fits. */
     private Demographic savedWithNameUsed(String value) {
         nameUsed = value;
-        assertThat(submit(rendering(), "FAKE-NAMEUSED")).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(submit(rendering(), "FAKE-NAMEUSED")).isEqualTo(PageSupport.SUCCESS);
         ArgumentCaptor<Demographic> saved = ArgumentCaptor.forClass(Demographic.class);
         verify(demographics).save(saved.capture());
         return saved.getValue();

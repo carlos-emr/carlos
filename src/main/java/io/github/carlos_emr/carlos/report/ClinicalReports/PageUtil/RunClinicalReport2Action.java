@@ -45,7 +45,11 @@ import jakarta.servlet.http.HttpSession;
 import java.util.Map;
 import java.util.AbstractMap;
 import java.util.Arrays;
-import io.github.carlos_emr.carlos.app.CarlosExceptionMappingInterceptor;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.IncidentLog;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -59,22 +63,26 @@ import io.github.carlos_emr.carlos.report.ClinicalReports.Numerator;
 import io.github.carlos_emr.carlos.report.ClinicalReports.ReportEvaluator;
 import io.github.carlos_emr.carlos.report.data.ReportLimitNotice;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.util.WebUtils;
 
-public class RunClinicalReport2Action extends ActionSupport {
+@PageController
+public class RunClinicalReport2Action extends PageSupport {
 
     /** Maximum number of {@code report_measurement*} columns accepted per clinical report run. */
     public static final int MAX_MEASUREMENT_FIELDS = 20;
     /** Maximum number of completed {@link ReportEvaluator} entries retained in the user's HTTP session. */
     public static final int MAX_SESSION_HISTORY_ENTRIES = 20;
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
+    @RequestMapping(path = "/RunClinicalReport", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/report/ClinicalReports.jsp")
+    @Outcome(name = "error", view = "/WEB-INF/jsp/error/errorpage.jsp")
     public String execute()
             throws IOException, ServletException {
 
@@ -210,7 +218,7 @@ public class RunClinicalReport2Action extends ActionSupport {
             MiscUtils.getLogger().warn("Clinical report refused by its {} limit of {} [incident {}]",
                     refusal.limit().setting(), refusal.value(), incidentId);
             ReportLimitNotice.publish(request, refusal.limit(), refusal.value());
-            request.setAttribute(CarlosExceptionMappingInterceptor.INCIDENT_ID_ATTRIBUTE, incidentId);
+            request.setAttribute(IncidentLog.ATTRIBUTE, incidentId);
             response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
             return ERROR;
         }

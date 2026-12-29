@@ -34,6 +34,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ClinicNbrDao;
 import io.github.carlos_emr.carlos.commn.model.ClinicNbr;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -41,8 +43,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.ArrayList;
 import java.util.List;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -78,9 +78,9 @@ class ViewClinicNbrManage2ActionUnitTest {
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/admin/ViewClinicNbrManage");
         when(security.hasPrivilege(info, "_admin", "r", null)).thenReturn(false);
 
-        try (MockedStatic<ServletActionContext> servletMock = mockStatic(ServletActionContext.class);
+        try (MockedStatic<CurrentRequest> servletMock = mockStatic(CurrentRequest.class);
              MockedStatic<LoggedInInfo> loginMock = mockStatic(LoggedInInfo.class)) {
-            servletMock.when(ServletActionContext::getRequest).thenReturn(request);
+            servletMock.when(CurrentRequest::getRequest).thenReturn(request);
             loginMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                     .thenReturn(info);
 
@@ -110,16 +110,16 @@ class ViewClinicNbrManage2ActionUnitTest {
         when(security.hasPrivilege(eq(info), eq("_admin"), eq("r"), isNull())).thenReturn(true);
         when(dao.findAll()).thenReturn(records);
 
-        try (MockedStatic<ServletActionContext> servletMock = mockStatic(ServletActionContext.class);
+        try (MockedStatic<CurrentRequest> servletMock = mockStatic(CurrentRequest.class);
              MockedStatic<LoggedInInfo> loginMock = mockStatic(LoggedInInfo.class)) {
-            servletMock.when(ServletActionContext::getRequest).thenReturn(request);
+            servletMock.when(CurrentRequest::getRequest).thenReturn(request);
             loginMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                     .thenReturn(info);
 
             ViewClinicNbrManage2Action action = new ViewClinicNbrManage2Action(security, dao);
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(result).isEqualTo(PageSupport.SUCCESS);
             Object attr = request.getAttribute(ViewClinicNbrManage2Action.VIEW_MODEL_ATTR);
             assertThat(attr).isInstanceOf(ClinicNbrManageViewModel.class);
 

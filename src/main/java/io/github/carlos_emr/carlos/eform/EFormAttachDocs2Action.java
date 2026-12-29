@@ -31,6 +31,12 @@ package io.github.carlos_emr.carlos.eform;
 
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.documentManager.data.LabAttachmentReference;
 
 import java.io.IOException;
@@ -49,9 +55,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 
 /**
  * Handles Rich Text Letter attachment submissions for saved eForms.
@@ -60,9 +63,10 @@ import org.apache.struts2.interceptor.parameter.StrutsParameter;
  * incoming checkbox selections back out across the five attachment families supported by the
  * popup: documents, labs, HRM reports, eForms, and encounter forms.</p>
  */
-public class EFormAttachDocs2Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+@PageController
+public class EFormAttachDocs2Action extends PageSupport {
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private final transient SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
     private final transient DocumentAttachmentManager documentAttachmentManager = SpringUtils.getBean(DocumentAttachmentManager.class);
@@ -73,7 +77,7 @@ public class EFormAttachDocs2Action extends ActionSupport {
      *
      * @return {@link ActionSupport#NONE} after writing the HTTP response directly
      */
-    @Override
+    @RequestMapping(path = "/eform/attachDoc", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws ServletException, IOException {
         // HTTP method tokens are case-sensitive (RFC 9110 §9.1), so a plain equals is the
         // correct guard and keeps FindSecBugs IMPROPER_UNICODE out of the request path.
@@ -239,16 +243,19 @@ public class EFormAttachDocs2Action extends ActionSupport {
         response.getWriter().flush();
     }
 
+    @FormField
     private String requestId;
+    @FormField
     private String demoNo;
+    @FormField
     private String providerNo;
+    @FormField
     private String[] attachedDocs;
 
     public String getRequestId() {
         return requestId;
     }
 
-    @StrutsParameter
     public void setRequestId(String requestId) {
         this.requestId = requestId;
     }
@@ -257,7 +264,6 @@ public class EFormAttachDocs2Action extends ActionSupport {
         return demoNo;
     }
 
-    @StrutsParameter
     public void setDemoNo(String demoNo) {
         this.demoNo = demoNo;
     }
@@ -266,7 +272,6 @@ public class EFormAttachDocs2Action extends ActionSupport {
         return providerNo;
     }
 
-    @StrutsParameter
     public void setProviderNo(String providerNo) {
         this.providerNo = providerNo;
     }
@@ -275,7 +280,6 @@ public class EFormAttachDocs2Action extends ActionSupport {
         return attachedDocs;
     }
 
-    @StrutsParameter
     public void setAttachedDocs(String[] attachedDocs) {
         this.attachedDocs = attachedDocs;
     }

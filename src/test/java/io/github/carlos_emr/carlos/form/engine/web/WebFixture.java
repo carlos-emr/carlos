@@ -24,6 +24,7 @@ import static org.mockito.Mockito.mock;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.OpenedForm;
@@ -50,8 +51,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import org.apache.struts2.ActionContext;
-import org.apache.struts2.ServletActionContext;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
@@ -196,9 +195,9 @@ final class WebFixture {
             var session = new MockHttpSession();
             LoggedInInfo.setLoggedInInfoIntoSession(session, USER);
             request.setSession(session);
-            ActionContext.of().bind();
-            ServletActionContext.setRequest(request);
-            ServletActionContext.setResponse(response);
+            PageRequests.clear();
+            PageRequests.request(request);
+            PageRequests.response(response);
         }
 
         static Exchange get(String path, String... parameters) {

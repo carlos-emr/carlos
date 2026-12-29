@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.documentManager.actions;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.documentManager.annotation.AnnotatedDocumentService;
 import io.github.carlos_emr.carlos.documentManager.annotation.BoundedPdfTask;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
@@ -39,7 +40,6 @@ import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletResponse;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -117,11 +117,11 @@ class SaveAnnotatedDocument2ActionUnitTest extends CarlosUnitTestBase {
         doc.setFileName("synthetic.pdf");
         doc.setModule("demographic");
         doc.setModuleId("10");
-        try (var servlet = mockStatic(ServletActionContext.class);
+        try (var servlet = mockStatic(CurrentRequest.class);
              var documents = mockStatic(io.github.carlos_emr.carlos.documentManager.EDocUtil.class);
              var pdf = mockStatic(AnnotatedDocumentService.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             documents.when(() -> io.github.carlos_emr.carlos.documentManager.EDocUtil.getDoc("42")).thenReturn(doc);
             action().execute();
             assertThat(response.getStatus()).isEqualTo(403);
@@ -148,11 +148,11 @@ class SaveAnnotatedDocument2ActionUnitTest extends CarlosUnitTestBase {
                 org.mockito.ArgumentMatchers.eq("w"), org.mockito.ArgumentMatchers.isNull())).thenReturn(true);
         EDoc doc = new EDoc();
         doc.setFileName("source.pdf");
-        try (var servlet = mockStatic(ServletActionContext.class);
+        try (var servlet = mockStatic(CurrentRequest.class);
              var documents = mockStatic(EDocUtil.class);
              var pdf = mockStatic(AnnotatedDocumentService.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             documents.when(() -> EDocUtil.getDoc("42")).thenReturn(doc);
             if (!"pageCount".equals(phase)) {
                 pdf.when(() -> AnnotatedDocumentService.pageCountOf(doc)).thenReturn(1);
@@ -186,10 +186,10 @@ class SaveAnnotatedDocument2ActionUnitTest extends CarlosUnitTestBase {
         var link = new io.github.carlos_emr.carlos.commn.model.CtlDocument();
         link.setId(new io.github.carlos_emr.carlos.commn.model.CtlDocumentPK("demographic", 20, 42));
         org.mockito.Mockito.when(links.findByDocumentNoAndModule(42, "demographic")).thenReturn(java.util.List.of(link));
-        try (var servlet = mockStatic(ServletActionContext.class);
+        try (var servlet = mockStatic(CurrentRequest.class);
              var documents = mockStatic(EDocUtil.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             action().execute();
             assertThat(response.getStatus()).isEqualTo(403);
             documents.verifyNoInteractions();
@@ -204,9 +204,9 @@ class SaveAnnotatedDocument2ActionUnitTest extends CarlosUnitTestBase {
         request.setMethod(verb);
         request.setParameter("docId", "42");
 
-        try (MockedStatic<ServletActionContext> servletContext = mockStatic(ServletActionContext.class)) {
-            servletContext.when(ServletActionContext::getRequest).thenReturn(request);
-            servletContext.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> servletContext = mockStatic(CurrentRequest.class)) {
+            servletContext.when(CurrentRequest::getRequest).thenReturn(request);
+            servletContext.when(CurrentRequest::getResponse).thenReturn(response);
 
             String result = action().execute();
 

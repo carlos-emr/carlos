@@ -39,16 +39,19 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctTypeDisplayNameBeanHandler;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementGroupCreationService;
-import io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementGroupCreationService.Outcome;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Second step of Customize Measurements ▸ Add Measurement Group: creates the group named in
@@ -62,7 +65,8 @@ import org.apache.struts2.interceptor.parameter.StrutsParameter;
  * <p>POST only. The page offers only "add": a group that does not exist yet has no member to
  * remove, and members of existing groups are edited through {@code EditMeasurementGroup}.</p>
  */
-public class EctAddMeasurementGroup2Action extends ActionSupport {
+@PageController
+public class EctAddMeasurementGroup2Action extends PageSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient MeasurementGroupCreationService creationService;
@@ -73,10 +77,13 @@ public class EctAddMeasurementGroup2Action extends ActionSupport {
         this.creationService = creationService;
     }
 
-    @Override
+    @RequestMapping(path = "/encounter/oscarMeasurements/AddMeasurementGroup",
+            method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/encounter/oscarMeasurements/ProcessEditMeasurementGroupAction.jsp")
+    @Outcome(name = "input", view = "/WEB-INF/jsp/encounter/oscarMeasurements/AddMeasurementGroup.jsp")
     public String execute() throws IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
 
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
@@ -101,7 +108,7 @@ public class EctAddMeasurementGroup2Action extends ActionSupport {
         int cssId = MeasurementGroupCreationService.parseCssId(styleSheet);
 
         // Anything but the Add button (the form's default forward is "error") writes nothing.
-        Outcome outcome = Outcome.NO_TYPES;
+        MeasurementGroupCreationService.Outcome outcome = MeasurementGroupCreationService.Outcome.NO_TYPES;
         if ("add".equals(forward)) {
             List<String> types = selectedAddTypes == null ? List.of() : Arrays.asList(selectedAddTypes);
             outcome = creationService.create(groupName, cssId, types);
@@ -134,16 +141,19 @@ public class EctAddMeasurementGroup2Action extends ActionSupport {
         return INPUT;
     }
 
+    @FormField
     private String[] selectedAddTypes;
+    @FormField
     private String forward;
+    @FormField
     private String groupName;
+    @FormField
     private String styleSheet;
 
     public String[] getSelectedAddTypes() {
         return selectedAddTypes;
     }
 
-    @StrutsParameter
     public void setSelectedAddTypes(String[] selectedAddTypes) {
         this.selectedAddTypes = selectedAddTypes;
     }
@@ -152,7 +162,6 @@ public class EctAddMeasurementGroup2Action extends ActionSupport {
         return forward;
     }
 
-    @StrutsParameter
     public void setForward(String forward) {
         this.forward = forward;
     }
@@ -161,7 +170,6 @@ public class EctAddMeasurementGroup2Action extends ActionSupport {
         return groupName;
     }
 
-    @StrutsParameter
     public void setGroupName(String groupName) {
         this.groupName = groupName;
     }
@@ -170,7 +178,6 @@ public class EctAddMeasurementGroup2Action extends ActionSupport {
         return styleSheet;
     }
 
-    @StrutsParameter
     public void setStyleSheet(String styleSheet) {
         this.styleSheet = styleSheet;
     }

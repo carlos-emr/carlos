@@ -89,12 +89,16 @@ class LanguageInterceptorUnitTest {
     void shouldStoreNothing_withoutSignedInUser() throws Exception {
         MockHttpServletRequest noSession = pages.request("GET", "/page");
         noSession.addParameter("request_locale", "fr");
+        MockHttpServletRequest onlyOnce = pages.request("GET", "/page");
+        onlyOnce.addParameter("request_only_locale", "es");
         MockHttpServletRequest signedOut = pages.request("GET", "/page");
         signedOut.addParameter("request_locale", "fr");
         signedOut.getSession().setAttribute("user", " ");
 
         assertThat(language(noSession)).isEqualTo(Locale.FRENCH);
         assertThat(noSession.getSession(false)).isNull();
+        assertThat(language(onlyOnce)).isEqualTo(Locale.forLanguageTag("es"));
+        assertThat(onlyOnce.getSession(false)).isNull();
         assertThat(language(signedOut)).isEqualTo(Locale.FRENCH);
         assertThat(java.util.Collections.list(signedOut.getSession().getAttributeNames())).isEqualTo(List.of("user"));
     }

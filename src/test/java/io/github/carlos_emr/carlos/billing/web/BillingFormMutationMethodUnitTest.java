@@ -2,14 +2,15 @@
 /* Copyright (c) 2026 CARLOS Contributors */
 package io.github.carlos_emr.carlos.billing.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingFormConfigurationService;
 import io.github.carlos_emr.carlos.commn.dao.CtlBillingServiceDao;
 import io.github.carlos_emr.carlos.commn.dao.CtlBillingServicePremiumDao;
 import io.github.carlos_emr.carlos.commn.dao.CtlDiagCodeDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -38,7 +39,7 @@ class BillingFormMutationMethodUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest(name = "{0}: {1}")
     @MethodSource("rejectedMethods")
     @DisplayName("should reject every non-POST billing form mutation before service or DAO access")
-    void shouldRejectNonPost_beforeMutation(Class<? extends ActionSupport> type, String method) throws Exception {
+    void shouldRejectNonPost_beforeMutation(Class<? extends PageSupport> type, String method) throws Exception {
         var security = createAndRegisterMock(SecurityInfoManager.class);
         var services = createAndRegisterMock(CtlBillingServiceDao.class);
         var diagnoses = createAndRegisterMock(CtlDiagCodeDao.class);
@@ -46,10 +47,10 @@ class BillingFormMutationMethodUnitTest extends CarlosUnitTestBase {
         var configuration = createAndRegisterMock(BillingFormConfigurationService.class);
         var request = new MockHttpServletRequest(method, "/billing/mutation");
         var response = new MockHttpServletResponse();
-        try (var servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
-            assertThat(type.getConstructor().newInstance().execute()).isEqualTo(ActionSupport.NONE);
+        try (var servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
+            assertThat(PageRequests.call(type.getConstructor().newInstance(), "execute")).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(405);
             assertThat(response.getHeader("Allow")).isEqualTo("POST");
             verifyNoInteractions(security, services, diagnoses, premiums, configuration);

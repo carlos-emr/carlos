@@ -379,10 +379,10 @@ class OhipClaimFileServiceUnitTest {
     void shouldThrowBillingDataLoadException_whenBatchHeaderRowMissing() {
         // Pin the typed throw on getBatchHeaderObj so a future regression
         // that demotes it to NPE (or to BillingFileWriteException) is caught.
-        // BillingDataLoadException routes to billingDataLoadError.jsp via the
-        // global Struts mapping; BillingFileWriteException would misdirect
-        // the operator to "check disk space" when the actual problem is a
-        // missing DB row.
+        // The page servlet shows both on billingFileWriteError.jsp, which words
+        // them differently: a BillingFileWriteException would misdirect the
+        // operator to "check disk space" when the actual problem is a missing
+        // DB row.
         when(headerDao.find(org.mockito.ArgumentMatchers.anyInt())).thenReturn(null);
 
         assertThatThrownBy(() -> service.getBatchHeaderObj("12345"))

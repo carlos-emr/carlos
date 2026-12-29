@@ -23,13 +23,18 @@ package io.github.carlos_emr.carlos.dxresearch.gate;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PagePath;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Read-only view gate for dxresearch form JSPs that previously rendered via
@@ -41,11 +46,39 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  *  - {@code dxResearchNewQuickList.jsp} (popup to create a new quick list)
  *  - {@code currentCodeList.jsp} (AJAX fragment for currently-selected codes)
  */
-public final class ViewDxResearch2Action extends ActionSupport {
+@PageController
+public final class ViewDxResearch2Action extends PageSupport {
 
-    @Override
+    @RequestMapping(path = "/oscarResearch/oscarDxResearch/ViewDxResearchCustomization",
+            method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/oscarResearch/oscarDxResearch/dxResearchCustomization.jsp")
+    public String viewDxResearchCustomization() throws Exception {
+        return execute();
+    }
+
+    @RequestMapping(path = "/oscarResearch/oscarDxResearch/ViewDxResearchNewQuickList",
+            method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/oscarResearch/oscarDxResearch/dxResearchNewQuickList.jsp")
+    public String viewDxResearchNewQuickList() throws Exception {
+        return execute();
+    }
+
+    @RequestMapping(path = "/oscarResearch/oscarDxResearch/ViewCurrentCodeList",
+            method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/oscarResearch/oscarDxResearch/currentCodeList.jsp")
+    public String viewCurrentCodeList() throws Exception {
+        return execute();
+    }
+
+    @RequestMapping(path = "/oscarResearch/oscarDxResearch/ViewQuickCodeList",
+            method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/oscarResearch/oscarDxResearch/quickCodeList.jsp")
+    public String viewQuickCodeList() throws Exception {
+        return execute();
+    }
+
     public String execute() throws Exception {
-        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletRequest request = CurrentRequest.getRequest();
         SecurityInfoManager sim = SpringUtils.getBean(SecurityInfoManager.class);
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null || !sim.hasPrivilege(loggedInInfo, "_dxresearch", "r", null)) {
@@ -53,8 +86,7 @@ public final class ViewDxResearch2Action extends ActionSupport {
         }
         // Customization and quick-list setup are patient-free. Code lists use demographicNo.
         String patient = request.getParameter("demographicNo");
-        String action = org.apache.struts2.ActionContext.getContext().getActionName();
-        if (action != null && action.endsWith("CodeList") && (patient == null || patient.isBlank())) {
+        if (PagePath.of(request).endsWith("CodeList") && (patient == null || patient.isBlank())) {
             // An empty billing selection has no code list to render.
             return NONE;
         }

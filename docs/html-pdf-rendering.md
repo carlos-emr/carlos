@@ -50,7 +50,7 @@ callers ──► service ──► support ──► dto, engine
 ```
 
 `dto` and `engine` depend on nothing else in the module; `support` uses only `dto` and `engine`
-value types; only `service` sees everything. Nothing in the module imports `jakarta.servlet`, Struts,
+value types; only `service` sees everything. Nothing in the module imports `jakarta.servlet`, the web layer,
 a DAO, a manager or the legacy facades. `HtmlPdfArchitectureUnitTest` reads the source files and
 fails the build when a rule is broken; it also rejects wildcard imports (they would hide a violation),
 allows `ImageIO` decoding only in `ImageDecoding` (every decoder is vetted there) and requires a
@@ -58,7 +58,7 @@ allows `ImageIO` decoding only in `ImageDecoding` (every decoder is vetted there
 
 ## 3 — Architecture
 
-The module is a **view renderer**. The controllers (Struts `*2Action`s and the managers behind them)
+The module is a **view renderer**. The controllers (the page classes and the managers behind them)
 are unchanged; the model is a typed request and result; the renderer never sees an HTTP request.
 
 ```

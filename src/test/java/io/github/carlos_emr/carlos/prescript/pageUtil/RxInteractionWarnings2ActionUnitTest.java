@@ -36,8 +36,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -49,6 +47,8 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
@@ -82,7 +82,7 @@ class RxInteractionWarnings2ActionUnitTest {
     private static final String THEOPHYLLINE = "R03DA04";
 
     private final ObjectMapper mapper = new ObjectMapper();
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private SecurityInfoManager securityInfoManager;
     private LoggedInInfo loggedInInfo;
@@ -108,9 +108,9 @@ class RxInteractionWarnings2ActionUnitTest {
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
         Hashtable<String, Object> interaction = new Hashtable<>();
         interaction.put("affectingatc", CIPRO);
@@ -183,7 +183,7 @@ class RxInteractionWarnings2ActionUnitTest {
                             : Map.of("Code", "ATC_LIST_TOO_LARGE", "MaxCodes", 128));
                     return sources;
                 }))) {
-            assertThat(action(new RxInteractionWarningService()).execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(action(new RxInteractionWarningService()).execute()).isEqualTo(PageSupport.NONE);
             assertThat(clients.constructed()).hasSize(1);
         }
         JsonNode result = json();
@@ -204,7 +204,7 @@ class RxInteractionWarnings2ActionUnitTest {
         stageCipro();
         request.setParameter("demographicNo", String.valueOf(PATIENT));
 
-        assertThat(action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action().execute()).isEqualTo(PageSupport.NONE);
 
         JsonNode json = json();
         assertThat(json.get("status").asText()).isEqualTo("checked");
@@ -480,7 +480,7 @@ class RxInteractionWarnings2ActionUnitTest {
             request.setParameter("demographicNo", demographicNo);
         }
 
-        assertThat(action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action().execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(lookups).isEmpty();

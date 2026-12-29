@@ -40,8 +40,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * Asks {@link NativeFormRouter} before any original form page or writer runs, so an installed form replaces all of its
- * old entries at once and none of them needs to know the engine. It stands behind the login filter and in front of
- * Struts. A view is redirected to {@code form/native}, which checks the access itself.
+ * old entries at once and none of them needs to know the engine. It stands behind the login filter and in front of the
+ * page servlet. A view is redirected to {@code form/native}, which checks the access itself.
  *
  * <p>A form window that was open when the package was installed still posts to its old writer. That request is refused
  * with an explanation, because the old writer and the engine must never both write the records of one form. For the same

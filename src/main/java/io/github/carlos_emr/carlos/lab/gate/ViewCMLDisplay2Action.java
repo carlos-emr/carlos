@@ -15,6 +15,10 @@ package io.github.carlos_emr.carlos.lab.gate;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.lab.service.LabPatientAccess;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -22,8 +26,8 @@ import io.github.carlos_emr.carlos.mds.data.MDSResultsData;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * View gate for {@code lab/CA/ON/CMLDisplay.jsp}. Enforces {@code _lab}
@@ -38,13 +42,15 @@ import org.apache.struts2.ServletActionContext;
  *
  * @since 2026-04-13
  */
-public final class ViewCMLDisplay2Action extends ActionSupport {
+@PageController
+public final class ViewCMLDisplay2Action extends PageSupport {
 
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
-    @Override
+    @RequestMapping(path = "/lab/CA/ON/ViewCMLDisplay", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/lab/CA/ON/CMLDisplay.jsp")
     public String execute() throws Exception {
-        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletRequest request = CurrentRequest.getRequest();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_lab", "r", null)) {
@@ -54,7 +60,7 @@ public final class ViewCMLDisplay2Action extends ActionSupport {
         String segment = request.getParameter("segmentID");
         Integer labNo = LabPatientAccess.positiveIdentity(segment);
         if (labNo == null) {
-            ServletActionContext.getResponse().setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            CurrentRequest.getResponse().setStatus(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
         PatientLabRoutingDao routings = SpringUtils.getBean(PatientLabRoutingDao.class);
@@ -63,7 +69,7 @@ public final class ViewCMLDisplay2Action extends ActionSupport {
         // comments. Authorize the same server-resolved chain (CMLLabTest.populateLab) up front.
         String versions = new MDSResultsData().getCmlVersionChain(segment).ids();
         if (!LabPatientAccess.requireOtherVersions(securityInfoManager, routings, loggedInInfo, labNo, versions, "CML")) {
-            ServletActionContext.getResponse().setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            CurrentRequest.getResponse().setStatus(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
 

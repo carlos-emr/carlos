@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdPrivileges;
@@ -34,7 +36,9 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * {@code POST /oneId/connect} — Authenticated "Connect ONE ID" Step-Up launch action.
@@ -49,6 +53,7 @@ import org.apache.struts2.interceptor.parameter.StrutsParameter;
  *
  * @since 2026-12-05
  */
+@PageController
 public final class OneIdConnect2Action extends OneIdActionSupport {
 
     private static final long serialVersionUID = 1L;
@@ -58,7 +63,9 @@ public final class OneIdConnect2Action extends OneIdActionSupport {
     private final transient OneIdAuthorizationFlowService authFlowService;
     private final transient OneIdGrantEnforcementService grantEnforcementService;
 
+    @FormField
     private String returnDestination;
+    @FormField
     private String uao;
 
     /**
@@ -86,17 +93,15 @@ public final class OneIdConnect2Action extends OneIdActionSupport {
         this.grantEnforcementService = grantEnforcementService;
     }
 
-    @StrutsParameter
     public void setReturnDestination(String returnDestination) {
         this.returnDestination = returnDestination;
     }
 
-    @StrutsParameter
     public void setUao(String uao) {
         this.uao = uao;
     }
 
-    @Override
+    @RequestMapping(path = "/oneId/connect", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws Exception {
         HttpServletRequest req = request();
         HttpServletResponse resp = response();

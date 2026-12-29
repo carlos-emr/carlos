@@ -29,6 +29,9 @@ import java.util.List;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillActivityDao;
 import io.github.carlos_emr.carlos.billing.CA.model.BillActivity;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
@@ -43,8 +46,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -97,7 +98,7 @@ class DownloadBilling2ActionUnitTest {
     private ProviderDataDao providerDataDao;
     private SiteDao siteDao;
     private ProviderDao providerDao;
-    private MockedStatic<ServletActionContext> servlet;
+    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LogAction> logAction;
 
     @BeforeEach
@@ -135,9 +136,9 @@ class DownloadBilling2ActionUnitTest {
         ownBillable.setProviderNo("100001");
         ownBillable.setOhipNo("11111");
         when(providerDao.getBillableProvidersByOHIPNo("11111")).thenReturn(List.of(ownBillable));
-        servlet = mockStatic(ServletActionContext.class);
-        servlet.when(ServletActionContext::getRequest).thenReturn(request);
-        servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        servlet = mockStatic(CurrentRequest.class);
+        servlet.when(CurrentRequest::getRequest).thenReturn(request);
+        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         logAction = mockStatic(LogAction.class);
     }
 
@@ -161,7 +162,7 @@ class DownloadBilling2ActionUnitTest {
 
     @Test
     void shouldStreamTheBatchFile_asAnAttachment() throws IOException {
-        assertThat(download(MSP_FILE)).isEqualTo(ActionSupport.NONE);
+        assertThat(download(MSP_FILE)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         assertThat(response.getContentAsByteArray()).isEqualTo(MSP_TEXT.getBytes(StandardCharsets.ISO_8859_1));
@@ -180,7 +181,7 @@ class DownloadBilling2ActionUnitTest {
                         eq(MSP_FILE), any(), nullable(String.class), nullable(String.class)))
                 .thenThrow(new IllegalStateException("synthetic audit store failure"));
 
-        assertThat(download(MSP_FILE)).isEqualTo(ActionSupport.NONE);
+        assertThat(download(MSP_FILE)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         assertThat(response.getContentAsByteArray()).isEmpty();
@@ -191,7 +192,7 @@ class DownloadBilling2ActionUnitTest {
     @Test
     void shouldEnforceReportTypeBinding_whenTypeParameterIsProvided() throws IOException {
         request.setParameter("type", "msp");
-        assertThat(download(MSP_FILE)).isEqualTo(ActionSupport.NONE);
+        assertThat(download(MSP_FILE)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
 
         // Requesting the HTML file as type=msp must fail with 404.
@@ -199,9 +200,9 @@ class DownloadBilling2ActionUnitTest {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), info);
         request.setParameter("type", "msp");
         response = new MockHttpServletResponse();
-        servlet.when(ServletActionContext::getRequest).thenReturn(request);
-        servlet.when(ServletActionContext::getResponse).thenReturn(response);
-        assertThat(download(HTML_FILE)).isEqualTo(ActionSupport.NONE);
+        servlet.when(CurrentRequest::getRequest).thenReturn(request);
+        servlet.when(CurrentRequest::getResponse).thenReturn(response);
+        assertThat(download(HTML_FILE)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
         assertThat(response.getContentAsByteArray()).isEmpty();
 
@@ -210,9 +211,9 @@ class DownloadBilling2ActionUnitTest {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), info);
         request.setParameter("type", "invalid");
         response = new MockHttpServletResponse();
-        servlet.when(ServletActionContext::getRequest).thenReturn(request);
-        servlet.when(ServletActionContext::getResponse).thenReturn(response);
-        assertThat(download(MSP_FILE)).isEqualTo(ActionSupport.NONE);
+        servlet.when(CurrentRequest::getRequest).thenReturn(request);
+        servlet.when(CurrentRequest::getResponse).thenReturn(response);
+        assertThat(download(MSP_FILE)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
     }
 
@@ -227,7 +228,7 @@ class DownloadBilling2ActionUnitTest {
         otherBatch.setCreator("200002");
         when(billActivityDao.findCurrentByFilename(MSP_FILE)).thenReturn(List.of(otherBatch));
 
-        assertThat(download(MSP_FILE)).isEqualTo(ActionSupport.NONE);
+        assertThat(download(MSP_FILE)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
         assertThat(response.getContentAsByteArray()).isEmpty();
     }
@@ -250,7 +251,7 @@ class DownloadBilling2ActionUnitTest {
         try (MockedStatic<IsPropertiesOn> props = mockStatic(IsPropertiesOn.class)) {
             props.when(IsPropertiesOn::isMultisitesEnable).thenReturn(true);
 
-            assertThat(download(MSP_FILE)).isEqualTo(ActionSupport.NONE);
+            assertThat(download(MSP_FILE)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
             assertThat(response.getContentAsByteArray()).isEmpty();
         }
@@ -271,7 +272,7 @@ class DownloadBilling2ActionUnitTest {
     @ParameterizedTest
     @ValueSource(strings = {"", "../" + MSP_FILE, "sub/" + MSP_FILE, "..", ".hidden", "/etc/passwd", "a\\b"})
     void shouldAnswerBadRequest_forANameThatIsNotASingleFileName(String filename) throws IOException {
-        assertThat(download(filename)).isEqualTo(ActionSupport.NONE);
+        assertThat(download(filename)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         assertThat(response.getContentAsByteArray()).isEmpty();
@@ -280,7 +281,7 @@ class DownloadBilling2ActionUnitTest {
 
     @Test
     void shouldAnswerBadRequest_whenNoFileIsNamed() throws IOException {
-        assertThat(download(null)).isEqualTo(ActionSupport.NONE);
+        assertThat(download(null)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         verifyNoInteractions(billActivityDao);
@@ -291,7 +292,7 @@ class DownloadBilling2ActionUnitTest {
     void shouldAnswerNotFound_forAFileInHomeDirThatNoBatchNames() throws IOException {
         Files.writeString(homeDir.resolve("OTHER_FILE"), "FAKE other billing output", StandardCharsets.ISO_8859_1);
 
-        assertThat(download("OTHER_FILE")).isEqualTo(ActionSupport.NONE);
+        assertThat(download("OTHER_FILE")).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
         assertThat(response.getContentAsByteArray()).isEmpty();
@@ -301,7 +302,7 @@ class DownloadBilling2ActionUnitTest {
     void shouldAnswerNotFound_whenTheBatchFileIsNotOnDisk() throws IOException {
         Files.delete(homeDir.resolve(MSP_FILE));
 
-        assertThat(download(MSP_FILE)).isEqualTo(ActionSupport.NONE);
+        assertThat(download(MSP_FILE)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
     }
@@ -310,7 +311,7 @@ class DownloadBilling2ActionUnitTest {
     void shouldAnswerNotFound_whenHomeDirIsNotConfigured() throws IOException {
         CarlosProperties.getInstance().remove("HOME_DIR");
 
-        assertThat(download(MSP_FILE)).isEqualTo(ActionSupport.NONE);
+        assertThat(download(MSP_FILE)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
         assertThat(response.getContentAsByteArray()).isEmpty();
@@ -324,8 +325,8 @@ class DownloadBilling2ActionUnitTest {
                 .contains("/billing/CA/BC/DownloadBilling?filename=${carlos:forUriComponent(billAct.ohipfilename)}")
                 .contains("/billing/CA/BC/DownloadBilling?filename=${carlos:forUriComponent(billAct.htmlfilename)}")
                 .doesNotContain("filename=${billAct.");
-        assertThat(Files.readString(Path.of("src/main/webapp/WEB-INF/classes/struts-billing.xml"), StandardCharsets.UTF_8))
-                .contains("<action name=\"billing/CA/BC/DownloadBilling\" "
-                        + "class=\"io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.DownloadBilling2Action\"/>");
+        PageRoutes.Route route = PageRoutes.of("/billing/CA/BC/DownloadBilling");
+        assertThat(route.controllerType()).isEqualTo(DownloadBilling2Action.class);
+        assertThat(route.outcomes()).as("the controller writes the file itself").isEmpty();
     }
 }

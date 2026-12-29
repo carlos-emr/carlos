@@ -22,13 +22,14 @@
  */
 package io.github.carlos_emr.carlos.eform.actions;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
 import io.github.carlos_emr.carlos.managers.EformDataManager;
 import io.github.carlos_emr.carlos.managers.EmailManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.*;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
@@ -57,7 +58,7 @@ import static org.mockito.Mockito.mockStatic;
 @Tag("security")
 class AddEForm2ActionFaxRedirectTest extends CarlosUnitTestBase {
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockHttpServletRequest mockRequest;
     private MockHttpServletResponse mockResponse;
     private AddEForm2Action action;
@@ -76,11 +77,11 @@ class AddEForm2ActionFaxRedirectTest extends CarlosUnitTestBase {
         mockRequest.setContextPath("/carlos");
         mockResponse = new MockHttpServletResponse();
 
-        // AddEForm2Action reads request/response from ServletActionContext at field-init time,
+        // AddEForm2Action reads request/response from CurrentRequest at field-init time,
         // so the static mock must be active before the action is constructed.
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(mockResponse);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
 
         action = new AddEForm2Action();
     }
@@ -153,8 +154,7 @@ class AddEForm2ActionFaxRedirectTest extends CarlosUnitTestBase {
                 "${requestScope.preparedFaxTarget}", "context=\"htmlAttribute\"", "form.requestSubmit()");
         assertThat(jsp).doesNotContain("paramValues", "parameterMap", "carlos-image-link", "sendRedirect");
         assertThat(jsp.split("<input ", -1)).hasSize(2);
-        String mappings = java.nio.file.Files.readString(java.nio.file.Path.of(
-                "src/main/webapp/WEB-INF/classes/struts-eform.xml"));
-        assertThat(mappings).contains("<result name=\"faxPreparation\">/WEB-INF/jsp/eform/EFormFaxPreparation.jsp</result>");
+        assertThat(PageRoutes.of("/eform/addEForm").page("faxPreparation"))
+                .isEqualTo("/WEB-INF/jsp/eform/EFormFaxPreparation.jsp");
     }
 }

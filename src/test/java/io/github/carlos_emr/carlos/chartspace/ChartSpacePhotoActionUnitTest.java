@@ -36,6 +36,8 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.chartspace.ChartSpacePhotoPersister.SavedPhotoDto;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -45,8 +47,6 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
-import org.apache.struts2.ActionContext;
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -91,7 +91,7 @@ class ChartSpacePhotoActionUnitTest {
         request.setParameter("demographicNo", "2");
         info = mock(LoggedInInfo.class);
         session.setAttribute(SESSION_KEY, info);
-        ActionContext.of().withServletRequest(request).withServletResponse(response).bind();
+        PageRequests.open(request, response);
         security = mock(SecurityInfoManager.class);
         CaseManagementManager caseManagement = mock(CaseManagementManager.class);
         when(info.getLoggedInProviderNo()).thenReturn("999998");
@@ -111,7 +111,7 @@ class ChartSpacePhotoActionUnitTest {
 
     @AfterEach
     void tearDown() {
-        ActionContext.clear();
+        PageRequests.clear();
     }
 
     @Test
@@ -120,7 +120,7 @@ class ChartSpacePhotoActionUnitTest {
         var document = new SavedPhotoDto(77, "Photo 2026-12-07 10:00");
         when(persister.save(info, 2, ChartSpacePhotoPersisterUnitTest.JPEG)).thenReturn(Optional.of(document));
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(200);
         JsonNode body = JSON.readTree(response.getContentAsString());
@@ -135,7 +135,7 @@ class ChartSpacePhotoActionUnitTest {
         request.removeHeader("X-ChartSpace-Upload");
         request.addHeader("X-ChartSpace-Upload", uploadId);
         response = new MockHttpServletResponse();
-        ActionContext.of().withServletRequest(request).withServletResponse(response).bind();
+        PageRequests.open(request, response);
         Files.write(upload.toPath(), ChartSpacePhotoPersisterUnitTest.JPEG);
         action.setPhoto(upload);
         action.execute();
@@ -204,7 +204,7 @@ class ChartSpacePhotoActionUnitTest {
     void shouldRefuseMethod_whenNotPost(String method) throws Exception {
         request.setMethod(method);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(405);
         verifyNoInteractions(persister);
@@ -260,7 +260,7 @@ class ChartSpacePhotoActionUnitTest {
         when(persister.save(any(), anyInt(), any())).thenThrow(new ChartSpacePhotoPersister.MetadataNotRemovedException(
                 ChartSpacePhotoPersister.ImageKind.JPEG, new IllegalStateException("FAKE")));
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(422);
         assertThat(response.getContentAsString()).isEmpty();

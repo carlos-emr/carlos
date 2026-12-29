@@ -7,13 +7,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -70,7 +70,7 @@ class LabValuesPatientLockUnitTest extends CarlosUnitTestBase {
     private LoggedInInfo login;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<ServletActionContext> servlet;
+    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> sessions;
 
     @BeforeEach
@@ -90,9 +90,9 @@ class LabValuesPatientLockUnitTest extends CarlosUnitTestBase {
         request.setParameter("labType", "HL7");
         request.setParameter("testName", "Synthetic Test");
         response = new MockHttpServletResponse();
-        servlet = mockStatic(ServletActionContext.class);
-        servlet.when(ServletActionContext::getRequest).thenReturn(request);
-        servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        servlet = mockStatic(CurrentRequest.class);
+        servlet.when(CurrentRequest::getRequest).thenReturn(request);
+        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         sessions = mockStatic(LoggedInInfo.class);
         sessions.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(login);
     }
@@ -116,7 +116,7 @@ class LabValuesPatientLockUnitTest extends CarlosUnitTestBase {
     void shouldForwardToValues_whenRequestedPatientIsUnlocked(Gate gate) throws Exception {
         request.setParameter(gate.patientParameter, "123");
 
-        assertThat(execute(gate)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute(gate)).isEqualTo(PageSupport.SUCCESS);
 
         verify(security).isAllowedAccessToPatientRecord(login, 123);
         assertThat(response.getStatus()).isEqualTo(200);
@@ -160,11 +160,11 @@ class LabValuesPatientLockUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(login, "_rx", "r", "123")).thenReturn(false);
 
         // A lab-only user still gets the lab graph page, but the page is told to leave medications out.
-        assertThat(new ViewLabValuesGraph2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new ViewLabValuesGraph2Action().execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute(ViewLabValuesGraph2Action.MEDICATIONS_ALLOWED)).isEqualTo(false);
 
         when(security.hasPrivilege(login, "_rx", "r", "123")).thenReturn(true);
-        assertThat(new ViewLabValuesGraph2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new ViewLabValuesGraph2Action().execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute(ViewLabValuesGraph2Action.MEDICATIONS_ALLOWED)).isEqualTo(true);
     }
 
@@ -176,7 +176,7 @@ class LabValuesPatientLockUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographic_no", "00123");
         when(security.hasPrivilege(login, "_rx", "r", "123")).thenReturn(mayReadRx);
 
-        assertThat(new ViewLabValuesGraph2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(new ViewLabValuesGraph2Action().execute()).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(request.getAttribute(ViewLabValuesGraph2Action.MEDICATIONS_ALLOWED)).isEqualTo(mayReadRx);
         verify(security).hasPrivilege(login, "_rx", "r", "123");
@@ -193,7 +193,7 @@ class LabValuesPatientLockUnitTest extends CarlosUnitTestBase {
         assertThat(request.getAttribute(ViewLabValuesGraph2Action.MEDICATIONS_ALLOWED)).isEqualTo(false);
 
         MockHttpServletRequest none = new MockHttpServletRequest("GET", "/lab/CA/ON/values");
-        servlet.when(ServletActionContext::getRequest).thenReturn(none);
+        servlet.when(CurrentRequest::getRequest).thenReturn(none);
         sessions.when(() -> LoggedInInfo.getLoggedInInfoFromSession(none)).thenReturn(login);
         new ViewLabValuesGraph2Action().execute();
         assertThat(none.getAttribute(ViewLabValuesGraph2Action.MEDICATIONS_ALLOWED)).isEqualTo(false);
@@ -211,7 +211,7 @@ class LabValuesPatientLockUnitTest extends CarlosUnitTestBase {
             request.setParameter(gate.patientParameter, value);
         }
 
-        assertThat(execute(gate)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute(gate)).isEqualTo(PageSupport.SUCCESS);
 
         verify(security, never()).isAllowedAccessToPatientRecord(any(), anyInt());
     }
@@ -226,7 +226,7 @@ class LabValuesPatientLockUnitTest extends CarlosUnitTestBase {
     void shouldAnswerBadRequest_whenPatientParameterIsMalformed(Gate gate, String value) throws Exception {
         request.setParameter(gate.patientParameter, value);
 
-        assertThat(execute(gate)).isEqualTo(ActionSupport.NONE);
+        assertThat(execute(gate)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(response.getContentAsByteArray()).isEmpty();

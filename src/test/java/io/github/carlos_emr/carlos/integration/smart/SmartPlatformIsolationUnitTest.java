@@ -29,6 +29,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralConfigDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCredentialVaultDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLogDao;
@@ -53,8 +54,6 @@ import jakarta.persistence.Table;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
-import org.apache.struts2.ActionContext;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -129,9 +128,9 @@ class SmartPlatformIsolationUnitTest {
         when(security.hasPrivilege(any(), eq(SmartPrivileges.EREFERRAL_ADMIN), eq("r"), eq(null))).thenReturn(true);
         when(admin.platformConfig(staff)).thenReturn(config);
         try {
-            ActionContext.of().bind();
-            ServletActionContext.setRequest(request);
-            ServletActionContext.setResponse(response);
+            PageRequests.clear();
+            PageRequests.request(request);
+            PageRequests.response(response);
             assertThat(new ViewSmartClients2Action(security, admin).execute()).isEqualTo("success");
             assertThat(request.getAttribute("smartConfig")).isSameAs(config);
             assertThat(request.getAttribute("canWriteSmart")).isEqualTo(false);
@@ -140,7 +139,7 @@ class SmartPlatformIsolationUnitTest {
             assertThat(response.getStatus()).isEqualTo(404);
             verifyNoInteractions(referral, messages);
         } finally {
-            ActionContext.clear();
+            PageRequests.clear();
         }
     }
 }

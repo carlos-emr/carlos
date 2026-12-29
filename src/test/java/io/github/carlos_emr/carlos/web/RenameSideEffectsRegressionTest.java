@@ -31,6 +31,7 @@ import java.util.List;
 import java.util.Properties;
 import java.util.stream.Stream;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.commn.model.FlowSheetUserCreated;
 
 import org.junit.jupiter.api.DisplayName;
@@ -92,8 +93,7 @@ class RenameSideEffectsRegressionTest {
         assertThat(header).contains("${carlos:forHtmlAttribute(ctx)}/common/omdDiseaseList?sex="
                 + "${carlos:forUriComponent(popupPatientSex)}&amp;age=${carlos:forUriComponent(popupPatientAge)}")
                 .doesNotContain("/commons/omdDiseaseList");
-        assertThat(read(Path.of("src/main/webapp/WEB-INF/classes/struts-integration.xml")))
-                .contains("<action name=\"common/omdDiseaseList\"");
+        assertThat(PageRoutes.has("/common/omdDiseaseList")).isTrue();
     }
 
     @Test

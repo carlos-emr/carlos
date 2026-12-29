@@ -41,6 +41,8 @@ import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramAccessDAO;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteLinkDAO;
 import io.github.carlos_emr.carlos.casemgmt.dao.IssueDAO;
@@ -70,8 +72,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
@@ -128,10 +128,10 @@ class OceanEReferralAndNoteManagerCleanRoomUnitTest extends CarlosUnitTestBase {
             OceanEReferralAttachment2Action action =
                     new OceanEReferralAttachment2Action(sec, docMgr, dao, ownership, mock(PlatformTransactionManager.class));
 
-            try (MockedStatic<ServletActionContext> struts = mockStatic(ServletActionContext.class)) {
-                struts.when(ServletActionContext::getRequest).thenReturn(req);
-                struts.when(ServletActionContext::getResponse).thenReturn(resp);
-                assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            try (MockedStatic<CurrentRequest> current = mockStatic(CurrentRequest.class)) {
+                current.when(CurrentRequest::getRequest).thenReturn(req);
+                current.when(CurrentRequest::getResponse).thenReturn(resp);
+                assertThat(action.execute()).isEqualTo(PageSupport.NONE);
             }
 
             assertThat(resp.getStatus()).isEqualTo(200);
@@ -175,13 +175,13 @@ class OceanEReferralAndNoteManagerCleanRoomUnitTest extends CarlosUnitTestBase {
             LoggedInInfo.setLoggedInInfoIntoSession(req.getSession(), actor);
             MockHttpServletResponse resp = new MockHttpServletResponse();
 
-            try (MockedStatic<ServletActionContext> struts = mockStatic(ServletActionContext.class)) {
-                struts.when(ServletActionContext::getRequest).thenReturn(req);
-                struts.when(ServletActionContext::getResponse).thenReturn(resp);
+            try (MockedStatic<CurrentRequest> current = mockStatic(CurrentRequest.class)) {
+                current.when(CurrentRequest::getRequest).thenReturn(req);
+                current.when(CurrentRequest::getResponse).thenReturn(resp);
                 assertThat(new OceanEReferralAttachment2Action(
                         sec, mock(DocumentAttachmentManager.class), dao, ownership,
                         mock(PlatformTransactionManager.class)).execute())
-                        .isEqualTo(ActionSupport.NONE);
+                        .isEqualTo(PageSupport.NONE);
             }
 
             assertThat(resp.getStatus()).isEqualTo(status);
@@ -215,9 +215,9 @@ class OceanEReferralAndNoteManagerCleanRoomUnitTest extends CarlosUnitTestBase {
             LoggedInInfo.setLoggedInInfoIntoSession(req.getSession(), actor);
             MockHttpServletResponse resp = new MockHttpServletResponse();
 
-            try (MockedStatic<ServletActionContext> struts = mockStatic(ServletActionContext.class)) {
-                struts.when(ServletActionContext::getRequest).thenReturn(req);
-                struts.when(ServletActionContext::getResponse).thenReturn(resp);
+            try (MockedStatic<CurrentRequest> current = mockStatic(CurrentRequest.class)) {
+                current.when(CurrentRequest::getRequest).thenReturn(req);
+                current.when(CurrentRequest::getResponse).thenReturn(resp);
                 new OceanEReferralAttachment2Action(sec, mock(DocumentAttachmentManager.class), dao, ownership,
                         mock(PlatformTransactionManager.class)).execute();
             }
@@ -268,9 +268,9 @@ class OceanEReferralAndNoteManagerCleanRoomUnitTest extends CarlosUnitTestBase {
             LoggedInInfo.setLoggedInInfoIntoSession(req.getSession(), actor);
             MockHttpServletResponse resp = new MockHttpServletResponse();
 
-            try (MockedStatic<ServletActionContext> struts = mockStatic(ServletActionContext.class)) {
-                struts.when(ServletActionContext::getRequest).thenReturn(req);
-                struts.when(ServletActionContext::getResponse).thenReturn(resp);
+            try (MockedStatic<CurrentRequest> current = mockStatic(CurrentRequest.class)) {
+                current.when(CurrentRequest::getRequest).thenReturn(req);
+                current.when(CurrentRequest::getResponse).thenReturn(resp);
                 var action = new OceanEReferralAttachment2Action(
                         sec, mock(DocumentAttachmentManager.class), dao, ownership, transactions);
                 if (auditFails) {
@@ -325,10 +325,10 @@ class OceanEReferralAndNoteManagerCleanRoomUnitTest extends CarlosUnitTestBase {
             OceanEReferralAttachment2Action action =
                     new OceanEReferralAttachment2Action(sec, docMgr, dao, ownership, mock(PlatformTransactionManager.class));
 
-            try (MockedStatic<ServletActionContext> struts = mockStatic(ServletActionContext.class)) {
-                struts.when(ServletActionContext::getRequest).thenReturn(req);
-                struts.when(ServletActionContext::getResponse).thenReturn(resp);
-                assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            try (MockedStatic<CurrentRequest> current = mockStatic(CurrentRequest.class)) {
+                current.when(CurrentRequest::getRequest).thenReturn(req);
+                current.when(CurrentRequest::getResponse).thenReturn(resp);
+                assertThat(action.execute()).isEqualTo(PageSupport.NONE);
             }
 
             assertThat(resp.getStatus()).isEqualTo(200);
@@ -362,10 +362,10 @@ class OceanEReferralAndNoteManagerCleanRoomUnitTest extends CarlosUnitTestBase {
                 OceanEReferralAttachment2Action action =
                         new OceanEReferralAttachment2Action(sec, docMgr, dao, ownership, mock(PlatformTransactionManager.class));
 
-                try (MockedStatic<ServletActionContext> struts = mockStatic(ServletActionContext.class)) {
-                    struts.when(ServletActionContext::getRequest).thenReturn(req);
-                    struts.when(ServletActionContext::getResponse).thenReturn(resp);
-                    assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+                try (MockedStatic<CurrentRequest> current = mockStatic(CurrentRequest.class)) {
+                    current.when(CurrentRequest::getRequest).thenReturn(req);
+                    current.when(CurrentRequest::getResponse).thenReturn(resp);
+                    assertThat(action.execute()).isEqualTo(PageSupport.NONE);
                 }
 
                 assertThat(resp.getStatus()).as("documents=%s", badDocs).isEqualTo(400);
@@ -399,10 +399,10 @@ class OceanEReferralAndNoteManagerCleanRoomUnitTest extends CarlosUnitTestBase {
             OceanEReferralAttachment2Action action =
                     new OceanEReferralAttachment2Action(sec, docMgr, dao, ownership, mock(PlatformTransactionManager.class));
 
-            try (MockedStatic<ServletActionContext> struts = mockStatic(ServletActionContext.class)) {
-                struts.when(ServletActionContext::getRequest).thenReturn(req);
-                struts.when(ServletActionContext::getResponse).thenReturn(resp);
-                assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            try (MockedStatic<CurrentRequest> current = mockStatic(CurrentRequest.class)) {
+                current.when(CurrentRequest::getRequest).thenReturn(req);
+                current.when(CurrentRequest::getResponse).thenReturn(resp);
+                assertThat(action.execute()).isEqualTo(PageSupport.NONE);
             }
 
             assertThat(resp.getStatus()).isEqualTo(403);
@@ -437,10 +437,10 @@ class OceanEReferralAndNoteManagerCleanRoomUnitTest extends CarlosUnitTestBase {
             OceanEReferralAttachment2Action action =
                     new OceanEReferralAttachment2Action(sec, docMgr, dao, ownership, transactions);
 
-            try (MockedStatic<ServletActionContext> struts = mockStatic(ServletActionContext.class)) {
-                struts.when(ServletActionContext::getRequest).thenReturn(req);
-                struts.when(ServletActionContext::getResponse).thenReturn(resp);
-                assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            try (MockedStatic<CurrentRequest> current = mockStatic(CurrentRequest.class)) {
+                current.when(CurrentRequest::getRequest).thenReturn(req);
+                current.when(CurrentRequest::getResponse).thenReturn(resp);
+                assertThat(action.execute()).isEqualTo(PageSupport.NONE);
             }
 
             @SuppressWarnings("unchecked")
@@ -490,10 +490,10 @@ class OceanEReferralAndNoteManagerCleanRoomUnitTest extends CarlosUnitTestBase {
             OceanEReferralAttachment2Action action =
                     new OceanEReferralAttachment2Action(sec, docMgr, dao, ownership, mock(PlatformTransactionManager.class));
 
-            try (MockedStatic<ServletActionContext> struts = mockStatic(ServletActionContext.class)) {
-                struts.when(ServletActionContext::getRequest).thenReturn(req);
-                struts.when(ServletActionContext::getResponse).thenReturn(resp);
-                assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            try (MockedStatic<CurrentRequest> current = mockStatic(CurrentRequest.class)) {
+                current.when(CurrentRequest::getRequest).thenReturn(req);
+                current.when(CurrentRequest::getResponse).thenReturn(resp);
+                assertThat(action.execute()).isEqualTo(PageSupport.NONE);
             }
 
             assertThat(resp.getStatus()).isEqualTo(403);
@@ -526,9 +526,9 @@ class OceanEReferralAndNoteManagerCleanRoomUnitTest extends CarlosUnitTestBase {
             OceanEReferralAttachment2Action action =
                     new OceanEReferralAttachment2Action(sec, docMgr, dao, ownership, mock(PlatformTransactionManager.class));
 
-            try (MockedStatic<ServletActionContext> struts = mockStatic(ServletActionContext.class)) {
-                struts.when(ServletActionContext::getRequest).thenReturn(req);
-                struts.when(ServletActionContext::getResponse).thenReturn(resp);
+            try (MockedStatic<CurrentRequest> current = mockStatic(CurrentRequest.class)) {
+                current.when(CurrentRequest::getRequest).thenReturn(req);
+                current.when(CurrentRequest::getResponse).thenReturn(resp);
                 assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
             }
             verifyNoInteractions(dao, ownership);

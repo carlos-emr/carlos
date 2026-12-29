@@ -49,8 +49,8 @@ import static org.mockito.Mockito.mock;
  * NumberFormatException/NullPointerException, silently persisting Billing
  * rows with demographic_no=0 / clinic_no=0 / appointment_no=0. The fix
  * adds {@code parseRequiredInt(name, value)} which throws
- * {@link BillingValidationException} so the exception-mapping in
- * struts-billing.xml routes the failure to the validation page.
+ * {@link BillingValidationException}, for which the page servlet shows
+ * the validation page.
  *
  * @since 2026-04-30
  */

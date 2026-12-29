@@ -35,8 +35,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * Renders {@code billingValidationError.jsp}, the page the {@code billing-on} package maps every
- * {@link BillingValidationException} to, with the exception Struts leaves on the request.
+ * Renders {@code billingValidationError.jsp}, the answer to every {@link BillingValidationException} of the
+ * Ontario billing controllers, with the exception the page servlet leaves on the request.
  *
  * @since 2026-12-10
  */

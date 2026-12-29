@@ -24,10 +24,11 @@ package io.github.carlos_emr.carlos.documentManager.actions;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
-
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -36,31 +37,46 @@ import io.github.carlos_emr.carlos.utility.ScheduleNav;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
 /**
  * POST-only endpoint that soft-deletes a document after checking access to its stored source.
  * Returns to the document browser or report, or closes the document popup and reloads its opener.
  */
-public class DocumentDelete2Action extends ActionSupport {
+@PageController
+public class DocumentDelete2Action extends PageSupport {
 
     private static final String METHOD_NOT_ALLOWED = "methodNotAllowed";
 
+    @FormField
     private String delDocumentNo;
+    @FormField
     private String function;
+    @FormField
     private String doctype;
+    @FormField
     private String functionid;
+    @FormField
     private String curUser;
+    @FormField
     private String view;
+    @FormField
     private String viewstatus;
+    @FormField
     private String categorykey;
+    @FormField
     private String source;
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
+    @RequestMapping(path = "/documentManager/DocumentDelete", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "closePopup", view = "/WEB-INF/jsp/common/closenreload.jsp")
+    @Outcome(name = "methodNotAllowed", status = 405)
     @SuppressFBWarnings(value = {"IMPROPER_UNICODE", "UNVALIDATED_REDIRECT"}, justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
-    @Override
     public String execute() throws Exception {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
 
         SecurityInfoManager sim = SpringUtils.getBean(SecurityInfoManager.class);
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -116,29 +132,29 @@ public class DocumentDelete2Action extends ActionSupport {
     }
 
     public String getDelDocumentNo() { return delDocumentNo; }
-    @StrutsParameter public void setDelDocumentNo(String v) { this.delDocumentNo = v; }
+    public void setDelDocumentNo(String v) { this.delDocumentNo = v; }
 
     public String getFunction() { return function; }
-    @StrutsParameter public void setFunction(String v) { this.function = v; }
+    public void setFunction(String v) { this.function = v; }
 
     public String getDoctype() { return doctype; }
-    @StrutsParameter public void setDoctype(String v) { this.doctype = v; }
+    public void setDoctype(String v) { this.doctype = v; }
 
     public String getFunctionid() { return functionid; }
-    @StrutsParameter public void setFunctionid(String v) { this.functionid = v; }
+    public void setFunctionid(String v) { this.functionid = v; }
 
     public String getCurUser() { return curUser; }
-    @StrutsParameter public void setCurUser(String v) { this.curUser = v; }
+    public void setCurUser(String v) { this.curUser = v; }
 
     public String getView() { return view; }
-    @StrutsParameter public void setView(String v) { this.view = v; }
+    public void setView(String v) { this.view = v; }
 
     public String getViewstatus() { return viewstatus; }
-    @StrutsParameter public void setViewstatus(String v) { this.viewstatus = v; }
+    public void setViewstatus(String v) { this.viewstatus = v; }
 
     public String getCategorykey() { return categorykey; }
-    @StrutsParameter public void setCategorykey(String v) { this.categorykey = v; }
+    public void setCategorykey(String v) { this.categorykey = v; }
 
     public String getSource() { return source; }
-    @StrutsParameter public void setSource(String v) { this.source = v; }
+    public void setSource(String v) { this.source = v; }
 }

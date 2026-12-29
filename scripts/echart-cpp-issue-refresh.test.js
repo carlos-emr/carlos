@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { chartActionUrlSource } = require('./lib/chart-action-url-source');
+const { pageRoutes } = require('./lib/page-routes');
 const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/newCaseManagementView.js.jsp'), 'utf8');
 const ajaxSource = fs.readFileSync(path.join(__dirname, '../src/main/webapp/share/javascript/carlos-ajax.js'), 'utf8');
 const chartHelper = chartActionUrlSource(source);
@@ -427,10 +428,10 @@ test('a module failure displays text without inserting response HTML', () => {
 });
 
 
-test('resolved issue refresh has a real Struts route and the correct module handler', () => {
-  const mappings = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/classes/struts-encounter.xml'), 'utf8');
-  assert.equal((mappings.match(/<action name="encounter\/displayResolvedIssues"/g) || []).length, 1);
-  assert.match(mappings, /action name="encounter\/displayResolvedIssues" class="io\.github\.carlos_emr\.carlos\.encounter\.pageUtil\.EctDisplayResolvedIssues2Action"/);
+test('resolved issue refresh has a real address and the correct module handler', () => {
+  const routes = pageRoutes().filter((route) => route.address === '/encounter/displayResolvedIssues');
+  assert.deepEqual(routes.map((route) => route.controller),
+    ['io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayResolvedIssues2Action']);
 });
 
 for (const failedModule of ['unresolvedIssues', 'resolvedIssues']) {

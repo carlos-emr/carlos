@@ -32,6 +32,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -44,8 +47,6 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.DigitalSignatureUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletResponse;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -59,8 +60,8 @@ import org.springframework.mock.web.MockHttpSession;
  * Pure black-box characterization tests for Track 1 Batch 4b (eForm APCache, Client Libraries &amp;
  * Signature Pad Views).
  *
- * <p>Verifies external Struts route mappings and black-box action dispatch via
- * {@link StrutsActionDispatchTestHarness}, the non-oracle parameter and patient authorization
+ * <p>Verifies external page addresses and black-box dispatch via
+ * {@link PageRoutes}, the non-oracle parameter and patient authorization
  * contracts of {@link ApCacheLookupParameterResolver}, and the HTTP method/privilege/attribute
  * contracts of {@link ViewSignatureControl2Action} and {@link ViewTabletSignature2Action}.</p>
  *
@@ -83,54 +84,25 @@ class Batch4bCharacterizationTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldResolveStrutsRoutes_forApCacheAndSignatureViews() throws Exception {
-        assertThat(StrutsActionDispatchTestHarness.resolveActionClass(
-                "struts-eform.xml", APCACHE_LOOKUP_ACTION))
-                .isPresent()
-                .get()
-                .asString()
-                .isNotBlank();
-        assertThat(StrutsActionDispatchTestHarness.resolveActionClass(
-                "struts-integration.xml", "library/eforms/signatureControl"))
-                .isPresent()
-                .get()
-                .asString()
-                .isNotBlank();
-        assertThat(StrutsActionDispatchTestHarness.resolveActionClass(
-                "struts-integration.xml", "library/eforms/signatureControl.jsp"))
-                .isPresent()
-                .get()
-                .asString()
-                .isNotBlank();
-        assertThat(StrutsActionDispatchTestHarness.resolveActionClass(
-                "struts-integration.xml", "signature_pad/tabletSignature"))
-                .isPresent()
-                .get()
-                .asString()
-                .isNotBlank();
+    void shouldResolvePageAddresses_forApCacheAndSignatureViews() {
+        assertThat(PageRoutes.has("/" + APCACHE_LOOKUP_ACTION)).isTrue();
+        assertThat(PageRoutes.has("/library/eforms/signatureControl")).isTrue();
+        assertThat(PageRoutes.has("/library/eforms/signatureControl.jsp")).isTrue();
+        assertThat(PageRoutes.has("/signature_pad/tabletSignature")).isTrue();
     }
 
     @Test
-    void shouldRejectPostWithMethodNotAllowed_whenApCacheLookupDispatchedViaStruts() throws Exception {
+    void shouldRejectPostWithMethodNotAllowed_whenApCacheLookupIsRequested() throws Exception {
         MockHttpServletRequest request = authenticatedRequest("POST", "/" + APCACHE_LOOKUP_ACTION);
         MockHttpServletResponse response = new MockHttpServletResponse();
         when(securityInfoManager.hasPrivilege(
                 any(LoggedInInfo.class), eq("_eform"), eq(SecurityInfoManager.READ), isNull()))
                 .thenReturn(true);
 
-        try (MockedStatic<ServletActionContext> struts = mockStatic(ServletActionContext.class)) {
-            struts.when(ServletActionContext::getRequest).thenReturn(request);
-            struts.when(ServletActionContext::getResponse).thenReturn(response);
-
-            Object action = StrutsActionDispatchTestHarness.instantiateAction(
-                    "struts-eform.xml", APCACHE_LOOKUP_ACTION);
-            assertThat(action).isInstanceOf(ActionSupport.class);
-
-            String result = ((ActionSupport) action).execute();
-            assertThat(result).isEqualTo(ActionSupport.NONE);
-            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD");
-        }
+        String result = PageRoutes.of("/" + APCACHE_LOOKUP_ACTION).call(request, response);
+        assertThat(result).isEqualTo(PageSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+        assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD");
     }
 
     @Test
@@ -143,18 +115,9 @@ class Batch4bCharacterizationTest extends CarlosUnitTestBase {
                 any(LoggedInInfo.class), eq("_eform"), eq(SecurityInfoManager.READ), isNull()))
                 .thenReturn(true);
 
-        try (MockedStatic<ServletActionContext> struts = mockStatic(ServletActionContext.class)) {
-            struts.when(ServletActionContext::getRequest).thenReturn(request);
-            struts.when(ServletActionContext::getResponse).thenReturn(response);
-
-            Object action = StrutsActionDispatchTestHarness.instantiateAction(
-                    "struts-eform.xml", APCACHE_LOOKUP_ACTION);
-            assertThat(action).isInstanceOf(ActionSupport.class);
-
-            String result = ((ActionSupport) action).execute();
-            assertThat(result).isEqualTo(ActionSupport.NONE);
-            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
-        }
+        String result = PageRoutes.of("/" + APCACHE_LOOKUP_ACTION).call(request, response);
+        assertThat(result).isEqualTo(PageSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
     }
 
     @Test
@@ -167,16 +130,8 @@ class Batch4bCharacterizationTest extends CarlosUnitTestBase {
                 any(LoggedInInfo.class), eq("_eform"), eq(SecurityInfoManager.READ), isNull()))
                 .thenReturn(false);
 
-        try (MockedStatic<ServletActionContext> struts = mockStatic(ServletActionContext.class)) {
-            struts.when(ServletActionContext::getRequest).thenReturn(deniedReq);
-            struts.when(ServletActionContext::getResponse).thenReturn(deniedResp);
-
-            Object action = StrutsActionDispatchTestHarness.instantiateAction(
-                    "struts-eform.xml", APCACHE_LOOKUP_ACTION);
-            assertThat(action).isInstanceOf(ActionSupport.class);
-            assertThat(((ActionSupport) action).execute()).isEqualTo(ActionSupport.NONE);
-            assertThat(deniedResp.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
-        }
+        assertThat(PageRoutes.of("/" + APCACHE_LOOKUP_ACTION).call(deniedReq, deniedResp)).isEqualTo(PageSupport.NONE);
+        assertThat(deniedResp.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
 
         when(securityInfoManager.hasPrivilege(
                 any(LoggedInInfo.class), eq("_eform"), eq(SecurityInfoManager.READ), isNull()))
@@ -187,16 +142,8 @@ class Batch4bCharacterizationTest extends CarlosUnitTestBase {
         missingSavedReq.setParameter("fdid", "500");
         MockHttpServletResponse missingSavedResp = new MockHttpServletResponse();
 
-        try (MockedStatic<ServletActionContext> struts = mockStatic(ServletActionContext.class)) {
-            struts.when(ServletActionContext::getRequest).thenReturn(missingSavedReq);
-            struts.when(ServletActionContext::getResponse).thenReturn(missingSavedResp);
-
-            Object action = StrutsActionDispatchTestHarness.instantiateAction(
-                    "struts-eform.xml", APCACHE_LOOKUP_ACTION);
-            assertThat(action).isInstanceOf(ActionSupport.class);
-            assertThat(((ActionSupport) action).execute()).isEqualTo(ActionSupport.NONE);
-            assertThat(missingSavedResp.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
-        }
+        assertThat(PageRoutes.of("/" + APCACHE_LOOKUP_ACTION).call(missingSavedReq, missingSavedResp)).isEqualTo(PageSupport.NONE);
+        assertThat(missingSavedResp.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
     }
 
     @Test
@@ -262,9 +209,9 @@ class Batch4bCharacterizationTest extends CarlosUnitTestBase {
         MockHttpServletRequest unauthRequest = new MockHttpServletRequest("GET", "/library/eforms/signatureControl");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        try (MockedStatic<ServletActionContext> struts = mockStatic(ServletActionContext.class)) {
-            struts.when(ServletActionContext::getRequest).thenReturn(unauthRequest);
-            struts.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> struts = mockStatic(CurrentRequest.class)) {
+            struts.when(CurrentRequest::getRequest).thenReturn(unauthRequest);
+            struts.when(CurrentRequest::getResponse).thenReturn(response);
 
             ViewSignatureControl2Action action = new ViewSignatureControl2Action();
             assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
@@ -274,9 +221,9 @@ class Batch4bCharacterizationTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_eform"), eq("w"), isNull()))
                 .thenReturn(false);
 
-        try (MockedStatic<ServletActionContext> struts = mockStatic(ServletActionContext.class)) {
-            struts.when(ServletActionContext::getRequest).thenReturn(readOnlyRequest);
-            struts.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+        try (MockedStatic<CurrentRequest> struts = mockStatic(CurrentRequest.class)) {
+            struts.when(CurrentRequest::getRequest).thenReturn(readOnlyRequest);
+            struts.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
 
             ViewSignatureControl2Action action = new ViewSignatureControl2Action();
             assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
@@ -290,12 +237,12 @@ class Batch4bCharacterizationTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_eform"), eq("w"), isNull()))
                 .thenReturn(true);
 
-        try (MockedStatic<ServletActionContext> struts = mockStatic(ServletActionContext.class)) {
-            struts.when(ServletActionContext::getRequest).thenReturn(request);
-            struts.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> struts = mockStatic(CurrentRequest.class)) {
+            struts.when(CurrentRequest::getRequest).thenReturn(request);
+            struts.when(CurrentRequest::getResponse).thenReturn(response);
 
             String result = new ViewSignatureControl2Action().execute();
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD");
         }
@@ -308,12 +255,12 @@ class Batch4bCharacterizationTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_eform"), eq("w"), isNull()))
                 .thenReturn(true);
 
-        try (MockedStatic<ServletActionContext> struts = mockStatic(ServletActionContext.class)) {
-            struts.when(ServletActionContext::getRequest).thenReturn(request);
-            struts.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> struts = mockStatic(CurrentRequest.class)) {
+            struts.when(CurrentRequest::getRequest).thenReturn(request);
+            struts.when(CurrentRequest::getResponse).thenReturn(response);
 
             String result = new ViewSignatureControl2Action().execute();
-            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(result).isEqualTo(PageSupport.SUCCESS);
         }
     }
 
@@ -323,12 +270,12 @@ class Batch4bCharacterizationTest extends CarlosUnitTestBase {
         MockHttpServletRequest postRequest = authenticatedRequest("POST", "/signature_pad/tabletSignature");
         MockHttpServletResponse postResponse = new MockHttpServletResponse();
 
-        try (MockedStatic<ServletActionContext> struts = mockStatic(ServletActionContext.class)) {
-            struts.when(ServletActionContext::getRequest).thenReturn(postRequest);
-            struts.when(ServletActionContext::getResponse).thenReturn(postResponse);
+        try (MockedStatic<CurrentRequest> struts = mockStatic(CurrentRequest.class)) {
+            struts.when(CurrentRequest::getRequest).thenReturn(postRequest);
+            struts.when(CurrentRequest::getResponse).thenReturn(postResponse);
 
             String result = new ViewTabletSignature2Action().execute();
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(postResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             assertThat(postResponse.getHeader("Allow")).isEqualTo("GET, HEAD");
         }
@@ -339,12 +286,12 @@ class Batch4bCharacterizationTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_eform"), eq("w"), isNull()))
                 .thenReturn(true);
 
-        try (MockedStatic<ServletActionContext> struts = mockStatic(ServletActionContext.class)) {
-            struts.when(ServletActionContext::getRequest).thenReturn(badDemoReq);
-            struts.when(ServletActionContext::getResponse).thenReturn(badDemoResp);
+        try (MockedStatic<CurrentRequest> struts = mockStatic(CurrentRequest.class)) {
+            struts.when(CurrentRequest::getRequest).thenReturn(badDemoReq);
+            struts.when(CurrentRequest::getResponse).thenReturn(badDemoResp);
 
             String result = new ViewTabletSignature2Action().execute();
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(badDemoResp.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         }
     }
@@ -361,12 +308,12 @@ class Batch4bCharacterizationTest extends CarlosUnitTestBase {
         when(securityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(42)))
                 .thenReturn(true);
 
-        try (MockedStatic<ServletActionContext> struts = mockStatic(ServletActionContext.class)) {
-            struts.when(ServletActionContext::getRequest).thenReturn(request);
-            struts.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> struts = mockStatic(CurrentRequest.class)) {
+            struts.when(CurrentRequest::getRequest).thenReturn(request);
+            struts.when(CurrentRequest::getResponse).thenReturn(response);
 
             String result = new ViewTabletSignature2Action().execute();
-            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(result).isEqualTo(PageSupport.SUCCESS);
             assertThat(request.getAttribute(DigitalSignatureUtils.SIGNATURE_REQUEST_ID_KEY))
                     .isInstanceOf(String.class)
                     .asString()

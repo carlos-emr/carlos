@@ -1,15 +1,18 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.report;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.pageUtil.printLabDaySheet2Action;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ServletActionContext;
+import java.util.List;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockServletContext;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -17,20 +20,19 @@ import static org.mockito.Mockito.*;
 @Tag("unit")
 class PrintFixedDaySheetActionUnitTest extends CarlosUnitTestBase {
     @Test
-    void shouldConstructAnInjectedAction_throughTheConfiguredStrutsSpringFactory() throws Exception {
+    void shouldConstructAnInjectedAction_asTheApplicationDoes() throws Exception {
         var security = mock(SecurityInfoManager.class);
         var service = mock(FixedDaySheetReportService.class);
         try (var application = new org.springframework.context.annotation.AnnotationConfigApplicationContext();
-             var servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(new MockHttpServletRequest());
-            servlet.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+             var servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(new MockHttpServletRequest());
+            servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
             application.registerBean(SecurityInfoManager.class, () -> security);
             application.registerBean(FixedDaySheetReportService.class, () -> service);
             application.refresh();
-            var factory = new org.apache.struts2.spring.StrutsSpringObjectFactory();
-            factory.setApplicationContext(application);
-            var action = (printLabDaySheet2Action) factory.buildBean(printLabDaySheet2Action.class, java.util.Map.of());
-            assertThat(action).isNotNull();
+            var pages = PageServletFixture.createContext(new MockServletContext(), application, List.of(printLabDaySheet2Action.class));
+            var action = pages.getBean(printLabDaySheet2Action.class);
+            assertThat(action).isNotSameAs(pages.getBean(printLabDaySheet2Action.class));
             assertThat(org.springframework.test.util.ReflectionTestUtils.getField(action, "reportService")).isSameAs(service);
             assertThat(org.springframework.test.util.ReflectionTestUtils.getField(action, "securityInfoManager")).isSameAs(security);
         }
@@ -59,9 +61,9 @@ class PrintFixedDaySheetActionUnitTest extends CarlosUnitTestBase {
         doThrow(FixedDaySheetReportService.InvalidDateException.class).when(service).writePdf(any(), any(), any(), any());
         var request = new MockHttpServletRequest();
         var response = new MockHttpServletResponse();
-        try (var servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        try (var servlet = mockStatic(CurrentRequest.class)) {
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             assertThat(new printLabDaySheet2Action(security, service).execute()).isEqualTo("none");
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(response.getContentType()).isNull();
@@ -80,9 +82,9 @@ class PrintFixedDaySheetActionUnitTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
         when(security.hasPrivilege(same(login), eq("_report"), eq("r"), isNull())).thenReturn(allowed);
         if (fails) doThrow(new java.io.IOException("synthetic export failure")).when(service).writePdf(any(), any(), any(), any());
-        try (var context = mockStatic(ServletActionContext.class)) {
-            context.when(ServletActionContext::getRequest).thenReturn(request);
-            context.when(ServletActionContext::getResponse).thenReturn(response);
+        try (var context = mockStatic(CurrentRequest.class)) {
+            context.when(CurrentRequest::getRequest).thenReturn(request);
+            context.when(CurrentRequest::getResponse).thenReturn(response);
             var action = new printLabDaySheet2Action(security, service);
             if (!allowed) {
                 assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);

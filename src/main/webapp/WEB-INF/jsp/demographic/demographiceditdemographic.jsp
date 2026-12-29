@@ -35,7 +35,7 @@
     limit when JSPC generated its _jspService method. The page implementation now
     lives behind DemographicEdit2Action and the split /WEB-INF/jsp/demographic/edit*.jsp
     fragments, so this legacy target stays tiny for JSP precompilation while
-    preserving request parameters for older Struts results that still resolve here.
+    preserving request parameters for older results that still resolve here.
 
     @since 2026-05-21
 --%>

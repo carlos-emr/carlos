@@ -2,6 +2,7 @@
 // Copyright (c) 2026 CARLOS Contributors
 package io.github.carlos_emr.carlos.admin.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.chartspace.ChartSpaceLayoutService;
 import io.github.carlos_emr.carlos.chartspace.ChartSpacePreset;
 import io.github.carlos_emr.carlos.commn.dao.OceanSettingDao;
@@ -13,7 +14,6 @@ import io.github.carlos_emr.carlos.encounter.display.EchartCalculator;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -35,7 +35,7 @@ class EchartDisplaySettings2ActionUnitTest {
     private OceanSettingDao ocean;
     private SystemPreferencesDao preferences;
     private LoggedInInfo loggedInInfo;
-    private MockedStatic<ServletActionContext> servlet;
+    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<SpringUtils> spring;
     private MockedStatic<LoggedInInfo> login;
     private ChartSpaceLayoutService layouts;
@@ -50,11 +50,11 @@ class EchartDisplaySettings2ActionUnitTest {
         ocean = mock(OceanSettingDao.class);
         preferences = mock(SystemPreferencesDao.class);
         loggedInInfo = mock(LoggedInInfo.class);
-        servlet = mockStatic(ServletActionContext.class);
+        servlet = mockStatic(CurrentRequest.class);
         spring = mockStatic(SpringUtils.class);
         login = mockStatic(LoggedInInfo.class);
-        servlet.when(ServletActionContext::getRequest).thenReturn(request);
-        servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        servlet.when(CurrentRequest::getRequest).thenReturn(request);
+        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
         spring.when(() -> SpringUtils.getBean(OceanSettingDao.class)).thenReturn(ocean);
         spring.when(() -> SpringUtils.getBean(SystemPreferencesDao.class)).thenReturn(preferences);

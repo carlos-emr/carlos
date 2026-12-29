@@ -2,29 +2,19 @@
 package io.github.carlos_emr.carlos.form;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import java.net.URL;
-import java.net.URLClassLoader;
-import java.nio.file.Path;
-import java.util.HashMap;
-import java.util.Map;
 import java.util.Properties;
 import java.util.concurrent.Callable;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ActionContext;
-import org.apache.struts2.ActionProxyFactory;
-import org.apache.struts2.dispatcher.Dispatcher;
-import org.apache.struts2.dispatcher.HttpParameters;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
-import org.springframework.web.context.WebApplicationContext;
-import org.springframework.web.context.support.GenericWebApplicationContext;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -41,7 +31,7 @@ class Frm2ActionPostGuardUnitTest extends CarlosWebTestBase {
 
     @ParameterizedTest
     @CsvSource({"GET,save", "HEAD,save", "PUT,save", "DELETE,save", "GET,autosaveAjax", "HEAD,autosaveAjax", "GET,saveFormLetter", "GET,printall", "GET,unknown"})
-    void shouldRefuseWritesBeforeRecordConstructionAndIdentifierParsing(String method, String submit) {
+    void shouldRefuseWritesBeforeRecordConstructionAndIdentifierParsing(String method, String submit) throws Exception {
         prepare(method, submit); addRequestParameter("demographic_no", "invalid"); addRequestParameter("formId", "invalid");
         try (var factory = mockConstruction(FrmRecordFactory.class)) {
             assertThat(new Frm2Action().execute()).isEqualTo("none");
@@ -52,7 +42,7 @@ class Frm2ActionPostGuardUnitTest extends CarlosWebTestBase {
     }
 
     @Test
-    void shouldRefuseDefaultAndUpdateWritesWithoutAnExplicitSaveSubmit() {
+    void shouldRefuseDefaultAndUpdateWritesWithoutAnExplicitSaveSubmit() throws Exception {
         prepare("GET", ""); addRequestParameter("update", "true"); addRequestParameter("formId", "invalid");
         try (var factory = mockConstruction(FrmRecordFactory.class)) {
             assertThat(new Frm2Action().execute()).isEqualTo("none"); assertThat(factory.constructed()).isEmpty();
@@ -73,7 +63,7 @@ class Frm2ActionPostGuardUnitTest extends CarlosWebTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = {"GET", "HEAD"})
-    void shouldRefuseWellFormedSaveWithoutConstructingItsRecord(String method) {
+    void shouldRefuseWellFormedSaveWithoutConstructingItsRecord(String method) throws Exception {
         prepare(method, "save"); addRequestParameter("weight", "5.5");
         try (var factory = mockConstruction(FrmRecordFactory.class)) {
             assertThat(new Frm2Action().execute()).isEqualTo("none"); assertThat(mockResponse.getStatus()).isEqualTo(405);
@@ -91,7 +81,8 @@ class Frm2ActionPostGuardUnitTest extends CarlosWebTestBase {
         when(formRecord.findActionValue(submit)).thenReturn(submit);
         when(formRecord.createActionURL(submit, submit, "123", "7")).thenReturn(submit + "?formId=7");
         try (var _ = mockConstruction(FrmRecordFactory.class, (created, context) -> when(created.factory("Rourke2017")).thenReturn(formRecord))) {
-            assertThat(new Frm2Action().execute()).isEqualTo(submit); assertThat(mockResponse.getStatus()).isEqualTo(200);
+            assertThat(new Frm2Action().execute()).isEqualTo("none"); assertThat(mockResponse.getStatus()).isEqualTo(200);
+            assertThat(mockResponse.getForwardedUrl()).isEqualTo("/form/createpdf?formId=7");
             verify(formRecord, never()).saveFormRecord(any(), any());
             verify(formRecord, never()).saveFormRecord(any(Properties.class));
             if (submit.equals("graph")) verify(formRecord).getGraph(any(), eq(123), eq(7));
@@ -155,40 +146,11 @@ class Frm2ActionPostGuardUnitTest extends CarlosWebTestBase {
         }
     }
 
-    /** Load the application's real form/formname mapping and execute its result. */
+    /** The page servlet calls the action and follows its outcome. */
     private String dispatchForm() throws Exception {
-        var servlet = mockRequest.getServletContext();
-        var thread = Thread.currentThread();
-        var previous = thread.getContextClassLoader();
-        var config = Path.of("src/main/webapp/WEB-INF/classes").toUri().toURL();
-        var root = WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE;
-        var original = servlet.getAttribute(root);
-        try (var loader = new URLClassLoader(new URL[]{config}, previous);
-             var spring = new GenericWebApplicationContext()) {
-            spring.refresh();
-            servlet.setAttribute(root, spring);
-            thread.setContextClassLoader(loader);
-            var dispatcher = new Dispatcher(servlet, Map.of(
-                    "config", "struts-default.xml,struts-plugin.xml,struts.xml"));
-            try {
-                dispatcher.init();
-                var container = dispatcher.getContainer();
-                var context = ActionContext.of(new HashMap<String, Object>())
-                        .withContainer(container).withServletContext(servlet)
-                        .withServletRequest(mockRequest).withServletResponse(mockResponse)
-                        .withSession(ActionContext.getContext().getSession())
-                        .withParameters(HttpParameters.create(requestParameters).build());
-                context.bind();
-                return container.getInstance(ActionProxyFactory.class).createActionProxy(
-                        "/", "form/formname", null, context.getContextMap(), true, true).execute();
-            } finally {
-                dispatcher.cleanup();
-                Dispatcher.clearInstance();
-            }
-        } finally {
-            thread.setContextClassLoader(previous);
-            servlet.setAttribute(root, original);
-            setUpActionContext();
+        try (var pages = PageServletFixture.with(Frm2Action.class, Frm2Action::new)) {
+            mockResponse = pages.send(mockRequest);
+            return mockResponse.getForwardedUrl();
         }
     }
 
@@ -199,18 +161,18 @@ class Frm2ActionPostGuardUnitTest extends CarlosWebTestBase {
         prepare("POST", submit);
         mockRequest.setContextPath("/carlos");
         mockRequest.setRequestURI("/carlos/form/formname");
+        mockRequest.setServletPath("/form/formname");
         var formRecord = mock(FrmRourke2009Record.class);
         when(formRecord.findActionValue(anyString())).thenCallRealMethod();
         when(formRecord.createActionURL(anyString(), anyString(), anyString(), anyString())).thenCallRealMethod();
-        String result = executeLegacyManual("Rourke2009", formRecord, this::dispatchForm);
+        String page = executeLegacyManual("Rourke2009", formRecord, this::dispatchForm);
         if ("exit".equals(submit)) {
-            assertThat(result).isEqualTo("exit");
+            assertThat(page).isEqualTo("/WEB-INF/jsp/encounter/close.jsp");
             assertThat(mockRequest.getAttribute("saveSuccess")).isEqualTo(Boolean.TRUE);
-            assertThat(mockResponse.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/encounter/close.jsp");
             assertThat(mockResponse.getRedirectedUrl()).isNull();
             assertThat(mockResponse.getStatus()).isEqualTo(200);
         } else {
-            assertThat(result).isNull();
+            assertThat(page).isNull();
             assertThat(mockResponse.getStatus()).isEqualTo(302);
             assertThat(mockResponse.getRedirectedUrl()).isEqualTo(
                     "/carlos/form/forwardname?form_link=formrourke2009complete.jsp&demographic_no=123&formId=99&saved=true");

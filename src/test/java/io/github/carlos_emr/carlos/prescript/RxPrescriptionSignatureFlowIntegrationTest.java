@@ -13,6 +13,9 @@
  */
 package io.github.carlos_emr.carlos.prescript;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
+import io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribe2Action;
+import io.github.carlos_emr.carlos.signature.action.SaveSignatureUpload2Action;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -28,10 +31,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("prescript")
 class RxPrescriptionSignatureFlowIntegrationTest {
 
-    private static final Path STRUTS_PRESCRIPTION_XML =
-            Path.of("src/main/webapp/WEB-INF/classes/struts-prescription.xml");
-    private static final Path STRUTS_INTEGRATION_XML =
-            Path.of("src/main/webapp/WEB-INF/classes/struts-integration.xml");
     private static final Path VIEW_SCRIPT_JSP =
             Path.of("src/main/webapp/WEB-INF/jsp/rx/ViewScript2.jsp");
     private static final Path PREVIEW_JSP =
@@ -39,18 +38,13 @@ class RxPrescriptionSignatureFlowIntegrationTest {
 
     @Test
     void shouldKeepPrescriptionSignatureUploadAndAssociation_whenBrowserFlowWiringChanges() throws Exception {
-        String strutsPrescription = Files.readString(STRUTS_PRESCRIPTION_XML, StandardCharsets.UTF_8);
-        String strutsIntegration = Files.readString(STRUTS_INTEGRATION_XML, StandardCharsets.UTF_8);
         String viewScript = Files.readString(VIEW_SCRIPT_JSP, StandardCharsets.UTF_8);
 
-        assertThat(strutsIntegration)
-                .contains("<action name=\"signature_pad/SaveSignatureUpload\"")
-                .contains("class=\"io.github.carlos_emr.carlos.signature.action.SaveSignatureUpload2Action\"");
-        assertThat(strutsPrescription)
-                .contains("<action name=\"rx/saveDigitalSignature\"")
-                .contains("class=\"io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribe2Action\"")
-                .contains("method=\"saveDigitalSignature\"")
-                .contains("<allowed-methods>saveDigitalSignature</allowed-methods>");
+        assertThat(PageRoutes.of("/signature_pad/SaveSignatureUpload").controllerType())
+                .isEqualTo(SaveSignatureUpload2Action.class);
+        PageRoutes.Route association = PageRoutes.of("/rx/saveDigitalSignature");
+        assertThat(association.controllerType()).isEqualTo(RxRePrescribe2Action.class);
+        assertThat(association.handler()).isEqualTo("saveDigitalSignature");
 
         assertThat(viewScript)
                 .contains("id=\"signatureFrame\"")

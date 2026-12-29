@@ -30,9 +30,11 @@
 
 package io.github.carlos_emr.carlos.eform.actions;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.eform.EFormLibraryAccess;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -48,9 +50,13 @@ import java.io.File;
 import java.io.IOException;
 import java.util.HashMap;
 
-public class HtmlEdit2Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
+@PageController
+public class HtmlEdit2Action extends PageSupport {
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
 
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
@@ -63,7 +69,8 @@ public class HtmlEdit2Action extends ActionSupport {
      * @throws IOException if the method-rejection response cannot be sent
      * @throws SecurityException if a POST lacks the required write privilege
      */
-    @Override
+    @RequestMapping(path = "/eform/editForm", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/eform/efmformmanageredit.jsp")
     public String execute() throws IOException {
         // This route only saves; the editor view has a separate GET route. CSRFGuard
         // does not validate GET/HEAD, so reject them before reading or storing a form.
@@ -135,13 +142,21 @@ public class HtmlEdit2Action extends ActionSupport {
     }
 
     private File uploadFile;
+    @FormField
     private String fid = "";
+    @FormField
     private String formName = "";
+    @FormField
     private String formSubject = "";
+    @FormField
     private String formFileName = "";
+    @FormField
     private String formHtml = "";
+    @FormField
     private boolean showLatestFormOnly = false;
+    @FormField
     private boolean patientIndependent = false;
+    @FormField
     private String roleType = "";
 
     public File getUploadFile() {
@@ -158,7 +173,6 @@ public class HtmlEdit2Action extends ActionSupport {
         return fid;
     }
 
-    @StrutsParameter
     public void setFid(String fid) {
         this.fid = fid;
     }
@@ -167,7 +181,6 @@ public class HtmlEdit2Action extends ActionSupport {
         return formName;
     }
 
-    @StrutsParameter
     public void setFormName(String formName) {
         this.formName = formName;
     }
@@ -176,7 +189,6 @@ public class HtmlEdit2Action extends ActionSupport {
         return formSubject;
     }
 
-    @StrutsParameter
     public void setFormSubject(String formSubject) {
         this.formSubject = formSubject;
     }
@@ -185,7 +197,6 @@ public class HtmlEdit2Action extends ActionSupport {
         return formFileName;
     }
 
-    @StrutsParameter
     public void setFormFileName(String formFileName) {
         this.formFileName = formFileName;
     }
@@ -194,7 +205,6 @@ public class HtmlEdit2Action extends ActionSupport {
         return formHtml;
     }
 
-    @StrutsParameter
     public void setFormHtml(String formHtml) {
         this.formHtml = formHtml;
     }
@@ -203,7 +213,6 @@ public class HtmlEdit2Action extends ActionSupport {
         return showLatestFormOnly;
     }
 
-    @StrutsParameter
     public void setShowLatestFormOnly(boolean showLatestFormOnly) {
         this.showLatestFormOnly = showLatestFormOnly;
     }
@@ -212,7 +221,6 @@ public class HtmlEdit2Action extends ActionSupport {
         return patientIndependent;
     }
 
-    @StrutsParameter
     public void setPatientIndependent(boolean patientIndependent) {
         this.patientIndependent = patientIndependent;
     }
@@ -221,7 +229,6 @@ public class HtmlEdit2Action extends ActionSupport {
         return roleType;
     }
 
-    @StrutsParameter
     public void setRoleType(String roleType) {
         this.roleType = roleType;
     }

@@ -5,6 +5,7 @@
  */
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
@@ -14,7 +15,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.util.plugin.IsPropertiesOn;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -64,13 +64,13 @@ class EctDisplayDocs2ActionUnitTest {
         ArrayList<EDoc> documents = new ArrayList<>(List.of(older, undated, omitted, newest));
 
         try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class);
-             MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class);
+             MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class);
              MockedStatic<IsPropertiesOn> properties = mockStatic(IsPropertiesOn.class);
              MockedStatic<EDocUtil> docs = mockStatic(EDocUtil.class)) {
             spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
             spring.when(() -> SpringUtils.getBean(UserPropertyDAO.class)).thenReturn(preferences);
             spring.when(() -> SpringUtils.getBean(SecObjPrivilegeDao.class)).thenReturn(mock(SecObjPrivilegeDao.class));
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
             docs.when(() -> EDocUtil.listDocs(viewer, "demographic", "1", null,
                     EDocUtil.PRIVATE, EDocUtil.EDocSort.OBSERVATIONDATE, "active")).thenReturn(documents);
             EctDisplayDocs2Action action = spy(new EctDisplayDocs2Action());
@@ -108,12 +108,12 @@ class EctDisplayDocs2ActionUnitTest {
                 document("4", "FAKE eConsult reply", "econsult", "2026-10-27")));
 
         try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class);
-             MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class);
+             MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class);
              MockedStatic<IsPropertiesOn> properties = mockStatic(IsPropertiesOn.class);
              MockedStatic<EDocUtil> docs = mockStatic(EDocUtil.class)) {
             spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
             spring.when(() -> SpringUtils.getBean(UserPropertyDAO.class)).thenReturn(mock(UserPropertyDAO.class));
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
             docs.when(() -> EDocUtil.listDocs(viewer, "demographic", "1", null,
                     EDocUtil.PRIVATE, EDocUtil.EDocSort.OBSERVATIONDATE, "active")).thenReturn(documents);
             EctDisplayDocs2Action action = spy(new EctDisplayDocs2Action());
@@ -162,12 +162,12 @@ class EctDisplayDocs2ActionUnitTest {
         ArrayList<EDoc> documents = new ArrayList<>(List.of(document("1", description, "lab", "2026-10-26")));
 
         try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class);
-             MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class);
+             MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class);
              MockedStatic<IsPropertiesOn> properties = mockStatic(IsPropertiesOn.class);
              MockedStatic<EDocUtil> docs = mockStatic(EDocUtil.class)) {
             spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
             spring.when(() -> SpringUtils.getBean(UserPropertyDAO.class)).thenReturn(preferences);
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
             docs.when(() -> EDocUtil.listDocs(viewer, "demographic", "1", null,
                     EDocUtil.PRIVATE, EDocUtil.EDocSort.OBSERVATIONDATE, "active")).thenReturn(documents);
             docs.when(() -> EDocUtil.getDocUrgentFlag("1")).thenReturn(true);

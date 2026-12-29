@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.commn.web;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.EpisodeDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Episode;
@@ -17,7 +18,6 @@ import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
-import org.apache.struts2.ActionContext;
 import org.hibernate.cfg.Configuration;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -115,16 +115,15 @@ class PregnancyTransactionIntegrationTest {
             LoggedInInfo user = mock(LoggedInInfo.class);
             when(user.getLoggedInProviderNo()).thenReturn("999001");
             request.getSession().setAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY", user);
-            ActionContext.of().withServletRequest(request).withServletResponse(response).bind();
+            PageRequests.open(request, response);
             List<?> patientsBefore = patientRows();
             try {
                 Pregnancy2Action action = new Pregnancy2Action();
                 String result = action.execute();
-                // This invokes the action only. Native Playwright verifies that the fixed
-                // Struts result turns a successful commit into an actual HTTP 302 redirect.
+                // This calls the controller only. Native Playwright verifies that the page servlet
+                // turns a successful commit into an actual HTTP 302 redirect.
                 if (response.getStatus() == 200) {
-                    assertThat(result).isEqualTo("saved");
-                    assertThat(action.getDemographicNo()).isEqualTo(patientId);
+                    assertThat(result).isEqualTo("redirect:/Pregnancy?demographicNo=" + patientId + "&saved=true");
                     assertThat(response.getRedirectedUrl()).isNull();
                 } else {
                     assertThat(result).isIn("none", FormSubmissionGuard.REFUSED_RESULT);
@@ -134,7 +133,7 @@ class PregnancyTransactionIntegrationTest {
                 assertThat(patientRows()).usingRecursiveComparison().isEqualTo(patientsBefore);
             }
         } finally {
-            ActionContext.clear();
+            PageRequests.clear();
         }
     }
 

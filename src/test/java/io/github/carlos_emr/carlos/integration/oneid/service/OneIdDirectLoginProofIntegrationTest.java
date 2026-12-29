@@ -5,6 +5,7 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.PMmodule.model.SecUserRole;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
@@ -38,7 +39,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.apache.commons.codec.binary.Base32;
-import org.apache.struts2.ActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -509,12 +509,11 @@ class OneIdDirectLoginProofIntegrationTest extends CarlosTestBase {
         OneIdDirectChallenge2Action action = OneIdWebActionFactory.directChallenge(
                 loader, service, mock(PrimarySessionCompletionService.class));
         action.setLocalPassword(password);
-        ActionContext.of(new HashMap<>())
-                .withServletRequest(post).withServletResponse(new MockHttpServletResponse()).bind();
+        PageRequests.open(post, new MockHttpServletResponse());
         try {
             return action.execute();
         } finally {
-            ActionContext.clear();
+            PageRequests.clear();
         }
     }
 

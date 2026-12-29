@@ -25,6 +25,8 @@ import java.nio.charset.StandardCharsets;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -33,8 +35,6 @@ import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.openpdf.text.pdf.PRStream;
 import org.openpdf.text.pdf.PdfDictionary;
@@ -73,7 +73,7 @@ import static org.mockito.Mockito.when;
 @Tag("report")
 class GenerateEnvelopes2ActionUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
     private SecurityInfoManager securityInfoManager;
@@ -99,9 +99,9 @@ class GenerateEnvelopes2ActionUnitTest extends CarlosUnitTestBase {
         request.getSession().setAttribute("user", "999998");
         response = new MockHttpServletResponse();
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -158,11 +158,11 @@ class GenerateEnvelopes2ActionUnitTest extends CarlosUnitTestBase {
                 };
             }
         };
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         request.addParameter("demos", "1");
         when(demographicManager.getDemographic(loggedInInfo, "1")).thenReturn(patient("FAKE-Ann", "FAKE-Smith"));
 
-        assertThat(new GenerateEnvelopes2Action().execute()).isEqualTo(committed ? ActionSupport.NONE : ActionSupport.INPUT);
+        assertThat(new GenerateEnvelopes2Action().execute()).isEqualTo(committed ? PageSupport.NONE : PageSupport.INPUT);
         assertThat(response.getStatus()).isEqualTo(committed ? 200 : 500);
         assertThat(request.getAttribute("envelopeGenerationFailed")).isEqualTo(committed ? null : Boolean.TRUE);
         if (!committed) {
@@ -180,7 +180,7 @@ class GenerateEnvelopes2ActionUnitTest extends CarlosUnitTestBase {
         void shouldReturnInput_whenDemosParameterMissing() {
             String result = new GenerateEnvelopes2Action().execute();
 
-            assertThat(result).isEqualTo(ActionSupport.INPUT);
+            assertThat(result).isEqualTo(PageSupport.INPUT);
             assertThat(request.getAttribute(GenerateEnvelopes2Action.NO_PATIENTS_SELECTED_ATTRIBUTE))
                     .isEqualTo(Boolean.TRUE);
             assertThat(response.getContentAsByteArray()).isEmpty();
@@ -196,7 +196,7 @@ class GenerateEnvelopes2ActionUnitTest extends CarlosUnitTestBase {
 
             String result = new GenerateEnvelopes2Action().execute();
 
-            assertThat(result).isEqualTo(ActionSupport.INPUT);
+            assertThat(result).isEqualTo(PageSupport.INPUT);
             assertThat(request.getAttribute(GenerateEnvelopes2Action.NO_PATIENTS_SELECTED_ATTRIBUTE))
                     .isEqualTo(Boolean.TRUE);
             assertThat(response.getContentAsByteArray()).isEmpty();
@@ -212,7 +212,7 @@ class GenerateEnvelopes2ActionUnitTest extends CarlosUnitTestBase {
 
             String result = new GenerateEnvelopes2Action().execute();
 
-            assertThat(result).isEqualTo(ActionSupport.INPUT);
+            assertThat(result).isEqualTo(PageSupport.INPUT);
             verifyNoInteractions(demographicManager);
         }
     }
@@ -221,7 +221,7 @@ class GenerateEnvelopes2ActionUnitTest extends CarlosUnitTestBase {
     void shouldRefusePartialEnvelope_whenAnySelectedPatientIsUnavailable() {
         request.addParameter("demos", "1", "abc", "9999999999");
         when(demographicManager.getDemographic(loggedInInfo, "1")).thenReturn(patient("FAKE-Ann", "FAKE-Smith"));
-        assertThat(new GenerateEnvelopes2Action().execute()).isEqualTo(ActionSupport.INPUT);
+        assertThat(new GenerateEnvelopes2Action().execute()).isEqualTo(PageSupport.INPUT);
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(request.getAttribute("letterSelectionIncomplete")).isEqualTo(Boolean.TRUE);
         assertThat(response.getContentAsByteArray()).isEmpty();
@@ -241,7 +241,7 @@ class GenerateEnvelopes2ActionUnitTest extends CarlosUnitTestBase {
 
             String result = new GenerateEnvelopes2Action().execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getContentType()).isEqualTo("application/pdf");
             byte[] body = response.getContentAsByteArray();
             assertThat(new String(body, 0, 4, StandardCharsets.US_ASCII)).isEqualTo("%PDF");
@@ -265,7 +265,7 @@ class GenerateEnvelopes2ActionUnitTest extends CarlosUnitTestBase {
 
             String result = new GenerateEnvelopes2Action().execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             String script = openActionScript(response.getContentAsByteArray());
             assertThat(script).contains("params.printerName='Envelope\\x20Printe\\x72';")
                     .contains("interactionLevel.silent");
@@ -367,7 +367,7 @@ class GenerateEnvelopes2ActionUnitTest extends CarlosUnitTestBase {
     void shouldRefuseUnsupportedGlyphs_withoutReturningAnIncompletePdf() {
         request.addParameter("demos", "1");
         when(demographicManager.getDemographic(loggedInInfo, "1")).thenReturn(patient("𠀀", "Test"));
-        assertThat(new GenerateEnvelopes2Action().execute()).isEqualTo(ActionSupport.INPUT);
+        assertThat(new GenerateEnvelopes2Action().execute()).isEqualTo(PageSupport.INPUT);
         assertThat(response.getStatus()).isEqualTo(500);
         assertThat(response.getContentAsByteArray()).isEmpty();
         assertThat(request.getAttribute("envelopeGenerationFailed")).isEqualTo(Boolean.TRUE);

@@ -5,9 +5,8 @@
  * Manage eForms (library in #dynamic-content) ▸ the owned form's pencil ▸ edit the HTML ▸
  * Save (multipart POST eform/editForm).
  *
- * HtmlEdit2Action (eform/editForm) binds fid/formName/formSubject/formHtml through Struts
- * setters, which the params interceptor fills from a query string as readily as from a
- * multipart body. Before #5637, it had no POST check or filter/contract entry, so a GET
+ * HtmlEdit2Action (eform/editForm) binds fid/formName/formSubject/formHtml through
+ * setters, which Spring fills from a query string as readily as from a multipart body. Before #5637, it had no POST check or filter/contract entry, so a GET
  * replaced any eForm template's HTML (or, with an empty fid, created a new template) --
  * markup every clinician then renders. The check saves through
  * the page, asserts eform.form_html, then replays the captured fields as GET/HEAD with a

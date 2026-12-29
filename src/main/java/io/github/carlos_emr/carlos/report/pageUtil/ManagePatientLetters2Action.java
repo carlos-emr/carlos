@@ -37,6 +37,12 @@ import java.util.List;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.upload.UploadReceiver;
+import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.data.ManageLetters;
 import io.github.carlos_emr.carlos.report.letter.PatientLetterPdfService;
@@ -54,10 +60,8 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.action.UploadedFilesAware;
-import org.apache.struts2.dispatcher.multipart.UploadedFile;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Validates, trial-prints, and stores an HTML patient letter template for the Generate Letters workflow.
@@ -71,9 +75,10 @@ import org.apache.struts2.dispatcher.multipart.UploadedFile;
  *
  * @since 2026-02-03
  */
-public class ManagePatientLetters2Action extends ActionSupport implements UploadedFilesAware {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+@PageController
+public class ManagePatientLetters2Action extends PageSupport implements UploadReceiver {
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private static Logger log = MiscUtils.getLogger();
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
@@ -102,7 +107,10 @@ public class ManagePatientLetters2Action extends ActionSupport implements Upload
      * @return String Struts result name ({@code INPUT}, {@code SUCCESS}, {@code NONE}, or
      *         {@code "success_manage_from_prevention"})
      */
-    @Override
+    @RequestMapping(path = "/report/ManageLetters", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "input", view = "/WEB-INF/jsp/report/ManageLetters.jsp")
+    @Outcome(view = "/WEB-INF/jsp/report/GenerateLetters.jsp")
+    @Outcome(name = "success_manage_from_prevention", view = "/WEB-INF/jsp/prevention/PreventionReporting.jsp")
     public String execute() {
         LoggedInInfo info = LoggedInInfo.getLoggedInInfoFromSession(request);
         PatientLetterTemplateAccess.requireManage(securityInfoManager, info);

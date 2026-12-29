@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
@@ -53,7 +54,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Vector;
 import java.util.stream.Stream;
-import org.apache.struts2.ServletActionContext;
 import org.jsoup.Jsoup;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -82,7 +82,7 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
     private MockHttpServletRequest request;
     private LoggedInInfo user;
     private EctSessionBean bean;
-    private MockedStatic<ServletActionContext> servlet;
+    private MockedStatic<CurrentRequest> servlet;
 
     @BeforeEach
     void prepare() {
@@ -96,8 +96,8 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
         bean = mock(EctSessionBean.class);
         bean.demographicNo = "101";
         bean.appointmentNo = "0";
-        servlet = mockStatic(ServletActionContext.class);
-        servlet.when(ServletActionContext::getRequest).thenReturn(request);
+        servlet = mockStatic(CurrentRequest.class);
+        servlet.when(CurrentRequest::getRequest).thenReturn(request);
     }
 
     @AfterEach
@@ -297,8 +297,7 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
         when(manager.getIssues(101)).thenReturn(List.of(chartIssue));
         when(manager.filterIssues(eq(user), eq("999998"), anyList(), any())).thenReturn(List.of(chartIssue));
         when(bean.getDemographicNo()).thenReturn("101");
-        var action = spy(new EctDisplayIssues2Action());
-        action.setCaseManagementManager(manager);
+        var action = spy(new EctDisplayIssues2Action(manager));
         doReturn("Unresolved Issues").when(action).getText(anyString());
         var panel = new NavBarDisplayDAO();
 
@@ -325,8 +324,7 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
         when(manager.getIssues(101)).thenReturn(List.of(chartIssue));
         when(manager.filterIssues(eq(user), eq("999998"), anyList(), any())).thenReturn(List.of(chartIssue));
         when(bean.getDemographicNo()).thenReturn("101");
-        var action = spy(new EctDisplayResolvedIssues2Action());
-        action.setCaseManagementManager(manager);
+        var action = spy(new EctDisplayResolvedIssues2Action(manager));
         doReturn("Resolved Issues").when(action).getText(anyString());
         var panel = new NavBarDisplayDAO();
 
@@ -389,7 +387,7 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
         when(context.getBean(DSService.class)).thenReturn(guidelines);
         var servletContext = new MockServletContext();
         servletContext.setAttribute(WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE, context);
-        servlet.when(ServletActionContext::getServletContext).thenReturn(servletContext);
+        servlet.when(CurrentRequest::getServletContext).thenReturn(servletContext);
         var action = spy(new EctDisplayDecisionSupportAlerts2Action());
         doReturn("Decision Support Alerts").when(action).getText(anyString());
         var panel = new NavBarDisplayDAO();

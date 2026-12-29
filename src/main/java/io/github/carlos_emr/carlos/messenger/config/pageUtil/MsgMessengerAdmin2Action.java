@@ -29,6 +29,11 @@
 
 package io.github.carlos_emr.carlos.messenger.config.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.GroupsDao;
 import io.github.carlos_emr.carlos.commn.model.Groups;
 import io.github.carlos_emr.carlos.managers.MessengerGroupManager;
@@ -50,9 +55,8 @@ import java.util.Map;
 import java.util.ResourceBundle;
 
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
@@ -81,9 +85,10 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * @see MessengerGroupManager
  * @see MsgAddressBookMaker
  */
-public class MsgMessengerAdmin2Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+@PageController
+public class MsgMessengerAdmin2Action extends PageSupport {
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final String INVALID_REASON = "invalid";
@@ -133,8 +138,9 @@ public class MsgMessengerAdmin2Action extends ActionSupport {
      *         {@code _admin} read (view/fetch) or write (mutating method) privilege
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @RequestMapping(path = "/messenger", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/messenger/config/MessengerAdmin.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    @Override
     public String execute() throws java.io.IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String method = request.getParameter("method");
@@ -473,21 +479,25 @@ public class MsgMessengerAdmin2Action extends ActionSupport {
     /**
      * The group number/ID being operated on (for legacy methods).
      */
+    @FormField
     String grpNo;
     
     /**
      * Array of provider IDs selected for group membership (for legacy update method).
      */
+    @FormField
     String[] provider;
     
     /**
      * Button value for update operation (compared against resource bundle).
      */
+    @FormField
     String update;
     
     /**
      * Button value for delete operation (compared against resource bundle).
      */
+    @FormField
     String delete;
 
 
@@ -508,7 +518,6 @@ public class MsgMessengerAdmin2Action extends ActionSupport {
      * 
      * @param update The button value to set
      */
-    @StrutsParameter
     public void setUpdate(String update) {
         this.update = update;
     }
@@ -530,7 +539,6 @@ public class MsgMessengerAdmin2Action extends ActionSupport {
      * 
      * @param delete The button value to set
      */
-    @StrutsParameter
     public void setDelete(String delete) {
         this.delete = delete;
     }
@@ -549,7 +557,6 @@ public class MsgMessengerAdmin2Action extends ActionSupport {
      * 
      * @param provider The provider ID array to set
      */
-    @StrutsParameter
     public void setProvider(String[] provider) {
         this.provider = provider;
     }
@@ -571,8 +578,7 @@ public class MsgMessengerAdmin2Action extends ActionSupport {
      * 
      * @param prov The provider ID array to set
      */
-    @StrutsParameter
-    public void setProviders(String[] prov) {
+    public void setProviders(@FormField String[] prov) {
         this.provider = prov;
     }
 
@@ -593,7 +599,6 @@ public class MsgMessengerAdmin2Action extends ActionSupport {
      * 
      * @param grpNo The group number to set
      */
-    @StrutsParameter
     public void setGrpNo(String grpNo) {
         this.grpNo = grpNo;
     }

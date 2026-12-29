@@ -29,8 +29,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import org.apache.commons.codec.digest.DigestUtils;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -41,6 +39,8 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.*;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.forms.Rourke2009DAO;
 import io.github.carlos_emr.carlos.commn.model.DataExport;
 import io.github.carlos_emr.carlos.form.OriginalFormTable;
@@ -68,7 +68,7 @@ class RourkeExport2ActionUnitTest extends CarlosUnitTestBase {
     private Rourke2009DAO rourke2009Dao;
     private RecordDirectory records;
     private LoggedInInfo loggedInInfo;
-    private MockedStatic<ServletActionContext> servlet;
+    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> login;
     private MockedStatic<CarlosProperties> properties;
 
@@ -87,9 +87,9 @@ class RourkeExport2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("zipFile", FILE);
         response = new MockHttpServletResponse();
         loggedInInfo = mock(LoggedInInfo.class);
-        servlet = mockStatic(ServletActionContext.class);
-        servlet.when(ServletActionContext::getRequest).thenReturn(request);
-        servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        servlet = mockStatic(CurrentRequest.class);
+        servlet.when(CurrentRequest::getRequest).thenReturn(request);
+        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         login = mockStatic(LoggedInInfo.class);
         login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(loggedInInfo);
         CarlosProperties config = mock(CarlosProperties.class);
@@ -117,7 +117,7 @@ class RourkeExport2ActionUnitTest extends CarlosUnitTestBase {
         request.removeParameter("method");
         RourkeExport2Action action = new RourkeExport2Action();
         action.setPatientSet("owned-set");
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(exports, clinic);
@@ -131,7 +131,7 @@ class RourkeExport2ActionUnitTest extends CarlosUnitTestBase {
         when(security.isAllowedAccessToPatientRecord(loggedInInfo, 101)).thenReturn(true);
         when(security.hasPrivilegeReadOnly(loggedInInfo, "_demographic", SecurityInfoManager.READ, "101")).thenReturn(true);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
-        assertThat(new RourkeExport2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new RourkeExport2Action().execute()).isEqualTo(PageSupport.NONE);
         logActionMock.verify(() -> LogAction.addLog(eq("999998"), eq(LogConst.READ), eq(LogConst.CON_DOCUMENT), eq(FILE), any()));
         assertThat(response.getContentAsByteArray()).containsExactly(bytes);
         assertThat(response.getContentType()).isEqualTo("application/zip");
@@ -149,7 +149,7 @@ class RourkeExport2ActionUnitTest extends CarlosUnitTestBase {
         when(security.isAllowedAccessToPatientRecord(loggedInInfo, 101)).thenReturn(true);
         when(security.hasPrivilegeReadOnly(loggedInInfo, "_demographic", SecurityInfoManager.READ, "101")).thenReturn(true);
 
-        assertThat(new RourkeExport2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new RourkeExport2Action().execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(response.getContentAsByteArray()).isEmpty();
@@ -177,7 +177,7 @@ class RourkeExport2ActionUnitTest extends CarlosUnitTestBase {
             Files.write(directory.resolve(FILE + ".patients"), audience);
         }
 
-        assertThat(new RourkeExport2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(new RourkeExport2Action().execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getContentAsByteArray()).isEmpty();

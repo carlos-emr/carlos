@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.provider.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDescriptionTemplateDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.DocumentDescriptionTemplate;
@@ -34,7 +35,6 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import jakarta.servlet.http.HttpServletRequest;
 
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -88,7 +88,7 @@ class DocumentDescriptionTemplate2ActionIntegrationTest extends CarlosTestBase {
     private LoggedInInfo user;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<ServletActionContext> servletContext;
+    private MockedStatic<CurrentRequest> servletContext;
     private MockedStatic<LoggedInInfo> loggedInInfoStatic;
     private MockedStatic<LogAction> logAction;
 
@@ -97,7 +97,7 @@ class DocumentDescriptionTemplate2ActionIntegrationTest extends CarlosTestBase {
         security = mock(SecurityInfoManager.class);
         user = mock(LoggedInInfo.class);
         when(user.getLoggedInProviderNo()).thenReturn(SELF);
-        servletContext = mockStatic(ServletActionContext.class);
+        servletContext = mockStatic(CurrentRequest.class);
         loggedInInfoStatic = mockStatic(LoggedInInfo.class);
         loggedInInfoStatic.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(user);
@@ -128,8 +128,8 @@ class DocumentDescriptionTemplate2ActionIntegrationTest extends CarlosTestBase {
     private void post(String method, String... params) throws Exception {
         request = new MockHttpServletRequest("POST", "/carlos/DocumentDescriptionTemplate");
         response = new MockHttpServletResponse();
-        servletContext.when(ServletActionContext::getRequest).thenReturn(request);
-        servletContext.when(ServletActionContext::getResponse).thenReturn(response);
+        servletContext.when(CurrentRequest::getRequest).thenReturn(request);
+        servletContext.when(CurrentRequest::getResponse).thenReturn(response);
         request.addParameter("method", method);
         for (int i = 0; i < params.length; i += 2) {
             request.addParameter(params[i], params[i + 1]);

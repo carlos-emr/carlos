@@ -23,11 +23,11 @@
 package io.github.carlos_emr.carlos.login;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
 import io.github.carlos_emr.carlos.commn.model.Property;
 import io.github.carlos_emr.carlos.commn.service.AcceptableUseAgreementManager;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -100,7 +100,7 @@ class UploadLoginText2ActionUnitTest extends CarlosWebTestBase {
 
         String result = executeAction(action);
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(getMockRequest().getAttribute("error")).isEqualTo(false);
         assertThat(documentDir.resolve("login/AcceptableUseAgreement.txt")).doesNotExist();
     }
@@ -117,7 +117,7 @@ class UploadLoginText2ActionUnitTest extends CarlosWebTestBase {
         assertThat(AcceptableUseAgreementManager.getAUAText()).isNull(); // cache the missing-file result
         String result = executeAction(action);
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(getMockRequest().getAttribute("error")).isEqualTo(false);
         assertThat(documentDir.resolve("login/AcceptableUseAgreement.txt"))
                 .hasContent("updated login text");
@@ -139,7 +139,7 @@ class UploadLoginText2ActionUnitTest extends CarlosWebTestBase {
 
         String result = executeAction(action);
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(getMockRequest().getAttribute("error")).isEqualTo(true);
         assertThat(invalidDocumentDir).hasContent("not a directory");
     }
@@ -159,7 +159,7 @@ class UploadLoginText2ActionUnitTest extends CarlosWebTestBase {
 
         String result = executeAction(action);
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(getMockRequest().getAttribute("error")).isEqualTo(true);
         assertThat(existingLoginText).hasContent("existing login text");
         try (Stream<Path> documentFiles = Files.list(existingLoginText.getParent())) {
@@ -183,7 +183,7 @@ class UploadLoginText2ActionUnitTest extends CarlosWebTestBase {
             UploadLoginText2Action action = new UploadLoginText2Action();
             action.setImportFile(upload.toFile());
 
-            assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
             assertThat(getMockRequest().getAttribute("error")).isEqualTo(true);
             assertThat(agreement).hasContent("Existing agreement");
             assertThat(AcceptableUseAgreementManager.hasAUA()).isTrue();
@@ -212,7 +212,7 @@ class UploadLoginText2ActionUnitTest extends CarlosWebTestBase {
                 mockStatic(AcceptableUseAgreementManager.class, CALLS_REAL_METHODS)) {
             manager.when(AcceptableUseAgreementManager::findLatestProperty)
                     .thenThrow(new IllegalStateException("Synthetic property lookup outage"));
-            assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
             assertThat(getMockRequest().getAttribute("error")).isEqualTo(true);
             assertThat(agreement).hasContent("Existing agreement");
             assertThat(AcceptableUseAgreementManager.getAUAText()).isEqualTo("Existing agreement");
@@ -234,7 +234,7 @@ class UploadLoginText2ActionUnitTest extends CarlosWebTestBase {
         try (MockedStatic<AcceptableUseAgreementManager> manager =
                 mockStatic(AcceptableUseAgreementManager.class, CALLS_REAL_METHODS)) {
             manager.when(AcceptableUseAgreementManager::findLatestProperty).thenReturn(null);
-            assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
             assertThat(getMockRequest().getAttribute("error")).isEqualTo(true);
             assertThat(agreement).doesNotExist();
             assertThat(AcceptableUseAgreementManager.getAUAText()).isNull();
@@ -254,7 +254,7 @@ class UploadLoginText2ActionUnitTest extends CarlosWebTestBase {
         try {
             UploadLoginText2Action action = new UploadLoginText2Action();
             action.setImportFile(upload.toFile());
-            assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
             assertThat(getMockRequest().getAttribute("error")).isEqualTo(false);
             assertThat(AcceptableUseAgreementManager.getAUAText()).isEqualTo("Updated café agreement");
             assertThat(AcceptableUseAgreementManager.hasAUA()).isFalse();
@@ -291,7 +291,7 @@ class UploadLoginText2ActionUnitTest extends CarlosWebTestBase {
         UploadLoginText2Action action = new UploadLoginText2Action();
         action.setImportFile(upload.toFile());
 
-        assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(getMockRequest().getAttribute("error")).isEqualTo(false);
         assertThat(documentDir.resolve("login/AcceptableUseAgreement.txt")).hasContent(uploaded);
@@ -400,7 +400,7 @@ class UploadLoginText2ActionUnitTest extends CarlosWebTestBase {
         }).when(dao).persist(any(Property.class));
         replaceSpringUtilsBean(PropertyDao.class, dao);
         try {
-            assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
             assertThat(getMockRequest().getAttribute("error")).isEqualTo(failPersistence);
             String expected = failPersistence ? "Original agreement" : "Replacement agreement";
             assertThat(reader.get()).isNotNull();
@@ -416,7 +416,7 @@ class UploadLoginText2ActionUnitTest extends CarlosWebTestBase {
     void shouldRenderReadOnlyGet_withoutAgreementMutation() throws Exception {
         getMockRequest().setMethod("GET");
         UploadLoginText2Action action = new UploadLoginText2Action();
-        assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
         assertThat(action.hasActionErrors()).isFalse();
         assertThat(documentDir.resolve("login/AcceptableUseAgreement.txt")).doesNotExist();
     }
@@ -426,7 +426,7 @@ class UploadLoginText2ActionUnitTest extends CarlosWebTestBase {
         getMockRequest().setMethod("GET");
         addValidDurationParameters();
         UploadLoginText2Action action = new UploadLoginText2Action();
-        assertThat(executeAction(action)).isEqualTo(ActionSupport.NONE);
+        assertThat(executeAction(action)).isEqualTo(PageSupport.NONE);
         assertThat(getMockResponse().getStatus()).isEqualTo(405);
         assertThat(getMockResponse().getHeader("Allow")).isEqualTo("POST");
     }
@@ -439,7 +439,7 @@ class UploadLoginText2ActionUnitTest extends CarlosWebTestBase {
         Path upload = Files.writeString(uploadDir.resolve("invalid-policy.txt"), "Must not publish", StandardCharsets.UTF_8);
         UploadLoginText2Action action = new UploadLoginText2Action();
         action.setImportFile(upload.toFile());
-        assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
         assertThat(action.hasActionErrors()).isTrue();
         assertThat(getMockRequest().getAttribute("error")).isEqualTo(true);
         assertThat(documentDir.resolve("login/AcceptableUseAgreement.txt")).doesNotExist();
@@ -451,7 +451,7 @@ class UploadLoginText2ActionUnitTest extends CarlosWebTestBase {
         addRequestParameter("validDurationNumber", duration);
         addRequestParameter("validDurationPeriod", "days");
         UploadLoginText2Action action = new UploadLoginText2Action();
-        assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
         assertThat(action.hasActionErrors()).isTrue();
     }
 
@@ -461,7 +461,7 @@ class UploadLoginText2ActionUnitTest extends CarlosWebTestBase {
         addRequestParameter("validForever", "forever");
         addRequestParameter("foreverFrom", date);
         UploadLoginText2Action action = new UploadLoginText2Action();
-        assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
         assertThat(action.hasActionErrors()).isTrue();
     }
 
@@ -470,7 +470,7 @@ class UploadLoginText2ActionUnitTest extends CarlosWebTestBase {
         addRequestParameter("validForever", "forever");
         addRequestParameter("foreverFrom", "2026-09-19 00:00:00");
         UploadLoginText2Action action = new UploadLoginText2Action();
-        assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
         assertThat(action.hasActionErrors()).isFalse();
         assertThat(getMockRequest().getAttribute("error")).isEqualTo(false);
     }

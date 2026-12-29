@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.integration.ereferral;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralWorkflowService;
 import org.springframework.transaction.interceptor.TransactionInterceptor;
@@ -105,9 +107,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
-import org.apache.struts2.ActionContext;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.hl7.fhir.r4.model.Address;
 import org.hl7.fhir.r4.model.Appointment;
 import org.hl7.fhir.r4.model.Attachment;
@@ -2445,7 +2444,7 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         assertThat(run(action, new MockHttpServletRequest("POST", "/ereferral/convertToReferral"))).isEqualTo("none");
     }
 
-    private MockHttpServletRequest show(ActionSupport action, String path) throws Exception {
+    private MockHttpServletRequest show(PageSupport action, String path) throws Exception {
         when(securityInfoManager.hasPrivilege(any(), eq("_con"), eq("r"), isNull())).thenReturn(true);
         when(securityInfoManager.hasPrivilege(any(), eq("_con"), eq("r"), eq("1001"))).thenReturn(true);
         MockHttpServletRequest request = new MockHttpServletRequest("GET", path);
@@ -2453,17 +2452,17 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         return request;
     }
 
-    private static String run(ActionSupport action, MockHttpServletRequest request) throws Exception {
+    private static String run(PageSupport action, MockHttpServletRequest request) throws Exception {
         LoggedInInfo clinician = new LoggedInInfo();
         clinician.setLoggedInProvider(new Provider("999998"));
         request.getSession(true).setAttribute(clinician.LOGGED_IN_INFO_KEY, clinician);
-        ActionContext.of().bind();
+        PageRequests.clear();
         try {
-            ServletActionContext.setRequest(request);
-            ServletActionContext.setResponse(new MockHttpServletResponse());
-            return action.execute();
+            PageRequests.request(request);
+            PageRequests.response(new MockHttpServletResponse());
+            return PageRequests.call(action, "execute");
         } finally {
-            ActionContext.clear();
+            PageRequests.clear();
         }
     }
 
@@ -2800,7 +2799,7 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         return sent.getValue();
     }
 
-    private String run(ActionSupport action, MockHttpServletRequest request, MockHttpServletResponse response)
+    private String run(PageSupport action, MockHttpServletRequest request, MockHttpServletResponse response)
             throws Exception {
         for (String privilege : List.of("r", "w")) {
             when(securityInfoManager.hasPrivilege(any(), anyString(), org.mockito.ArgumentMatchers.eq(privilege),
@@ -2811,13 +2810,13 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         LoggedInInfo clinician = new LoggedInInfo();
         clinician.setLoggedInProvider(new Provider("999998"));
         request.getSession(true).setAttribute(clinician.LOGGED_IN_INFO_KEY, clinician);
-        ActionContext.of().bind();
+        PageRequests.clear();
         try {
-            ServletActionContext.setRequest(request);
-            ServletActionContext.setResponse(response);
-            return action.execute();
+            PageRequests.request(request);
+            PageRequests.response(response);
+            return PageRequests.call(action, "execute");
         } finally {
-            ActionContext.clear();
+            PageRequests.clear();
         }
     }
 
@@ -3085,7 +3084,7 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         }
     }
 
-    private String readPdf(ActionSupport action) throws Exception {
+    private String readPdf(PageSupport action) throws Exception {
         MockHttpServletResponse response = new MockHttpServletResponse();
         run(action, new MockHttpServletRequest("GET", "/ereferral/printPacket"), response);
         StringBuilder text = new StringBuilder();

@@ -12,6 +12,8 @@
  */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyWrite;
 import io.github.carlos_emr.carlos.commn.dao.AllergyDao;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
@@ -38,8 +40,6 @@ import static org.mockito.ArgumentMatchers.anyList;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -70,7 +70,7 @@ import static org.mockito.Mockito.when;
 @Tag("rx")
 class RxShowAllergy2ActionTest extends CarlosUnitTestBase {
 
-    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mocks;
 
@@ -119,9 +119,9 @@ class RxShowAllergy2ActionTest extends CarlosUnitTestBase {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mockLoggedInInfo);
 
-        servletActionContextMock = mockStatic(ServletActionContext.class);
-        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(mockResponse);
+        servletActionContextMock = mockStatic(CurrentRequest.class);
+        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
+        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
 
         action = new RxShowAllergy2Action();
     }
@@ -153,8 +153,8 @@ class RxShowAllergy2ActionTest extends CarlosUnitTestBase {
                     .thenReturn(true);
             var chain = new org.springframework.mock.web.MockFilterChain();
             new io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter().doFilter(mockRequest, mockResponse, chain);
-            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn((HttpServletRequest) chain.getRequest());
-            assertThat(new RxShowAllergy2Action().execute()).isEqualTo(ActionSupport.NONE);
+            servletActionContextMock.when(CurrentRequest::getRequest).thenReturn((HttpServletRequest) chain.getRequest());
+            assertThat(new RxShowAllergy2Action().execute()).isEqualTo(PageSupport.NONE);
         }
         assertThat(mockResponse.getRedirectedUrl()).isEqualTo("/carlosrx/allergies?demographicNo=123");
     }
@@ -191,7 +191,7 @@ class RxShowAllergy2ActionTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        org.assertj.core.api.Assertions.assertThat(result).isEqualTo(org.apache.struts2.ActionSupport.NONE);
+        org.assertj.core.api.Assertions.assertThat(result).isEqualTo(PageSupport.NONE);
         org.assertj.core.api.Assertions.assertThat(mockResponse.getStatus()).isEqualTo(405);
         org.assertj.core.api.Assertions.assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
         verify(mockSecurityInfoManager, never()).hasPrivilege(any(LoggedInInfo.class), eq("_allergy"), eq("u"), isNull());
@@ -206,7 +206,7 @@ class RxShowAllergy2ActionTest extends CarlosUnitTestBase {
 
         String result = action.execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         assertThat(mockRequest.getSession().getAttribute(RxSessionBeanResolver.BEANS_ATTRIBUTE)).isNull();
     }
@@ -217,7 +217,7 @@ class RxShowAllergy2ActionTest extends CarlosUnitTestBase {
         mockRequest.setParameter("demographicNo", "1");
         mockRequest.setParameter("demographic_no", "2");
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         assertThat(mockRequest.getSession().getAttribute(RxSessionBeanResolver.BEANS_ATTRIBUTE)).isNull();
     }

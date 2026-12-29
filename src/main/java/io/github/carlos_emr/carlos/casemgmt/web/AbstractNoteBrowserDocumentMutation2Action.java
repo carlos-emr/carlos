@@ -24,10 +24,10 @@ package io.github.carlos_emr.carlos.casemgmt.web;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
-
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.LocalAddress;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
 import io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse;
@@ -38,22 +38,25 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /** Applies the stored document's existing write policy and its actual chart association before mutation. */
-abstract class AbstractNoteBrowserDocumentMutation2Action extends ActionSupport {
+abstract class AbstractNoteBrowserDocumentMutation2Action extends PageSupport {
 
     private static final String METHOD_NOT_ALLOWED = "methodNotAllowed";
     private static final String GENERIC_ERROR_MESSAGE = "Document update failed.";
 
+    @FormField
     private String demographicNo;
+    @FormField
     private String view;
+    @FormField
     private String viewstatus;
+    @FormField
     private String sortorder;
     private String chartContext;
     private String mutationErrorMessage = "";
 
-    @Override
     public String execute() throws Exception {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
 
         SecurityInfoManager sim = SpringUtils.getBean(SecurityInfoManager.class);
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -107,7 +110,13 @@ abstract class AbstractNoteBrowserDocumentMutation2Action extends ActionSupport 
             mutationErrorMessage = GENERIC_ERROR_MESSAGE;
         }
 
-        return SUCCESS;
+        return REDIRECT + LocalAddress.of("/casemgmt/ViewNoteBrowser")
+                .withOptional("demographic_no", demographicNo)
+                .withOptional("chartContext", chartContext)
+                .withOptional("view", view)
+                .withOptional("viewstatus", viewstatus)
+                .withOptional("sortorder", sortorder)
+                .withOptional("errorMessage", mutationErrorMessage);
     }
 
     protected abstract boolean hasMutationParameter();
@@ -134,15 +143,13 @@ abstract class AbstractNoteBrowserDocumentMutation2Action extends ActionSupport 
     }
 
     public String getDemographicNo() { return demographicNo; }
-    @StrutsParameter public void setDemographicNo(String v) { this.demographicNo = v; }
+    public void setDemographicNo(String v) { this.demographicNo = v; }
     public String getView() { return view; }
-    @StrutsParameter public void setView(String v) { this.view = v; }
+    public void setView(String v) { this.view = v; }
     public String getViewstatus() { return viewstatus; }
-    @StrutsParameter public void setViewstatus(String v) { this.viewstatus = v; }
+    public void setViewstatus(String v) { this.viewstatus = v; }
     public String getSortorder() { return sortorder; }
-    @StrutsParameter public void setSortorder(String v) { this.sortorder = v; }
-    public String getMutationErrorMessage() { return mutationErrorMessage; }
-    public String getChartContext() { return chartContext; }
+    public void setSortorder(String v) { this.sortorder = v; }
 
     protected static class DocumentMutationException extends Exception {
         private static final long serialVersionUID = 1L;

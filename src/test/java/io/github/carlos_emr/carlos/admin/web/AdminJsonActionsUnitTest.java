@@ -24,6 +24,8 @@ package io.github.carlos_emr.carlos.admin.web;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.PublicKeyDao;
 import io.github.carlos_emr.carlos.commn.dao.ServiceAccessTokenDao;
 import io.github.carlos_emr.carlos.commn.dao.ServiceClientDao;
@@ -40,8 +42,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -78,7 +78,7 @@ class AdminJsonActionsUnitTest extends CarlosUnitTestBase {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
-    private MockedStatic<ServletActionContext> servletActionContext;
+    private MockedStatic<CurrentRequest> servletActionContext;
     private MockedStatic<LoggedInInfo> loggedInInfoStatic;
 
     private MockHttpServletRequest request;
@@ -111,9 +111,9 @@ class AdminJsonActionsUnitTest extends CarlosUnitTestBase {
         registerMock(SecurityInfoManager.class, securityInfoManager);
         registerMock(PublicKeyDao.class, publicKeyDao);
 
-        servletActionContext = mockStatic(ServletActionContext.class);
-        servletActionContext.when(ServletActionContext::getRequest).thenReturn(request);
-        servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
+        servletActionContext = mockStatic(CurrentRequest.class);
+        servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
+        servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
 
         loggedInInfoStatic = mockStatic(LoggedInInfo.class);
         loggedInInfoStatic.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -140,7 +140,7 @@ class AdminJsonActionsUnitTest extends CarlosUnitTestBase {
 
         String result = new ClientManage2Action().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         verify(methodSecurity, never()).hasAdminWrite();
         JsonNode json = MAPPER.readTree(response.getContentAsString());
         assertThat(json.get(0).get("name").asText()).isEqualTo("client");
@@ -225,7 +225,7 @@ class AdminJsonActionsUnitTest extends CarlosUnitTestBase {
 
         String result = new ClientManage2Action().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         verifyNoInteractions(serviceClientDao, serviceAccessTokenDao);
     }
@@ -297,7 +297,7 @@ class AdminJsonActionsUnitTest extends CarlosUnitTestBase {
 
         String result = new ClientManage2Action().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         JsonNode json = MAPPER.readTree(response.getContentAsString());
         assertThat(json.get("success").asBoolean()).isTrue();
         verify(serviceAccessTokenDao).remove(token);
@@ -399,7 +399,7 @@ class AdminJsonActionsUnitTest extends CarlosUnitTestBase {
 
         String result = new ClientManage2Action().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         JsonNode json = MAPPER.readTree(response.getContentAsString());
         assertThat(json.get("success").asBoolean()).isTrue();
         verify(serviceAccessTokenDao).remove(token);
@@ -415,7 +415,7 @@ class AdminJsonActionsUnitTest extends CarlosUnitTestBase {
 
         String result = new ClientManage2Action().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         verifyNoInteractions(serviceAccessTokenDao);
     }
@@ -444,7 +444,7 @@ class AdminJsonActionsUnitTest extends CarlosUnitTestBase {
 
         String result = new GetPublicKey2Action().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         JsonNode json = MAPPER.readTree(response.getContentAsString());
         assertThat(json.get("success").asBoolean()).isFalse();

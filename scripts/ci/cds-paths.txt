@@ -64,7 +64,7 @@ src/*/java/*/utility/*
 src/*/java/*/config/*Cache*.java
 src/*/java/*/config/ServiceBoundaryAdvisor*.java
 src/main/resources/spring*
-src/main/resources/struts*
+src/*/java/*/app/mvc/*
 src/main/resources/carlos*.properties
 src/main/resources/jdbc-defaults.properties
 src/main/resources/spoken_languages_codes.properties

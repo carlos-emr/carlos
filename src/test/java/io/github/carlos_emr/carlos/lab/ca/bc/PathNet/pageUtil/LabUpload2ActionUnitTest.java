@@ -22,6 +22,9 @@
 package io.github.carlos_emr.carlos.lab.ca.bc.PathNet.pageUtil;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.lab.FileUploadCheck;
 import io.github.carlos_emr.carlos.lab.ca.bc.PathNet.Connection;
 import io.github.carlos_emr.carlos.lab.ca.bc.PathNet.HL7.Message;
@@ -39,8 +42,6 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -98,13 +99,13 @@ class LabUpload2ActionUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRenderUploadFormWithoutError_whenOpenedWithGet() {
         request.setMethod("GET");
-        assertThat(execute(null)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute(null)).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("outcome")).isNull();
     }
 
     @Test
     void shouldExplainMissingUpload_whenNoFileProvided() {
-        assertThat(execute(null)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(execute(null)).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("outcome")).isEqualTo("exception");
     }
 
@@ -145,7 +146,7 @@ class LabUpload2ActionUnitTest extends CarlosUnitTestBase {
                         return 1;
                     });
 
-            assertThat(execute(uploaded, "original.hl7")).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(execute(uploaded, "original.hl7")).isEqualTo(PageSupport.SUCCESS);
 
             assertThat(request.getAttribute("outcome")).isEqualTo("success");
             assertThat(transactions.commits).isEqualTo(1);
@@ -179,7 +180,7 @@ class LabUpload2ActionUnitTest extends CarlosUnitTestBase {
             duplicateCheck.when(() -> FileUploadCheck.isFileRecorded(any(InputStream.class)))
                     .thenThrow(new IllegalStateException("synthetic checksum outage"));
 
-            assertThat(execute(uploaded, "original.hl7")).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(execute(uploaded, "original.hl7")).isEqualTo(PageSupport.SUCCESS);
 
             assertThat(request.getAttribute("outcome")).isEqualTo("exception");
             assertThat(connections.constructed()).isEmpty();
@@ -212,7 +213,7 @@ class LabUpload2ActionUnitTest extends CarlosUnitTestBase {
             when(properties.getProperty("DOCUMENT_DIR")).thenReturn(documentDir.toString());
             duplicateCheck.when(() -> FileUploadCheck.isFileRecorded(any(InputStream.class))).thenReturn(true);
 
-            assertThat(execute(uploaded)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(execute(uploaded)).isEqualTo(PageSupport.SUCCESS);
 
             assertThat(request.getAttribute("outcome")).isEqualTo("uploadedPreviously");
             assertThat(connections.constructed()).isEmpty();
@@ -247,7 +248,7 @@ class LabUpload2ActionUnitTest extends CarlosUnitTestBase {
             duplicateCheck.when(() -> FileUploadCheck.recordFile(anyString(), any(InputStream.class), eq("999998")))
                     .thenReturn(1);
 
-            assertThat(execute(uploaded)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(execute(uploaded)).isEqualTo(PageSupport.SUCCESS);
 
             // The first message's rows and the checksum roll back with the failing second message,
             // so a retry stores the batch instead of being answered uploadedPreviously.
@@ -279,7 +280,7 @@ class LabUpload2ActionUnitTest extends CarlosUnitTestBase {
             duplicateCheck.when(() -> FileUploadCheck.recordFile(anyString(), any(InputStream.class), eq("999998")))
                     .thenReturn(1);
 
-            assertThat(execute(uploaded)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(execute(uploaded)).isEqualTo(PageSupport.SUCCESS);
 
             // Before, an unreadable batch kept its checksum and left the outcome empty.
             assertThat(request.getAttribute("outcome")).isEqualTo("exception");
@@ -308,7 +309,7 @@ class LabUpload2ActionUnitTest extends CarlosUnitTestBase {
             duplicateCheck.when(() -> FileUploadCheck.recordFile(anyString(), any(InputStream.class), eq("999998")))
                     .thenReturn(1);
 
-            assertThat(execute(uploaded)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(execute(uploaded)).isEqualTo(PageSupport.SUCCESS);
 
             // Committing here would record a checksum for a batch that stored nothing and refuse the retry.
             assertThat(request.getAttribute("outcome")).isEqualTo("exception");
@@ -338,7 +339,7 @@ class LabUpload2ActionUnitTest extends CarlosUnitTestBase {
             duplicateCheck.when(() -> FileUploadCheck.recordFile(anyString(), any(InputStream.class), eq("999998")))
                     .thenReturn(1);
 
-            assertThat(execute(uploaded)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(execute(uploaded)).isEqualTo(PageSupport.SUCCESS);
 
             // Before, the messages and checksum committed first and the failed archive answered a
             // retryable "exception" that the retry then refused as uploadedPreviously.
@@ -380,7 +381,7 @@ class LabUpload2ActionUnitTest extends CarlosUnitTestBase {
             duplicateCheck.when(() -> FileUploadCheck.recordFile(anyString(), any(InputStream.class), eq("999998")))
                     .thenReturn(1);
 
-            assertThat(execute(uploaded)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(execute(uploaded)).isEqualTo(PageSupport.SUCCESS);
 
             // Before, the messages and checksum committed first and the failed archive answered a
             // retryable "exception" that the retry then refused as uploadedPreviously.
@@ -416,7 +417,7 @@ class LabUpload2ActionUnitTest extends CarlosUnitTestBase {
             duplicateCheck.when(() -> FileUploadCheck.recordFile(anyString(), any(InputStream.class), eq("999998")))
                     .thenReturn(1);
 
-            assertThat(execute(uploaded)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(execute(uploaded)).isEqualTo(PageSupport.SUCCESS);
 
             // The batch may have committed with its archive, so the failure path must not archive
             // a second copy of it.
@@ -447,7 +448,7 @@ class LabUpload2ActionUnitTest extends CarlosUnitTestBase {
             duplicateCheck.when(() -> FileUploadCheck.recordFile(anyString(), any(InputStream.class), eq("999998")))
                     .thenReturn(1);
 
-            assertThat(execute(uploaded)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(execute(uploaded)).isEqualTo(PageSupport.SUCCESS);
 
             // The confirmed rollback removed the in-transaction archive, so the failure path wrote
             // the one diagnostic copy that remains.
@@ -476,12 +477,12 @@ class LabUpload2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     private String execute(Path uploaded, String originalName) {
-        try (MockedStatic<ServletActionContext> context = mockStatic(ServletActionContext.class)) {
-            context.when(ServletActionContext::getRequest).thenReturn(request);
-            context.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedStatic<CurrentRequest> context = mockStatic(CurrentRequest.class)) {
+            context.when(CurrentRequest::getRequest).thenReturn(request);
+            context.when(CurrentRequest::getResponse).thenReturn(response);
             LabUpload2Action action = new LabUpload2Action();
             if (uploaded != null && originalName != null) {
-                var multipart = mock(org.apache.struts2.dispatcher.multipart.UploadedFile.class);
+                var multipart = mock(UploadedFile.class);
                 when(multipart.getContent()).thenReturn(uploaded.toFile());
                 when(multipart.getOriginalName()).thenReturn(originalName);
                 action.withUploadedFiles(List.of(multipart));

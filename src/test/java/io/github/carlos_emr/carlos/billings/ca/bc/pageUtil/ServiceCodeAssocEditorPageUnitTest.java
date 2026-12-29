@@ -27,8 +27,11 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.text.MessageFormat;
+import java.util.List;
 import java.util.Properties;
 import java.util.regex.Pattern;
+
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -39,7 +42,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * The BC service/diagnostic association editor lost its Struts form tags in a migration: Edit opened it with every
+ * The BC service/diagnostic association editor lost its Struts 1 form tags in a migration: Edit opened it with every
  * box empty and a service code box that could not be typed in, so its Save stored the diagnosis with no service code
  * (issue #4941).
  *
@@ -51,7 +54,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ServiceCodeAssocEditorPageUnitTest {
 
     private static final Path PAGE = Path.of("src/main/webapp/WEB-INF/jsp/billing/CA/BC/dxcode_svccode_assoc.jsp");
-    private static final Path STRUTS = Path.of("src/main/webapp/WEB-INF/classes/struts-billing.xml");
 
     private static String page() throws IOException {
         return Files.readString(PAGE, StandardCharsets.UTF_8);
@@ -94,7 +96,7 @@ class ServiceCodeAssocEditorPageUnitTest {
         assertThat(page()).contains("<%= state ? \"readonly\" : \"\" %>").doesNotContain("readonly=\"<%=state%>\"");
     }
 
-    /** The refused editor shows these messages; Struts formats them, so a lone apostrophe would be dropped. */
+    /** The refused editor shows these messages; they are formatted first, so a lone apostrophe would be dropped. */
     @ParameterizedTest
     @CsvSource({
             "oscar.billing.CA.BC.billingBC.error.invaliddxcode, Diagnostic code: Z0000 doesn't exist in database<br/>",
@@ -140,8 +142,9 @@ class ServiceCodeAssocEditorPageUnitTest {
     }
 
     @Test
-    void shouldShowTheEditorAgain_forARefusedSave() throws IOException {
-        assertThat(Files.readString(STRUTS, StandardCharsets.UTF_8))
-                .contains("<result name=\"input\">/WEB-INF/jsp/billing/CA/BC/dxcode_svccode_assoc.jsp</result>");
+    void shouldShowTheEditorAgain_forARefusedSave() {
+        assertThat(List.of(SaveAssoc2Action.class, AssociateCodes2Action.class)).allSatisfy(save ->
+                assertThat(PageRoutes.of(save).getFirst().page("input"))
+                        .isEqualTo("/WEB-INF/jsp/billing/CA/BC/dxcode_svccode_assoc.jsp"));
     }
 }

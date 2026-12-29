@@ -29,9 +29,11 @@
 
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -44,6 +46,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Pattern;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Struts 2 action for managing British Columbia supplementary service code associations.
@@ -63,11 +68,12 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  *
  * @since 2006-04-20
  */
-public class SupServiceCodeAssoc2Action extends ActionSupport {
+@PageController
+public class SupServiceCodeAssoc2Action extends PageSupport {
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     /**
      * Main execution method that handles service code association operations.
@@ -94,6 +100,8 @@ public class SupServiceCodeAssoc2Action extends ActionSupport {
      * @throws RuntimeException if redirect fails
      */
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
+    @RequestMapping(path = "/billing/CA/BC/supServiceCodeAssocAction", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/billingSVCTrayAssoc.jsp")
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
     public String execute() {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -239,37 +247,37 @@ public class SupServiceCodeAssoc2Action extends ActionSupport {
     public static final String MODE_VIEW = "view";
 
     /** Current operation mode, defaults to view */
+    @FormField
     private String actionMode = MODE_VIEW;
 
     /** Primary billing service code for the association */
+    @FormField
     private String primaryCode;
 
     /** Secondary/supplementary billing service code for the association */
+    @FormField
     private String secondaryCode;
 
     /** Association ID for delete operations */
+    @FormField
     private String id;
 
     public String getActionMode() {
         return actionMode;
     }
 
-    @StrutsParameter
     public void setActionMode(String actionMode) {
         this.actionMode = actionMode;
     }
 
-    @StrutsParameter
     public void setSecondaryCode(String secondaryCode) {
         this.secondaryCode = secondaryCode;
     }
 
-    @StrutsParameter
     public void setPrimaryCode(String primaryCode) {
         this.primaryCode = primaryCode;
     }
 
-    @StrutsParameter
     public void setId(String id) {
         this.id = id;
     }

@@ -4,9 +4,21 @@
  */
 package io.github.carlos_emr.carlos.app.mvc;
 
+import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import java.io.IOException;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.function.Supplier;
+
+import jakarta.servlet.ServletContext;
+import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.springframework.context.ApplicationContext;
+import org.springframework.context.annotation.AnnotatedBeanDefinitionReader;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
@@ -14,27 +26,91 @@ import org.springframework.mock.web.MockServletConfig;
 import org.springframework.mock.web.MockServletContext;
 import org.springframework.web.context.support.GenericWebApplicationContext;
 
-/** The real page servlet with a few controllers, called without a container. */
-final class PageServletFixture implements AutoCloseable {
+/**
+ * The real page servlet with a few controllers, called without a container.
+ *
+ * <p>A request goes the whole way from the address to the outcome: checks, form values, uploads, the controller
+ * and the error answers. The page itself is not drawn; {@link MockHttpServletResponse#getForwardedUrl()} names
+ * it. To draw it as well, use {@link io.github.carlos_emr.carlos.test.web.JspRenderServer}.</p>
+ *
+ * <pre>{@code
+ * try (PageServletFixture pages = PageServletFixture.with(AddTickler2Action.class, () -> new AddTickler2Action(ticklers))) {
+ *     MockHttpServletRequest request = pages.signedIn("POST", "/tickler/AddTickler");
+ *     request.setParameter("message", "FAKE message");
+ *     assertThat(pages.send(request).getForwardedUrl()).isEqualTo("/WEB-INF/jsp/close.jsp");
+ * }
+ * }</pre>
+ *
+ * @since 2026-12-29
+ */
+public final class PageServletFixture implements AutoCloseable {
 
-    static final String CONTEXT_PATH = "/carlos";
+    public static final String CONTEXT_PATH = "/carlos";
 
     private final MockServletContext application = new MockServletContext();
     private final GenericWebApplicationContext pages;
     private final PageDispatcherServlet servlet = new PageDispatcherServlet();
 
-    PageServletFixture(Class<?>... controllers) {
+    /** Controllers that need nothing from the application. */
+    public PageServletFixture(Class<?>... controllers) {
         this(null, controllers);
     }
 
-    PageServletFixture(ApplicationContext root, Class<?>... controllers) {
-        pages = PageApplication.create(application, root, controllers);
-        application.setAttribute(PageContextListener.CONTEXT_ATTRIBUTE, pages);
+    /** Controllers that Spring builds with the beans of a root context, as in the application. */
+    public PageServletFixture(ApplicationContext root, Class<?>... controllers) {
+        this(application -> createContext(application, root, List.of(controllers)));
+    }
+
+    private PageServletFixture(Function<ServletContext, GenericWebApplicationContext> controllers) {
+        application.setContextPath(CONTEXT_PATH);
+        pages = controllers.apply(application);
+        install(application, pages);
         try {
-            servlet.init(new MockServletConfig(application, "pages"));
-        } catch (jakarta.servlet.ServletException failure) {
+            servlet.init(new MockServletConfig(application, PageDispatcherServlet.NAME));
+        } catch (ServletException failure) {
             throw new IllegalStateException(failure);
         }
+    }
+
+    /**
+     * A controller that the test builds, for example with mocks.
+     *
+     * @param controller called for every request; the request is current already
+     */
+    public static <T> PageServletFixture with(Class<T> type, Supplier<? extends T> controller) {
+        return new PageServletFixture(application -> createContext(application, null, Map.of(type, controller)));
+    }
+
+    /** The context of the page servlet with controllers that Spring builds. */
+    public static GenericWebApplicationContext createContext(ServletContext application, ApplicationContext root,
+                                                             List<Class<?>> controllers) {
+        Map<Class<?>, Supplier<?>> all = new LinkedHashMap<>();
+        controllers.forEach(controller -> all.put(controller, null));
+        return createContext(application, root, all);
+    }
+
+    /**
+     * The context of the page servlet with these controllers only.
+     *
+     * @param controllers each class with what builds it; {@code null} if Spring does
+     */
+    public static GenericWebApplicationContext createContext(ServletContext application, ApplicationContext root,
+                                                             Map<Class<?>, Supplier<?>> controllers) {
+        GenericWebApplicationContext pages = PageApplication.prepare(application, root);
+        AnnotatedBeanDefinitionReader reader = new AnnotatedBeanDefinitionReader(pages);
+        controllers.forEach((type, controller) -> register(reader, type, controller));
+        pages.refresh();
+        return pages;
+    }
+
+    /** Puts a context where the page servlet looks for it. */
+    public static void install(ServletContext application, GenericWebApplicationContext pages) {
+        application.setAttribute(PageContextListener.CONTEXT_ATTRIBUTE, pages);
+    }
+
+    @SuppressWarnings("unchecked") // Every caller pairs a class with a supplier of that class.
+    private static <T> void register(AnnotatedBeanDefinitionReader reader, Class<T> type, Supplier<?> controller) {
+        reader.registerBean(type, type.getName(), (Supplier<T>) controller);
     }
 
     GenericWebApplicationContext pages() {
@@ -45,22 +121,30 @@ final class PageServletFixture implements AutoCloseable {
         return servlet;
     }
 
-    MockHttpServletRequest request(String method, String address) {
+    /** A request for an address, from somebody who is not signed in. */
+    public MockHttpServletRequest request(String method, String address) {
         MockHttpServletRequest request = new MockHttpServletRequest(application, method, CONTEXT_PATH + address);
         request.setContextPath(CONTEXT_PATH);
         request.setServletPath(address);
         return request;
     }
 
-    MockHttpServletRequest signedIn(String method, String address) {
+    /** A request in the session of provider 999998. */
+    public MockHttpServletRequest signedIn(String method, String address) {
         MockHttpServletRequest request = request(method, address);
         MockHttpSession session = new MockHttpSession(application);
         session.setAttribute("user", "999998");
+        Provider provider = new Provider();
+        provider.setProviderNo("999998");
+        LoggedInInfo user = new LoggedInInfo();
+        user.setLoggedInProvider(provider);
+        LoggedInInfo.setLoggedInInfoIntoSession(session, user);
         request.setSession(session);
         return request;
     }
 
-    MockHttpServletResponse send(HttpServletRequest request) throws Exception {
+    /** Lets the servlet answer. */
+    public MockHttpServletResponse send(HttpServletRequest request) throws ServletException, IOException {
         MockHttpServletResponse response = new MockHttpServletResponse();
         servlet.service(request, response);
         return response;

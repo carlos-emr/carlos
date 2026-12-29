@@ -26,7 +26,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -34,6 +33,9 @@ import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramAccessDAO;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.bc.administration.GstReport;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteLinkDAO;
@@ -76,15 +78,12 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Properties;
 import java.util.Set;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import io.github.carlos_emr.carlos.utility.xml.tree.XmlDocument;
 import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
 import io.github.carlos_emr.carlos.utility.xml.tree.XmlNamespace;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.mockito.MockedStatic;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -264,13 +263,7 @@ class Batch8b2CharacterizationTest extends CarlosUnitTestBase {
 
     @Test
     void shouldResolveAndEnforcePostAndPrivilegeGates_onMappedEReferAction() throws Exception {
-        assertThat(StrutsActionDispatchTestHarness.resolveActionClass("struts-encounter.xml", EREFER_ACTION))
-                .isPresent()
-                .get()
-                .asString()
-                .isNotBlank();
-
-        Class<?> actionType = StrutsActionDispatchTestHarness.resolveActionType("struts-encounter.xml", EREFER_ACTION);
+        PageRoutes.Route route = PageRoutes.of("/" + EREFER_ACTION);
         SecurityInfoManager securityInfoManager = createAndRegisterMock(SecurityInfoManager.class);
         DocumentAttachmentManager documentAttachmentManager = createAndRegisterMock(DocumentAttachmentManager.class);
         EReferAttachmentDao eReferAttachmentDao = createAndRegisterMock(EReferAttachmentDao.class);
@@ -284,22 +277,17 @@ class Batch8b2CharacterizationTest extends CarlosUnitTestBase {
             ctx.registerBean(EReferAttachmentDataDao.class, () -> eReferAttachmentDataDao);
             ctx.registerBean(AttachmentOwnershipService.class, () -> ownershipService);
             ctx.registerBean(PlatformTransactionManager.class, () -> mock(PlatformTransactionManager.class));
-            ctx.register(actionType);
+            ctx.register(route.controllerType());
             ctx.refresh();
 
             // 1. Non-POST rejected with 405 + Allow: POST before privilege checks
             MockHttpServletRequest getReq = new MockHttpServletRequest("GET", "/" + EREFER_ACTION);
             MockHttpServletResponse getResp = new MockHttpServletResponse();
-            try (MockedStatic<ServletActionContext> struts = mockStatic(ServletActionContext.class)) {
-                struts.when(ServletActionContext::getRequest).thenReturn(getReq);
-                struts.when(ServletActionContext::getResponse).thenReturn(getResp);
-                Object action = ctx.getBean(actionType);
-                assertThat(action).isInstanceOf(ActionSupport.class);
-                assertThat(((ActionSupport) action).execute()).isEqualTo(ActionSupport.NONE);
-                assertThat(getResp.getStatus()).isEqualTo(405);
-                assertThat(getResp.getHeader("Allow")).isEqualTo("POST");
-                verifyNoInteractions(securityInfoManager);
-            }
+            PageRequests.open(getReq, getResp);
+            assertThat(route.call(ctx.getBean(route.controllerType()))).isEqualTo(PageSupport.NONE);
+            assertThat(getResp.getStatus()).isEqualTo(405);
+            assertThat(getResp.getHeader("Allow")).isEqualTo("POST");
+            verifyNoInteractions(securityInfoManager);
 
             // 2. POST without _con write throws SecurityException
             MockHttpServletRequest postReq = new MockHttpServletRequest("POST", "/" + EREFER_ACTION);
@@ -308,12 +296,11 @@ class Batch8b2CharacterizationTest extends CarlosUnitTestBase {
             LoggedInInfo.setLoggedInInfoIntoSession(postReq.getSession(), actor);
             when(securityInfoManager.hasPrivilege(eq(actor), eq("_con"), eq(SecurityInfoManager.WRITE), isNull()))
                     .thenReturn(false);
-            try (MockedStatic<ServletActionContext> struts = mockStatic(ServletActionContext.class)) {
-                struts.when(ServletActionContext::getRequest).thenReturn(postReq);
-                struts.when(ServletActionContext::getResponse).thenReturn(postResp);
-                Object action = ctx.getBean(actionType);
-                assertThatThrownBy(((ActionSupport) action)::execute).isInstanceOf(SecurityException.class);
-            }
+            PageRequests.open(postReq, postResp);
+            Object controller = ctx.getBean(route.controllerType());
+            assertThatThrownBy(() -> route.call(controller)).isInstanceOf(SecurityException.class);
+        } finally {
+            PageRequests.clear();
         }
     }
 

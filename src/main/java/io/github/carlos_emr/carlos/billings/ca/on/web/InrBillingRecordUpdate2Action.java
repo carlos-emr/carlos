@@ -30,9 +30,11 @@ import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillingInrDao;
 import io.github.carlos_emr.carlos.billing.CA.model.BillingInr;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
@@ -41,6 +43,9 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Struts2 action for updating or deleting an INR billing record.
@@ -52,12 +57,13 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  *
  * @since 2026-04-05
  */
-public class InrBillingRecordUpdate2Action extends ActionSupport {
+@PageController
+public class InrBillingRecordUpdate2Action extends PageSupport {
 
     private static final long serialVersionUID = 1L;
 
-    private final HttpServletRequest request = ServletActionContext.getRequest();
-    private final HttpServletResponse response = ServletActionContext.getResponse();
+    private final HttpServletRequest request = CurrentRequest.getRequest();
+    private final HttpServletResponse response = CurrentRequest.getResponse();
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient BillingInrDao billingInrDao;
@@ -94,7 +100,9 @@ public class InrBillingRecordUpdate2Action extends ActionSupport {
      *         or {@link #NONE} if the method is not POST
      * @throws Exception if an unexpected error occurs during persistence
      */
-    @Override
+    @RequestMapping(path = "/billing/CA/ON/inr/DbUpdateINRbilling", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/inr/dbUpdateINRbilling.jsp")
+    @Outcome(name = "error", view = "/WEB-INF/jsp/billing/CA/ON/inr/dbUpdateINRbilling.jsp")
     public String execute() throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin.billing", "w", null)) {

@@ -33,17 +33,21 @@ package io.github.carlos_emr.carlos.eform.actions;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.eform.EFormInstanceService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
-public class RemEForm2Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+@PageController
+public class RemEForm2Action extends PageSupport {
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
 
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
@@ -51,6 +55,7 @@ public class RemEForm2Action extends ActionSupport {
     /** Sort-order parameter every eForm list page reads; carried through the redirect. */
     private static final String PARAM_ORDER_BY = "orderby";
 
+    @RequestMapping(path = "/eform/removeEForm", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() {
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
@@ -75,7 +80,7 @@ public class RemEForm2Action extends ActionSupport {
             return NONE;
         }
 
-        return SUCCESS;
+        return REDIRECT + redirectTarget();
     }
 
     /**
@@ -83,9 +88,9 @@ public class RemEForm2Action extends ActionSupport {
      * delete button lived on ({@code callpage}), with that page's context carried over. See
      * {@link EFormListRedirect} for why this must be a redirect, not a forward.
      *
-     * @return the application-relative list route, read by the struts result via OGNL
+     * @return the application-relative list route
      */
-    public String getRedirectTarget() {
+    String redirectTarget() {
         String callpage = request.getParameter("callpage");
         if ("independent".equals(callpage)) {
             return EFormListRedirect.to("/eform/efmmanageindependent", request, PARAM_ORDER_BY);

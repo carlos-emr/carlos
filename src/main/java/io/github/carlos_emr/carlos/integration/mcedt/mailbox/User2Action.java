@@ -28,11 +28,15 @@
  */
 package io.github.carlos_emr.carlos.integration.mcedt.mailbox;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import org.apache.struts2.ActionSupport;
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -44,14 +48,17 @@ import io.github.carlos_emr.carlos.utility.EncryptionUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-public class User2Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+@PageController
+public class User2Action extends PageSupport {
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private static Logger logger = MiscUtils.getLogger();
     private UserPropertyDAO userPropertyDAO = SpringUtils.getBean(UserPropertyDAO.class);
 
-    @Override
+    @RequestMapping(path = "/mcedt/kaichpass", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/mcedt/mailbox/changepass.jsp")
+    @Outcome(name = "cancel", forward = "/mcedt/kaimcedt")
     public String execute() throws Exception {
         McedtSecurity.requireRead(request);
         if ("changePassword".equals(request.getParameter("method"))) {
@@ -97,20 +104,26 @@ public class User2Action extends ActionSupport {
         return "cancel";
     }
 
+    @FormField
     private String username;
+    @FormField
     private String password;
+    @FormField
     private String pin;
+    @FormField
     private String propname;
 
+    @FormField
     private String oldPassword;
+    @FormField
     private String newPassword;
+    @FormField
     private String confirmPassword;
 
     public String getUsername() {
         return username;
     }
 
-    @StrutsParameter
     public void setUsername(String username) {
         this.username = username;
     }
@@ -119,7 +132,6 @@ public class User2Action extends ActionSupport {
         return password;
     }
 
-    @StrutsParameter
     public void setPassword(String password) {
         this.password = password;
     }
@@ -128,7 +140,6 @@ public class User2Action extends ActionSupport {
         return pin;
     }
 
-    @StrutsParameter
     public void setPin(String pin) {
         this.pin = pin;
     }
@@ -137,7 +148,6 @@ public class User2Action extends ActionSupport {
         return propname;
     }
 
-    @StrutsParameter
     public void setPropname(String propname) {
         this.propname = propname;
     }
@@ -146,7 +156,6 @@ public class User2Action extends ActionSupport {
         return oldPassword;
     }
 
-    @StrutsParameter
     public void setOldPassword(String oldPassword) {
         this.oldPassword = oldPassword;
     }
@@ -155,7 +164,6 @@ public class User2Action extends ActionSupport {
         return newPassword;
     }
 
-    @StrutsParameter
     public void setNewPassword(String newPassword) {
         this.newPassword = newPassword;
     }
@@ -164,7 +172,6 @@ public class User2Action extends ActionSupport {
         return confirmPassword;
     }
 
-    @StrutsParameter
     public void setConfirmPassword(String confirmPassword) {
         this.confirmPassword = confirmPassword;
     }

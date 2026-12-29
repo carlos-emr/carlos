@@ -22,9 +22,15 @@
  */
 package io.github.carlos_emr.carlos.integration.ereferral.web;
 
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.integration.launch.service.ContextualLaunchService;
 import io.github.carlos_emr.carlos.integration.launch.web.EConsultResume2Action;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+
+import java.io.IOException;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * {@code GET /econsult/resume}: returns the window to its OntarioMD OTNhub Contextual Launch after ONE ID
@@ -35,6 +41,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
  *
  * @since 2026-12-21
  */
+@PageController
 public class ResumeEConsultLaunch2Action extends EConsultResume2Action {
 
     private static final long serialVersionUID = 1L;
@@ -47,5 +54,11 @@ public class ResumeEConsultLaunch2Action extends EConsultResume2Action {
             SecurityInfoManager securityInfoManager,
             ContextualLaunchService contextualLaunchService) {
         super(securityInfoManager, contextualLaunchService);
+    }
+
+    @RequestMapping(path = "/econsult/resume", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/launch/econsultResume.jsp")
+    public String resume() throws IOException {
+        return execute();
     }
 }

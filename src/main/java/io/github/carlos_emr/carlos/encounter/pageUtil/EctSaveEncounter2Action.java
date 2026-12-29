@@ -43,6 +43,10 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BcBillStaging;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingSessionBean;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EChartRevisionPersister.AppointmentChange;
@@ -65,9 +69,9 @@ import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
@@ -94,7 +98,8 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * the unsaved text on the concurrency page (412 for the AJAX form of the request); malformed or
  * conflicting identities answer 400 before anything is written.</p>
  */
-public class EctSaveEncounter2Action extends ActionSupport {
+@PageController
+public class EctSaveEncounter2Action extends PageSupport {
 
     static final int DEFAULT_ROW_ONE_SIZE = 60;
     static final int DEFAULT_ROW_TWO_SIZE = 60;
@@ -162,10 +167,16 @@ public class EctSaveEncounter2Action extends ActionSupport {
      * @throws IOException if the servlet response cannot be written
      * @throws ServletException if forwarding a retained historical response fails
      */
-    @Override
+    @RequestMapping(path = "/encounter/SaveEncounter2", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "saveAndStay", view = "/WEB-INF/jsp/encounter/Index2.jsp?saved=true")
+    @Outcome(view = "/WEB-INF/jsp/encounter/TimeOut.jsp")
+    @Outcome(name = "bill", forward = "/billing")
+    @Outcome(name = "splitchart", view = "/WEB-INF/jsp/encounter/Index2.jsp?saved=true&splitchart=true")
+    @Outcome(name = "close", view = "/WEB-INF/jsp/encounter/close.jsp")
+    @Outcome(name = "concurrencyError", view = "/WEB-INF/jsp/encounter/concurrencyError.jsp")
     public String execute() throws IOException, ServletException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "w", null)) {

@@ -27,10 +27,11 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-
 import io.github.carlos_emr.carlos.app.ContainerRequestPath;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.appointment.pageUtil.AppointmentGroupSubmission;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
@@ -39,6 +40,9 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Self-posting view gate for appointment forms that contain scriptlet
@@ -63,7 +67,8 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  *
  * @since 2026-04-14
  */
-public final class ViewAppointmentSelfPost2Action extends ActionSupport {
+@PageController
+public final class ViewAppointmentSelfPost2Action extends PageSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
 
@@ -83,6 +88,33 @@ public final class ViewAppointmentSelfPost2Action extends ActionSupport {
         this.securityInfoManager = securityInfoManager;
     }
 
+    @RequestMapping(path = "/appointment/appointmentaddrecordprint", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/appointment/appointmentaddrecordprint.jsp")
+    public String appointmentaddrecordprint() throws Exception {
+        return execute();
+    }
+
+    @RequestMapping(path = "/appointment/appointmentgrouprecords", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/appointment/appointmentgrouprecords.jsp")
+    @Outcome(name = "groupSaved", view = "/WEB-INF/jsp/appointment/appointmentGroupSaved.jsp")
+    @Outcome(name = "submissionRefused", view = "/WEB-INF/jsp/common/formSubmissionRefused.jsp")
+    public String appointmentgrouprecords() throws Exception {
+        return execute();
+    }
+
+    @RequestMapping(path = "/appointment/appointmentrepeatbooking", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/appointment/appointmentrepeatbooking.jsp")
+    public String appointmentrepeatbooking() throws Exception {
+        return execute();
+    }
+
+    @RequestMapping(path = "/appointment/appointmenteditrepeatbooking",
+            method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/appointment/appointmenteditrepeatbooking.jsp")
+    public String appointmenteditrepeatbooking() throws Exception {
+        return execute();
+    }
+
     /**
      * Checks {@code _appointment w} then permits GET, HEAD, or POST — except
      * when mutation-intent params or a mutation-only action URI require POST.
@@ -100,10 +132,9 @@ public final class ViewAppointmentSelfPost2Action extends ActionSupport {
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    @Override
     public String execute() throws Exception {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null) {

@@ -27,18 +27,18 @@ package io.github.carlos_emr.carlos.commn.model;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageRequestContext;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import org.apache.struts2.ActionContext;
-import org.apache.struts2.ActionSupport;
 import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ServletActionContext;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.io.PrintWriter;
 
-public class JSONAction extends ActionSupport {
+public class JSONAction extends PageSupport {
 
     private final String ENCODING = "UTF-8";
     private final String CONTENT_TYPE = "application/json";
@@ -50,9 +50,9 @@ public class JSONAction extends ActionSupport {
     protected HttpServletResponse response;
 
     protected JSONAction() {
-        if (ActionContext.getContext() != null) {
-            request = ServletActionContext.getRequest();
-            response = ServletActionContext.getResponse();
+        if (PageRequestContext.current() != null) {
+            request = CurrentRequest.getRequest();
+            response = CurrentRequest.getResponse();
         }
     }
 

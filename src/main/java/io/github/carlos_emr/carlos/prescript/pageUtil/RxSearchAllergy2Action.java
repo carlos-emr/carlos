@@ -45,6 +45,11 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.model.Allergy;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -55,16 +60,30 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.util.JsonUtil;
 import io.github.carlos_emr.carlos.prescript.util.RxDrugRef;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
-public final class RxSearchAllergy2Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+@PageController
+public final class RxSearchAllergy2Action extends PageSupport {
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
+
+    @RequestMapping(path = {"/carlosrx/searchAllergy", "/carlosrx/searchAllergy2"},
+            method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/carlosrx/ChooseAllergy2.jsp")
+    public String searchAllergy() throws IOException, ServletException {
+        return execute();
+    }
+
+    @RequestMapping(path = {"/rx/searchAllergy", "/rx/searchAllergy2"},
+            method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/rx/ChooseAllergy2.jsp")
+    public String rxSearchAllergy() throws IOException, ServletException {
+        return execute();
+    }
 
     public String execute()
             throws IOException, ServletException {
@@ -217,18 +236,23 @@ public final class RxSearchAllergy2Action extends ActionSupport {
         return classes;
     }
 
+    @FormField
     private String searchString = null;
+    @FormField
     private boolean type5 = false;
+    @FormField
     private boolean type4 = false;
+    @FormField
     private boolean type3 = false;
+    @FormField
     private boolean type2 = false;
+    @FormField
     private boolean type1 = false;
 
     public String getSearchString() {
         return searchString;
     }
 
-    @StrutsParameter
     public void setSearchString(String searchString) {
         this.searchString = searchString;
     }
@@ -237,7 +261,6 @@ public final class RxSearchAllergy2Action extends ActionSupport {
         return type5;
     }
 
-    @StrutsParameter
     public void setType5(boolean type5) {
         this.type5 = type5;
     }
@@ -246,7 +269,6 @@ public final class RxSearchAllergy2Action extends ActionSupport {
         return type4;
     }
 
-    @StrutsParameter
     public void setType4(boolean type4) {
         this.type4 = type4;
     }
@@ -255,7 +277,6 @@ public final class RxSearchAllergy2Action extends ActionSupport {
         return type3;
     }
 
-    @StrutsParameter
     public void setType3(boolean type3) {
         this.type3 = type3;
     }
@@ -264,7 +285,6 @@ public final class RxSearchAllergy2Action extends ActionSupport {
         return type2;
     }
 
-    @StrutsParameter
     public void setType2(boolean type2) {
         this.type2 = type2;
     }
@@ -273,7 +293,6 @@ public final class RxSearchAllergy2Action extends ActionSupport {
         return type1;
     }
 
-    @StrutsParameter
     public void setType1(boolean type1) {
         this.type1 = type1;
     }

@@ -22,18 +22,20 @@ import ca.ontario.health.edt.EDTDelegate;
 import ca.ontario.health.edt.ResourceResult;
 import ca.ontario.health.edt.ResponseResult;
 import ca.ontario.health.edt.UploadData;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.integration.mcedt.DelegateFactory;
 import io.github.carlos_emr.carlos.integration.mcedt.McedtConstants;
 import java.math.BigInteger;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.form.FormBinder;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import org.apache.struts2.ServletActionContext;
+import java.util.Locale;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -61,15 +63,15 @@ class Upload2ActionOutboxReadUnitTest extends CarlosUnitTestBase {
     @TempDir
     Path outbox;
 
-    private MockedStatic<ServletActionContext> servlet;
+    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<CarlosProperties> properties;
 
     @BeforeEach
     void setUp() {
         createAndRegisterMock(UserPropertyDAO.class);
-        servlet = mockStatic(ServletActionContext.class);
-        servlet.when(ServletActionContext::getRequest).thenReturn(new MockHttpServletRequest());
-        servlet.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+        servlet = mockStatic(CurrentRequest.class);
+        servlet.when(CurrentRequest::getRequest).thenReturn(new MockHttpServletRequest());
+        servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
         CarlosProperties config = mock(CarlosProperties.class);
         when(config.getProperty("ONEDT_OUTBOX", "")).thenReturn(outbox.toString());
         when(config.getProperty("ONEDT_SENT", "")).thenReturn(outbox.resolve("sent").toString());
@@ -137,7 +139,7 @@ class Upload2ActionOutboxReadUnitTest extends CarlosUnitTestBase {
         String filename = "FAKE.CLAIM";
         Files.write(outbox.resolve(filename), pattern(90, 4));
         MockHttpServletRequest request = new MockHttpServletRequest();
-        servlet.when(ServletActionContext::getRequest).thenReturn(request);
+        servlet.when(CurrentRequest::getRequest).thenReturn(request);
         EDTDelegate delegate = mock(EDTDelegate.class);
         ResourceResult receipt = receipt(73, code, null);
         when(delegate.submit(List.of(BigInteger.valueOf(73)))).thenReturn(receipt);
@@ -168,7 +170,7 @@ class Upload2ActionOutboxReadUnitTest extends CarlosUnitTestBase {
         String filename = "FAKE.CLAIM";
         Files.write(outbox.resolve(filename), pattern(90, 4));
         MockHttpServletRequest request = new MockHttpServletRequest();
-        servlet.when(ServletActionContext::getRequest).thenReturn(request);
+        servlet.when(CurrentRequest::getRequest).thenReturn(request);
         ResourceResult reply = switch (shape) {
             case "none" -> null;
             case "empty" -> new ResourceResult();
@@ -250,7 +252,7 @@ class Upload2ActionOutboxReadUnitTest extends CarlosUnitTestBase {
     @DisplayName("should skip the submission when the upload already failed")
     void shouldSkipSubmission_whenTheUploadAlreadyFailed() {
         MockHttpServletRequest request = new MockHttpServletRequest();
-        servlet.when(ServletActionContext::getRequest).thenReturn(request);
+        servlet.when(CurrentRequest::getRequest).thenReturn(request);
         try (var factory = mockStatic(DelegateFactory.class)) {
             Upload2Action action = new Upload2Action();
             action.setResourceId(BigInteger.valueOf(-2));
@@ -330,11 +332,22 @@ class Upload2ActionOutboxReadUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should not expose setFileName as a @StrutsParameter")
-    void shouldNotAnnotateSetFileName_withStrutsParameter() throws Exception {
-        java.lang.reflect.Method setter = Upload2Action.class.getMethod("setFileName", String.class);
-        assertThat(setter.isAnnotationPresent(
-                org.apache.struts2.interceptor.parameter.StrutsParameter.class)).isFalse();
+    @DisplayName("should take the name and the place of the uploaded file from the file alone, never from a posted value")
+    void shouldKeepItsFile_whenARequestNamesAnother() {
+        Upload2Action action = new Upload2Action();
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        for (String name : List.of("fileName", "FileName", "addUploadFile", "addUploadFileFileName", "addUploadFileContentType")) {
+            request.setParameter(name, "FAKE.CLAIM");
+        }
+        request.setParameter("resourceId", "73");
+
+        assertThat(FormBinder.bind(action, request, Locale.ENGLISH)).isEmpty();
+
+        assertThat(action.getFileName()).isNull();
+        assertThat(action.getAddUploadFile()).isNull();
+        assertThat(action.getAddUploadFileFileName()).isNull();
+        assertThat(action.getAddUploadFileContentType()).isNull();
+        assertThat(action.getResourceId()).as("a field of the form").isEqualTo(BigInteger.valueOf(73));
     }
 
     private static Upload2Action newTestableUploadAction() {
@@ -392,7 +405,7 @@ class Upload2ActionOutboxReadUnitTest extends CarlosUnitTestBase {
         Files.write(outbox.resolve("FAKE-PARAM.txt"), content);
         MockHttpServletRequest req = new MockHttpServletRequest();
         req.setParameter("fileName", "FAKE-PARAM.txt");
-        servlet.when(ServletActionContext::getRequest).thenReturn(req);
+        servlet.when(CurrentRequest::getRequest).thenReturn(req);
 
         Upload2Action action = new Upload2Action();
         action.setDescription("FAKE-PARAM.txt");
@@ -409,7 +422,7 @@ class Upload2ActionOutboxReadUnitTest extends CarlosUnitTestBase {
         Files.writeString(victim, "sample");
         MockHttpServletRequest req = new MockHttpServletRequest();
         req.setParameter("fileName", "FAKE-DEL.txt");
-        servlet.when(ServletActionContext::getRequest).thenReturn(req);
+        servlet.when(CurrentRequest::getRequest).thenReturn(req);
 
         Upload2Action action = newTestableUploadAction();
 

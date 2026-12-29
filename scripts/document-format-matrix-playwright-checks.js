@@ -42,11 +42,10 @@ function unavailableWithFindings(defects,message) {
 /** Test acceptance as opaque storage separately from claims of valid PDF/image content. */
 async function workflow(s) {
   const {sql,patient,marker}=s;
-  const root=process.env.CARLOS_INSTALLED_WEBAPP_DIR||'/usr/share/carlos-emr/webapp/carlos';
-  const xml=fs.readFileSync(path.join(root,'WEB-INF/classes/struts.xml'),'utf8');
-  const limits=[...xml.matchAll(/<constant\s+name="struts\.multipart\.maxSize"\s+value="(\d+)"\s*\/>/g)];
-  h.assert(limits.length===1,'Installed multipart size limit is ambiguous');
-  const limit=Number(limits[0][1]);h.assert(limit>1024*1024&&limit<=64*1024*1024,'Configured upload boundary is outside this bounded fixture budget');
+  const reader=fs.readFileSync(path.join(__dirname,'../src/main/java/io/github/carlos_emr/carlos/app/mvc/upload/MultipartReader.java'),'utf8');
+  const limits=[...reader.matchAll(/\bMAX_BODY_BYTES = ([\d_]+);/g)];
+  h.assert(limits.length===1,'The upload limit of this checkout is ambiguous');
+  const limit=Number(limits[0][1].replaceAll('_',''));h.assert(limit>1024*1024&&limit<=64*1024*1024,'Configured upload boundary is outside this bounded fixture budget');
   const store=pdf.directory('DOCUMENT_DIR','DOCUMENT_DIR','RX_FAX_DOCUMENT_DIR');
   const beforeFiles=captureUploadFiles(store),residue=markDocumentResidue(sql);
   const scratch=fs.mkdtempSync(path.join(os.tmpdir(),'carlos-document-matrix-'));

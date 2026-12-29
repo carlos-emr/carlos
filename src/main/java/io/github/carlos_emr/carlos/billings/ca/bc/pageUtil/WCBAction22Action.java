@@ -38,6 +38,11 @@ import java.util.regex.Pattern;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import io.github.carlos_emr.Misc;
@@ -59,9 +64,6 @@ import io.github.carlos_emr.carlos.util.UtilDateUtilities;
  *
  * @author jaygallagher
  */
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.RefusalNotice;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -71,15 +73,22 @@ import io.github.carlos_emr.carlos.form.OriginalFormTable;
 import io.github.carlos_emr.carlos.form.StaleFormRevisionException;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
-public class WCBAction22Action extends ActionSupport {
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
+@PageController
+public class WCBAction22Action extends PageSupport {
     /** A saved form's id, as the form posts it back in {@code wcbFormId}; a new form posts 0. */
     private static final Pattern SAVED_FORM_ID = Pattern.compile("[1-9]\\d{0,8}");
 
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    HttpServletRequest request = CurrentRequest.getRequest();
+    HttpServletResponse response = CurrentRequest.getResponse();
 
+    @RequestMapping(path = "/billing/CA/BC/formwcb", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "newbill", forward = "/billing?newWCBClaim=1")
+    @Outcome(name = "saveAndClose", view = "/WEB-INF/jsp/billing/CA/BC/wcbClose.jsp")
     public String execute() throws Exception {        return save();
     }
 
@@ -155,76 +164,132 @@ public class WCBAction22Action extends ActionSupport {
         return NONE;
     }
 
+    @FormField
     private String demographic_no;
 
+    @FormField
     private String providerNo;
 
+    @FormField
     private String formCreated;
+    @FormField
     private String formEdited;
+    @FormField
     private String w_reportype = "F";
+    @FormField
     private String w_fname;
+    @FormField
     private String w_lname;
+    @FormField
     private String w_mname;
+    @FormField
     private String w_gender;
+    @FormField
     private String w_dob;
+    @FormField
     private String w_doi;
+    @FormField
     private String w_address;
+    @FormField
     private String w_city;
+    @FormField
     private String w_postal;
+    @FormField
     private String w_area;
+    @FormField
     private String w_phone;
+    @FormField
     private String w_phn;
+    @FormField
     private String w_empname;
+    @FormField
     private String w_emparea;
+    @FormField
     private String w_empphone;
+    @FormField
     private String w_wcbno;
+    @FormField
     private String w_opaddress;
+    @FormField
     private String w_opcity;
+    @FormField
     private String w_rphysician = "Y";
+    @FormField
     private String w_duration = "1";
+    @FormField
     private String w_ftreatment;
+    @FormField
     private String w_problem;
+    @FormField
     private String w_servicedate;
+    @FormField
     private String w_diagnosis;
+    @FormField
     private String w_icd9;
+    @FormField
     private String w_bp;
+    @FormField
     private String w_side;
+    @FormField
     private String w_noi;
+    @FormField
     private String w_work = "Y";
+    @FormField
     private String w_workdate;
+    @FormField
     private String w_clinicinfo;
+    @FormField
     private String w_capability = "Y";
+    @FormField
     private String w_capreason;
+    @FormField
     private String w_estimate = "0";
+    @FormField
     private String w_rehab = "N";
+    @FormField
     private String w_rehabtype;
+    @FormField
     private String w_estimatedate;
+    @FormField
     private String w_tofollow = "N";
+    @FormField
     private String w_payeeno;
+    @FormField
     private String w_pracno;
+    @FormField
     private String w_pracname;
+    @FormField
     private String w_wcbadvisor = "N";
+    @FormField
     private String w_feeitem; //--
+    @FormField
     private String w_extrafeeitem; //--
+    @FormField
     private String w_servicelocation; //--
+    @FormField
     private String formNeeded;
     private List injuryLocations;
 
     /**
      * @todo Database code should be moved out of the model and into an appropriate persistence class
      */
+    @FormField
     private String demographic;
+    @FormField
     private String w_demographic;
+    @FormField
     private String w_providerno;
+    @FormField
     private boolean notBilled;
+    @FormField
     private String wcbFormId;
+    @FormField
     private boolean doValidate;
 
     public String getDemographic_no() {
         return demographic_no;
     }
 
-    @StrutsParameter
     public void setDemographic_no(String demographic_no) {
         this.demographic_no = demographic_no;
     }
@@ -233,7 +298,6 @@ public class WCBAction22Action extends ActionSupport {
         return providerNo;
     }
 
-    @StrutsParameter
     public void setProviderNo(String providerNo) {
         this.providerNo = providerNo;
     }
@@ -242,7 +306,6 @@ public class WCBAction22Action extends ActionSupport {
         return formCreated;
     }
 
-    @StrutsParameter
     public void setFormCreated(String formCreated) {
         this.formCreated = formCreated;
     }
@@ -251,7 +314,6 @@ public class WCBAction22Action extends ActionSupport {
         return formEdited;
     }
 
-    @StrutsParameter
     public void setFormEdited(String formEdited) {
         this.formEdited = formEdited;
     }
@@ -260,7 +322,6 @@ public class WCBAction22Action extends ActionSupport {
         return w_reportype;
     }
 
-    @StrutsParameter
     public void setW_reportype(String w_reportype) {
         this.w_reportype = w_reportype;
     }
@@ -269,8 +330,7 @@ public class WCBAction22Action extends ActionSupport {
      * The WCB form posts its report type as {@code w_reporttype}, the column's name; with only the
      * misspelt setter above, every saved form kept the default, a first report (issue #4864).
      */
-    @StrutsParameter
-    public void setW_reporttype(String w_reporttype) {
+    public void setW_reporttype(@FormField String w_reporttype) {
         this.w_reportype = w_reporttype;
     }
 
@@ -278,7 +338,6 @@ public class WCBAction22Action extends ActionSupport {
         return w_fname;
     }
 
-    @StrutsParameter
     public void setW_fname(String w_fname) {
         this.w_fname = w_fname;
     }
@@ -287,7 +346,6 @@ public class WCBAction22Action extends ActionSupport {
         return w_lname;
     }
 
-    @StrutsParameter
     public void setW_lname(String w_lname) {
         this.w_lname = w_lname;
     }
@@ -296,7 +354,6 @@ public class WCBAction22Action extends ActionSupport {
         return w_mname;
     }
 
-    @StrutsParameter
     public void setW_mname(String w_mname) {
         this.w_mname = w_mname;
     }
@@ -305,7 +362,6 @@ public class WCBAction22Action extends ActionSupport {
         return w_gender;
     }
 
-    @StrutsParameter
     public void setW_gender(String w_gender) {
         this.w_gender = w_gender;
     }
@@ -314,7 +370,6 @@ public class WCBAction22Action extends ActionSupport {
         return w_dob;
     }
 
-    @StrutsParameter
     public void setW_dob(String w_dob) {
         this.w_dob = w_dob;
     }
@@ -323,7 +378,6 @@ public class WCBAction22Action extends ActionSupport {
         return w_doi;
     }
 
-    @StrutsParameter
     public void setW_doi(String w_doi) {
         this.w_doi = w_doi;
     }
@@ -332,7 +386,6 @@ public class WCBAction22Action extends ActionSupport {
         return w_address;
     }
 
-    @StrutsParameter
     public void setW_address(String w_address) {
         this.w_address = w_address;
     }
@@ -341,7 +394,6 @@ public class WCBAction22Action extends ActionSupport {
         return w_city;
     }
 
-    @StrutsParameter
     public void setW_city(String w_city) {
         this.w_city = w_city;
     }
@@ -350,7 +402,6 @@ public class WCBAction22Action extends ActionSupport {
         return w_postal;
     }
 
-    @StrutsParameter
     public void setW_postal(String w_postal) {
         this.w_postal = w_postal;
     }
@@ -359,7 +410,6 @@ public class WCBAction22Action extends ActionSupport {
         return w_area;
     }
 
-    @StrutsParameter
     public void setW_area(String w_area) {
         this.w_area = w_area;
     }
@@ -368,7 +418,6 @@ public class WCBAction22Action extends ActionSupport {
         return w_phone;
     }
 
-    @StrutsParameter
     public void setW_phone(String w_phone) {
         this.w_phone = w_phone;
     }
@@ -377,7 +426,6 @@ public class WCBAction22Action extends ActionSupport {
         return w_phn;
     }
 
-    @StrutsParameter
     public void setW_phn(String w_phn) {
         this.w_phn = w_phn;
     }
@@ -386,7 +434,6 @@ public class WCBAction22Action extends ActionSupport {
         return w_empname;
     }
 
-    @StrutsParameter
     public void setW_empname(String w_empname) {
         this.w_empname = w_empname;
     }
@@ -395,7 +442,6 @@ public class WCBAction22Action extends ActionSupport {
         return w_emparea;
     }
 
-    @StrutsParameter
     public void setW_emparea(String w_emparea) {
         this.w_emparea = w_emparea;
     }
@@ -404,7 +450,6 @@ public class WCBAction22Action extends ActionSupport {
         return w_empphone;
     }
 
-    @StrutsParameter
     public void setW_empphone(String w_empphone) {
         this.w_empphone = w_empphone;
     }
@@ -413,7 +458,6 @@ public class WCBAction22Action extends ActionSupport {
         return w_wcbno;
     }
 
-    @StrutsParameter
     public void setW_wcbno(String w_wcbno) {
         this.w_wcbno = w_wcbno;
     }
@@ -422,7 +466,6 @@ public class WCBAction22Action extends ActionSupport {
         return w_opaddress;
     }
 
-    @StrutsParameter
     public void setW_opaddress(String w_opaddress) {
         this.w_opaddress = w_opaddress;
     }
@@ -431,7 +474,6 @@ public class WCBAction22Action extends ActionSupport {
         return w_opcity;
     }
 
-    @StrutsParameter
     public void setW_opcity(String w_opcity) {
         this.w_opcity = w_opcity;
     }
@@ -440,7 +482,6 @@ public class WCBAction22Action extends ActionSupport {
         return w_rphysician;
     }
 
-    @StrutsParameter
     public void setW_rphysician(String w_rphysician) {
         this.w_rphysician = w_rphysician;
     }
@@ -449,7 +490,6 @@ public class WCBAction22Action extends ActionSupport {
         return w_duration;
     }
 
-    @StrutsParameter
     public void setW_duration(String w_duration) {
         this.w_duration = w_duration;
     }
@@ -458,7 +498,6 @@ public class WCBAction22Action extends ActionSupport {
         return w_ftreatment;
     }
 
-    @StrutsParameter
     public void setW_ftreatment(String w_ftreatment) {
         this.w_ftreatment = Misc.stripLineBreaks(w_ftreatment);
     }
@@ -467,7 +506,6 @@ public class WCBAction22Action extends ActionSupport {
         return w_problem;
     }
 
-    @StrutsParameter
     public void setW_problem(String w_problem) {
         this.w_problem = Misc.stripLineBreaks(w_problem);
     }
@@ -476,7 +514,6 @@ public class WCBAction22Action extends ActionSupport {
         return w_servicedate;
     }
 
-    @StrutsParameter
     public void setW_servicedate(String w_servicedate) {
         this.w_servicedate = w_servicedate;
     }
@@ -485,7 +522,6 @@ public class WCBAction22Action extends ActionSupport {
         return w_diagnosis;
     }
 
-    @StrutsParameter
     public void setW_diagnosis(String w_diagnosis) {
         this.w_diagnosis = Misc.stripLineBreaks(w_diagnosis);
     }
@@ -494,7 +530,6 @@ public class WCBAction22Action extends ActionSupport {
         return w_icd9;
     }
 
-    @StrutsParameter
     public void setW_icd9(String w_icd9) {
         this.w_icd9 = w_icd9;
     }
@@ -503,7 +538,6 @@ public class WCBAction22Action extends ActionSupport {
         return w_bp;
     }
 
-    @StrutsParameter
     public void setW_bp(String w_bp) {
         this.w_bp = w_bp;
     }
@@ -512,7 +546,6 @@ public class WCBAction22Action extends ActionSupport {
         return w_side;
     }
 
-    @StrutsParameter
     public void setW_side(String w_side) {
         this.w_side = w_side;
     }
@@ -521,7 +554,6 @@ public class WCBAction22Action extends ActionSupport {
         return w_noi;
     }
 
-    @StrutsParameter
     public void setW_noi(String w_noi) {
         this.w_noi = w_noi;
     }
@@ -530,7 +562,6 @@ public class WCBAction22Action extends ActionSupport {
         return w_work;
     }
 
-    @StrutsParameter
     public void setW_work(String w_work) {
         this.w_work = w_work;
     }
@@ -539,7 +570,6 @@ public class WCBAction22Action extends ActionSupport {
         return w_workdate;
     }
 
-    @StrutsParameter
     public void setW_workdate(String w_workdate) {
         this.w_workdate = w_workdate;
     }
@@ -548,7 +578,6 @@ public class WCBAction22Action extends ActionSupport {
         return w_clinicinfo;
     }
 
-    @StrutsParameter
     public void setW_clinicinfo(String w_clinicinfo) {
         this.w_clinicinfo = Misc.stripLineBreaks(w_clinicinfo);
     }
@@ -557,7 +586,6 @@ public class WCBAction22Action extends ActionSupport {
         return w_capability;
     }
 
-    @StrutsParameter
     public void setW_capability(String w_capability) {
         this.w_capability = w_capability;
     }
@@ -566,7 +594,6 @@ public class WCBAction22Action extends ActionSupport {
         return w_capreason;
     }
 
-    @StrutsParameter
     public void setW_capreason(String w_capreason) {
         this.w_capreason = Misc.stripLineBreaks(w_capreason);
     }
@@ -575,7 +602,6 @@ public class WCBAction22Action extends ActionSupport {
         return w_estimate;
     }
 
-    @StrutsParameter
     public void setW_estimate(String w_estimate) {
         this.w_estimate = w_estimate;
     }
@@ -584,7 +610,6 @@ public class WCBAction22Action extends ActionSupport {
         return w_rehab;
     }
 
-    @StrutsParameter
     public void setW_rehab(String w_rehab) {
         this.w_rehab = w_rehab;
     }
@@ -593,7 +618,6 @@ public class WCBAction22Action extends ActionSupport {
         return w_rehabtype;
     }
 
-    @StrutsParameter
     public void setW_rehabtype(String w_rehabtype) {
         this.w_rehabtype = w_rehabtype;
     }
@@ -602,7 +626,6 @@ public class WCBAction22Action extends ActionSupport {
         return w_estimatedate;
     }
 
-    @StrutsParameter
     public void setW_estimatedate(String w_estimatedate) {
         this.w_estimatedate = w_estimatedate;
     }
@@ -611,7 +634,6 @@ public class WCBAction22Action extends ActionSupport {
         return w_tofollow;
     }
 
-    @StrutsParameter
     public void setW_tofollow(String w_tofollow) {
         this.w_tofollow = w_tofollow;
     }
@@ -620,7 +642,6 @@ public class WCBAction22Action extends ActionSupport {
         return w_payeeno;
     }
 
-    @StrutsParameter
     public void setW_payeeno(String w_payeeno) {
         this.w_payeeno = w_payeeno;
     }
@@ -629,7 +650,6 @@ public class WCBAction22Action extends ActionSupport {
         return w_pracno;
     }
 
-    @StrutsParameter
     public void setW_pracno(String w_pracno) {
         this.w_pracno = w_pracno;
     }
@@ -638,7 +658,6 @@ public class WCBAction22Action extends ActionSupport {
         return w_pracname;
     }
 
-    @StrutsParameter
     public void setW_pracname(String w_pracname) {
         this.w_pracname = w_pracname;
     }
@@ -647,7 +666,6 @@ public class WCBAction22Action extends ActionSupport {
         return w_wcbadvisor;
     }
 
-    @StrutsParameter
     public void setW_wcbadvisor(String w_wcbadvisor) {
         this.w_wcbadvisor = w_wcbadvisor;
     }
@@ -656,7 +674,6 @@ public class WCBAction22Action extends ActionSupport {
         return w_feeitem;
     }
 
-    @StrutsParameter
     public void setW_feeitem(String w_feeitem) {
         this.w_feeitem = w_feeitem;
     }
@@ -665,7 +682,6 @@ public class WCBAction22Action extends ActionSupport {
         return w_extrafeeitem;
     }
 
-    @StrutsParameter
     public void setW_extrafeeitem(String w_extrafeeitem) {
         this.w_extrafeeitem = w_extrafeeitem;
     }
@@ -674,7 +690,6 @@ public class WCBAction22Action extends ActionSupport {
         return w_servicelocation;
     }
 
-    @StrutsParameter
     public void setW_servicelocation(String w_servicelocation) {
         this.w_servicelocation = w_servicelocation;
     }
@@ -683,17 +698,14 @@ public class WCBAction22Action extends ActionSupport {
         return formNeeded;
     }
 
-    @StrutsParameter
     public void setFormNeeded(String formNeeded) {
         this.formNeeded = formNeeded;
     }
 
-    @StrutsParameter(depth = 1)
     public List getInjuryLocations() {
         return injuryLocations;
     }
 
-    @StrutsParameter
     public void setInjuryLocations(List injuryLocations) {
         this.injuryLocations = injuryLocations;
     }
@@ -702,7 +714,6 @@ public class WCBAction22Action extends ActionSupport {
         return demographic;
     }
 
-    @StrutsParameter
     public void setDemographic(String demographic) {
         this.demographic = demographic;
     }
@@ -711,7 +722,6 @@ public class WCBAction22Action extends ActionSupport {
         return w_demographic;
     }
 
-    @StrutsParameter
     public void setW_demographic(String w_demographic) {
         this.w_demographic = w_demographic;
     }
@@ -720,7 +730,6 @@ public class WCBAction22Action extends ActionSupport {
         return w_providerno;
     }
 
-    @StrutsParameter
     public void setW_providerno(String w_providerno) {
         this.w_providerno = w_providerno;
     }
@@ -729,7 +738,6 @@ public class WCBAction22Action extends ActionSupport {
         return notBilled;
     }
 
-    @StrutsParameter
     public void setNotBilled(boolean notBilled) {
         this.notBilled = notBilled;
     }
@@ -738,7 +746,6 @@ public class WCBAction22Action extends ActionSupport {
         return wcbFormId;
     }
 
-    @StrutsParameter
     public void setWcbFormId(String wcbFormId) {
         this.wcbFormId = wcbFormId;
     }
@@ -747,7 +754,6 @@ public class WCBAction22Action extends ActionSupport {
         return doValidate;
     }
 
-    @StrutsParameter
     public void setDoValidate(boolean doValidate) {
         this.doValidate = doValidate;
     }

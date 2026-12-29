@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.chartspace;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.carlosrx.RxPageResolver;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
@@ -33,8 +35,6 @@ import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferences;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ActionContext;
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -91,7 +91,7 @@ class ViewChartSpaceActionUnitTest {
         request.setMethod("GET");
         info = mock(LoggedInInfo.class);
         session.setAttribute(SESSION_KEY, info);
-        ActionContext.of().withServletRequest(request).withServletResponse(response).bind();
+        PageRequests.open(request, response);
         securityInfoManager = mock(SecurityInfoManager.class);
         caseManagementManager = mock(CaseManagementManager.class);
         // Everything the validator checks after _eChart r is granted here; each test still grants _eChart itself.
@@ -127,7 +127,7 @@ class ViewChartSpaceActionUnitTest {
 
     @AfterEach
     void tearDown() {
-        ActionContext.clear();
+        PageRequests.clear();
     }
 
     @Test
@@ -135,7 +135,7 @@ class ViewChartSpaceActionUnitTest {
         request.setParameter("demographicNo", "2");
         when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(page().chart().demographicNo()).isEqualTo(2);
         assertThat(page().sample()).isNull();
 
@@ -153,7 +153,7 @@ class ViewChartSpaceActionUnitTest {
             spring.when(() -> SpringUtils.getBean(UserPropertyDAO.class)).thenReturn(dao);
             for (boolean saved : new boolean[] {false, true, false}) {
                 preference.setValue(Boolean.toString(saved));
-                assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+                assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
                 assertThat(request.getAttribute("csCarlosRx")).isEqualTo(saved);
                 assertThat(page().chart().demographicNo()).isEqualTo(2);
             }
@@ -182,7 +182,7 @@ class ViewChartSpaceActionUnitTest {
     void shouldReturn400_whenDemographicNoInvalid() throws Exception {
         request.setParameter("demographicNo", "abc");
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(securityInfoManager);
     }
@@ -193,7 +193,7 @@ class ViewChartSpaceActionUnitTest {
         request.setMethod(method);
         request.setParameter("demographicNo", "2");
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD");
         verifyNoInteractions(securityInfoManager);
@@ -205,7 +205,7 @@ class ViewChartSpaceActionUnitTest {
         request.setParameter("demographicNo", "2");
         when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
@@ -213,7 +213,7 @@ class ViewChartSpaceActionUnitTest {
         request.setParameter("demographicNo", "2");
         when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(page().patientName()).isEqualTo("FAKE-Family, FAKE-Given");
         assertThat(page().patientAge()).isNotBlank();
     }
@@ -223,7 +223,7 @@ class ViewChartSpaceActionUnitTest {
         request.setParameter("demographicNo", "2");
         when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
         var layout = new com.fasterxml.jackson.databind.ObjectMapper()
                 .readTree(page().layout().json());
@@ -249,7 +249,7 @@ class ViewChartSpaceActionUnitTest {
         when(layoutService.resolve("999998")).thenReturn(new ChartSpaceLayoutService.Resolved(
                 cardiology, ChartSpaceLayoutService.Source.PROVIDER, false));
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
         // The page sends these back with each widget's reads, so a box built from one of them keeps
         // reading it after another window saves a different widget under its id.
@@ -270,7 +270,7 @@ class ViewChartSpaceActionUnitTest {
         when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
         when(securityInfoManager.hasPrivilege(any(), eq("_pref"), eq("w"), isNull())).thenReturn(true);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(page().layout().canEdit()).isEqualTo(true);
         assertThat(page().layout().canSaveClinic()).isEqualTo(false);
@@ -281,7 +281,7 @@ class ViewChartSpaceActionUnitTest {
         request.setParameter("demographicNo", "2");
         when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(page().layout().expandOnHover()).isEqualTo(Boolean.TRUE);
     }
@@ -293,7 +293,7 @@ class ViewChartSpaceActionUnitTest {
         when(displayPreferences.resolve("999998")).thenReturn(EchartDisplayPreferences.fromStoredValues(
                 java.util.Map.of("chartspace_expand_on_hover", "false")));
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(page().layout().expandOnHover()).isEqualTo(Boolean.FALSE);
     }
@@ -308,7 +308,7 @@ class ViewChartSpaceActionUnitTest {
             } else {
                 properties.setProperty("cme_js", cmeJs);
             }
-            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         } finally {
             if (original == null) {
                 properties.remove("cme_js");
@@ -398,7 +398,7 @@ class ViewChartSpaceActionUnitTest {
         request.setParameter("reason", "FAKE <b>visit</b>");
         when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(page().chart().legacyUrl()).isEqualTo(
                 "/carlos/encounter/IncomingEncounter?demographicNo=2&chartView=legacy"
@@ -414,7 +414,7 @@ class ViewChartSpaceActionUnitTest {
         request.setParameter("demographicNo", "2");
         when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(page().chart().context()).isEqualTo(CHART_CONTEXT);
     }
@@ -431,7 +431,7 @@ class ViewChartSpaceActionUnitTest {
                     throw new SecurityException("Unavailable chart program selection");
                 });
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(page()).isNull();
@@ -443,7 +443,7 @@ class ViewChartSpaceActionUnitTest {
         request.setParameter("demographicNo", "2");
         when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
         com.fasterxml.jackson.databind.JsonNode boxes = new com.fasterxml.jackson.databind.ObjectMapper()
                 .readTree(page().chart().legacyBoxesJson());
@@ -459,7 +459,7 @@ class ViewChartSpaceActionUnitTest {
         request.setParameter("demographicNo", "2");
         when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(page().assetVersion()).matches("[0-9a-f]{10}");
     }
@@ -472,7 +472,7 @@ class ViewChartSpaceActionUnitTest {
         when(noAge.getAgeAsOf(any(java.util.Date.class), any(java.util.Locale.class))).thenReturn(null);
         when(demographicManager.getDemographicWithExt(any(), eq(2))).thenReturn(noAge);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(page().patientName()).isEqualTo("FAKE-Family, FAKE-Given");
         assertThat(page().patientAge()).isEmpty();
     }
@@ -496,7 +496,7 @@ class ViewChartSpaceActionUnitTest {
         noYear.setYearOfBirth(yearOfBirth);
         when(demographicManager.getDemographicWithExt(any(), eq(2))).thenReturn(noYear);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(page().patientName()).isEqualTo("FAKE-Family, FAKE-Given");
         assertThat(page().patientAge()).isEmpty();
     }
@@ -507,7 +507,7 @@ class ViewChartSpaceActionUnitTest {
         when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
         when(demographicManager.getDemographicWithExt(any(), eq(2))).thenReturn(null);
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(404);
         assertThat(page()).isNull();
     }
@@ -525,7 +525,7 @@ class ViewChartSpaceActionUnitTest {
         request.setMethod("POST");
         request.setParameter("demographicNo", "2");
 
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         verifyNoInteractions(demographicManager);
     }
 
@@ -541,7 +541,7 @@ class ViewChartSpaceActionUnitTest {
         // A layout with widgets, which a page render would issue to the session.
         when(layoutService.resolve("999998")).thenReturn(new ChartSpaceLayoutService.Resolved(
                 ChartSpacePreset.CARDIOLOGY.layout(), ChartSpaceLayoutService.Source.PROVIDER, false));
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(page()).isNull();
         verifyNoInteractions(layoutService);
         verify(headerValues).assemble(eq("999998"), any(), any(), any(), eq(java.util.List.of(java.util.List.of("name"))));
@@ -559,7 +559,7 @@ class ViewChartSpaceActionUnitTest {
         request.setParameter("demographicNo", "2");
         request.setParameter("headerItems", "cellPhone");
         when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(403);
         verifyNoInteractions(headerValues);
     }

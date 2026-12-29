@@ -14,14 +14,17 @@ package io.github.carlos_emr.carlos.lab.gate;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.lab.ca.all.web.ManualLabSubmissionReceipt;
-import io.github.carlos_emr.carlos.lab.ca.all.web.ManualLabSubmissionReceipt.Outcome;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * View gate for {@code oscarMDS/CreateLab.jsp}. Enforces {@code _lab}
@@ -31,7 +34,8 @@ import org.apache.struts2.ServletActionContext;
  *
  * @since 2026-05-01
  */
-public final class ViewCreateLab2Action extends ActionSupport {
+@PageController
+public final class ViewCreateLab2Action extends PageSupport {
 
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
     
@@ -41,9 +45,10 @@ public final class ViewCreateLab2Action extends ActionSupport {
      * `@return` {`@link` `#SUCCESS`} when the caller has required lab write privilege
      * `@throws` Exception when action processing fails
      */
-    @Override
+    @RequestMapping(path = "/oscarMDS/ViewCreateLab", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/oscarMDS/CreateLab.jsp")
     public String execute() throws Exception {
-        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletRequest request = CurrentRequest.getRequest();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null) {
             throw new SecurityException("missing LoggedInInfo");
@@ -54,13 +59,13 @@ public final class ViewCreateLab2Action extends ActionSupport {
 
         // HEAD probes and unrelated POSTs must not swallow a redirected GET's notice.
         if ("GET".equals(request.getMethod())) {
-            Outcome outcome = ManualLabSubmissionReceipt.consume(
+            ManualLabSubmissionReceipt.Outcome outcome = ManualLabSubmissionReceipt.consume(
                     request.getSession(false), request.getParameter("submission"));
-            if (outcome == Outcome.STORED) {
+            if (outcome == ManualLabSubmissionReceipt.Outcome.STORED) {
                 addActionMessage(getText("oscarMDS.createLab.submitSuccess"));
-            } else if (outcome == Outcome.ALREADY_RECORDED) {
+            } else if (outcome == ManualLabSubmissionReceipt.Outcome.ALREADY_RECORDED) {
                 addActionError(getText("oscarMDS.createLab.submitDuplicate"));
-            } else if (outcome == Outcome.UNKNOWN) {
+            } else if (outcome == ManualLabSubmissionReceipt.Outcome.UNKNOWN) {
                 addActionError(getText("oscarMDS.createLab.submitUnknown"));
             }
         }

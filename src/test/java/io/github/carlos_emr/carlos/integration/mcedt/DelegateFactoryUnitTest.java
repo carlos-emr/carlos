@@ -6,6 +6,7 @@ package io.github.carlos_emr.carlos.integration.mcedt;
 
 import ca.ontario.health.edt.EDTDelegate;
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.integration.ebs.client.ng.EdtClientBuilder;
@@ -15,7 +16,6 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.EncryptionUtils;
 import java.util.ArrayList;
 import javax.crypto.KeyGenerator;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Isolated;
@@ -53,7 +53,7 @@ class DelegateFactoryUnitTest extends CarlosUnitTestBase {
             return null;
         }).when(dao).replaceMcedtPassword(any(String.class));
         var configs = new ArrayList<EdtClientBuilderConfig>();
-        try (var servlet = mockStatic(ServletActionContext.class);
+        try (var servlet = mockStatic(CurrentRequest.class);
              var properties = mockStatic(CarlosProperties.class);
              var clients = mockConstruction(EdtClientBuilder.class, (builder, context) -> {
                  configs.add((EdtClientBuilderConfig) context.arguments().getFirst());
@@ -61,7 +61,7 @@ class DelegateFactoryUnitTest extends CarlosUnitTestBase {
                  when(builder.build(EDTDelegate.class)).thenReturn(mock(EDTDelegate.class));
              })) {
             properties.when(CarlosProperties::getInstance).thenReturn(props);
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
             ReflectionTestUtils.setField(EncryptionUtils.class, "SECRET_KEY_SPEC", KeyGenerator.getInstance("AES").generateKey());
             DelegateFactory.setUserPropertyDAO(dao);
             assertThat(DelegateFactory.accountPassword(null, props)).isEqualTo("synthetic fallback");
@@ -92,10 +92,10 @@ class DelegateFactoryUnitTest extends CarlosUnitTestBase {
     void shouldLeaveStorageAndCacheAlone_whenEncryptionIsUnavailable() throws Exception {
         var dao = createAndRegisterMock(UserPropertyDAO.class);
         var request = new MockHttpServletRequest();
-        try (var servlet = mockStatic(ServletActionContext.class);
+        try (var servlet = mockStatic(CurrentRequest.class);
              var encryption = mockStatic(EncryptionUtils.class);
              var factory = mockStatic(DelegateFactory.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(CurrentRequest::getRequest).thenReturn(request);
             encryption.when(() -> EncryptionUtils.encrypt("example")).thenThrow(new IllegalStateException());
             var action = new User2Action();
             action.setPassword("example");

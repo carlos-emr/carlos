@@ -23,6 +23,7 @@ package io.github.carlos_emr.carlos.casemgmt.web;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
@@ -48,7 +49,6 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.stream.Stream;
-import org.apache.struts2.ActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -93,7 +93,6 @@ class NoteBrowserDocumentResourceAccessUnitTest extends CarlosUnitTestBase {
     private final List<PatientLabRouting> routes = new ArrayList<>();
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private ActionContext previousContext;
     private Field cachedDocumentDao;
     private Object previousDocumentDao;
     private String previousDocumentDir;
@@ -152,8 +151,7 @@ class NoteBrowserDocumentResourceAccessUnitTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
         ChartProgramContext.remember(request, "7");
         response = new MockHttpServletResponse();
-        previousContext = ActionContext.getContext();
-        ActionContext.of(new java.util.HashMap<>()).withServletRequest(request).withServletResponse(response).bind();
+        PageRequests.open(request, response);
     }
 
     @AfterEach
@@ -161,8 +159,7 @@ class NoteBrowserDocumentResourceAccessUnitTest extends CarlosUnitTestBase {
         if (cachedDocumentDao != null) cachedDocumentDao.set(null, previousDocumentDao);
         restore("DOCUMENT_DIR", previousDocumentDir);
         restore("INCOMINGDOCUMENT_DIR", previousIncomingDir);
-        if (previousContext == null) ActionContext.clear();
-        else previousContext.bind();
+        PageRequests.clear();
     }
 
     static Stream<Arguments> deniedResources() {
@@ -220,7 +217,8 @@ class NoteBrowserDocumentResourceAccessUnitTest extends CarlosUnitTestBase {
         when(queues.getQueueFromDocument(42)).thenReturn(List.of(queue));
         when(security.hasPrivilege(login, "_queue.9", "r", (String) null)).thenReturn(true);
         if (operation == Operation.UNDELETE) document.setStatus('D');
-        assertThat(action(operation).execute()).isEqualTo("success");
+        assertThat(action(operation).execute()).isEqualTo(
+                "redirect:/casemgmt/ViewNoteBrowser?demographic_no=1001&chartContext=" + ChartProgramContext.token(request));
         assertThat(Files.readAllBytes(source)).containsExactly(originalBytes);
         if (operation == Operation.REFILE) {
             assertThat(Files.readAllBytes(destination)).containsExactly(originalBytes);
@@ -245,7 +243,7 @@ class NoteBrowserDocumentResourceAccessUnitTest extends CarlosUnitTestBase {
         // A fresh legacy request has no signed token that would reject it even earlier.
         MockHttpServletRequest missing = new MockHttpServletRequest("POST", request.getRequestURI());
         missing.setSession(request.getSession());
-        ActionContext.getContext().withServletRequest(missing);
+        PageRequests.request(missing);
         assertThat(action(operation).execute()).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(400);
         verify(documents, never()).find(anyInt());

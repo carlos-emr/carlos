@@ -404,7 +404,7 @@ class MsgCreateMessage2ActionTest extends CarlosWebTestBase {
             mockRequest = new org.springframework.mock.web.MockHttpServletRequest("POST", "/messenger/CreateMessage");
             mockRequest.setSession(getMockSession());
             mockRequest.setParameter("archiveMessageId", recoveredId.toString());
-            setUpActionContext();
+            setUpPageRequest();
             action = new MsgCreateMessage2Action();
             injectField("securityInfoManager", mockSecurityInfoManager);
             injectField("messengerDemographicManager", mockDemoManager);
@@ -433,7 +433,7 @@ class MsgCreateMessage2ActionTest extends CarlosWebTestBase {
             if (token != null) {
                 mockRequest.setParameter(FormSubmissionGuard.PARAMETER, token);
             }
-            setUpActionContext();
+            setUpPageRequest();
             action = new MsgCreateMessage2Action();
             injectField("securityInfoManager", mockSecurityInfoManager);
             injectField("messengerDemographicManager", mockDemoManager);

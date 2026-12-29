@@ -23,6 +23,10 @@
 package io.github.carlos_emr.carlos.integration.ereferral.web;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestDao;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
@@ -40,10 +44,9 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 import java.util.Optional;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * {@code POST /ereferral/convertToReferral}: POST-only clinician mutator converting an Ontario
@@ -51,7 +54,8 @@ import org.springframework.beans.factory.annotation.Autowired;
  *
  * @since 2026-12-21
  */
-public class ConvertEConsultToReferral2Action extends ActionSupport {
+@PageController
+public class ConvertEConsultToReferral2Action extends PageSupport {
 
     private static final long serialVersionUID = 1L;
 
@@ -61,6 +65,7 @@ public class ConvertEConsultToReferral2Action extends ActionSupport {
     private final transient EReferralWorkflowService workflowService;
     private transient CaseManagementManager caseManagementManager;
 
+    @FormField
     private String serviceRequestId;
 
     public ConvertEConsultToReferral2Action(
@@ -81,15 +86,14 @@ public class ConvertEConsultToReferral2Action extends ActionSupport {
         this.caseManagementManager = caseManagementManager;
     }
 
-    @StrutsParameter
     public void setServiceRequestId(String serviceRequestId) {
         this.serviceRequestId = serviceRequestId;
     }
 
-    @Override
+    @RequestMapping(path = "/ereferral/convertToReferral", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         boolean hasGlobalWrite = securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.CON, SecurityInfoManager.WRITE, null)

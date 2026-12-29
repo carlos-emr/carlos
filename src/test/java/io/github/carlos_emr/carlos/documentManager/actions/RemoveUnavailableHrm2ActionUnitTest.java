@@ -4,12 +4,12 @@
  */
 package io.github.carlos_emr.carlos.documentManager.actions;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 import io.github.carlos_emr.carlos.documentManager.UnavailableHrmAttachmentService;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.*;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.*;
@@ -23,7 +23,7 @@ class RemoveUnavailableHrm2ActionUnitTest extends CarlosUnitTestBase {
     private UnavailableHrmAttachmentService service;
     private SecurityInfoManager security;
     private LoggedInInfo actor;
-    private MockedStatic<ServletActionContext> servlet;
+    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> login;
 
     @BeforeEach void setup() {
@@ -34,9 +34,9 @@ class RemoveUnavailableHrm2ActionUnitTest extends CarlosUnitTestBase {
         security = mock(SecurityInfoManager.class);
         registerMock(SecurityInfoManager.class, security);
         when(security.hasPrivilege(actor, "_con", "w", (String) null)).thenReturn(true);
-        servlet = mockStatic(ServletActionContext.class);
-        servlet.when(ServletActionContext::getRequest).thenReturn(request);
-        servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        servlet = mockStatic(CurrentRequest.class);
+        servlet.when(CurrentRequest::getRequest).thenReturn(request);
+        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         login = mockStatic(LoggedInInfo.class);
         login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(actor);
     }
@@ -51,7 +51,7 @@ class RemoveUnavailableHrm2ActionUnitTest extends CarlosUnitTestBase {
     @Test void shouldRejectGetAndHead_beforeCallingTheService() throws Exception {
         for (String method : new String[]{"GET", "HEAD"}) {
             request.setMethod(method); response = new MockHttpServletResponse();
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            servlet.when(CurrentRequest::getResponse).thenReturn(response);
             new RemoveUnavailableHrm2Action().execute();
             assertThat(response.getStatus()).isEqualTo(405);
             assertThat(response.getHeader("Allow")).isEqualTo("POST");

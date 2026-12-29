@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.dxresearch;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.DxresearchDAO;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.model.Dxresearch;
@@ -11,7 +12,6 @@ import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -33,8 +33,8 @@ class DxResearchPatientUnitTest extends CarlosUnitTestBase {
     void prepare() {
         security = createAndRegisterMock(SecurityInfoManager.class);
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), actor);
-        ActionContext.of().withServletRequest(request).withServletResponse(response)
-                .withActionName("ViewCurrentCodeList").bind();
+        request.setServletPath("/oscarResearch/oscarDxResearch/ViewCurrentCodeList");
+        PageRequests.open(request, response);
         request.setMethod("POST");
         request.setParameter("did", "11");
         request.setParameter("demographicNo", "42");
@@ -43,7 +43,7 @@ class DxResearchPatientUnitTest extends CarlosUnitTestBase {
 
     @AfterEach
     void cleanup() {
-        ActionContext.clear();
+        PageRequests.clear();
     }
 
     @org.junit.jupiter.params.ParameterizedTest

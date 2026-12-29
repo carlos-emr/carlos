@@ -29,6 +29,7 @@ import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.PMmodule.utility.ProgramAccessCache;
 import io.github.carlos_emr.carlos.PMmodule.utility.RoleCache;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.dao.*;
 import io.github.carlos_emr.carlos.casemgmt.model.*;
@@ -1511,7 +1512,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         when(locks.removeForSession("999998", 1, originalId, session.getId())).thenReturn(1);
         when(locks.findBySession(session.getId())).thenThrow(new IllegalStateException("lookup failed"));
 
-        assertThat(action.releaseNoteLock()).isEqualTo(org.apache.struts2.ActionSupport.NONE);
+        assertThat(action.releaseNoteLock()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(500);
         assertThat(session.getAttribute("casemgmtNoteLock1")).isNull();
     }
@@ -1720,7 +1721,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         assertThat(request.getSession().getAttribute("casemgmtNoteLock1")).isSameAs(selected);
         assertThat(request.getSession().getAttribute(ChartProgramContext.formKey(request, "1"))).isSameAs(observed);
         if (routed) verifyNoInteractions(observed);
-        assertThat(result).isEqualTo(org.apache.struts2.ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
     }
@@ -1805,7 +1806,6 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         MockHttpServletResponse nextResponse = new MockHttpServletResponse();
         editor.response = nextResponse;
         editor.caseManagementMgr = manager;
-        editor.withSession(new org.apache.struts2.dispatcher.SessionMap(next));
         SecurityInfoManager security = (SecurityInfoManager) ReflectionTestUtils.getField(action, "securityInfoManager");
         ReflectionTestUtils.setField(editor, "securityInfoManager", security);
         ReflectionTestUtils.setField(editor, "casemgmtNoteLockDao", storedLocks);

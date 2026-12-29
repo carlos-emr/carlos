@@ -28,6 +28,9 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.commn.OtherIdManager;
 import io.github.carlos_emr.carlos.commn.dao.FileUploadCheckDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarKeyDao;
@@ -66,9 +69,6 @@ import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
 import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.core.LogEvent;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.dispatcher.multipart.UploadedFile;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -87,7 +87,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 /**
  * Synthetic legacy-envelope fixtures exercise authentication before durable saving, then the
  * release storage helper's transaction lifecycle. Both sender modes retain the release's
- * action result, attributes and HTTP calls. These mock responses do not execute Struts/JSP
+ * action result, attributes and HTTP calls. These mock responses do not execute the JSP
  * error dispatch; actual XML/HTML bodies and multipart interception need container checks.
  */
 @Tag("unit")
@@ -124,7 +124,7 @@ class LabUpload2ActionUnitTest extends CarlosUnitTestBase {
     private int saveCalls;
     private boolean runRealMethods;
     private Case currentCase;
-    private MockedStatic<ServletActionContext> servlet;
+    private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<PathValidationUtils> paths;
     private MockedStatic<CarlosProperties> properties;
     private MockedStatic<Utilities> utilities;
@@ -194,9 +194,9 @@ class LabUpload2ActionUnitTest extends CarlosUnitTestBase {
         when(config.getProperty("DOCUMENT_DIR")).thenReturn(documentDir.toString());
         properties = mockStatic(CarlosProperties.class);
         properties.when(CarlosProperties::getInstance).thenReturn(config);
-        servlet = mockStatic(ServletActionContext.class);
-        servlet.when(ServletActionContext::getRequest).thenReturn(request);
-        servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        servlet = mockStatic(CurrentRequest.class);
+        servlet.when(CurrentRequest::getRequest).thenReturn(request);
+        servlet.when(CurrentRequest::getResponse).thenReturn(response);
         // Keep stubbing inert: CALLS_REAL_METHODS during static when(...) registration
         // could itself create an untracked temp file or invoke a saver with null matchers.
         paths = mockStatic(PathValidationUtils.class, call -> runRealMethods
@@ -385,7 +385,7 @@ class LabUpload2ActionUnitTest extends CarlosUnitTestBase {
             };
             // A named rejection is answered with the result view under its failure status.
             boolean sendsError = useHttpResponseCode && code >= 400 && testCase != Case.PARSE_REJECTED;
-            assertThat(result).isEqualTo(sendsError ? null : ActionSupport.SUCCESS);
+            assertThat(result).isEqualTo(sendsError ? null : PageSupport.SUCCESS);
             assertThat(response.getStatus()).isEqualTo(useHttpResponseCode ? code : 200);
             assertThat(response.getErrorMessage()).isEqualTo(sendsError ? outcome : null);
             assertThat(request.getAttribute("outcome")).isEqualTo(outcome);

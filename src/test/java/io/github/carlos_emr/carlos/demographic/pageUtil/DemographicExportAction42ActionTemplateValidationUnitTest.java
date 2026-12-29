@@ -22,11 +22,11 @@
  */
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.OscarLog;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import jakarta.servlet.http.HttpServletResponse;
-import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
@@ -108,7 +108,7 @@ class DemographicExportAction42ActionTemplateValidationUnitTest extends Demograp
             // NONE, not "fail": a "fail" result forwards the export page into a 400 response, and
             // ResponseSanitizationFilter cannot replay a captured 4xx body of that size, which
             // surfaced live as a 500 error page instead of the validation error.
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             verify(response).setStatus(HttpServletResponse.SC_BAD_REQUEST);
             verify(response).setHeader("X-Export-Status", "error");
             verify(response).setHeader("X-Export-Error",
@@ -126,7 +126,7 @@ class DemographicExportAction42ActionTemplateValidationUnitTest extends Demograp
 
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             verify(response).setStatus(HttpServletResponse.SC_BAD_REQUEST);
             verify(response).setHeader("X-Export-Status", "error");
             verify(response).setHeader("X-Export-Error",
@@ -150,7 +150,7 @@ class DemographicExportAction42ActionTemplateValidationUnitTest extends Demograp
 
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(result).isEqualTo(PageSupport.NONE);
             verify(response).setStatus(HttpServletResponse.SC_BAD_REQUEST);
             verifyNoInteractions(demographicExtDao);
         }

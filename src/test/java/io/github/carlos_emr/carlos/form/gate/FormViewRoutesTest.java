@@ -39,7 +39,7 @@ class FormViewRoutesTest {
         // (seeded in the Flyway baseline, database/mysql/migration/**).
         // EctDisplayForm2Action concatenates them with the demographic number to
         // build the "add new form" popup URL, so they must resolve to a valid
-        // extensionless Struts action route (not the moved /form/*.jsp path which
+        // extensionless route (not the moved /form/*.jsp path which
         // now returns 404).
         assertThat(FormViewRoutes.resolveActionPath("../form/formrourke2017complete.jsp?demographic_no="))
                 .isEqualTo("/form/formrourke2017complete?demographic_no=");
@@ -85,7 +85,7 @@ class FormViewRoutesTest {
     @Test
     void shouldReturnNull_forRemovedEcaresRoute() {
         // eCARES was removed; legacy form links must no longer resolve to the
-        // deleted Struts route.
+        // deleted route.
         assertThat(FormViewRoutes.resolveActionPath("/form/eCARES/formeCARES.jsp")).isNull();
     }
 

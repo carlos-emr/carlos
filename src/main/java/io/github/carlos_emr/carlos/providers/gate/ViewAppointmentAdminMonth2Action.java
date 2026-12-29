@@ -12,12 +12,18 @@
  */
 package io.github.carlos_emr.carlos.providers.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
 /**
  * View gate for {@code provider/appointmentprovideradminmonth.jsp}. Enforces
  * {@code _appointment} {@code r} privilege before forwarding to the JSP.
  *
  * @since 2026-04-13
  */
+@PageController
 public final class ViewAppointmentAdminMonth2Action extends BaseProviderViewGate2Action {
 
     @Override
@@ -28,5 +34,11 @@ public final class ViewAppointmentAdminMonth2Action extends BaseProviderViewGate
     @Override
     protected String getAccessRight() {
         return ProviderAppointmentReadGate.ACCESS_RIGHT;
+    }
+
+    @RequestMapping(path = "/provider/ViewAppointmentAdminMonth", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/provider/appointmentprovideradminmonth.jsp")
+    public String viewAppointmentAdminMonth() throws Exception {
+        return execute();
     }
 }

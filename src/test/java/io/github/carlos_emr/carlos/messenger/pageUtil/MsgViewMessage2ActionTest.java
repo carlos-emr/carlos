@@ -21,8 +21,8 @@
  */
 package io.github.carlos_emr.carlos.messenger.pageUtil;
 
-import org.apache.struts2.ActionSupport;
 import io.github.carlos_emr.carlos.managers.MessagingManager;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.MessengerDemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.messenger.data.MsgDisplayMessage;
@@ -134,7 +134,7 @@ class MsgViewMessage2ActionTest extends CarlosWebTestBase {
         String result = executeAction(action);
 
         // Then - should redirect (return NONE)
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(getMockResponse().getRedirectedUrl()).contains("DisplayMessages");
     }
 
@@ -151,7 +151,7 @@ class MsgViewMessage2ActionTest extends CarlosWebTestBase {
         String result = executeAction(action);
 
         // Then
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(getMockResponse().getStatus()).isEqualTo(404);
         verify(mockMessagingManager, never()).getInboxMessage(any(), anyInt());
     }
@@ -261,7 +261,7 @@ class MsgViewMessage2ActionTest extends CarlosWebTestBase {
         String result = executeAction(action);
 
         // Then
-        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(getMockResponse().getStatus()).isEqualTo(405);
         assertThat(getMockResponse().getHeader("Allow")).isEqualTo("POST");
         verify(mockDemoManager, never()).attachDemographicToMessage(any(), anyInt(), anyInt());

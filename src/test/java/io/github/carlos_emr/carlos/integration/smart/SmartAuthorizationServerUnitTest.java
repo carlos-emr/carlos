@@ -42,6 +42,7 @@ import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.gen.ECKeyGenerator;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -491,9 +492,9 @@ class SmartAuthorizationServerUnitTest {
             var firstGrant = authService.authenticateBearerToken(firstToken, "first-active").grantId();
             var firstLaunchHashes = List.copyOf(launchesByHash.keySet());
             String secondToken = issueSessionToken(second, "second");
-            org.apache.struts2.ActionContext.of().bind();
-            org.apache.struts2.ServletActionContext.setRequest(request);
-            org.apache.struts2.ServletActionContext.setResponse(new MockHttpServletResponse());
+            PageRequests.clear();
+            PageRequests.request(request);
+            PageRequests.response(new MockHttpServletResponse());
             new io.github.carlos_emr.carlos.login.Logout2Action().logout();
 
             assertThat(departing.isInvalid()).isTrue();
@@ -504,7 +505,7 @@ class SmartAuthorizationServerUnitTest {
                     .isInstanceOfSatisfying(SmartProtocolException.class, ex -> assertThat(ex.getHttpStatus()).isEqualTo(401));
             assertThat(authService.authenticateBearerToken(secondToken, "second-active").securityNo()).isEqualTo(42);
         } finally {
-            org.apache.struts2.ActionContext.clear();
+            PageRequests.clear();
             if (!departing.isInvalid()) {
                 sessions.unregisterUserSession(42, departing);
             }
@@ -576,10 +577,10 @@ class SmartAuthorizationServerUnitTest {
         action.setDemographicNo(1001);
         String handle;
         try {
-            org.apache.struts2.ActionContext.of().bind();
-            org.apache.struts2.ServletActionContext.setRequest(request);
+            PageRequests.clear();
+            PageRequests.request(request);
             var denied = new MockHttpServletResponse();
-            org.apache.struts2.ServletActionContext.setResponse(denied);
+            PageRequests.response(denied);
             action.execute();
             assertThat(denied.getStatus()).isEqualTo(403);
             verify(securityInfoManager).hasPrivilege(staff, SmartPrivileges.DEMOGRAPHIC, "r", (String) null);
@@ -587,7 +588,7 @@ class SmartAuthorizationServerUnitTest {
             request.getSession().setAttribute(
                     io.github.carlos_emr.carlos.mobile.MobileBrowser.class.getName() + ".verifiedLogin", 42);
             var response = new MockHttpServletResponse();
-            org.apache.struts2.ServletActionContext.setResponse(response);
+            PageRequests.response(response);
             action.execute();
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
@@ -596,7 +597,7 @@ class SmartAuthorizationServerUnitTest {
             assertThat(launch.path("iss").asText()).isEqualTo(BASE_FHIR_URL);
             handle = launch.path("launch").asText();
         } finally {
-            org.apache.struts2.ActionContext.clear();
+            PageRequests.clear();
         }
         String verifier = "FAKE-pkce-verifier-value-with-sufficient-entropy-0123456789";
         var staged = authService.stageAuthorizeRequest(CLIENT_ID, REDIRECT_URI, "code",

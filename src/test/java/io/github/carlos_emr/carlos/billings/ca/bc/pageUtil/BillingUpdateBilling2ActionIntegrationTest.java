@@ -8,6 +8,8 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingNote;
 import io.github.carlos_emr.carlos.billings.ca.bc.privateBilling.BcPrivateBillingStatementRepository;
 import io.github.carlos_emr.carlos.commn.model.Billing;
@@ -20,8 +22,6 @@ import jakarta.persistence.PersistenceContext;
 import java.util.ArrayList;
 import java.util.List;
 import javax.sql.DataSource;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -92,7 +92,7 @@ class BillingUpdateBilling2ActionIntegrationTest extends CarlosTestBase {
         int first = bill(PATIENT);
         int second = bill(PATIENT);
 
-        assertThat(update(null, first, first, second)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(update(null, first, first, second)).isEqualTo(receiptOf(first, second));
 
         assertThat(recipients(first)).containsExactly(INSURER);
         assertThat(recipients(second)).containsExactly(INSURER);
@@ -115,8 +115,8 @@ class BillingUpdateBilling2ActionIntegrationTest extends CarlosTestBase {
         observer.update("insert into bill_recipients (name, address, city, province, postal, creationTime, updateTime, billingNo) "
                 + "values ('FAKE Former Payer', '', '', '', '', now(), now(), ?)", second);
 
-        assertThat(update(null, first, first, second)).isEqualTo(ActionSupport.SUCCESS);
-        assertThat(update(null, second, second, first)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(update(null, first, first, second)).isEqualTo(receiptOf(first, second));
+        assertThat(update(null, second, second, first)).isEqualTo(receiptOf(second, first));
 
         assertThat(recipients(first)).containsExactly(INSURER);
         assertThat(recipients(second)).containsExactly(INSURER);
@@ -127,7 +127,7 @@ class BillingUpdateBilling2ActionIntegrationTest extends CarlosTestBase {
         int first = bill(PATIENT);
         int second = bill(PATIENT);
 
-        assertThat(update("222222", first, first, second)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(update("222222", first, first, second)).isEqualTo(receiptOf(first, second));
 
         assertThat(payee(first)).isEqualTo("222222");
         assertThat(payee(second)).isEqualTo("222222");
@@ -138,7 +138,7 @@ class BillingUpdateBilling2ActionIntegrationTest extends CarlosTestBase {
         int first = bill(PATIENT);
         int other = bill(OTHER_PATIENT);
 
-        assertThat(update("222222", first, first, other)).isEqualTo(ActionSupport.NONE);
+        assertThat(update("222222", first, first, other)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(400);
         assertUnchanged(first, other);
@@ -148,7 +148,7 @@ class BillingUpdateBilling2ActionIntegrationTest extends CarlosTestBase {
     void shouldWriteNothing_whenABillDoesNotExist() throws Exception {
         int first = bill(PATIENT);
 
-        assertThat(update("222222", first, first, 999999999)).isEqualTo(ActionSupport.NONE);
+        assertThat(update("222222", first, first, 999999999)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(404);
         assertUnchanged(first);
@@ -180,6 +180,11 @@ class BillingUpdateBilling2ActionIntegrationTest extends CarlosTestBase {
         assertUnchanged(first, second);
     }
 
+    /** After a save the browser opens the receipt with all its bills again. */
+    private static String receiptOf(int first, int second) {
+        return "redirect:/billing/CA/BC/billingView?billing_no=" + first + "&billing_no=" + second + "&receipt=yes";
+    }
+
     private void assertUnchanged(int... numbers) {
         for (int number : numbers) {
             assertThat(recipients(number)).isEmpty();
@@ -193,10 +198,10 @@ class BillingUpdateBilling2ActionIntegrationTest extends CarlosTestBase {
         var request = new MockHttpServletRequest("POST", "/billing/CA/BC/UpdateBilling");
         request.getSession().setAttribute("user", "999998");
         if (provider != null) request.setParameter("billingProvider", provider);
-        try (var context = Mockito.mockStatic(ServletActionContext.class);
+        try (var context = Mockito.mockStatic(CurrentRequest.class);
              var session = Mockito.mockStatic(LoggedInInfo.class)) {
-            context.when(ServletActionContext::getRequest).thenReturn(request);
-            context.when(ServletActionContext::getResponse).thenReturn(response);
+            context.when(CurrentRequest::getRequest).thenReturn(request);
+            context.when(CurrentRequest::getResponse).thenReturn(response);
             session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(mock(LoggedInInfo.class));
             var action = new BillingUpdateBilling2Action();
             ReflectionTestUtils.setField(action, "securityInfoManager", access);

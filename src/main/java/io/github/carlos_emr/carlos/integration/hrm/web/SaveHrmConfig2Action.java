@@ -22,6 +22,10 @@
  */
 package io.github.carlos_emr.carlos.integration.hrm.web;
 
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.integration.hrm.crypto.HrmConfigUpdateRequest;
 import io.github.carlos_emr.carlos.integration.hrm.crypto.HrmCredentialVaultException;
 import io.github.carlos_emr.carlos.integration.hrm.crypto.HrmCredentialVaultService;
@@ -37,8 +41,9 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Struts 7 POST-only action serving {@code POST admin/SaveHrmConfig}.
@@ -50,7 +55,8 @@ import org.apache.struts2.ServletActionContext;
  *
  * @since 2026-12-20
  */
-public class SaveHrmConfig2Action extends ActionSupport {
+@PageController
+public class SaveHrmConfig2Action extends PageSupport {
 
     private static final long serialVersionUID = 1L;
 
@@ -88,10 +94,11 @@ public class SaveHrmConfig2Action extends ActionSupport {
         this.alertEventDao = alertEventDao;
     }
 
-    @Override
+    @RequestMapping(path = "/admin/SaveHrmConfig", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(name = "input", view = "/WEB-INF/jsp/hospitalReportManager/adminHrmConfig.jsp")
     public String execute() throws IOException {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
+        HttpServletRequest request = CurrentRequest.getRequest();
+        HttpServletResponse response = CurrentRequest.getResponse();
 
         if (!HrmAdminSupport.requirePost(request, response)) {
             return NONE;

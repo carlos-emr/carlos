@@ -30,24 +30,38 @@ package io.github.carlos_emr.carlos.encounter.immunization.config.pageUtil;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-import org.apache.struts2.ServletActionContext;
-
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.interceptor.parameter.StrutsParameter;
+import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
-public class EctImmCreateImmunizationSetInit2Action extends ActionSupport {
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
+@PageController
+public class EctImmCreateImmunizationSetInit2Action extends PageSupport {
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
-    private HttpServletRequest request = ServletActionContext.getRequest();
+    private HttpServletRequest request = CurrentRequest.getRequest();
+    @FormField
     private String setName;
+    @FormField
     private String numRows;
+    @FormField
     private String numCols;
 
-    @Override
+    @RequestMapping(path = "/encounter/immunization/config/CreateInitImmunization",
+            method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/encounter/immunization/config/CreateImmunizationSetConfig.jsp")
     public String execute() {
+        validate();
+        if (hasErrors()) {
+            return INPUT;
+        }
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_prevention", "w", null)) {
             throw new SecurityException("missing required sec object (_prevention)");
@@ -103,7 +117,6 @@ public class EctImmCreateImmunizationSetInit2Action extends ActionSupport {
         return setName;
     }
 
-    @StrutsParameter
     public void setSetName(String setName) {
         this.setName = setName;
     }
@@ -112,7 +125,6 @@ public class EctImmCreateImmunizationSetInit2Action extends ActionSupport {
         return numRows;
     }
 
-    @StrutsParameter
     public void setNumRows(String numRows) {
         this.numRows = numRows;
     }
@@ -121,7 +133,6 @@ public class EctImmCreateImmunizationSetInit2Action extends ActionSupport {
         return numCols;
     }
 
-    @StrutsParameter
     public void setNumCols(String numCols) {
         this.numCols = numCols;
     }

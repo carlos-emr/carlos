@@ -167,7 +167,7 @@ null/blank or resolves outside it
 
 ### validateUpload(File sourceFile)
 
-**Use for**: Validating uploaded source files from Struts2/Tomcat.
+**Use for**: Validating the temporary file of an upload.
 
 **What it does**:
 1. Verifies source file exists and is a regular file
@@ -333,7 +333,7 @@ File target = PathValidationUtils.validateExistingPath(
 
 ### Temp Directory Handling
 - Recognizes system temp directory
-- Recognizes Tomcat work directories (where Struts2 stores uploads)
+- Recognizes Tomcat work directories (where uploads are stored until the request ends)
 - Thread-safe lazy initialization of allowed directories
 
 ## Best Practices

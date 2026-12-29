@@ -12,12 +12,18 @@
  */
 package io.github.carlos_emr.carlos.providers.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
 /**
  * View gate for {@code provider/editSignature.jsp}. Enforces
  * {@code _pref} {@code w} privilege before forwarding to the JSP.
  *
  * @since 2026-04-13
  */
+@PageController
 public final class ViewEditSignature2Action extends BaseProviderViewGate2Action {
 
     @Override
@@ -28,5 +34,11 @@ public final class ViewEditSignature2Action extends BaseProviderViewGate2Action 
     @Override
     protected String getAccessRight() {
         return "w";
+    }
+
+    @RequestMapping(path = "/provider/ViewEditSignature", method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(view = "/WEB-INF/jsp/provider/editSignature.jsp")
+    public String viewEditSignature() throws Exception {
+        return execute();
     }
 }
