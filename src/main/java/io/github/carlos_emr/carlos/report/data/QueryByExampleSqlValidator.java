@@ -26,6 +26,7 @@ package io.github.carlos_emr.carlos.report.data;
 import java.io.IOException;
 import java.sql.SQLException;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Deque;
 import java.util.HashSet;
@@ -35,6 +36,7 @@ import java.util.Locale;
 import java.util.Properties;
 import java.util.Set;
 import java.util.function.Supplier;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import com.google.common.base.Ascii;
@@ -100,6 +102,9 @@ public final class QueryByExampleSqlValidator {
             "\\b(?:sleep|benchmark|get_lock|release_lock|release_all_locks|is_free_lock|is_used_lock"
                     + "|master_pos_wait|master_gtid_wait|load_file)\\s*\\(",
             Pattern.CASE_INSENSITIVE);
+    /** Quoted text, a run of name characters, or any other single character. Only spaces are left out. */
+    private static final Pattern SQL_WORD = Pattern.compile(
+            "'[^']*'|\"[^\"]*\"|`[^`]*`|[\\w$\\x80-\\x{10FFFF}]+|\\S");
 
     /**
      * Tables containing reusable authentication material, private cryptographic keys, live
@@ -232,7 +237,7 @@ public final class QueryByExampleSqlValidator {
     private static final Set<String> ALLOWED_FUNCTIONS = Set.of(
             "abs", "acos", "adddate", "addtime", "ascii", "asin", "atan", "atan2", "avg",
             "bin", "bit_and", "bit_length", "bit_or", "bit_xor", "ceil", "ceiling", "char_length",
-            "character_length", "coalesce", "concat", "concat_ws", "conv", "convert_tz", "cos", "cot",
+            "character_length", "coalesce", "concat", "concat_ws", "conv", "convert", "convert_tz", "cos", "cot",
             "count", "crc32", "curdate", "current_date", "current_time", "current_timestamp", "curtime",
             "date", "date_add", "date_format", "date_sub", "datediff", "day", "dayname", "dayofmonth",
             "dayofweek", "dayofyear", "degrees", "elt", "exp", "field", "find_in_set", "floor", "format",
@@ -314,6 +319,7 @@ public final class QueryByExampleSqlValidator {
             // to resolve the actual granted columns when its reporting connection opens.
             String preview = new OscarReportProjection(null, sources.cteReferences).expand(sql, sources.queryBlocks);
             var validated = trusted(preview, template);
+            requireSameWords(sql, select);
             if (preview.equals(sql)) return validated;
             return validated.withReportProjection(connection -> {
                 var projection = new OscarReportProjection(connection, sources.cteReferences);
@@ -472,6 +478,49 @@ public final class QueryByExampleSqlValidator {
         }
         return select instanceof ParenthesedSelect parenthesedSelect
                 && containsSetOperation(parenthesedSelect.getSelect());
+    }
+
+    /**
+     * The checks read the parsed statement, but the text is what runs. If the statement written out as SQL has
+     * other words than the text, the parser left out or misread a word that no check saw. The query itself still
+     * runs as written, because the parser's version can change column headings and results.
+     */
+    static void requireSameWords(String sql, Select select) throws QueryByExampleValidationException {
+        List<String> parsed;
+        try {
+            parsed = sqlWords(select.toString());
+        } catch (RuntimeException | StackOverflowError e) { // the library writes long chains out recursively
+            throw new QueryByExampleValidationException("The query could not be fully analyzed", e);
+        }
+        if (!sqlWords(sql).equals(parsed)) {
+            throw new QueryByExampleValidationException("The query could not be fully analyzed");
+        }
+    }
+
+    /** Splits SQL into words that do not depend on spacing, letter case or what the parser writes differently. */
+    private static List<String> sqlWords(String sql) {
+        List<String> words = new ArrayList<>();
+        Matcher matcher = SQL_WORD.matcher(sql);
+        while (matcher.find()) {
+            String word = matcher.group();
+            if (sqlQuoteDelimiter(word.charAt(0)) == '\0') {
+                word = Ascii.toLowerCase(word);
+            } else if (endsWith(words, "{", "ts")) {
+                word = word.replace(".0'", "'"); // the parser adds this to a time without a fraction
+            }
+            if (!word.equals("all") || !endsWith(words, "select")) { // the parser leaves out this default
+                words.add(word);
+            }
+        }
+        if (endsWith(words, ";")) {
+            words.removeLast();
+        }
+        return words;
+    }
+
+    private static boolean endsWith(List<String> words, String... ending) {
+        int start = words.size() - ending.length;
+        return start >= 0 && words.subList(start, words.size()).equals(List.of(ending));
     }
 
     private static String stripQuotedSections(String sql) {

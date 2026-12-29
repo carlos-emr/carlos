@@ -40,8 +40,11 @@ import java.util.List;
 import java.util.Properties;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 
+import net.sf.jsqlparser.statement.select.PlainSelect;
+import net.sf.jsqlparser.statement.select.Select;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -801,6 +804,110 @@ class QueryByExampleSqlValidatorUnitTest {
     void shouldRefuseTheQuery_whenItHoldsAPipeSyntaxQuery() {
         assertRefusedByBoth("WITH tokens AS (FROM securitytoken |> AGGREGATE COUNT(*)) SELECT * FROM tokens",
                 "The query could not be fully analyzed");
+    }
+
+    @ParameterizedTest
+    @MethodSource("sameWords")
+    @DisplayName("accepts a parsed statement that differs from the text only in how it is written")
+    void shouldAcceptTheQuery_whenTheParsedStatementHasTheSameWords(String sql, String parsed) {
+        assertThatCode(() -> QueryByExampleSqlValidator.requireSameWords(sql, writtenAs(() -> parsed)))
+                .doesNotThrowAnyException();
+    }
+
+    private static Stream<Arguments> sameWords() {
+        return Stream.of(
+                Arguments.of("select a,b\nfrom t where c>=1 ;", "SELECT a, b FROM t WHERE c >= 1"),
+                Arguments.of("SELECT count( * ) AS `Dr. Name`, 'It''s' FROM t",
+                        "SELECT COUNT(*) AS `Dr. Name`, 'It''s' FROM t"),
+                Arguments.of("SELECT ALL a FROM t", "SELECT a FROM t"),
+                Arguments.of("SELECT {ts '2026-01-02 10:00:00'}", "SELECT {ts '2026-01-02 10:00:00.0'}"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("otherWords")
+    @DisplayName("refuses a parsed statement that lacks or changes a word of the text")
+    void shouldRefuseTheQuery_whenTheParsedStatementHasOtherWords(String sql, String parsed) {
+        assertThatThrownBy(() -> QueryByExampleSqlValidator.requireSameWords(sql, writtenAs(() -> parsed)))
+                .isInstanceOf(QueryByExampleValidationException.class)
+                .hasMessage("The query could not be fully analyzed");
+    }
+
+    private static Stream<Arguments> otherWords() {
+        return Stream.of(
+                Arguments.of("SELECT a, f() FROM t", "SELECT a FROM t"),
+                Arguments.of("SELECT a FROM t JOIN other_table", "SELECT a FROM t"),
+                Arguments.of("SELECT CONVERT(f(), CHAR) FROM t", "SELECT CONVERT(f, CHAR) FROM t"),
+                Arguments.of("SELECT `Dr. Name` FROM t", "SELECT `Dr`.` Name` FROM t"),
+                Arguments.of("SELECT 'A  b' FROM t", "SELECT 'A b' FROM t"),
+                Arguments.of("SELECT 'A' FROM t", "SELECT 'a' FROM t"),
+                Arguments.of("SELECT '1.0' FROM t", "SELECT '1' FROM t"),
+                Arguments.of("SELECT COUNT(ALL a) FROM t", "SELECT COUNT(a) FROM t"));
+    }
+
+    @Test
+    @DisplayName("refuses a statement the parser cannot write back as SQL")
+    void shouldRefuseTheQuery_whenTheParsedStatementCannotBeWrittenOut() {
+        Select tooLong = writtenAs(() -> {
+            throw new StackOverflowError();
+        });
+        Select incomplete = writtenAs(() -> {
+            throw new NullPointerException();
+        });
+        for (Select parsed : List.of(tooLong, incomplete)) {
+            assertThatThrownBy(() -> QueryByExampleSqlValidator.requireSameWords("SELECT a FROM t", parsed))
+                    .isInstanceOf(QueryByExampleValidationException.class)
+                    .hasMessage("The query could not be fully analyzed");
+        }
+    }
+
+    private static Select writtenAs(Supplier<String> text) {
+        return new PlainSelect() {
+            @Override
+            public String toString() {
+                return text.get();
+            }
+        };
+    }
+
+    @Test
+    @DisplayName("refuses a join whose NATURAL the parser leaves out, and accepts the spelling it keeps")
+    void shouldRefuseTheQuery_whenTheParserLeavesOutAWord() {
+        // With a parser failure as the cause, the dashboard would check a simplified copy and then run this query.
+        assertRefusedByBoth("SELECT d.last_name FROM demographic d NATURAL INNER JOIN appointment a",
+                "The query could not be fully analyzed");
+        assertThatThrownBy(() -> QueryByExampleSqlValidator.validateTemplateStatement(
+                "SELECT d.last_name FROM demographic d NATURAL INNER JOIN appointment a", properties("carlos")))
+                .hasNoCause();
+        assertThatCode(() -> QueryByExampleSqlValidator.validateTemplateStatement(
+                "SELECT d.last_name FROM demographic d NATURAL JOIN appointment a", properties("carlos")))
+                .doesNotThrowAnyException();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "SELECT last_name AS `Dr. Name`, sex AS 'No. 1.5' FROM demographic ORDER BY `Dr. Name`, `No. 1.5`",
+            "SELECT last_name \"Nom du médecin\", COUNT( * )  FROM demographic GROUP BY \"10.0.0.1\" ;",
+            "select count(*),upper( last_name ), 1+1, now() from demographic",
+            "SELECT CONVERT(NOW(), CHAR), CONVERT(last_name USING utf8mb4) FROM demographic",
+            "SELECT CONVERT(CONVERT(last_name, BINARY) USING utf8mb4) FROM demographic"
+    })
+    @DisplayName("runs the text as written, so MariaDB gives every column the same heading")
+    void shouldKeepTheText_forEveryColumnHeading(String sql) throws Exception {
+        assertThat(QueryByExampleSqlValidator.validate(sql, properties("carlos")).sql()).isEqualTo(sql);
+        assertThat(QueryByExampleSqlValidator.validateTemplateStatement(sql, properties("carlos")).sql()).isEqualTo(sql);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "SELECT CONVERT(synthetic_forbidden_function(1), CHAR) FROM demographic",
+            "SELECT CONVERT(synthetic_forbidden_function(), CHAR) FROM demographic",
+            "SELECT CONVERT(CONVERT(synthetic_forbidden_function(1), CHAR) USING utf8mb4) FROM demographic",
+            "SELECT TRY_CONVERT(synthetic_forbidden_function(1), CHAR) FROM demographic",
+            "SELECT SAFE_CONVERT(synthetic_forbidden_function(1), CHAR) FROM demographic"
+    })
+    @DisplayName("checks the function called inside a conversion")
+    void shouldRefuseTheFunction_whenAConversionHoldsTheCall(String sql) {
+        assertRefusedByBoth(sql, "The query uses a function outside the allowed set");
     }
 
     private static void assertRefusedByBoth(String sql, String message) {

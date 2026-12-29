@@ -163,6 +163,14 @@ runs with `sql_log_bin = 0`, so grants never ride the binary log into a point-in
   with the 15-second timeout and row and output limits, and audits each outcome by query hash (see
   [The audit row](#the-audit-row)). Two outcomes are new: `unavailable` (no usable reporting
   account, nothing ran) and `denied` (MariaDB refused a table or column the account is not granted).
+- The validator checks the statement JSqlParser returns, but MariaDB runs the text. So after its
+  other checks, the validator writes that statement back out as SQL and compares its words with the
+  words of the text, ignoring spacing and letter case. If they differ, the parser left out or
+  misread a word that no check saw, and the query is refused with "The query could not be fully
+  analyzed". The query itself still runs as written, so its column headings do not change. Report
+  by Template and the dashboards use the same check. A few rare spellings that MariaDB accepts are
+  refused too. The likeliest is `NATURAL INNER JOIN`, where the parser loses the word `NATURAL`:
+  write `NATURAL JOIN`, which means the same.
 - The page tells the user which case applies. When the account is not configured, the warning
   appears as soon as the page opens.
 
@@ -441,6 +449,10 @@ any `import_archived_` field before restoring access.
   It also refuses text whose count of unquoted SELECT tokens exceeds the number of visited
   query blocks and checks unquoted text for prohibited functions. Database grants are the
   independent enforcement layer for tables and columns.
+- Comparing the words cannot catch text that the parser keeps but takes for something else, such
+  as a function call it reads as part of a string. `MariaDbSqlParser` corrects or refuses the cases
+  known for JSqlParser 5.4. Check them again with `MariaDbSqlParserUnitTest` when the library is
+  upgraded.
 - The audit reads the grants when it opens a reporting connection. A privilege a database
   administrator adds while that one query runs is caught by the next query, not that one. The
   audit finds drift; it is not a lock on `GRANT`, and whoever can grant can already read the data.

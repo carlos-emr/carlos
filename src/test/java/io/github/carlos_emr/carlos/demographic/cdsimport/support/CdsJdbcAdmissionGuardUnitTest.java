@@ -672,6 +672,17 @@ class CdsJdbcAdmissionGuardUnitTest {
     }
 
     @Test
+    void shouldInspectTheValue_whenAStatementConvertsItsType() throws Exception {
+        assertThat(CdsJdbcAdmissionGuard.clinical("SELECT CONVERT(NOW(), CHAR) FROM cds_import_run")).isFalse();
+        assertThat(CdsJdbcAdmissionGuard.clinical(
+                "SELECT CONVERT((SELECT COUNT(*) FROM measurements), CHAR) FROM cds_import_run")).isTrue();
+        assertThatThrownBy(() -> CdsJdbcAdmissionGuard.clinical(
+                "SELECT CONVERT(my_stored_routine(id), CHAR) FROM cds_import_run"))
+                .isInstanceOf(SQLException.class)
+                .hasMessage("Stored or unsupported SQL functions require a reviewed maintenance adapter");
+    }
+
+    @Test
     void shouldAdmitTheRegularExpressionFunctions_withoutWideningQueryByExample() throws Exception {
         assertThat(CdsJdbcAdmissionGuard.clinical(
                 "select d.demographic_no from demographic d where regexp_replace(d.phone,'[^0-9]','') like ?")).isTrue();

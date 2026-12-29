@@ -35,16 +35,27 @@ import net.sf.jsqlparser.statement.Statements;
  */
 public final class MariaDbSqlParser {
 
-    /** Words 5.4 reserves for other databases' statements. MariaDB accepts each as a bare name. */
+    /**
+     * Words 5.4 reserves for other databases' statements. MariaDB accepts each as a bare name, except
+     * {@code CONVERT}: there 5.4 expects the type first, so it took {@code NOW()} in {@code CONVERT(NOW(), CHAR)}
+     * for a type and no check saw the call. As a name, {@code CONVERT} is a function like any other.
+     */
     private static final BitSet PLAIN_NAMES = kinds(
-            CCJSqlParserConstants.K_CSV, CCJSqlParserConstants.K_ERRORS, CCJSqlParserConstants.K_FBV,
-            CCJSqlParserConstants.K_FILE, CCJSqlParserConstants.K_IMPORT, CCJSqlParserConstants.K_PREWHERE,
-            CCJSqlParserConstants.K_RETURNS, CCJSqlParserConstants.K_SCRIPT, CCJSqlParserConstants.K_SETTINGS,
-            CCJSqlParserConstants.K_STATEMENT, CCJSqlParserConstants.K_VERIFY);
+            CCJSqlParserConstants.K_CONVERT, CCJSqlParserConstants.K_CSV, CCJSqlParserConstants.K_ERRORS,
+            CCJSqlParserConstants.K_FBV, CCJSqlParserConstants.K_FILE, CCJSqlParserConstants.K_IMPORT,
+            CCJSqlParserConstants.K_PREWHERE, CCJSqlParserConstants.K_RETURNS, CCJSqlParserConstants.K_SAFE_CONVERT,
+            CCJSqlParserConstants.K_SCRIPT, CCJSqlParserConstants.K_SETTINGS, CCJSqlParserConstants.K_STATEMENT,
+            CCJSqlParserConstants.K_TRY_CONVERT, CCJSqlParserConstants.K_VERIFY);
 
     /** What may follow a type word when it starts a typed literal such as {@code DATE '2026-01-31'}. */
     private static final BitSet LITERALS = kinds(
             CCJSqlParserConstants.S_CHAR_LITERAL, CCJSqlParserConstants.S_LONG, CCJSqlParserConstants.S_DOUBLE);
+
+    static {
+        // 5.4 splits a quoted column name at its dots: `Dr. Name` became column " Name" of table "Dr", and
+        // "10.0.0.1" could not be read. The library reads this switch, its own, for every quoted name.
+        System.setProperty("SPLIT_NAMES_ON_DELIMITER", "false");
+    }
 
     private MariaDbSqlParser() {
     }
@@ -233,11 +244,6 @@ public final class MariaDbSqlParser {
             }
             if (PLAIN_NAMES.get(token.kind)) {
                 token.kind = CCJSqlParserConstants.S_IDENTIFIER;
-            } else if (token.kind == CCJSqlParserConstants.S_QUOTED_IDENTIFIER && token.image.charAt(0) == '"'
-                    && token.image.indexOf('.') >= 0) {
-                // 5.4 splits a quoted column name at its dots and fails on "." or "10.0.0.1".
-                // MariaDB reads "..." as a string.
-                token.kind = CCJSqlParserConstants.S_CHAR_LITERAL;
             }
             return token;
         }

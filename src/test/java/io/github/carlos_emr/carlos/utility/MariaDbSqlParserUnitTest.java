@@ -108,6 +108,27 @@ class MariaDbSqlParserUnitTest {
         assertThat(MariaDbSqlParser.parse(sql).toString()).isEqualToIgnoringCase(sql);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+            // JSqlParser alone takes f() in CONVERT(f(), CHAR) for a data type, and splits a name at its dots
+            "SELECT CONVERT(f(), CHAR) FROM t",
+            "SELECT CONVERT(CONVERT(f(a), BINARY) USING utf8mb4) FROM t",
+            "SELECT CONVERT(CONCAT(a, b) USING utf8mb4), t.convert FROM t",
+            "SELECT a AS `Dr. Name` FROM t ORDER BY `Dr. Name`",
+            "SELECT a FROM t GROUP BY `.`, \"10.0.0.1\""})
+    void shouldKeepEveryWord_whenTheStatementIsWrittenOut(String sql) throws Exception {
+        assertThat(MariaDbSqlParser.parse(sql).toString()).isEqualTo(sql);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "SELECT CONVERT((SELECT b FROM other_table), CHAR) FROM t",
+            "SELECT CONVERT((SELECT b FROM other_table) USING utf8mb4) FROM t"})
+    void shouldFindTheTable_whenAConversionReadsIt(String sql) throws Exception {
+        assertThat(new TablesNamesFinder<Void>().getTables(MariaDbSqlParser.parse(sql)))
+                .containsExactlyInAnyOrder("t", "other_table");
+    }
+
     @Test
     void shouldParseEveryStatement_onTheCallersExecutor() throws Exception {
         ExecutorService executor = Executors.newSingleThreadExecutor();
