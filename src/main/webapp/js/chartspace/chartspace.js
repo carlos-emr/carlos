@@ -1335,36 +1335,42 @@
     var menus = new Map();
     function showChoices(head, id, label, choices) {
       var dialog = el('dialog', 'cs-add-menu');
+      function discard() {
+        if (menus.get(id) === dismiss) menus.delete(id);
+        dialog.remove();
+      }
+      function dismiss() {
+        dialog.close();
+        // Opening an editor can put this window in the background before the close event fires.
+        discard();
+      }
       dialog.setAttribute('aria-label', label);
       var header = el('header');
       header.appendChild(el('strong', '', label));
       var close = el('button', 'btn btn-sm btn-outline-secondary', i18n.close);
       close.type = 'button';
-      close.addEventListener('click', function () { dialog.close(); });
+      close.addEventListener('click', dismiss);
       header.appendChild(close);
       dialog.appendChild(header);
       choices.forEach(function (choice, index) {
         var option = el('button', 'cs-option', choice.label);
         option.type = 'button';
         option.addEventListener('click', function () {
-          dialog.close();
+          dismiss();
           openChoice(id, choice, index);
         });
         dialog.appendChild(option);
       });
       dialog.addEventListener('keydown', function (event) { event.stopPropagation(); });
-      menus.set(id, dialog);
-      dialog.addEventListener('close', function () {
-        if (menus.get(id) === dialog) menus.delete(id);
-        dialog.remove();
-      });
+      menus.set(id, dismiss);
+      dialog.addEventListener('close', discard);
       head.appendChild(dialog);
       dialog.showModal();
     }
 
     // A fresh answer replaces the previous permission and menu, even on denial or failure.
     function updateAdd(id, choices, rx) {
-      if (menus.has(id)) menus.get(id).close();
+      if (menus.has(id)) menus.get(id)();
       var old = additions.get(id);
       if (old) {
         old.remove();
