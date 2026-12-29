@@ -542,7 +542,7 @@ async function sendOnceChecks(s, onBrokerStarted) {
 
   await s.step(STEP.busy, async () => {
     broker.mode.upload = 'hold';
-    // The second window's Send again uploads and waits for the broker's reply, holding the batch.
+    // The second window's Send again uploads and waits for the broker's reply.
     const held = second.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith(SEND_ROUTE),
       { timeout: TIMEOUT });
     held.catch(() => {});
@@ -560,6 +560,11 @@ async function sendOnceChecks(s, onBrokerStarted) {
       });
       h.assert(broker.held.length === 1 && broker.logins === 3 && broker.uploads === 2,
         `The Send again did not reach its upload (${counts()})`);
+      // The committed claim guards the file without holding either batch lock during Teleplan I/O (#7129).
+      const locked = sql.rows(`START TRANSACTION;
+        SELECT id FROM billactivity WHERE id IN (${q(id)}, ${q(otherId)}) FOR UPDATE NOWAIT;
+        ROLLBACK`);
+      h.assert(locked.length === 2, 'Both batch rows must be lockable while waiting for Teleplan');
       // Recorded and committed before it was sent, for each batch, beside the ended ones it reconciles; not ended.
       const during = records();
       h.assert(during.length === 4 && during.slice(0, 2).every(record => /^\d+@\d+@\d+$/.test(record.value))
