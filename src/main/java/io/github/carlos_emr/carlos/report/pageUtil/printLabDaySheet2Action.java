@@ -95,11 +95,11 @@ public class printLabDaySheet2Action extends ActionSupport {
 
     }
 
-    /** Leaves an already committed response unchanged. */
-    private void sendError(int status) {
+    /** Shows the error page. A response that is already committed stays as it is. */
+    private void sendError(int status) throws IOException {
         if (!response.isCommitted()) {
             response.reset();
-            response.setStatus(status);
+            response.sendError(status);
         }
     }
 }

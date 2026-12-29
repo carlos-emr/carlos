@@ -67,6 +67,8 @@ class PrintFixedDaySheetActionUnitTest extends CarlosUnitTestBase {
             servlet.when(ServletActionContext::getResponse).thenReturn(response);
             assertThat(new printLabDaySheet2Action(security, service).execute()).isEqualTo("none");
             assertThat(response.getStatus()).isEqualTo(400);
+            // Sent as an error, so that the container shows its error page and not an empty window.
+            assertThat(response.isCommitted()).isTrue();
             assertThat(response.getContentType()).isNull();
             assertThat(response.getContentAsByteArray()).isEmpty();
         }
@@ -115,6 +117,7 @@ class PrintFixedDaySheetActionUnitTest extends CarlosUnitTestBase {
                 verify(service).writePdf(same(login), eq(response), eq("2025-01-01"), eq(FixedDaySheetReportService.Style.LAB));
                 assertThat(response.getStatus()).isEqualTo(fails ? 500 : 200);
                 if (fails) {
+                    assertThat(response.isCommitted()).isTrue();
                     assertThat(response.getContentAsByteArray()).isEmpty();
                     assertThat(response.getContentType()).isNull();
                 }
