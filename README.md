@@ -1,0 +1,73 @@
+# Chart export with synthetic records
+
+The CLI Spring configuration ran the capture readers, sealed row replay, summary and print generation and CDS 5.2 XML validation on disposable MariaDB databases. This exercise covers the Reports path. It does not test archive delivery or browser interaction.
+
+The packages came from carlos-forms at `c9ded8d` and carlos-forms-rourke at `bc01d53`. All 61 were available. Of these, 28 supply paper and 33 use ordered questions and answers. Only fictional records and test approvals were used.
+
+Ontario generated 51 summaries and 51 prints. BC generated 58 summaries and 58 prints. Both XML files validated. No matching record was refused for the authorized author. A separate run with a different author refused formInvoice with `NOT_AUTHORIZED` and kept its data summary.
+
+An absent table means that province has no such table in its migrated schema, so no record could be seeded. Rourke 2017 and 2020 each printed four guide pages in both runs.
+
+| Package | Table | Paper | Ontario | BC |
+|---|---|---|---|---|
+| 2minwalk | form2MinWalk | Answers | Printed | Printed |
+| adfv2 | formAdfV2 | Answers | Printed | Printed |
+| alpha | formAlpha | Answers | Printed | Printed |
+| annual | formAnnual | Layout | Printed | Printed |
+| annual-v2 | formAnnualV2 | Answers | Printed | Printed |
+| bc-ar | formBCAR | Layout | Absent table | Printed |
+| bc-ar-2007 | formBCAR2007 | Layout | Absent table | Printed |
+| bc-ar-2012 | formBCAR2012 | Layout | Absent table | Printed |
+| bc-ar-2020 | formBCAR2020 | Layout | Printed | Printed |
+| bc-birth-sum-2008 | formBCBirthSumMo2008 | Layout | Absent table | Printed |
+| bc-inr | formBCINR | Answers | Absent table | Printed |
+| bc-labourbirth | formBCBirthSumMo | Layout | Absent table | Printed |
+| bc-newborn | formBCNewBorn | Layout | Absent table | Printed |
+| bc-newborn-2008 | formBCNewBorn2008 | Layout | Absent table | Printed |
+| bc-wcb | wcb | Answers | Absent table | Printed |
+| bpmh | formBPMH | Layout | Printed | Printed |
+| caregiver | formCaregiver | Answers | Printed | Printed |
+| caregiver-sf36 | formSF36Caregiver | Answers | Printed | Printed |
+| cesd | formCESD | Answers | Printed | Printed |
+| chart-checklist | formBCClientChartChecklist | Answers | Absent table | Printed |
+| chf | formchf | Answers | Printed | Printed |
+| cost-questionnaire | formCostQuestionnaire | Answers | Printed | Printed |
+| counseling | formCounseling | Layout | Printed | Printed |
+| falls-history | formFalls | Answers | Printed | Printed |
+| fdi-disability | formLateLifeFDIDisability | Answers | Printed | Printed |
+| fdi-function | formLateLifeFDIFunction | Answers | Printed | Printed |
+| grip-strength | formGripStrength | Answers | Printed | Printed |
+| growth-0-36m | formGrowth0_36 | Layout | Printed | Printed |
+| growth-charts | formGrowthChart | Layout | Printed | Printed |
+| health-passport | formBCHP | Layout | Printed | Printed |
+| home-fast | formHomeFalls | Answers | Printed | Printed |
+| immunallergies | formImmunAllergy | Answers | Printed | Printed |
+| intake-information | formIntakeInfo | Answers | Printed | Printed |
+| internet-access | formInternetAccess | Answers | Printed | Printed |
+| invoice | formInvoice | Layout | Printed | Printed |
+| lab-req | formLabReq | Layout | Printed | Printed |
+| lab-req-2007 | formLabReq07 | Layout | Printed | Absent table |
+| lab-req-2010 | formLabReq10 | Layout | Printed | Absent table |
+| letterhead | formConsult | Answers | Printed | Printed |
+| mental-health | formMentalHealth | Layout | Printed | Printed |
+| mental-health-form1 | formMentalHealthForm1 | Layout | Printed | Printed |
+| mental-health-form14 | formMentalHealthForm14 | Layout | Printed | Printed |
+| mental-health-form42 | formMentalHealthForm42 | Layout | Printed | Printed |
+| mmse | formMMSE | Answers | Printed | Printed |
+| pall-care | formPalliativeCare | Answers | Printed | Printed |
+| perimenopausal | formPeriMenopausal | Answers | Printed | Printed |
+| position-hazard | formPositionHazard | Layout | Printed | Absent table |
+| rh-immune-globulin | formRhImmuneGlobulin | Answers | Printed | Printed |
+| risk-assessment | formSelfAdministered | Answers | Printed | Printed |
+| rourke-2000 | formRourke | Layout | Printed | Printed |
+| rourke-2006 | formRourke2006 | Layout | Printed | Printed |
+| rourke-2009 | formRourke2009 | Layout | Printed | Printed |
+| rourke-2017 | formRourke2017 | Layout | Printed | Printed |
+| rourke-2020 | formRourke2020 | Layout | Printed | Printed |
+| satisfaction-scale | formSatisfactionScale | Answers | Printed | Printed |
+| self-assessment | formSelfAssessment | Answers | Printed | Printed |
+| self-efficacy | formSelfEfficacy | Answers | Printed | Printed |
+| self-management | formSelfManagement | Answers | Printed | Printed |
+| sf36 | formSF36 | Answers | Printed | Printed |
+| treatment-preference | formTreatmentPref | Answers | Printed | Printed |
+| vascular-tracker | formVTForm | Answers | Printed | Printed |
