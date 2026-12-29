@@ -9,10 +9,20 @@ import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.util.Arrays;
+import java.util.Base64;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+
+import javax.security.auth.callback.NameCallback;
+import javax.security.auth.callback.PasswordCallback;
+import javax.security.auth.callback.UnsupportedCallbackException;
+import javax.security.sasl.RealmCallback;
+import javax.security.sasl.RealmChoiceCallback;
+import javax.security.sasl.Sasl;
+import javax.security.sasl.SaslClient;
 
 import jakarta.mail.Address;
 import jakarta.mail.AuthenticationFailedException;
@@ -115,7 +125,8 @@ public final class CarlosSmtpTransport extends Transport {
             client.setEnabledProtocols(new String[]{"TLSv1.3", "TLSv1.2"});
             // AUTH credentials are encoded separately from the byte-preserving MIME writer.
             client.setCharset(StandardCharsets.UTF_8);
-            client.connect(host == null ? "localhost" : host, port < 0 ? positive("port", implicit ? 465 : 25) : port);
+            String relay = host == null ? "localhost" : host;
+            client.connect(relay, port < 0 ? positive("port", implicit ? 465 : 25) : port);
             if (client.getReplyCode() != 220) {
                 throw new Failure(Reason.UNREACHABLE, 0);
             }
@@ -131,7 +142,7 @@ public final class CarlosSmtpTransport extends Transport {
                     throw new Failure(Reason.UNREACHABLE, 0);
                 }
             }
-            if (authenticate && !login(user, password)) {
+            if (authenticate && !login(relay, user, password)) {
                 rejected = true;
                 throw new AuthenticationFailedException("SMTP sign-in refused");
             }
@@ -151,7 +162,7 @@ public final class CarlosSmtpTransport extends Transport {
                 .anyMatch(line -> line.length() > 4 && Ascii.equalsIgnoreCase(line.substring(4).trim(), extension));
     }
 
-    private boolean login(String user, String password) throws IOException, GeneralSecurityException {
+    private boolean login(String relay, String user, String password) throws IOException, GeneralSecurityException {
         Set<String> methods = Arrays.stream(client.getReplyStrings())
                 .filter(line -> line.length() > 4)
                 .map(line -> Ascii.toUpperCase(line.substring(4)))
@@ -163,7 +174,52 @@ public final class CarlosSmtpTransport extends Transport {
                 return client.auth(method, user, password) && client.getReplyCode() == 235;
             }
         }
+        // Commons Net does not implement these Angus mechanisms. Use the JDK
+        // providers only after verified TLS, and never try another login on rejection.
+        for (String method : new String[]{"DIGEST-MD5", "NTLM"}) {
+            if (methods.contains(method) && !enabled("auth." + Ascii.toLowerCase(method) + ".disable")) {
+                return loginSasl(method, relay, user, password);
+            }
+        }
         return false;
+    }
+
+    private boolean loginSasl(String method, String relay, String user, String password) throws IOException {
+        int separator = method.equals("NTLM") ? user.indexOf('\\') : -1;
+        String name = user.substring(separator + 1);
+        String domain = separator < 0 ? session.getProperties().getProperty(prefix + "auth.ntlm.domain", "")
+                : user.substring(0, separator);
+        SaslClient sasl = Sasl.createSaslClient(new String[]{method}, null, "smtp", relay,
+                Map.of(Sasl.QOP, "auth"), callbacks -> {
+                    for (var callback : callbacks) {
+                        switch (callback) {
+                            case NameCallback n -> n.setName(name);
+                            case PasswordCallback p -> p.setPassword(password.toCharArray());
+                            case RealmCallback r -> r.setText(method.equals("NTLM") ? domain : r.getDefaultText());
+                            case RealmChoiceCallback choice -> choice.setSelectedIndex(choice.getDefaultChoice());
+                            default -> throw new UnsupportedCallbackException(callback);
+                        }
+                    }
+                });
+        if (sasl == null) {
+            return false;
+        }
+        try {
+            String argument = method;
+            if (sasl.hasInitialResponse()) {
+                argument += " " + Base64.getEncoder().encodeToString(sasl.evaluateChallenge(new byte[0]));
+            }
+            int code = client.sendCommand("AUTH", argument);
+            // Both mechanisms finish within two challenges, including DIGEST-MD5's server proof.
+            for (int round = 0; round < 2 && code == 334 && !sasl.isComplete(); round++) {
+                String challenge = client.getReplyString().substring(4).trim();
+                byte[] response = sasl.evaluateChallenge(Base64.getDecoder().decode(challenge));
+                code = client.sendCommand(response == null ? "" : Base64.getEncoder().encodeToString(response));
+            }
+            return code == 235 && sasl.isComplete();
+        } finally {
+            sasl.dispose();
+        }
     }
 
     /**

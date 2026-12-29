@@ -14,6 +14,11 @@ A blank or unresolved ONE ID host keeps the notification in the outbox. Jakarta 
 clients such as optional JavaMelody monitoring use the same provider discovery.
 SendGrid still uses HTTP.
 
+Authenticated connections require verified TLS. If the relay offers none of
+LOGIN, PLAIN or CRAM-MD5, the transport can use the JDK SASL providers for
+DIGEST-MD5 or NTLM. NTLM accepts a domain-qualified login (DOMAIN\user).
+A rejected login ends the attempt without trying another mechanism.
+
 After DATA, the transport reads the reply directly from the active SMTP or TLS
 stream. Commons Net 3.13.0 returns partial lines at EOF and waits for more text
 when a multiline reply ends with the code alone. Each reply line must end in
@@ -56,6 +61,11 @@ passed `carlos-ctl check`, including the HTTPS front door and DrugRef lookup.
 These checks use synthetic identities and do not establish delivery to a real inbox.
 
 ## Operator guidance and rollback
+
+If ONE ID loses the final acknowledgment, the outbox records UNCONFIRMED as
+the last error and moves the notice directly to EXHAUSTED for manual review.
+The recovery page flags it. Check the relay queue and logs before selecting
+**Send again**. A definite failure keeps the existing retry schedule.
 
 An explicit 4xx or 5xx refusal during submission is a failure. If communication
 breaks while finishing DATA or waiting for acceptance, the recipient may already

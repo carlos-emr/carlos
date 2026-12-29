@@ -26,6 +26,7 @@ import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdNotificationOutboxService.UnsentNotice;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdSupervisedLinkService.WaitingLink;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
@@ -46,7 +47,6 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.Date;
 import java.util.List;
-import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -175,10 +175,8 @@ class OneIdSupervisedLinkJspIntegrationTest {
     @DisplayName("should list the notices that were not sent, each with a button that sends it again")
     void shouldOfferToSendAgain_forEachUnsentNotice() throws Exception {
         Document html = server.render(RECOVERY_PAGE, request -> request.setAttribute("oneIdUnsentNotices", List.of(
-                Map.of("outboxId", 71L, "securityNo", 4201, "eventType", "ACCOUNT_LINKED",
-                        "createdAt", ENDS_AT, "lastTriedAt", ENDS_AT),
-                Map.of("outboxId", 72L, "securityNo", 4202, "eventType", "SELF_UNLINKED",
-                        "createdAt", ENDS_AT, "lastTriedAt", ENDS_AT))))
+                new UnsentNotice(71L, 4201, "ACCOUNT_LINKED", ENDS_AT, ENDS_AT, true),
+                new UnsentNotice(72L, 4202, "SELF_UNLINKED", ENDS_AT, ENDS_AT, false))))
                 .assertOk().document();
 
         List<Element> forms = html.select("form:has(input[value=retryNotification])");
@@ -188,6 +186,8 @@ class OneIdSupervisedLinkJspIntegrationTest {
             assertThat(form.attr("action")).endsWith("/admin/oneId/recovery");
             assertThat(form.select("button[type=submit]")).hasSize(1);
         });
+        assertThat(forms.get(0).parent().text()).contains("Delivery unconfirmed", "before resending");
+        assertThat(forms.get(1).parent().text()).doesNotContain("Delivery unconfirmed");
         assertThat(html.text()).contains("4201").contains("4202");
     }
 

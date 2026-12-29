@@ -27,6 +27,7 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
@@ -38,6 +39,13 @@ import java.util.concurrent.atomic.AtomicInteger;
 import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLSocket;
+import javax.security.auth.callback.NameCallback;
+import javax.security.auth.callback.PasswordCallback;
+import javax.security.auth.callback.UnsupportedCallbackException;
+import javax.security.sasl.AuthorizeCallback;
+import javax.security.sasl.RealmCallback;
+import javax.security.sasl.Sasl;
+import javax.security.sasl.SaslServer;
 
 import jakarta.mail.Address;
 import jakarta.mail.AuthenticationFailedException;
@@ -77,6 +85,7 @@ import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdCleanupScheduler;
+import io.github.carlos_emr.carlos.utility.EmailSendingException;
 import io.github.carlos_emr.carlos.utility.EmailSendingException.Reason;
 import io.github.carlos_emr.carlos.service.AsyncMailSender;
 import net.bull.javamelody.internal.common.Mailer;
@@ -222,6 +231,53 @@ class CarlosSmtpTransportUnitTest {
         try (Peer peer = new Peer(false, trusted)) {
             OneIdCleanupScheduler.adaptJavaMailSender(peer.sender()).send(RECIPIENT, "LOGIN", "notice");
             assertThat(peer.messages.get()).isOne();
+        }
+    }
+
+    @Test
+    void shouldPreserveUncertainty_whenOneIdRelayDropsAcknowledgment() throws Exception {
+        try (Peer peer = new Peer(false, trusted)) {
+            peer.finalReply = "";
+            var adapter = OneIdCleanupScheduler.adaptJavaMailSender(peer.sender());
+            var failure = assertThrows(EmailSendingException.class, () -> adapter.send(RECIPIENT, "LOGIN", "notice"));
+            assertThat(failure.getReason()).isEqualTo(Reason.UNCONFIRMED);
+            assertThat(peer.messages.get()).isOne();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"DIGEST-MD5", "NTLM"})
+    void shouldAuthenticate_whenRelayOffersOnlyLegacySasl(String method) throws Exception {
+        try (Peer peer = new Peer(method.equals("NTLM"), trusted)) {
+            peer.method = method;
+            var sender = peer.sender();
+            if (method.equals("NTLM")) {
+                sender.setUsername("CLINIC\\clinic");
+            }
+            sender.testConnection();
+            assertThat(peer.commands).filteredOn(line -> line.startsWith("AUTH ")).containsExactly("AUTH " + method);
+        }
+    }
+
+    @Test
+    void shouldRespectDisabledMechanisms_whenRelayOffersLegacySasl() throws Exception {
+        try (Peer peer = new Peer(false, trusted)) {
+            peer.method = "DIGEST-MD5 NTLM";
+            var sender = peer.sender();
+            sender.getJavaMailProperties().setProperty("mail.smtp.auth.digest-md5.disable", "true");
+            sender.getJavaMailProperties().setProperty("mail.smtp.auth.ntlm.disable", "true");
+            assertThrows(AuthenticationFailedException.class, sender::testConnection);
+            assertThat(peer.commands).noneMatch(line -> line.startsWith("AUTH"));
+        }
+    }
+
+    @Test
+    void shouldStopAfterOneAttempt_whenSaslLoginIsRejected() throws Exception {
+        try (Peer peer = new Peer(false, trusted)) {
+            peer.method = "DIGEST-MD5 NTLM";
+            peer.reject = true;
+            assertThrows(AuthenticationFailedException.class, () -> peer.sender().testConnection());
+            assertThat(peer.commands).filteredOn(line -> line.startsWith("AUTH ")).containsExactly("AUTH DIGEST-MD5");
         }
     }
 
@@ -537,6 +593,16 @@ class CarlosSmtpTransportUnitTest {
                 reply(out, "220 synthetic");
             }
             for (String line; (line = in.readLine()) != null;) {
+                if (line.startsWith("AUTH DIGEST-MD5") || line.startsWith("AUTH NTLM")) {
+                    String[] parts = line.split(" ", 3);
+                    commands.add("AUTH " + parts[1]);
+                    if (reject) {
+                        reply(out, "535 private reply");
+                    } else {
+                        authenticate(in, out, parts);
+                    }
+                    continue;
+                }
                 commands.add(line);
                 if (line.startsWith("EHLO")) {
                     reply(out, "250-synthetic");
@@ -575,7 +641,7 @@ class CarlosSmtpTransportUnitTest {
                         if (silent) {
                             release.await();
                         }
-                        if (finalReply.equals("250 truncated")) {
+                        if (finalReply.isEmpty() || finalReply.equals("250 truncated")) {
                             out.write(finalReply.getBytes(StandardCharsets.US_ASCII));
                             out.flush();
                         } else {
@@ -586,6 +652,34 @@ class CarlosSmtpTransportUnitTest {
                 } else {
                     reply(out, "250 OK");
                 }
+            }
+        }
+
+        private static void authenticate(BufferedReader in, OutputStream out, String[] parts) throws IOException {
+            String realm = parts[1].equals("NTLM") ? "CLINIC" : HOST;
+            SaslServer server = Sasl.createSaslServer(parts[1], "smtp", realm, Map.of(), callbacks -> {
+                for (var callback : callbacks) {
+                    switch (callback) {
+                        case RealmCallback r -> r.setText(r.getDefaultText());
+                        case NameCallback n -> n.setName(n.getDefaultName());
+                        case PasswordCallback p -> p.setPassword(SECRET.toCharArray());
+                        case AuthorizeCallback a -> a.setAuthorized(a.getAuthenticationID().equals(a.getAuthorizationID()));
+                        default -> throw new UnsupportedCallbackException(callback);
+                    }
+                }
+            });
+            try {
+                byte[] response = parts.length == 3 ? Base64.getDecoder().decode(parts[2]) : new byte[0];
+                while (!server.isComplete()) {
+                    byte[] challenge = server.evaluateResponse(response);
+                    if (challenge != null) {
+                        reply(out, "334 " + Base64.getEncoder().encodeToString(challenge));
+                        response = Base64.getDecoder().decode(in.readLine());
+                    }
+                }
+                reply(out, "clinic".equals(server.getAuthorizationID()) ? "235 OK" : "535 wrong user");
+            } finally {
+                server.dispose();
             }
         }
 
