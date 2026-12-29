@@ -30,9 +30,15 @@
 
 package io.github.carlos_emr.carlos.dxresearch.util;
 
+import java.io.Serial;
+import java.io.Serializable;
+
 import io.github.carlos_emr.CarlosProperties;
 
-public class dxResearchCodingSystem {
+public class dxResearchCodingSystem implements Serializable {
+
+    @Serial
+    private static final long serialVersionUID = 1L;
 
     private String codingSystem;
     private String[] arrCodingSystems;

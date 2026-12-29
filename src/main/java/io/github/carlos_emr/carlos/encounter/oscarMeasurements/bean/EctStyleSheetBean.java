@@ -30,8 +30,13 @@
 
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean;
 
+import java.io.Serial;
+import java.io.Serializable;
 
-public class EctStyleSheetBean {
+public class EctStyleSheetBean implements Serializable {
+
+    @Serial
+    private static final long serialVersionUID = 1L;
 
     String styleSheetName;
     int cssId;

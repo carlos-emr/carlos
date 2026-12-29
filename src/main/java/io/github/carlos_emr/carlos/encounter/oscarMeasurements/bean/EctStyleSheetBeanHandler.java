@@ -29,6 +29,8 @@
 
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean;
 
+import java.io.Serial;
+import java.io.Serializable;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
@@ -39,7 +41,10 @@ import io.github.carlos_emr.carlos.commn.dao.MeasurementCSSLocationDao;
 import io.github.carlos_emr.carlos.commn.model.MeasurementCSSLocation;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
-public class EctStyleSheetBeanHandler {
+public class EctStyleSheetBeanHandler implements Serializable {
+
+    @Serial
+    private static final long serialVersionUID = 1L;
 
     Vector<EctStyleSheetBean> styleSheetNameVector = new Vector<EctStyleSheetBean>();
 

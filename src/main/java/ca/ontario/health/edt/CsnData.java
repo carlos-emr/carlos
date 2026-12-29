@@ -15,14 +15,19 @@
  */
 package ca.ontario.health.edt;
 
+import java.io.Serial;
+import java.io.Serializable;
 import jakarta.xml.bind.annotation.XmlType;
 import jakarta.xml.bind.annotation.XmlAccessType;
 import jakarta.xml.bind.annotation.XmlAccessorType;
 
 @XmlAccessorType(XmlAccessType.FIELD)
 @XmlType(name = "csnData", propOrder = { "soloCsn", "groupCsn" })
-public class CsnData
+public class CsnData implements Serializable
 {
+    @Serial
+    private static final long serialVersionUID = 1L;
+
     protected String soloCsn;
     protected String groupCsn;
     

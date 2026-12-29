@@ -29,6 +29,8 @@
 
 package io.github.carlos_emr.carlos.dxresearch.bean;
 
+import java.io.Serial;
+import java.io.Serializable;
 import java.util.Collection;
 import java.util.Vector;
 
@@ -38,7 +40,10 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.CarlosProperties;
 
-public class dxQuickListBeanHandler {
+public class dxQuickListBeanHandler implements Serializable {
+
+    @Serial
+    private static final long serialVersionUID = 1L;
 
     Vector dxQuickListBeanVector = new Vector();
     String lastUsedQuickList = null;

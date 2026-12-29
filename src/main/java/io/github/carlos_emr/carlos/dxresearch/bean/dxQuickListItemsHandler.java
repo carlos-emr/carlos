@@ -29,6 +29,8 @@
 
 package io.github.carlos_emr.carlos.dxresearch.bean;
 
+import java.io.Serial;
+import java.io.Serializable;
 import java.util.Collection;
 import java.util.Date;
 import java.util.List;
@@ -44,9 +46,10 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.dxresearch.util.dxResearchCodingSystem;
 
-public class dxQuickListItemsHandler {
+public class dxQuickListItemsHandler implements Serializable {
 
-    private QuickListUserDao dao = SpringUtils.getBean(QuickListUserDao.class);
+    @Serial
+    private static final long serialVersionUID = 1L;
 
     Vector dxQuickListItemsVector = new Vector();
 
@@ -76,18 +79,19 @@ public class dxQuickListItemsHandler {
             name = quickListName;
         }
 
-        List<QuickListUser> results = dao.findByNameAndProviderNo(name, providerNo);
+        QuickListUserDao userDao = SpringUtils.getBean(QuickListUserDao.class);
+        List<QuickListUser> results = userDao.findByNameAndProviderNo(name, providerNo);
         if (!results.isEmpty()) {
             for (QuickListUser result : results) {
                 result.setLastUsed(new Date());
-                dao.merge(result);
+                userDao.merge(result);
             }
         } else {
             QuickListUser q = new QuickListUser();
             q.setQuickListName(name);
             q.setProviderNo(providerNo);
             q.setLastUsed(new Date());
-            dao.persist(q);
+            userDao.persist(q);
         }
 
         QuickListDao dao = SpringUtils.getBean(QuickListDao.class);
