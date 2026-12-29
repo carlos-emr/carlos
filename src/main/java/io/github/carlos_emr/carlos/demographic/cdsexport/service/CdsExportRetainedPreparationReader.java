@@ -32,6 +32,7 @@ import io.github.carlos_emr.carlos.demographic.cds.contract.CdsPreparationSeal;
 import io.github.carlos_emr.carlos.demographic.cds.contract.CdsPreparedAllergyDefaults;
 import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsAllergyDto;
 import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsDemographicNativeDto;
+import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsHistoryExtensionNativeDto;
 import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsImmunizationDto;
 import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsMedicationNativeDto;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportCapturedTextRowDto;
@@ -292,6 +293,18 @@ public class CdsExportRetainedPreparationReader {
                                     || !dateFields.contains(value.observationField()))) invalid();
             return new Evidence<>(
                     index.sourceManifestSha256(), address, row.fields().get("digest"), value);
+        } catch (IOException | IllegalArgumentException invalid) {
+            throw new IOException("CDS_EXPORT_RETAINED_PREPARATION_INVALID");
+        }
+    }
+
+    /** The per-extension preparation is sealed independently of its CPP note's preparation. */
+    CdsHistoryExtensionNativeDto historyExtension(
+            CdsExportRetainedIndexDto index, String address, String section) throws IOException {
+        var type = CdsHistoryExtensionNativeDto.class;
+        var row = verify(index, address, section + "_EXTENSION", type);
+        try {
+            return readRequired(row, type);
         } catch (IOException | IllegalArgumentException invalid) {
             throw new IOException("CDS_EXPORT_RETAINED_PREPARATION_INVALID");
         }

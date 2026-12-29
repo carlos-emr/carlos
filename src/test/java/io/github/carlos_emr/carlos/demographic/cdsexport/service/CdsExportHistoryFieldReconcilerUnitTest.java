@@ -24,11 +24,17 @@ package io.github.carlos_emr.carlos.demographic.cdsexport.service;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import io.github.carlos_emr.carlos.commn.dao.CdsExportPatientTableReadSupport.Plan;
 import io.github.carlos_emr.carlos.demographic.cds.contract.*;
 import io.github.carlos_emr.carlos.demographic.cdsimport.dto.*;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsTemporal;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.*;
+import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportRetainedReceiptVerificationDto.CheckedReference;
+import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportRetainedReceiptVerificationDto.Reason;
+import io.github.carlos_emr.carlos.demographic.cdsexport.engine.CdsExportRunControl;
 import io.github.carlos_emr.carlos.utility.CdsImportKeys;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
@@ -511,6 +517,245 @@ class CdsExportHistoryFieldReconcilerUnitTest {
                         List.of());
         assertThatThrownBy(this::choose)
                 .hasMessage("CDS_EXPORT_HISTORY_RECONCILIATION_SCOPE_INVALID");
+    }
+
+    @Nested
+    class ImportedCppExtensions {
+        private static final String ROOT = "/OmdCds[1]/PatientRecord[1]/FamilyHistory[1]";
+        private final String lineage = CdsImportKeys.hash("fixture", "source", "clinical");
+        private final String parent = CdsImportKeys.hash(lineage, ROOT, "NATIVE", "0");
+        private final String address = RUN + ":" + parent;
+        private final Map<String, Map<String, CdsExportCapturedTextRowDto>> tables = new HashMap<>();
+        private final Map<String, List<CdsExportRetainedIndexDto.Reference>> claims = new HashMap<>();
+        private final Map<String, List<CheckedReference>> verified = new HashMap<>();
+        private final CdsExportRunControl control = mock(CdsExportRunControl.class);
+        private final CdsExportNoteAccessDto access = new CdsExportNoteAccessDto(91, 27, "", "1");
+
+        @BeforeEach
+        void imported() throws Exception {
+            fixture(CdsCategory.FAMILY_HISTORY);
+            put("cds_import_run", RUN, Map.of("id", RUN, "options_digest", HASH, "ruleset_digest", HASH));
+            put("cds_import_patient", CdsImportKeys.hash(RUN, HASH),
+                    Map.of("run_id", RUN, "patient_key", HASH, "lineage_key", lineage,
+                            "target_demographic_no", "27"));
+            unit(parent, "FamilyHistory", "1", prepared, references);
+            sourceField("Relationship[1]", "Synthetic");
+            sourceField("StartDate[1]/FullDate[1]", "2020-01-01");
+            child(1, "Relationship", "Synthetic", null);
+            child(2, "Start Date", null, "2020-01-01");
+        }
+
+        @Test
+        void shouldAccountForBothChildReceipts_andKeepEveryOriginalElement() throws Exception {
+            var result = reconcile();
+            assertThat(result.representable()).isTrue();
+            assertThat(result.changes()).isEmpty();
+            assertThat(result.sourceFields()).containsExactlyInAnyOrderElementsOf(
+                    source.stream().map(CdsExportRetainedFieldDto::id).toList());
+            assertThat(result.fields().values())
+                    .filteredOn(f -> f.rule().equals("VERIFIED_UNCHANGED_IMPORTED_CPP_EXTENSION"))
+                    .extracting(CdsExportFieldAssessmentDto::destination)
+                    .containsExactlyInAnyOrder("Relationship", "Relationship", "Relationship",
+                            "StartDate", "StartDate", "StartDate");
+            new CdsExportNativeFieldAssessmentValidator().requireRepresentable(rows(), result.fields(), () -> {});
+            verify(control, atLeast(2)).authorizeNote(category, access);
+        }
+
+        @Test
+        void shouldHoldAnExtensionChangedAfterImport_evenIfTheReceiptStillClaimsTheOldValue() {
+            replaceExtension("value", "Changed");
+            hold();
+        }
+
+        @Test
+        void shouldHoldAnUnverifiedChild_evenWhenTheCurrentRowLooksUnchanged() {
+            String child = RUN + ":" + childKey(1);
+            verified.put(child, List.of(new CheckedReference(claims.get(child).getFirst(), null,
+                    Reason.RECEIPT_METADATA_UNAVAILABLE)));
+            hold();
+        }
+
+        @Test
+        void shouldHoldAChangedReceipt_evenWhenTheRenderedElementLooksUnchanged() {
+            String child = RUN + ":" + childKey(1);
+            verified.put(child, List.of(new CheckedReference(
+                    claims.get(child).getFirst(), "e".repeat(64), Reason.CHANGED_ROW)));
+            hold();
+        }
+
+        @Test
+        void shouldHoldAnExtensionThatDisagreesWithTheVerifiedSourceElement() {
+            source.removeIf(field -> field.sourcePath().endsWith("/Relationship[1]"));
+            sourceField("Relationship[1]", "Different");
+            hold();
+        }
+
+        @Test
+        void shouldIgnoreHelperUnitsFromOtherCategories() throws Exception {
+            unit("e".repeat(64), "Other_EXTENSION", "1", prepared, references);
+            assertThat(reconcile().representable()).isTrue();
+        }
+
+        @Test
+        void shouldHoldADeletedChild_insteadOfReplayingItsOldElement() {
+            extensions.removeLast();
+            hold();
+        }
+
+        @Test
+        void shouldHoldAnExtensionThatBelongsToAnotherNote() {
+            replaceExtension("note_id", "92");
+            hold();
+        }
+
+        @Test
+        void shouldHoldAnExtensionThatBelongsToAnotherPatient() {
+            replace("cds_import_unit", CdsImportKeys.hash(RUN, childKey(1)), "patient_key", "b".repeat(64));
+            hold();
+        }
+
+        @Test
+        void shouldHoldAChildWithAnUnrelatedSourcePatient() {
+            replace("cds_import_patient", CdsImportKeys.hash(RUN, HASH), "target_demographic_no", "28");
+            hold();
+        }
+
+        @Test
+        void shouldHoldAnOrphanedOrAmbiguousProjection() throws Exception {
+            child(3, "Relationship", "Synthetic", null);
+            hold();
+            tables.get("cds_import_dependency").clear();
+            hold();
+        }
+
+        @Test
+        void shouldRefuseAChildWithADamagedPreparationSeal() {
+            replace("cds_import_preparation", CdsImportKeys.hash(RUN, childKey(2)), "digest", HASH);
+            assertThatThrownBy(this::reconcile).hasMessage("CDS_EXPORT_RETAINED_PREPARATION_INVALID");
+        }
+
+        private void hold() {
+            assertThatThrownBy(this::reconcile).hasMessage("CDS_EXPORT_UNMAPPED_DATA");
+        }
+
+        private CdsExportHistoryFieldReconciler.Result reconcile() throws Exception {
+            var index = new CdsExportRetainedIndexDto(HASH, 0, 0, tables, claims.keySet(), claims, Map.of());
+            var unchanged = new HashSet<>(verified.keySet());
+            var review = new HashSet<String>();
+            verified.forEach((key, rows) -> {
+                if (rows.stream().anyMatch(ref -> ref.reason() != Reason.UNCHANGED_ROW)) {
+                    unchanged.remove(key);
+                    review.add(key);
+                }
+            });
+            var checked = new CdsExportRetainedReceiptVerificationDto(HASH, verified, unchanged, review);
+            var chain = new CdsExportNoteRevisionPlanner.Chain(UUID_A, List.of(91L), 91);
+            var inventory = new CdsExportNoteRevisionPlanner.Result(27, HASH, List.of(chain), Map.of(), 1);
+            var context = mock(CdsExportHistoryCurrentContext.class);
+            when(context.patient()).thenReturn(27);
+            when(context.manifest()).thenReturn(HASH);
+            when(context.scope(91)).thenReturn(access);
+            when(context.note(91)).thenReturn(new CdsExportHistoryFieldReconciler.Current(
+                    current, extensions, links, patientIssues, definitions));
+            when(context.original(anyString(), anyString())).thenAnswer(call -> {
+                var state = baseline.get(call.getArgument(0) + "/" + call.getArgument(1));
+                var captured = rows().stream().filter(r -> r.table().equals(state.table())
+                        && (r.table().equals("casemgmt_issue_notes")
+                                || r.table().equals("casemgmt_note")
+                                || state.id().equals(r.fields().get("id")))).findFirst().orElseThrow();
+                return new CdsExportHistoryFieldReconciler.Row(captured, new CdsExportNativeRowReceiptDto(
+                        state.table(), state.id(), captured.recordKey(), state.digest(), state));
+            });
+            var values = mock(CdsExportRetainedSectionWriter.Values.class);
+            when(values.text(any())).thenAnswer(call -> new java.io.StringReader(
+                    call.<CdsExportRetainedFieldDto>getArgument(0).originalInline()));
+            var options = new CdsExportRetainedImportOptionsReader.Options(
+                    RUN, HASH, HASH, HASH, "omd-5.2", false, 0);
+            try (var pages = mockConstruction(CdsExportRetainedOccurrenceFields.class,
+                            (reader, unused) -> when(reader.fieldsFor(
+                                    eq(27), eq(category), eq(address), same(index), same(checked),
+                                    same(source), any())).thenReturn(source));
+                    var imports = mockConstruction(CdsExportRetainedImportOptionsReader.class,
+                            (reader, unused) -> when(reader.fromCaptured(index, RUN)).thenReturn(options))) {
+                return new CdsExportHistoryFieldReconciler().reconcile(27, category, address,
+                        index, checked, inventory, access, context, source, values, control);
+            }
+        }
+
+        private void put(String table, String key, Map<String, String> fields) {
+            tables.computeIfAbsent(table, ignored -> new HashMap<>()).put(key,
+                    new CdsExportCapturedTextRowDto(table, key, fields));
+        }
+
+        private void replace(String table, String key, String column, String value) {
+            var fields = new HashMap<>(tables.get(table).get(key).fields());
+            fields.put(column, value);
+            put(table, key, fields);
+        }
+
+        private void replaceExtension(String column, String value) {
+            int at = index("Relationship");
+            var fields = new HashMap<>(extensions.get(at).value().fields());
+            fields.put(column, value);
+            extensions.set(at, row(Plan.CASE_NOTE_EXT, fields.get("id"), fields));
+        }
+
+        private String childKey(int ordinal) {
+            return CdsImportKeys.hash(lineage, ROOT + "/CARLOSNativeExtension[" + ordinal + "]",
+                    "_EXTENSION", Integer.toString(ordinal));
+        }
+
+        private void child(int ordinal, String key, String value, String date) throws Exception {
+            String child = childKey(ordinal), edge = CdsImportKeys.hash(RUN, child, parent);
+            put("cds_import_dependency", edge, Map.of("id", edge, "run_id", RUN,
+                    "unit_key", child, "depends_on_unit_key", parent));
+            String id = Integer.toString(200 + ordinal);
+            var fields = blanks(Plan.CASE_NOTE_EXT);
+            fields.put("id", id);
+            fields.put("note_id", "91");
+            fields.put("key_val", key);
+            fields.put("value", value);
+            fields.put("date_value", date);
+            var extra = row(Plan.CASE_NOTE_EXT, id, fields);
+            extensions.add(extra);
+            var dto = new CdsHistoryExtensionNativeDto("FamilyHistory", 1, HASH, key, value,
+                    date == null ? null : java.time.LocalDate.parse(date), true, List.of());
+            unit(child, "FamilyHistory_EXTENSION", Integer.toString(ordinal), dto,
+                    List.of(new CdsExportRetainedIndexDto.Reference(
+                            "casemgmt_note_ext", id, extra.witness().digest())));
+        }
+
+        private void unit(String key, String category, String ordinal, Object dto,
+                List<CdsExportRetainedIndexDto.Reference> refs) throws Exception {
+            String id = CdsImportKeys.hash(RUN, key), type = dto.getClass().getName();
+            String payload = new ObjectMapper().registerModule(new JavaTimeModule())
+                    .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS).writeValueAsString(dto);
+            put("cds_import_unit", id, Map.of("run_id", RUN, "unit_key", key, "category", category,
+                    "ordinal", ordinal, "patient_key", HASH, "lineage_key", lineage,
+                    "source_digest", HASH, "state", "COMMITTED"));
+            put("cds_import_preparation", id, Map.of("run_id", RUN, "unit_key", key,
+                    "payload_type", type, "payload", payload, "source_digest", HASH,
+                    "options_digest", HASH, "ruleset_digest", HASH, "digest",
+                    CdsPreparationSeal.digest(type, HASH, HASH, HASH, payload)));
+            claims.put(RUN + ":" + key, refs);
+            verified.put(RUN + ":" + key, refs.stream().map(ref ->
+                    new CheckedReference(ref, ref.digest(), Reason.UNCHANGED_ROW)).toList());
+        }
+
+        private void sourceField(String path, String value) {
+            var type = CdsWireSchema.schemaModel().element("cds", "OmdCds")
+                    .child("cds", "PatientRecord").child("cds", category.wireName());
+            String namespace = "cds";
+            for (String step : path.split("/")) {
+                String name = step.substring(0, step.indexOf('['));
+                namespace = type.childNames().stream().filter(c -> c.local().equals(name))
+                        .findFirst().orElseThrow().namespace();
+                type = type.child(namespace, name);
+            }
+            source.add(new CdsExportRetainedFieldDto(CdsImportKeys.hash(path), RUN, HASH, HASH,
+                    category, ROOT + "/" + path, 1, namespace,
+                    "{" + type.getTypeNamespace() + "}" + type.getTypeName(), null, value, value, null));
+        }
     }
 
     private CdsExportHistoryFieldReconciler.Result choose() throws Exception {
