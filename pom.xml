@@ -2900,6 +2900,15 @@
                                     <searchTransitive>true</searchTransitive>
                                     <message>CARLOS answers its pages with Spring WebMVC, see docs/web-pages.md. Keep Struts, XWork and OGNL out.</message>
                                 </bannedDependencies>
+                                <bannedDependencies>
+                                    <excludes>
+                                        <!-- A test library asks for it; it must not reach the WAR. -->
+                                        <exclude>org.thymeleaf:*:*:*:compile</exclude>
+                                        <exclude>org.thymeleaf:*:*:*:runtime</exclude>
+                                    </excludes>
+                                    <searchTransitive>true</searchTransitive>
+                                    <message>CARLOS draws its pages with JSP. Thymeleaf evaluates expressions in the name of a page, and the Semgrep scan leaves out its rule for that, see .semgrep/README.md.</message>
+                                </bannedDependencies>
                             </rules>
                         </configuration>
                     </execution>

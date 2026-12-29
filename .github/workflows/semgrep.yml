@@ -79,6 +79,9 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" != "pull_request" ]; then
             set -- --timeout 0 --interfile-timeout 0
           fi
+          # Takes the text a Spring controller returns for a Thymeleaf expression. CARLOS draws
+          # its pages with JSP; see "Rules that do not fit CARLOS" in .semgrep/README.md.
+          set -- "$@" --exclude-rule java.thymeleaf.thymeleaf-template-injection.thymeleaf-template-injection
           semgrep ci --no-suppress-errors "$@" --sarif --output semgrep.sarif
           status=$?
           set -e

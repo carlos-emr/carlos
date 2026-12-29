@@ -164,6 +164,17 @@ GitHub Code Scanning focused on actionable unsuppressed findings.
    comments unless a rule-specific suppression is impossible and the rationale is
    documented in the surrounding code or PR.
 
+## Rules that do not fit CARLOS
+
+The workflow leaves out one rule of the Semgrep Cloud policy by its exact name:
+
+- `java.thymeleaf.thymeleaf-template-injection.thymeleaf-template-injection` treats every text that a
+  Spring controller returns as a Thymeleaf expression, so it reports any handler that passes a value of the
+  request to a helper method. CARLOS draws its pages with JSP and evaluates no expression in the name of a page.
+  Two checks keep that true: the enforcer execution `ban-struts` in `pom.xml` refuses Thymeleaf as a library of
+  the application, and `ReturnedOutcomesUnitTest` reads the compiled code of every controller and fails when a
+  handler can return a name that is not a constant of the program.
+
 ## Maintenance
 
 - **Adding a new sanitizer**: For taint-mode rules, add a `- pattern: NewSanitizer.method(...)`
