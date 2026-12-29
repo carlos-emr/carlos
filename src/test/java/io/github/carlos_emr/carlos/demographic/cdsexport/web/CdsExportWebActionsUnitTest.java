@@ -22,6 +22,9 @@
 package io.github.carlos_emr.carlos.demographic.cdsexport.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+
+import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportClinicSettings;
+import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportConfigurationService;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -446,6 +449,52 @@ class CdsExportWebActionsUnitTest {
         action.execute();
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(exports);
+    }
+
+    @Test
+    void shouldRequireCurrentAdminRightsAndInstallerOptInForSettings() throws Exception {
+        var config = mock(CdsExportConfigurationService.class);
+        var settings = mock(CdsExportClinicSettings.class);
+        when(config.clinic()).thenReturn(settings);
+        var action = new CdsExportSettings2Action(web, config, access, exports, security);
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(403);
+        response.reset();
+        when(settings.managed()).thenReturn(true);
+        org.mockito.Mockito.doThrow(new SecurityException()).when(access).requireSettingsAdministrator(viewer);
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(403);
+        org.mockito.Mockito.verify(settings, org.mockito.Mockito.never()).current();
+    }
+
+    @Test
+    void shouldShowAndSaveSettingsWithoutPassingPathsOrSecrets() throws Exception {
+        var config = mock(CdsExportConfigurationService.class);
+        var settings = mock(CdsExportClinicSettings.class);
+        when(config.clinic()).thenReturn(settings);
+        when(settings.managed()).thenReturn(true);
+        var policy = new CdsExportClinicSettings.Policy(true, "test", "Example", "office@example.test",
+                "Contact office", "Recipient", "", false);
+        when(settings.current()).thenReturn(policy);
+        var action = new CdsExportSettings2Action(web, config, access, exports, security);
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(request.getAttribute("clinic")).isEqualTo("Example");
+        assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+        request.setMethod("POST");
+        request.addParameter("enabled", "yes");
+        request.addParameter("namespace", policy.namespace());
+        request.addParameter("clinic", policy.clinic());
+        request.addParameter("contact", policy.contact());
+        request.addParameter("recipient", policy.recipient());
+        request.addParameter("audit", policy.audit());
+        request.addParameter("certificate", "");
+        try (var audit = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.log.LogAction.class)) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            org.mockito.Mockito.verify(settings).save(policy);
+            org.mockito.Mockito.verify(config).refresh();
+            org.mockito.Mockito.verify(exports).start();
+            assertThat(response.getRedirectedUrl()).isEqualTo("/form/cdsExport");
+        }
     }
 
     @Test
