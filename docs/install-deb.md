@@ -594,6 +594,25 @@ If something does go wrong, point-in-time restore is documented in
 `/usr/share/doc/carlos-emr/README.Debian` (section 7, *Backups and
 restore*), driven by the backup you just took.
 
+### Going back to an older version
+
+Put the `.deb` files of the older release into an empty directory and install
+them with one more option:
+
+```bash
+sudo apt install --allow-downgrades ./*.deb
+```
+
+This brings back the programs, not the database. An older version starts only
+if the newer one brought no schema migration; otherwise it refuses to start,
+and you restore the backup that you took before the upgrade. The release notes
+say what else an older version cannot read
+([2026.08](release-notes-2026.08.md#changes-to-know-before-upgrading-or-rolling-back)).
+
+After an upgrade as well as after going back, everybody has to sign in again,
+and text that was typed into an open window and not saved is lost. Do both
+outside clinic hours.
+
 **Removing the packages never destroys clinical data.** Neither `remove` nor
 `purge` touches the databases, the document store, the backups, or the two
 files whose loss would make retained data unreadable. Deliberate
