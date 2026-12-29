@@ -8,13 +8,16 @@ const h = require('./lib/playwright-harness');
 const { assertPageNotInstalled, isPageNotInstalled, passOn } = require('./lib/form-print-refusal');
 
 const headers = { [h.APPLICATION_HEADER]: 'none', 'content-type': 'text/html;charset=UTF-8' };
-const words = fs.readFileSync(path.join(__dirname, '../src/main/resources/oscarResources_en.properties'), 'utf8')
-  .split('\n').find(line => line.startsWith('error.refusal.formPrintedPageMissing=')).split('=').slice(1).join('=');
+const messages = fs.readFileSync(path.join(__dirname, '../src/main/resources/oscarResources_en.properties'), 'utf8')
+  .split('\n');
+const message = key => messages.find(line => line.startsWith('error.refusal.' + key + '=')).split('=').slice(1).join('=');
+const words = message('formPrintedPageMissing');
 const refusal = { status: 422, headers, body: Buffer.from(`<p>${words}</p>`) };
 
 test('the refusal is known by the words that CARLOS shows', () => {
   assert.equal(isPageNotInstalled(refusal), true);
   assertPageNotInstalled(refusal);
+  assertPageNotInstalled({ ...refusal, body: message('formPrintLayoutMissing') });
 });
 
 for (const [label, change] of [['a PDF', { status: 200, body: '%PDF-1.7' }], ['the words under another status', { status: 500 }],

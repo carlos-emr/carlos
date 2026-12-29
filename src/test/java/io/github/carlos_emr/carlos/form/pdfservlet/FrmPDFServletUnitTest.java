@@ -27,6 +27,8 @@ import jakarta.servlet.ServletContext;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.text.PDFTextStripper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -70,7 +72,23 @@ import static org.mockito.Mockito.when;
 class FrmPDFServletUnitTest extends CarlosUnitTestBase {
 
     @RegisterExtension
-    final EmptyFormPages pages = new EmptyFormPages("ownForm");
+    final EmptyFormPages pages = new EmptyFormPages("ownForm")
+            .with("twoSheets", 2)
+            .layout("own", "answer: left, 50, 100, 0, BaseFont.HELVETICA, 12")
+            .layout("blank", "# No fields configured")
+            .layout("unfinished", "answer: left, 50")
+            .layout("plot", """
+                    __className: io.github.carlos_emr.carlos.form.graphic.FrmPdfGraphicGrowthChart
+                    __origX: 60
+                    __origY: 450
+                    __nMaxPixX: 120
+                    __nMaxPixY: 200
+                    __fStartX: 0
+                    __fEndX: 10
+                    __fStartY: 0
+                    __fEndY: 100
+                    age: weight
+                    """);
 
     private SecurityInfoManager securityInfoManager;
 
@@ -187,6 +205,7 @@ class FrmPDFServletUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest request = readable(authenticatedRequest("123"));
         request.setParameter("multiple", "2");
         request.setParameter("__template", "ownForm");
+        request.setParameter("__cfgfile", "own");
         request.setParameter("__template1", "bcar2");
         MockHttpServletResponse response = new MockHttpServletResponse();
         FrmPDFServlet servlet = new FrmPDFServlet();
@@ -199,11 +218,75 @@ class FrmPDFServletUnitTest extends CarlosUnitTestBase {
         logActionMock.verifyNoInteractions();
     }
 
-    /** A clinic can still print a form of its own on the page that it keeps in its form folder. */
+    private void assertLayoutRefused(MockHttpServletRequest request) throws Exception {
+        var servlet = new FrmPDFServlet();
+        servlet.init(new MockServletConfig());
+        var response = new MockHttpServletResponse();
+        servlet.doPost(request, response);
+
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_UNPROCESSABLE_CONTENT);
+        assertThat(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE)).isEqualTo("error.refusal.formPrintLayoutMissing");
+        assertThat(response.getContentType()).isNull();
+        assertThat(response.getHeader("Content-Disposition")).isNull();
+        assertThat(response.getContentAsByteArray()).isEmpty();
+        logActionMock.verifyNoInteractions();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "blank", "unfinished", "labReqPrint07", "growthBoyLength0_36Print"})
+    void shouldRefuseAClinicPageWithoutItsLayout(String layout) throws Exception {
+        var request = readable(authenticatedRequest("123"));
+        request.setParameter("__template", "ownForm");
+        request.setParameter("__cfgfile", layout);
+        assertLayoutRefused(request);
+    }
+
+    @Test
+    void shouldRefuseWhenThePrintRequestHasNoLayout() throws Exception {
+        var request = readable(authenticatedRequest("123"));
+        request.setParameter("__template", "ownForm");
+        assertLayoutRefused(request);
+    }
+
+    @Test
+    void shouldRefuseWhenThePdfHasMorePagesThanLayouts() throws Exception {
+        var request = readable(authenticatedRequest("123"));
+        request.setParameter("__template", "twoSheets");
+        request.setParameter("__cfgfile", "own");
+        assertLayoutRefused(request);
+    }
+
+    @Test
+    void shouldRefuseTheWholeBatchWhenTheLastLayoutIsMissing() throws Exception {
+        var request = readable(authenticatedRequest("123"));
+        request.setParameter("multiple", "2");
+        request.setParameter("__template", "ownForm");
+        request.setParameter("__cfgfile", "own");
+        request.setParameter("__template1", "ownForm");
+        request.setParameter("__cfgfile1", "missing");
+        assertLayoutRefused(request);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"growthChartGirlGraphic2", "blank", "own"})
+    void shouldRefuseTheWholeSheetWhenASecondGraphIsUnavailable(String second) throws Exception {
+        var request = readable(authenticatedRequest("123"));
+        request.setParameter("__template", "ownForm");
+        request.setParameter("__cfgfile", "own");
+        request.setParameter("__cfgGraphicFile", "plot", second);
+        assertLayoutRefused(request);
+    }
+
+    /** A clinic can still print on its own page when it supplies the matching layouts. */
     @Test
     void shouldPrintOnThePageOfTheClinic_whenItKeepsOne() throws Exception {
         MockHttpServletRequest request = readable(authenticatedRequest("123"));
         request.setParameter("__template", "ownForm");
+        request.setParameter("__cfgfile", "own");
+        request.setParameter("__cfgGraphicFile", "plot");
+        request.setParameter("age", "3");
+        request.setParameter("weight", "18");
+        request.setParameter("answer", "Synthetic example");
         MockHttpServletResponse response = new MockHttpServletResponse();
         FrmPDFServlet servlet = new FrmPDFServlet();
         servlet.init(new MockServletConfig());
@@ -211,7 +294,9 @@ class FrmPDFServletUnitTest extends CarlosUnitTestBase {
         servlet.doPost(request, response);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
-        assertThat(response.getContentAsString()).startsWith("%PDF");
+        try (var pdf = Loader.loadPDF(response.getContentAsByteArray())) {
+            assertThat(new PDFTextStripper().getText(pdf)).contains("Synthetic example");
+        }
     }
 
     private MockHttpServletRequest readable(MockHttpServletRequest request) {

@@ -36,15 +36,9 @@ itself. `LicensedFormContentPolicyUnitTest` fails when one is added here.
 ## Directory Structure
 
 ### `/prop/` - Form Print Configuration
-Text files with the place of each answer on the printed page (`*PrintCfg*.txt`, `*Print*.txt`) and with the curves of the growth
-charts (`*Graphic*.txt`). `FrmPDFServlet.java` reads them when the original page of a form is printed.
-
-The servlet prints on a PDF that the clinic keeps in the folder of the property `pdfFORMDIR`, for example
-`bcar1_2012.pdf`. Without that PDF it answers 422 with the message `error.refusal.formPrintedPageMissing`: the printed page comes
-with the form's package. A clinic's own print list in the same folder is used before the one in `/prop/`.
-
-**Naming Convention:** `[formName]PrintCfg[Page/Version].txt`
-- Example: `bcar1PrintCfgPg1_2012.txt` = BC Antenatal Record, Page 1, 2012 version
+CARLOS 2026.08 removes 61 bundled files that placed answers and plotted measurements on clinic PDFs.
+Only `CounselingNotePrint.txt`, `PositionHazardPrint_pg1.txt` and `PositionHazardPrint_pg2.txt` remain in
+`/prop/`. These three layouts still require a clinic PDF. A clinic's own layout takes precedence.
 
 The original pages of the BC Antenatal Record 2020 and of the medication history (BPMH) have no print list. They print only from
 their packages.
@@ -77,10 +71,25 @@ a heading, numbering or blank lines. Preserve the order of existing options.
 ## How It Works
 
 ### Printing
-1. An installed package answers the address of the original form and prints from its own pages.
-2. Without the package, `FrmPDFServlet` looks for the clinic's own PDF in the folder of `pdfFORMDIR`.
-3. It writes the answers on that PDF at the places of the print list, from the same folder or from `/prop/`.
-4. When there is no PDF, it says that the printed page is not installed.
+An installed package handles the original form address and prints from its own report definitions and pages.
+For forms that still use `FrmPDFServlet`, opening and saving remain available without a package. If a required
+PDF, layout or graph file is missing, printing stops with HTTP 422 before the servlet sends a PDF.
+
+**Before upgrading a clinic that prints on its own PDFs**, check every edition and print option in use, including
+combined pages and reprints of saved records.
+
+1. Back up the directory configured by `pdfFORMDIR`. Identify layouts the clinic used from the previous
+   installation's `WEB-INF/classes/oscar/form/prop/`.
+2. Put each clinic PDF and all its matching layout and graph files in `pdfFORMDIR`. Preserve site overrides and
+   check permissions for any files you retain. The original form's `__template` names the PDF, and each
+   `__cfgfile` and `__cfgGraphicFile` names a text file. Add `.pdf` and `.txt` respectively.
+3. Print with synthetic records in staging and verify every page, answer and plotted measurement against the
+   matching edition before switching over.
+
+| Original print option | PDF in `pdfFORMDIR` | Required text files in the same directory |
+|---|---|---|
+| Laboratory requisition 2010 | `labReqForm2010.pdf` | `labReqPrintEncounterForm2010.txt` |
+| Boys' stature and weight | `growthChartBoyStatureWeight.pdf` | `growthChartBoyPrint.txt`, `growthChartBoyGraphic.txt`, `growthChartBoyGraphic2.txt` |
 
 ### Version Management
 Forms maintain multiple versions because:
@@ -91,7 +100,7 @@ Forms maintain multiple versions because:
 
 ## Important Notes
 
-1. **DO NOT DELETE** old print lists - a clinic's own PDF of an old edition needs them
+1. Keep each clinic PDF together with its matching layout and graph files for **historical reprints**.
 2. **Dynamic Loading**: Files are loaded by name at runtime, not compile time
 3. **Province-Specific**: Many forms are specific to BC (British Columbia) or ON (Ontario)
 4. **Licensed forms**: The Rourke Baby Record, its charts and its notes are licensed work. They come only with the
@@ -100,10 +109,9 @@ Forms maintain multiple versions because:
 6. **Coordinate Precision**: Print lists contain precise coordinates, and each belongs to one PDF
 
 ## Related Code
-- `/src/main/java/oscar/form/pdfservlet/FrmPDFServlet.java` - Main PDF generation servlet
-- `/src/main/java/oscar/form/` - Form business logic
-- `/src/main/webapp/form/` - Form JSP pages
-- Form model classes in `/src/main/java/org/oscarehr/common/model/`
+- [FrmPDFServlet](../src/main/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmPDFServlet.java) prints on clinic PDFs.
+- [Original form pages](../src/main/webapp/WEB-INF/jsp/form/) specify the PDF, layout and graph filenames.
+- [Form business logic](../src/main/java/io/github/carlos_emr/carlos/form/) and [model classes](../src/main/java/io/github/carlos_emr/carlos/commn/model/)
 
 ## Adding New Forms
 Make a package in the forms repository. It brings its pages, pictures and prints, and CARLOS needs no new code or file for it.

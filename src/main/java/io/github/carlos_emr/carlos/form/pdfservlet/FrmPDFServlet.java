@@ -55,6 +55,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.LogSafe;
+import io.github.carlos_emr.carlos.utility.RefusalNotice;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
@@ -81,8 +82,7 @@ import org.openpdf.text.pdf.PdfImportedPage;
 import org.openpdf.text.pdf.PdfReader;
 import org.openpdf.text.pdf.PdfWriter;
 /**
- * Servlet that generates PDF renditions of standard medical forms (Rourke growth charts,
- * BCAR antenatal records, and other configurable clinical forms).
+ * Prints original forms on clinic-supplied PDFs. Installed form packages use their own reports.
  *
  * <p>This servlet uses a configuration-driven approach where form layout is defined in
  * external text files (config files) that specify field positions, fonts, and formatting.
@@ -298,6 +298,9 @@ public class FrmPDFServlet extends HttpServlet {
             }
         } catch (MissingBackground _) {
             LegacyFormRefusal.withoutPrintedPage(req, res);
+        } catch (MissingLayout _) {
+            RefusalNotice.send(req, res, HttpServletResponse.SC_UNPROCESSABLE_CONTENT,
+                    "error.refusal.formPrintLayoutMissing", "The form print layout is missing or incomplete");
         } catch (DocumentException dex) {
             log.error("Document error generating form PDF: {}", LogSafe.exceptionTrace(dex));
             if (!res.isCommitted()) {
@@ -384,48 +387,6 @@ public class FrmPDFServlet extends HttpServlet {
             String pages = req.getParameter("__numPages" + suffix);
             if (pages != null) {
                 numPages = Integer.parseInt(pages);
-            }
-
-            Properties[] printCfg = null;
-            int cfgFileNo;
-            String[] cfgFile = req.getParameterValues("__cfgfile" + suffix);
-
-            cfgFileNo = cfgFile == null ? 0 : cfgFile.length;
-            if (cfgFileNo > 0) {
-                printCfg = new Properties[cfgFileNo];
-                for (int idx2 = 0; idx2 < cfgFileNo; ++idx2) {
-                    cfgFile[idx2] += ".txt";
-                    if (cfgFile[idx2].indexOf("/") > 0) {
-                        cfgFile[idx2] = "";
-                    }
-
-                    printCfg[idx2] = getCfgProp(cfgFile[idx2]);
-                }
-            }
-
-
-            Properties[][] graphicCfg = new Properties[numPages][];
-            String[] cfgGraphicFile;
-            String paramName;
-            int cfgGraphicFileNo;
-            for (int idx = 0; idx < numPages; ++idx) {
-                if (idx == 0) {
-                    cfgGraphicFile = req.getParameterValues("__cfgGraphicFile" + suffix);
-                } else {
-                    paramName = "__cfgGraphicFile" + String.valueOf(idx) + suffix;
-                    cfgGraphicFile = req.getParameterValues(paramName);
-                }
-
-                cfgGraphicFileNo = cfgGraphicFile == null ? 0 : cfgGraphicFile.length;
-                if (cfgGraphicFileNo == 0) {
-                    graphicCfg[idx] = null;
-                } else {
-                    graphicCfg[idx] = new Properties[cfgGraphicFileNo];
-                    for (int idx2 = 0; idx2 < cfgGraphicFileNo; ++idx2) {
-                        cfgGraphicFile[idx2] += ".txt";
-                        graphicCfg[idx][idx2] = getCfgProp(cfgGraphicFile[idx2]);
-                    }
-                }
             }
 
             String[] cfgVal = null;
@@ -566,6 +527,26 @@ public class FrmPDFServlet extends HttpServlet {
             // Check the final print projection after all stored, posted and forwarded fields are merged.
             LabCoverage.preparePrint(formClass, props);
             reader = background(template);
+
+            // A PDF on its own only supplies the blank page. Resolve every requested layout before
+            // opening the document, including later graphs on the same sheet. Some original forms
+            // request an additional layout, and multi-page templates can omit __numPages.
+            Properties[] printCfg = requiredLayouts(req.getParameterValues("__cfgfile" + suffix));
+            int cfgFileNo = printCfg.length;
+            if (cfgFileNo < reader.getNumberOfPages() || numPages < 1) {
+                throw new MissingLayout();
+            }
+            Properties[][] graphicCfg = new Properties[numPages][];
+            for (int idx = 0; idx < numPages; idx++) {
+                String key = "__cfgGraphicFile" + (idx == 0 ? "" : idx) + suffix;
+                graphicCfg[idx] = requiredLayouts(req.getParameterValues(key));
+                for (Properties plot : graphicCfg[idx]) {
+                    // The graph renderers default missing scales to zero, which can hide measurements.
+                    for (String field : GRAPH_FIELDS) {
+                        if (plot.getProperty(field, "").isBlank()) throw new MissingLayout();
+                    }
+                }
+            }
             document.addTitle(title);
             document.addSubject("");
             document.addKeywords("pdf");
@@ -625,6 +606,10 @@ public class FrmPDFServlet extends HttpServlet {
                             cfgVal[x].trim();
                         }
 
+                        // Drawing commands have five columns. Text needs a font size as well,
+                        // and a wrapped text box needs its tenth column for line spacing.
+                        boolean drawing = tempName.toString().startsWith("__$line") || tempName.toString().startsWith("__$rectangle");
+                        if (cfgVal.length < (drawing ? 5 : 6) || cfgVal.length == 9) throw new MissingLayout();
                         if (cfgVal[4].indexOf(";") > -1) {
                             fontType = cfgVal[4].split(";");
                             if (fontType[1].trim().equals("italic"))
@@ -754,12 +739,6 @@ public class FrmPDFServlet extends HttpServlet {
                 } //end if there are print properties
 
                 //graphic
-                //if ((graphicPageArray.contains(Integer.toString(i)) || i == 1 && graphicPageArray.size() == 0 ) && cfgGraphicFileNo > 0) {
-
-                int origX = 0;
-                int origY = 0;
-
-                String className = null;
                 Properties[] tempPropertiesArray;
                 if (i <= graphicCfg.length) {
                     tempPropertiesArray = graphicCfg[i - 1];
@@ -774,6 +753,9 @@ public class FrmPDFServlet extends HttpServlet {
                 if (tempPropertiesArray != null) {
                     MiscUtils.getLogger().debug("TEMP PROP LENGTH " + tempPropertiesArray.length);
                     for (int k = 0; k < tempPropertiesArray.length; k++) {
+                        int origX = 0;
+                        int origY = 0;
+                        String className = null;
                         //initialise with measurement values which are mapped to config file by form get graphic function
                         List<String> xDate, yHeight;
                         if (xMeasurementValues.get(i - 1).size() > k && yMeasurementValues.get(i - 1).size() > k) {
@@ -832,6 +814,7 @@ public class FrmPDFServlet extends HttpServlet {
                         } // end for read in from config file
 
                         FrmPdfGraphic pdfGraph = FrmGraphicFactory.create(className);
+                        if (pdfGraph == null) throw new MissingLayout();
                         pdfGraph.init(args);
 
                         Properties gProp = pdfGraph.getGraphicXYProp(xDate, yHeight);
@@ -973,62 +956,50 @@ public class FrmPDFServlet extends HttpServlet {
         return new PdfReader(page.getPath());
     }
 
+    private static final List<String> GRAPH_FIELDS = List.of("__className", "__origX", "__origY",
+            "__nMaxPixX", "__nMaxPixY", "__fStartX", "__fEndX", "__fStartY", "__fEndY");
+
+    private static final class MissingLayout extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+    }
+
+    /** Each name is a required field layout or plot. Never silently substitute an empty overlay. */
+    private Properties[] requiredLayouts(String[] names) {
+        if (names == null) return new Properties[0];
+        Properties[] layouts = new Properties[names.length];
+        for (int i = 0; i < names.length; i++) {
+            String name = names[i];
+            if (name == null || name.isBlank()) throw new MissingLayout();
+            layouts[i] = getCfgProp(name + ".txt");
+            if (layouts[i].isEmpty()) throw new MissingLayout();
+        }
+        return layouts;
+    }
+
     /**
-     * Loads a CSV-format property file containing PDF field layout configuration.
-     * Attempts filesystem first (under pdfFORMDIR), then falls back to webapp classpath.
-     * The filename is sanitized to prevent path traversal.
+     * Reads a clinic layout from pdfFORMDIR. Only the three remaining built-in layouts may
+     * fall back to the classpath, even if an upgrade left old files in an exploded webapp.
      *
-     * @param cfgFilename String the configuration filename (e.g., "formRourke2020p1.txt")
-     * @return Properties the parsed field layout entries, or empty Properties if not found
+     * @param cfgFilename layout filename including its extension
+     * @return the layout properties, empty when unavailable
      */
     protected Properties getCfgProp(String cfgFilename) {
-        Properties ret = new Properties();
-        
-        // Input validation - reject null or empty
-        if (cfgFilename == null || cfgFilename.isEmpty()) {
-            log.warn("No config filename provided");
-            return ret;
+        if (cfgFilename == null || !cfgFilename.matches("[a-zA-Z0-9_-][a-zA-Z0-9._-]*[.]txt")
+                || cfgFilename.contains("..")) {
+            return new Properties();
         }
-        
-        // Sanitize user input immediately
-        // Step 1: Extract just the filename, removing any directory paths
-        String baseFilename = org.apache.commons.io.FilenameUtils.getName(cfgFilename);
-        if (baseFilename == null || baseFilename.isEmpty()) {
-            log.warn("Invalid config filename after sanitization");
-            return ret;
+        String folder = CarlosProperties.getInstance().getProperty("pdfFORMDIR", "");
+        if (!folder.isBlank()) {
+            Properties local = loadFromFileSystem(folder, cfgFilename);
+            if (local != null) return local;
         }
-        
-        // Step 2: Remove all dangerous patterns and characters
-        String cleanFilename = baseFilename.replaceAll("\\.\\.", "")  // Remove directory traversal
-                                          .replaceAll("[/\\\\]", "")   // Remove path separators
-                                          .replaceAll("[^a-zA-Z0-9._-]", ""); // Allow only safe characters
-        
-        if (cleanFilename.isEmpty()) {
-            log.warn("Config filename contained only invalid characters");
-            return ret;
-        }
-        
-        // Now cleanFilename is safe to use
-        
-        // Try loading from file system
-        String pdfFormDir = CarlosProperties.getInstance().getProperty("pdfFORMDIR", "");
-        if (!pdfFormDir.isEmpty()) {
-            Properties fsProps = loadFromFileSystem(pdfFormDir, cleanFilename);
-            if (fsProps != null) {
-                return fsProps;
-            }
-        }
-        
-        // Try loading from classpath as fallback
-        Properties cpProps = loadFromClasspath(cleanFilename);
-        if (cpProps != null) {
-            return cpProps;
-        }
-        
-        log.warn("Config file not found");
-        return ret;
+        return switch (cfgFilename) {
+            case "CounselingNotePrint.txt", "PositionHazardPrint_pg1.txt", "PositionHazardPrint_pg2.txt" ->
+                    loadFromClasspath(cfgFilename);
+            default -> new Properties();
+        };
     }
-    
+
     // FindSecBugs PATH_TRAVERSAL_IN: path validated for directory containment via PathValidationUtils before use
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path validated for directory containment via PathValidationUtils before use")
     private Properties loadFromFileSystem(String baseDir, String safeFilename) {
@@ -1053,34 +1024,13 @@ public class FrmPDFServlet extends HttpServlet {
         }
     }
     
-    private Properties loadFromClasspath(String safeFilename) {
-        try {
-            // Build the resource path using only the safe filename
-            String resourceBase = "/WEB-INF/classes/oscar/form/prop/";
-            
-            // Construct full path - safeFilename is already validated
-            String fullResourcePath = resourceBase + safeFilename;
-            
-            // Additional safety check
-            if (!fullResourcePath.startsWith(resourceBase)) {
-                log.warn("Resource path validation failed");
-                return null;
-            }
-            
-            // Load from classpath
-            InputStream is = getServletContext().getResourceAsStream(fullResourcePath);
-            if (is != null) {
-                try (InputStream autoCloseIs = is) {
-                    Properties props = new Properties();
-                    props.load(autoCloseIs);
-                    log.debug("Loaded config from classpath");
-                    return props;
-                }
-            }
-        } catch (Exception e) {
-            log.debug("Failed to load from classpath");
+    private Properties loadFromClasspath(String filename) {
+        Properties layout = new Properties();
+        try (InputStream in = FrmPDFServlet.class.getResourceAsStream("/oscar/form/prop/" + filename)) {
+            if (in != null) layout.load(in);
+        } catch (java.io.IOException | IllegalArgumentException invalid) {
+            throw new MissingLayout();
         }
-        return null;
+        return layout;
     }
-
 }

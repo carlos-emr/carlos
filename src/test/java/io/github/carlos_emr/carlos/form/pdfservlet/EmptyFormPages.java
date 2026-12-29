@@ -40,6 +40,7 @@ final class EmptyFormPages implements BeforeEachCallback, AfterEachCallback {
     private static final String FOLDER = "pdfFORMDIR";
     /** Number of pages of each template. */
     private final Map<String, Integer> templates = new LinkedHashMap<>();
+    private final Map<String, String> layouts = new LinkedHashMap<>();
     private Path folder;
     private String before;
 
@@ -53,6 +54,12 @@ final class EmptyFormPages implements BeforeEachCallback, AfterEachCallback {
         return this;
     }
 
+    /** Clinic-supplied print and plot files sit beside the PDF they describe. */
+    EmptyFormPages layout(String name, String contents) {
+        layouts.put(name, contents);
+        return this;
+    }
+
     @Override
     public void beforeEach(ExtensionContext test) throws IOException {
         folder = Files.createTempDirectory("form-pages");
@@ -61,6 +68,9 @@ final class EmptyFormPages implements BeforeEachCallback, AfterEachCallback {
                 for (int page = 0; page < template.getValue(); page++) pdf.addPage(new PDPage(PDRectangle.LETTER));
                 pdf.save(folder.resolve(template.getKey() + ".pdf").toFile());
             }
+        }
+        for (var layout : layouts.entrySet()) {
+            Files.writeString(folder.resolve(layout.getKey() + ".txt"), layout.getValue());
         }
         before = CarlosProperties.getInstance().getProperty(FOLDER);
         CarlosProperties.getInstance().setProperty(FOLDER, folder.toString());
@@ -71,6 +81,7 @@ final class EmptyFormPages implements BeforeEachCallback, AfterEachCallback {
         if (before == null) CarlosProperties.getInstance().remove(FOLDER);
         else CarlosProperties.getInstance().setProperty(FOLDER, before);
         for (String template : templates.keySet()) Files.deleteIfExists(folder.resolve(template + ".pdf"));
+        for (String name : layouts.keySet()) Files.deleteIfExists(folder.resolve(name + ".txt"));
         Files.deleteIfExists(folder);
     }
 }

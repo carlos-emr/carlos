@@ -30,11 +30,9 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockServletConfig;
-import org.springframework.mock.web.MockServletContext;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -44,7 +42,7 @@ import java.util.TreeSet;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Print of the original newborn page, which clinics without the installed form still use. */
+/** Exercise newborn answer names on synthetic clinic pages with checkbox columns. */
 @Tag("form")
 class FrmPDFServletNewbornUnitTest {
     private static final String DEFERRED_TEST = "ar2_9Test1a";
@@ -55,23 +53,37 @@ class FrmPDFServletNewbornUnitTest {
     private record Mark(int x, int y) { }
 
     @RegisterExtension
-    final EmptyFormPages pages = new EmptyFormPages("bcNewBorn2008pg1", "bcnewborn2");
+    final EmptyFormPages pages = new EmptyFormPages("bcNewBorn2008pg1", "bcnewborn2")
+            .layout("deferred2", DEFERRED_TEST + ": left, 109, 43, 0, BaseFont.HELVETICA, 8, X")
+            .layout("deferred3", DEFERRED_TEST + ": left, 109, 43, 0, BaseFont.HELVETICA, 10, X")
+            .layout("checkboxes", checkboxLayout());
 
-    /** The rows of section 7 of the 2008 page, from the top, with the height of their line on the paper. */
+    /** One pair of adjacent checkboxes per row. */
     private static final List<String> STILLBIRTH_ROWS = List.of("Macerated", "IUGR", "RetroplacentalClot", "EvidenceofAnemia",
             "AutopsyConsented", "ObviousAnomaly");
     private static final List<Integer> STILLBIRTH_LINES = List.of(657, 666, 676, 685, 694, 704);
 
+    private static String checkboxLayout() {
+        var layout = new StringBuilder();
+        for (int row = 0; row < STILLBIRTH_ROWS.size(); row++) {
+            String field = "Section7" + STILLBIRTH_ROWS.get(row);
+            String mark = ", " + STILLBIRTH_LINES.get(row) + ", 0, BaseFont.HELVETICA, 8, X\n";
+            layout.append(field).append("No: left, ").append(NO).append(mark);
+            layout.append(field).append("Yes: left, ").append(YES).append(mark);
+        }
+        return layout.toString();
+    }
+
     @ParameterizedTest
     @ValueSource(ints = {2, 3})
     void shouldPrintTheDeferredMark_onlyWhenItIsSelected(int page) throws Exception {
-        String config = "bcnb2PrintCfgPg" + (page - 1);
+        String config = "deferred" + page;
         assertDeferredMark(print("bcnewborn2", config, Set.of()), 43, false);
         assertDeferredMark(print("bcnewborn2", config, Set.of(DEFERRED_TEST)), 43, true);
     }
 
     /**
-     * The 2008 scan has No on the left and Yes on the right. Each phase gives the six rows another mix of blank, No, Yes and both ticked, as
+     * The two columns have No on the left and Yes on the right. Each phase gives the six rows another mix of blank, No, Yes and both ticked, as
      * an old record can have them.
      */
     @ParameterizedTest
@@ -92,7 +104,7 @@ class FrmPDFServletNewbornUnitTest {
             }
         }
         var printed = new ArrayList<Mark>();
-        try (var pdf = Loader.loadPDF(print("bcNewBorn2008pg1", "bcNB2008PrintCfgPg1", ticked))) {
+        try (var pdf = Loader.loadPDF(print("bcNewBorn2008pg1", "checkboxes", ticked))) {
             assertEquals(1, pdf.getNumberOfPages());
             new PDFTextStripper() {
                 @Override
@@ -126,12 +138,7 @@ class FrmPDFServletNewbornUnitTest {
                 return generatePDFDocumentBytes(request, getServletContext(), new ByteArrayOutputStream(), 0).toByteArray();
             }
         };
-        servlet.init(new MockServletConfig(new MockServletContext() {
-            @Override
-            public InputStream getResourceAsStream(String path) {
-                return getClass().getResourceAsStream(path.substring("/WEB-INF/classes".length()));
-            }
-        }));
+        servlet.init(new MockServletConfig());
         return servlet.print();
     }
 

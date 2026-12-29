@@ -43,9 +43,9 @@
  * WHAT PRINT ANSWERS. The printed page of a form travels with the form's package, and this check
  * runs without one. Print then saves the order and CARLOS says that the page is not installed
  * (HTTP 422). That answer still crosses all three breaks: each of them ended in a 500 or a 404
- * before the servlet could answer. On a server where the clinic keeps its own PDF of the
- * requisition (the folder of pdfFORMDIR), set FORM_PRINT_PAGE=installed: the check then asserts the
- * PDF itself, with the typed text and the number of the saved record on it.
+ * before the servlet could answer. Set FORM_PRINT_PAGE=installed when pdfFORMDIR contains both
+ * the clinic's PDF and its field layout (labReqForm07.pdf and labReqPrint07.txt for Lab Req 2007).
+ * The check then asserts the typed text and the number of the saved record on the PDF.
  *
  * WHY A LAB REQUISITION. It is the form the issue was reported against, and it
  * is one of the seven that send the lowercase token, so it exercises all three
@@ -80,7 +80,7 @@
  *                                     that never shipped
  *   FORM_PRINT_NAME=Lab Req 2007      the Forms menu entry to open (one of the lab requisitions
  *                                     in FORM_TABLES; printing saves, so the table has to be known)
- *   FORM_PRINT_PAGE=installed         the server has a PDF of this form, so Print has to answer a PDF
+ *   FORM_PRINT_PAGE=installed         the clinic supplies both the PDF and its layout
  *   FORM_PRINT_TIMEOUT_MS=45000       per-step allowance
  */
 
@@ -420,7 +420,7 @@ async function main() {
     if (!pageInstalled) {
       assert(posts.length === 1 && pdfBodies.length === 1, `Print made ${posts.length} requests, not one`);
       assertPageNotInstalled({ ...posts[0], body: pdfBodies[0] }, 'Print Pdf');
-      console.log(`  ${formName}: Print saved the order and answered that its printed page is not installed`);
+      console.log(`  ${formName}: Print saved the order and reported a missing print page or layout`);
       await formPage.close().catch(() => {});
       await chartPage.close().catch(() => {});
       return { posts: posts.length };
@@ -448,7 +448,7 @@ async function main() {
     // THE ID THE SAVE PRODUCED, PROVEN ON THE PAGE. The page posts formId=0 for a brand-new
     // record; only the forwarded ?formId=${savedFormId} tells FrmPDFServlet which row was just
     // written. FrmLabReq07Record fills clientRefNo as "<label>:<id>" and only on the branch that
-    // loads an existing id, and labReqPrint07.txt places it, so that number appearing on the page
+    // loads an existing id, and the clinic's labReqPrint07.txt places it, so that number appearing on the page
     // is end-to-end evidence the saved id reached the servlet. With the stale 0 the field is
     // simply absent. Restricted to Lab Req 2007 because it is the form that carries the field.
     // THE SAVED ID, PROVEN ON THE PAGE.

@@ -20,10 +20,8 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockServletConfig;
-import org.springframework.mock.web.MockServletContext;
 
 import java.io.ByteArrayOutputStream;
-import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -31,7 +29,6 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
-import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
@@ -64,29 +61,19 @@ class FrmPDFServletWholeAnswersUnitTest {
         }
 
         byte[] print(MockHttpServletRequest request, int part) throws Exception {
-            // The servlet adds ".txt" in the array of the request. A second print of a test needs the names again.
-            String list = "__cfgfile" + (part > 0 ? part : "");
-            request.setParameter(list, Stream.of(request.getParameterValues(list)).map(name -> name.replace(".txt", "")).toArray(String[]::new));
             return generatePDFDocumentBytes(request, getServletContext(), new ByteArrayOutputStream(), part).toByteArray();
         }
     }
 
     @RegisterExtension
-    final EmptyFormPages pages = new EmptyFormPages("CounselingNoteForm", "bcNewBorn2008pg1", "bcNewBorn2008pg2", "bcnewborn2", "bcar1",
-            "bcar1_2007", "bcar1_2012", "bcar2", "bcar2_2007", "bcar2_2012", "bcbirthsummary", "bcbirthsummary2008", "labReqForm2010",
-            "PositionHazardForm").with("mentalHealthForm1", 3);
+    final EmptyFormPages pages = new EmptyFormPages("CounselingNoteForm", "PositionHazardForm").with("ruled", 3);
 
     private final Printer printer = new Printer();
     private final MockHttpServletRequest request = new MockHttpServletRequest();
 
     @BeforeEach
     void setUp() throws Exception {
-        printer.init(new MockServletConfig(new MockServletContext() {
-            @Override
-            public InputStream getResourceAsStream(String path) {
-                return getClass().getResourceAsStream(path.substring("/WEB-INF/classes".length()));
-            }
-        }));
+        printer.init(new MockServletConfig());
         var actor = new LoggedInInfo();
         var provider = new Provider();
         provider.setFirstName("Ada");
@@ -143,33 +130,36 @@ class FrmPDFServletWholeAnswersUnitTest {
         return IntStream.rangeClosed(1, count).mapToObj(number -> "word" + number).collect(Collectors.joining(" "));
     }
 
-    // The paper is a picture. Measured on it: the boxes under "No" are at 196 to 203, the boxes under "Yes" at 214 to 221.
     @ParameterizedTest
     @CsvSource({"Macerated,657", "IUGR,666", "RetroplacentalClot,676", "EvidenceofAnemia,685", "AutopsyConsented,694",
             "ObviousAnomaly,704"})
-    void shouldPrintYesUnderYesAndNoUnderNo_forAStillborn2008(String question, float y) throws Exception {
-        form("bcNewBorn2008pg1", "bcNB2008PrintCfgPg1");
+    void shouldPrintOnlyTheSelectedBox_whenYesAndNoAreAdjacent(String question, int y) throws Exception {
+        place("Section7" + question + "Yes", "left, 214, " + y + ", 0, " + BIG + ", X", null);
+        place("Section7" + question + "No", "left, 197, " + y + ", 0, " + BIG + ", X", null);
         request.setParameter("Section7" + question + "Yes", "on");
         assertThat(print()).filteredOn(word -> "X".equals(word.text()))
                 .extracting(Word::text, word -> Math.round(word.x()), word -> Math.round(word.y()))
-                .containsExactly(tuple("X", 214, Math.round(y)));
+                .containsExactly(tuple("X", 214, y));
         request.removeParameter("Section7" + question + "Yes");
         request.setParameter("Section7" + question + "No", "on");
         assertThat(print()).filteredOn(word -> "X".equals(word.text()))
                 .extracting(Word::text, word -> Math.round(word.x()), word -> Math.round(word.y()))
-                .containsExactly(tuple("X", 197, Math.round(y)));
+                .containsExactly(tuple("X", 197, y));
     }
 
     @Test
     void shouldPrintItsOwnAnswers_onTheThirdNewbornPage() throws Exception {
-        form("bcnewborn2", "bcnb2PrintCfgPg2");
+        // Only the third page is requested, but answers for both pages arrive together.
         var own = new ArrayList<String>();
         for (String page : List.of("pg2", "pg3")) {
             var names = new ArrayList<>(List.of("formDate", "Signature"));
             for (int row = 1; row <= 13; row++) names.addAll(List.of("11Date" + row, "11List" + row));
             for (String name : names) {
                 request.setParameter(page + "_" + name, "FAKE" + page + name);
-                if ("pg3".equals(page)) own.add("FAKEpg3" + name);
+                if ("pg3".equals(page)) {
+                    place("pg3_" + name, "left, 80, " + (40 + own.size() * 20) + ", 0, " + BIG, null);
+                    own.add("FAKEpg3" + name);
+                }
             }
         }
         String printed = text(print(), 1);
@@ -177,22 +167,25 @@ class FrmPDFServletWholeAnswersUnitTest {
         assertThat(printed).doesNotContain("FAKEpg2");
     }
 
-    /** The boxes that printed the first line only. A single line stands where it always stood. */
+    /** Test short, narrow and deep boxes with a separate baseline for single-line answers. */
     @ParameterizedTest
-    @CsvSource({"bcar1,bcar1PrintCfgPg1,pg1_curMedic,206,360,394,363", "bcar1,bcar1PrintCfgPg1,pg1_operationSpec,220,402,394,414",
-            "bcar1,bcar1PrintCfgPg1,pg1_cvOrRespSpec,260,425,394,433", "bcar1,bcar1PrintCfgPg1,pg1_disOtherSpec,548,701,594,713",
-            "bcar2,bcar2PrintCfgPg1,ar2_probComment,345,620,594,626", "bcar2,bcar2PrintCfgPg2,ar2_probComment,345,620,594,626",
-            "bcbirthsummary2008,bclb2008PrintCfgPg1,birMDPres,385,550,572,571",
-            "bcbirthsummary2008,bclb2008PrintCfgPg1,birNurPres,385,586,572,607",
-            "bcbirthsummary2008,bclb2008PrintCfgPg1,birOtherPres,385,622,572,642",
-            "bcNewBorn2008pg2,bcNB2008PrintCfgPg2,Section16Text,350,450,588,483",
-            "bcNewBorn2008pg2,bcNB2008PrintCfgPg2,ProblemsrequiringFollowup,350,543,588,577",
-            "bcNewBorn2008pg2,bcNB2008PrintCfgPg3,Section16TextPg3,350,450,588,483",
-            "bcNewBorn2008pg2,bcNB2008PrintCfgPg3,ProblemsrequiringFollowupPg3,350,543,588,577",
-            "PositionHazardForm,PositionHazardPrint_pg2,Nanotechnology,37,371,578,413", "PositionHazardForm,PositionHazardPrint_pg2,AdditionalNotes,37,565,578,623"})
-    void shouldPrintEveryLine_inABoxOfThePaper(String template, String list, String name, float left, float baseline, float right,
-                                             float bottom) throws Exception {
-        form(template, list);
+    @CsvSource({"206,360,394,363", "220,402,394,414", "260,425,394,433", "548,701,594,713",
+            "345,620,594,626", "385,550,572,571", "385,586,572,607", "385,622,572,642",
+            "350,450,588,483", "350,543,588,577"})
+    void shouldPrintEveryLine_inABoxWithASingleLineBaseline(int left, int baseline, int right, int bottom) throws Exception {
+        place("note", "left, " + left + ", " + (baseline - 14) + ", 0, BaseFont.HELVETICA, 8, _, "
+                + right + ", " + bottom + ", 8, " + baseline, null);
+        checkBox("note", left, baseline, right, bottom);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"Nanotechnology,371,413", "AdditionalNotes,565,623"})
+    void shouldPrintEveryLine_onThePositionHazardForm(String name, int baseline, int bottom) throws Exception {
+        form("PositionHazardForm", "PositionHazardPrint_pg2");
+        checkBox(name, 37, baseline, 578, bottom);
+    }
+
+    private void checkBox(String name, float left, float baseline, float right, float bottom) throws Exception {
         request.setParameter(name, "FAKE-one");
         var single = word(print(), "FAKE-one");
         assertThat(single.x()).isEqualTo(left, within(1f));
@@ -210,14 +203,15 @@ class FrmPDFServletWholeAnswersUnitTest {
         assertThat(second.size()).isGreaterThanOrEqualTo(FrmPDFServlet.MIN_FIT_FONT_SIZE);
     }
 
-    /** The column of the type of delivery is 33 points wide. Its neighbours are the hours of labour and the complications. */
+    /** A narrow column between two neighbouring answers, with a fixed centre and single-line baseline. */
     @ParameterizedTest
     @CsvSource({"1,240,228,246", "2,258,246,264", "3,276,264,282", "4,292,282,300", "5,310,300,317"})
-    void shouldPrintTheTypeOfDeliveryInItsColumn_onTheAntenatalRecordOf2003(String birth, float baseline, float top, float bottom)
+    void shouldPrintTheTypeOfDeliveryInItsColumn_whenSpaceIsLimited(String birth, int baseline, int top, int bottom)
             throws Exception {
-        form("bcar1", "bcar1PrintCfgPg1");
-        request.setParameter("pg1_laboHr" + birth, "12");
-        request.setParameter("pg1_periComp" + birth, "FAKE-complication");
+        place("pg1_laboHr" + birth, "left, 215, " + baseline + ", 0, " + BIG, "12");
+        place("pg1_periComp" + birth, "left, 290, " + baseline + ", 0, " + BIG, "FAKE-complication");
+        place("pg1_deliType" + birth, "center, 236, " + top + ", 0, BaseFont.HELVETICA, 8, _, 280, "
+                + bottom + ", 7.4, " + baseline, null);
         // The choices of the list on the page.
         for (String type : List.of("SVD", "C-section", "Vacuum", "Forceps", "Vacuum and Forceps", "Forceps Trial and C-section",
                 // Own words of the user. No word is broken.
@@ -239,20 +233,21 @@ class FrmPDFServletWholeAnswersUnitTest {
         }
     }
 
-    /**
-     * The type of birth on the later editions. The lines of the row and of the column are measured on the paper; a letter may
-     * touch the line of the column, as the names of the three columns are close together.
-     */
+    /** Three adjacent columns with fractional boundaries and different type sizes. */
     @ParameterizedTest
     @CsvSource({"2007,1,234,226.3,244.7", "2007,2,252,244.7,263", "2007,3,271,263,281.8", "2007,4,290,281.8,300.1", "2007,5,308,300.1,319.2",
             "2012,1,219,212.7,230.7", "2012,2,238,230.7,248.7", "2012,3,256,248.7,266.7", "2012,4,273,266.7,284.7", "2012,5,292,284.7,303"})
     void shouldPrintTheTypeOfBirthInItsColumn_onTheLaterAntenatalRecords(String edition, String birth, float baseline, float top, float bottom)
             throws Exception {
         boolean older = "2007".equals(edition);
-        form("bcar1_" + edition, "bcar1PrintCfgPg1_" + edition);
-        request.setParameter("pg1_laboHr" + birth, "12 hrs");
-        request.setParameter("pg1_deliWeek" + birth, "40+1");
-        request.setParameter("pg1_periComp" + birth, "FAKE-complication");
+        place("pg1_laboHr" + birth, "left, 90, " + (int) baseline + ", 0, " + BIG, "12 hrs");
+        place("pg1_deliWeek" + birth, "left, 140, " + (int) top + ", 0, " + BIG, "40+1");
+        place("pg1_periComp" + birth, "left, 246, " + (int) baseline + ", 0, " + BIG, "FAKE-complication");
+        int left = older ? 178 : 199;
+        int right = older ? 218 : 228;
+        int font = older ? 7 : 6;
+        place("pg1_deliType" + birth, "center, " + left + ", " + (int) top + ", 0, BaseFont.HELVETICA, " + font
+                + ", _, " + right + ", " + (int) bottom + ", 5.8, " + baseline, null);
         // The choices of the list on the page.
         for (String type : List.of("SVD", "C-section", "Vacuum", "Forceps", "Vacuum and Forceps", "Forceps Trial and C-section")) {
             request.setParameter("pg1_deliType" + birth, type);
@@ -279,8 +274,15 @@ class FrmPDFServletWholeAnswersUnitTest {
     /** The answers stand on the printed lines, 18 points apart, and the next heading begins below the third one. */
     @ParameterizedTest
     @CsvSource({"1,observation,532", "1,facts,600", "2,observation2,132", "2,facts2,202", "3,observationB,304", "3,factsB,372"})
-    void shouldStayOnThePrintedLines_onMentalHealthForm1(int page, String name, float first) throws Exception {
-        form("mentalHealthForm1", "mentalHealthForm1Print", "mentalHealthForm1Print_2", "mentalHealthForm1Print_3");
+    void shouldStayOnThePrintedLines_onEachSheetOfARuledForm(int page, String name, int first) throws Exception {
+        form("ruled", "sheet1", "sheet2", "sheet3");
+        for (int sheet = 1; sheet <= 3; sheet++) {
+            var layout = new Properties();
+            layout.setProperty("unused", "left, 80, 40, 0, " + BIG);
+            printer.lists.put("sheet" + sheet, layout);
+        }
+        printer.lists.get("sheet" + page).setProperty(name, "left, 60, " + (first - 18)
+                + ", 0, BaseFont.HELVETICA, 9, _, 530, " + (first + 36) + ", 18");
         for (int words : List.of(20, 55, 65, 90, 200)) {
             request.setParameter(name, numbered(words));
             var printed = print();
@@ -320,10 +322,10 @@ class FrmPDFServletWholeAnswersUnitTest {
 
     /** The last column of the visits is so near to the edge that printers may cut it, but its usual answers were always whole. */
     @ParameterizedTest
-    @CsvSource({"bcar2,bcar2PrintCfgPg1,pg2_retIn3", "bcar2,bcar2PrintCfgPg2,pg3_retIn3", "bcar2_2007,bcar2PrintCfgPg1_2007,pg2_retIn3",
-            "bcar2_2007,bcar2PrintCfgPg2_2007,pg3_retIn3", "bcar2_2012,bcar2PrintCfgPg1_2012,pg2_retIn3"})
-    void shouldPrintTheNextVisitInItsRow_whenItIsWholeOnTheSheet(String template, String list, String name) throws Exception {
-        form(template, list);
+    @ValueSource(ints = {562, 564, 566, 568, 570})
+    void shouldPrintTheNextVisitInItsRow_whenItIsWholeOnTheSheet(int x) throws Exception {
+        String name = "returnVisit";
+        place(name, "left, " + x + ", 240, 0, " + BIG, null);
         for (String answer : List.of("prn", "2 weeks", "10 weeks", "3 months", "tomorrow")) {
             request.setParameter(name, answer);
             var words = print();
@@ -336,22 +338,20 @@ class FrmPDFServletWholeAnswersUnitTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"bcNB2008PrintCfgPg2,ProblemsrequiringFollowup", "bcNB2008PrintCfgPg3,ProblemsrequiringFollowupPg3"})
-    void shouldPrintFiveProblems_onTheNewbornRecordOf2008(String list, String name) throws Exception {
-        form("bcNewBorn2008pg2", list);
+    @ValueSource(strings = {"ProblemsrequiringFollowup", "ProblemsrequiringFollowupPg3"})
+    void shouldPrintFiveProblems_inFiveLines(String name) throws Exception {
+        place(name, "left, 80, 534, 0, BaseFont.HELVETICA, 8, _, 500, 580, 9", null);
         request.setParameter(name, "FAKE-1\nFAKE-2\nFAKE-3\nFAKE-4\nFAKE-5");
-        // The heading of section 17 begins at 584.
         assertThat(print()).filteredOn(word -> word.y() > 530).extracting(Word::text, word -> Math.round(word.y()), Word::size)
                 .containsExactly(tuple("FAKE-1", 543, 8f), tuple("FAKE-2", 552, 8f), tuple("FAKE-3", 561, 8f), tuple("FAKE-4", 570, 8f), tuple("FAKE-5", 579, 8f));
     }
 
     /** Smaller letters bring the lines closer together. The next heading of the paper begins right below the old last line. */
     @ParameterizedTest
-    @CsvSource({"bcar1,bcar1PrintCfgPg1,pg1_summary,756", "bcar1_2012,bcar1PrintCfgPg1_2012,pg1_variSkin,711",
-            "bcar1_2012,bcar1PrintCfgPg1_2012,pg1_breaNipp,711", "bcar1_2012,bcar1PrintCfgPg1_2012,pg1_heartLung,731",
-            "bcar1_2012,bcar1PrintCfgPg1_2012,pg1_pelvic,731", "bcbirthsummary,bclbPrintCfgPg1,comLabBirth,738"})
-    void shouldNotReachTheNextHeading_withSmallerLetters(String template, String list, String name, float last) throws Exception {
-        form(template, list);
+    @CsvSource({"756,400", "711,160", "711,230", "731,200", "731,260", "738,460"})
+    void shouldNotReachTheNextHeading_withSmallerLetters(int last, int width) throws Exception {
+        String name = "summary";
+        place(name, "left, 60, " + (last - 45) + ", 0, " + BIG + ", _, " + (60 + width) + ", " + last + ", 12", null);
         for (int count : List.of(15, 25, 40, 60, 90, 300)) {
             request.setParameter(name, numbered(count));
             // Without the names of the fields that some papers have in their text.
@@ -406,26 +406,23 @@ class FrmPDFServletWholeAnswersUnitTest {
 
     /** The boxes for the date of birth are a little too narrow for the letters: the paper had 198, 1 and 2. */
     @ParameterizedTest
-    @CsvSource({"labReqPrintEncounterForm2010,patientBirthYear,1984", "labReqPrintEncounterForm2010,patientBirthMth,12",
-            "labReqPrintEncounterForm2010,patientBirthDay,28", "labReqPrint2010,patientBirthYear,1984", "labReqPrint2010,patientBirthMth,12",
-            "labReqPrint2010,patientBirthDay,28"})
-    void shouldPrintEveryDigitOfTheDateOfBirth_onTheLabRequisitionOf2010(String list, String name, String digits) throws Exception {
-        form("labReqForm2010", list);
-        request.setParameter(name, digits);
+    @CsvSource({"patientBirthYear,1984,16", "patientBirthMth,12,8", "patientBirthDay,28,8",
+            "patientBirthYear,1984,20", "patientBirthMth,12,10", "patientBirthDay,28,10"})
+    void shouldPrintEveryDigitOfTheDateOfBirth_inNarrowBlanks(String name, String digits, int width) throws Exception {
+        place(name, "left, 500, 160, 0, " + BIG + ", fit, " + (500 + width), digits);
         assertThat(print()).filteredOn(word -> word.text().matches("\\d+") && word.x() > 485 && word.y() > 150 && word.y() < 165)
                 .extracting(Word::page, Word::text).containsExactly(tuple(1, digits));
     }
 
     /** The last digit of a time was missing on paper, so that 14:35 read 14:3. A time that has no place at 6 points stands on the added page. */
     @ParameterizedTest
-    @CsvSource({"labReqPrintEncounterForm2010,b_timeCollected1,14:35,1", "labReqPrintEncounterForm2010,b_timeCollected2,1645,1",
-            "labReqPrintEncounterForm2010,b_timeLastDose1,08:15,1", "labReqPrintEncounterForm2010,b_timeLastDose2,20:25,1",
-            "labReqPrintEncounterForm2010,b_timeNextDose1,10:55,1", "labReqPrintEncounterForm2010,b_timeNextDose2,2:35pm,2",
-            "labReqPrintEncounterForm2010,b_childsAgeHours,1435,1", "labReqPrintEncounterForm2010,m_chlamydiaSource,endocervical swab,1",
-            "labReqPrint2010,b_timeCollected1,14:35,1", "labReqPrint2010,b_timeNextDose2,2:35pm,2"})
-    void shouldPrintTheWholeTime_onTheLabRequisitionOf2010(String list, String name, String answer, int page) throws Exception {
-        form("labReqForm2010", list);
-        request.setParameter(name, answer);
+    @CsvSource({"b_timeCollected1,14:35,1,19", "b_timeCollected2,1645,1,19",
+            "b_timeLastDose1,08:15,1,19", "b_timeLastDose2,20:25,1,19",
+            "b_timeNextDose1,10:55,1,19", "b_timeNextDose2,2:35pm,2,19",
+            "b_childsAgeHours,1435,1,19", "m_chlamydiaSource,endocervical swab,1,80",
+            "b_timeCollected1,14:35,1,18", "b_timeNextDose2,2:35pm,2,18"})
+    void shouldPrintTheWholeTime_inNarrowBlanks(String name, String answer, int page, int width) throws Exception {
+        place(name, "left, 80, 120, 0, " + BIG + ", fit, " + (80 + width), answer);
         var words = print();
         assertThat(words).filteredOn(word -> word.text().equals(answer)).extracting(Word::page).containsExactly(page);
         assertThat(words).filteredOn(word -> word.text().equals("See (a)")).hasSize(page - 1);
@@ -577,12 +574,11 @@ class FrmPDFServletWholeAnswersUnitTest {
     }
 
     @Test
-    void shouldPrintPropertyValue_whenSeventhColumnIsBlankOrOnBirthSummary2008LabNumInserted() throws Exception {
+    void shouldPrintPropertyValue_whenSeventhColumnIsBlankOrWhitespace() throws Exception {
         place("blankSeventh", "left, 50, 100, 0, " + BIG + ", ", "FAKE-value");
         assertThat(print()).extracting(Word::text).containsExactly("FAKE-value");
 
-        form("bcbirthsummary2008", "bclb2008PrintCfgPg1");
-        request.setParameter("labNumInserted", "2");
+        place("labNumInserted", "left, 306, 240, 0, " + BIG + ",  ", "2");
         assertThat(word(print(), "2").x()).isEqualTo(306f, within(1f));
     }
 }

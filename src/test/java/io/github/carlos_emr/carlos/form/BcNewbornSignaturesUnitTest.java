@@ -26,11 +26,10 @@ import org.junit.jupiter.params.provider.CsvSource;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** The legacy property and PDF binders use exact column names, including case. */
+/** The original pages use exact column names and a separate print layout for each page. */
 @Tag("unit")
 @Tag("form")
 class BcNewbornSignaturesUnitTest {
@@ -46,8 +45,7 @@ class BcNewbornSignaturesUnitTest {
         assertEquals(start, jsp.lastIndexOf(field), column);
         String input = jsp.substring(start, jsp.indexOf("@oscar.formDB", start));
         assertTrue(input.contains("SafeEncode.forHtmlAttribute(props.getProperty(\"" + column + "\","), column);
-        var pdf = Files.readString(Path.of("src/main/resources/oscar/form/prop/bcNB2008PrintCfgPg" + page + ".txt"));
-        assertTrue(Pattern.compile("(?m)^\\s*" + Pattern.quote(column) + "\\s*:").matcher(pdf).find(), column);
+        assertTrue(jsp.contains("__cfgfile=bcNB2008PrintCfgPg" + page + "&"), column);
         if (column.equals("Section8DATE")) {
             assertTrue(input.contains("id=\"Section8Date\""));
             assertTrue(jsp.contains("inputField: \"Section8Date\""));

@@ -2,8 +2,8 @@
 'use strict';
 /*
  * The answer to Print on an original form when its package is not installed. CARLOS holds no printed page of any
- * form: it travels with the package. CARLOS itself has to say so (HTTP 422 and error.refusal.formPrintedPageMissing);
- * an empty PDF, the front door's page or a bare 404 or 500 is a failure.
+ * form. Both a missing page and a missing clinic layout should produce the application’s HTTP 422 response.
+ * An empty PDF, the front door's page or a bare 404 or 500 is a failure.
  */
 const h = require('./playwright-harness');
 
@@ -17,7 +17,7 @@ function isPageNotInstalled({ status, headers = {}, body }) {
 
 function assertPageNotInstalled(answer, what = 'Print') {
   h.assert(isPageNotInstalled(answer), `${what} answered HTTP ${answer.status} ${(answer.headers || {})['content-type'] || 'with no content type'}, `
-    + 'not the page that says that the printed page of the form is not installed');
+    + 'expected the application to explain why it could not print the form');
 }
 
 /**

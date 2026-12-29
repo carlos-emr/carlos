@@ -25,17 +25,12 @@ package io.github.carlos_emr.carlos.form.pdfservlet;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
 
-import java.io.IOException;
-import java.io.InputStream;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Properties;
-
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.openpdf.text.Element;
 import org.openpdf.text.pdf.BaseFont;
@@ -116,29 +111,17 @@ class FrmPDFServletFitFieldUnitTest {
         assertThat(FrmPDFServlet.alignmentOf("center")).isEqualTo(Element.ALIGN_CENTER);
     }
 
-    @Test
-    @DisplayName("should keep every fit field of Form 14 on the page")
-    void shouldKeepEveryFitField_onForm14Page() throws IOException {
-        Properties config = new Properties();
-        try (InputStream in = getClass().getResourceAsStream("/oscar/form/prop/mentalHealthForm14Print.txt")) {
-            assertThat(in).as("Form 14 print config on the classpath").isNotNull();
-            config.load(in);
-        }
+    @ParameterizedTest
+    @CsvSource({"30,220", "315,500", "425,610"})
+    @DisplayName("should keep a long name within each configured blank on a Letter page")
+    void shouldKeepFitFieldsOnPage_whenBlanksStartAtDifferentOffsets(float x, float edge) {
+        String name = "Dr. FAKE-Long Family Name, Medical Centre";
+        float available = edge - x;
+        assertThat(helvetica.getWidthPoint(name, 10f)).isGreaterThan(available);
 
-        List<String> fit = new ArrayList<>();
-        for (String field : config.stringPropertyNames()) {
-            String[] column = config.getProperty(field).split(",");
-            if (column.length == 8 && "fit".equals(column[6].trim())) {
-                fit.add(field);
-                float x = Float.parseFloat(column[1].trim());
-                float edge = Float.parseFloat(column[7].trim());
-                assertThat(column[0].trim()).as("%s alignment", field).isEqualTo("left");
-                assertThat(edge).as("%s far edge", field).isGreaterThan(x).isLessThanOrEqualTo(PAGE_WIDTH);
-            }
-        }
+        float size = FrmPDFServlet.fittedFontSize(helvetica, name, 10f, available);
 
-        // The fields that hold a name, an address or a facility; the dates and the date of birth are short.
-        assertThat(fit).containsExactlyInAnyOrder("name", "address", "physicianName", "nameOfFacility", "clientName",
-                "witness", "signature", "relationship");
+        assertThat(size).isBetween(FrmPDFServlet.MIN_FIT_FONT_SIZE, 10f);
+        assertThat(x + helvetica.getWidthPoint(name, size)).isCloseTo(edge, within(0.01f)).isLessThanOrEqualTo(PAGE_WIDTH);
     }
 }
