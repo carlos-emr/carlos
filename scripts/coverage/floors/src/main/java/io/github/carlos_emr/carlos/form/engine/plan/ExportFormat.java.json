@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/plan/ExportFormat.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 3,
+    "executableLines": 7,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "e1e0a6317f37e8c82a27a4a595fb4625703672ce"
+    "sourceBlob": "51f09236e4664691e43245d3b20148ca18556d35"
   },
-  "evidenceSha256": "6bfe13ffc73895e874e4ed8ee0679983918af937a23c51ac3b1ee09da8f61b55"
+  "evidenceSha256": "d813e007c46598625dd24e5486d65b3a3a6196fabe785af14342805e87d4b994"
 }

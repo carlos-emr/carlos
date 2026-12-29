@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/lifecycle/QuestionnaireResponseComposer.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 81,
+    "lines": 100.0,
+    "instructions": 99.84227129337539,
+    "branches": 92.5925925925926,
+    "sourceBlob": "ab0c4cf58ceffc87eeb0320998d0aac4fd98e368"
+  },
+  "evidenceSha256": "d813e007c46598625dd24e5486d65b3a3a6196fabe785af14342805e87d4b994"
+}
