@@ -1012,6 +1012,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         }
         request.setParameter("method", method);
         request.setParameter("demographic_no", String.valueOf(SIGNATURE_DEMOGRAPHIC_NO));
+        request.setParameter("drugList", "12");
         request.setParameter("scriptNo", "12");
         RxSessionBean originalBean = new RxSessionBean();
         originalBean.setDemographicNo(SIGNATURE_DEMOGRAPHIC_NO);
@@ -1019,7 +1020,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
 
         try (var data = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class);
              MockedStatic<LogAction> audit = mockStatic(LogAction.class)) {
-            assertThatThrownBy(() -> PageRequests.answer(action, "rePrescribe", mockSecurityInfoManager, request, response, "12")).isInstanceOf(SecurityException.class)
+            assertThatThrownBy(() -> PageRequests.answer(action, "rePrescribe", mockSecurityInfoManager, request, response)).isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_rx)");
 
             assertThat(data.constructed()).isEmpty();

@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.providers.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
 import io.github.carlos_emr.carlos.commn.model.Property;
@@ -116,7 +117,8 @@ class ProEditColourControllerUnitTest {
                     .thenReturn(hasPrefWrite);
 
             ProEditColourController action = newController(ProEditColourController.class);
-            return new Run(action.execute(request, response, value), request, response, properties, security);
+            return new Run(PageRequests.answer(action, "execute", security, request, response), request, response,
+                    properties, security);
         }
     }
 

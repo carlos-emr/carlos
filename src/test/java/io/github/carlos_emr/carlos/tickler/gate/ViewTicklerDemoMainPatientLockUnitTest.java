@@ -4,7 +4,6 @@ package io.github.carlos_emr.carlos.tickler.gate;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
@@ -73,7 +72,6 @@ class ViewTicklerDemoMainPatientLockUnitTest extends CarlosUnitTestBase {
     }
 
     private String execute() throws Exception {
-        DeclaredRights.check(newController(ViewTicklerDemoMainController.class), "execute", security, request);
         return PageRequests.answer(newController(ViewTicklerDemoMainController.class), "execute", security, request, response);
     }
 

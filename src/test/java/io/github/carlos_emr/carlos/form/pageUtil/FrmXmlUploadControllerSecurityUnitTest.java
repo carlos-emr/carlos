@@ -36,6 +36,7 @@ import static org.mockito.Mockito.when;
 import java.io.IOException;
 import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
@@ -159,7 +160,7 @@ class FrmXmlUploadControllerSecurityUnitTest extends CarlosUnitTestBase {
 
         FrmXmlUploadController action = newController(FrmXmlUploadController.class);
         action.withUploadedFiles(List.of(uploadedFile));
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.ERROR);
+        assertThat(PageRequests.answer(action, "execute", securityInfoManager, request, response)).isEqualTo(PageSupport.ERROR);
         assertThat(action.getActionErrors()).contains(PathValidationUtils.INVALID_FILENAME_MESSAGE);
         assertThat(request.getAttribute("actionErrors")).isEqualTo(action.getActionErrors());
         verify(securityInfoManager).hasPrivilege(any(LoggedInInfo.class), eq("_admin.eform"), eq("w"), isNull());
@@ -179,7 +180,7 @@ class FrmXmlUploadControllerSecurityUnitTest extends CarlosUnitTestBase {
 
         FrmXmlUploadController action = newController(FrmXmlUploadController.class);
         action.withUploadedFiles(List.of(uploadedFile));
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.ERROR);
+        assertThat(PageRequests.answer(action, "execute", securityInfoManager, request, response)).isEqualTo(PageSupport.ERROR);
         assertThat(action.getActionErrors()).contains(PathValidationUtils.INVALID_FILENAME_MESSAGE);
         verify(securityInfoManager).hasPrivilege(any(LoggedInInfo.class), eq("_admin.eform"), eq("w"), isNull());
         verify(securityInfoManager).hasPrivilege(any(LoggedInInfo.class), eq("_admin"), eq("w"), isNull());

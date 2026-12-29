@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.report;
 
+import java.util.List;
 import java.util.Properties;
 
 import io.github.carlos_emr.CarlosProperties;
@@ -88,7 +89,7 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("unit")
 @Tag("report")
 class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
-    private static final String MISSING_ADMIN_OR_REPORT = "missing required sec object (_admin or _report)";
+    private static final String MISSING_ADMIN = "missing required sec object (_admin)";
 
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
@@ -133,7 +134,7 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
 
         ViewReportController action = newController(ViewReportController.class);
         assertThat(PageRequests.answer(action, "templateEditor", securityInfoManager, request, response)).isEqualTo(PageSupport.SUCCESS);
-        assertThatThrownBy(() -> PageRequests.answer(action, securityInfoManager, request, response)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> PageRequests.answer(action, "viewReportindex", securityInfoManager, request, response)).isInstanceOf(SecurityException.class);
     }
 
     @Test
@@ -164,7 +165,7 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
         try (MockedConstruction<ReportManager> reportManagers = mockConstruction(ReportManager.class)) {
             var views = newController(ViewReportController.class);
             assertThat(PageRequests.answer(views, "templateLibrary", securityInfoManager, request, response)).isEqualTo(PageSupport.SUCCESS);
-            assertThatThrownBy(() -> PageRequests.answer(views, securityInfoManager, request, response)).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> PageRequests.answer(views, "viewReportindex", securityInfoManager, request, response)).isInstanceOf(SecurityException.class);
             assertThat(reportManagers.constructed()).hasSize(1);
             verify(reportManagers.constructed().getFirst()).findRefusedTemplates();
         }
@@ -175,19 +176,16 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
     void shouldRejectUnsupportedMethod_whenOpeningReportView() throws Exception {
         request.setMethod("PUT");
 
-        assertThat(PageRequests.answer(newController(ViewReportController.class), securityInfoManager, request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(PageRequests.answer(newController(ViewReportController.class), "viewReportindex", securityInfoManager, request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD, POST");
         verifyNoInteractions(securityInfoManager);
     }
 
     @Test
-    @DisplayName("RptByExample redirects to logout when LoggedInInfo is missing")
-    void shouldRedirectToLogout_whenRptByExampleHasNoLoggedInInfo() throws Exception {
-        String result = PageRequests.answer(newController(RptByExampleController.class), "execute", securityInfoManager, request, response, new RptByExampleForm());
-
-        assertThat(result).isEqualTo(PageSupport.NONE);
-        assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/logout.htm");
+    @DisplayName("RptByExample refuses a request without LoggedInInfo")
+    void shouldRefuse_whenRptByExampleHasNoLoggedInInfo() {
+        assertMissingLoggedInInfoFails(newController(RptByExampleController.class));
         verifyNoInteractions(securityInfoManager);
     }
 
@@ -208,16 +206,15 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.READ, null)).thenReturn(false);
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.reporting", SecurityInfoManager.READ, null)).thenReturn(false);
 
-        assertThatThrownBy(() -> DeclaredRights.check(newController(RptByExampleController.class), "execute", securityInfoManager, request))
-                .isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_admin)");
-        assertMissingPrivilegeFails(newController(RptViewAllQueryByExamplesController.class));
-        assertMissingPrivilegeFails(newController(RptByExamplesAllFavoritesController.class));
-        assertMissingPrivilegeFails(newController(RptByExamplesFavoriteController.class));
-        assertMissingPrivilegeFails(newController(ExportTemplateController.class));
-        assertMissingPrivilegeFails(newController(GenerateOutFilesController.class));
-        assertMissingPrivilegeFails(newController(GenerateReportController.class));
-        assertMissingPrivilegeFails(newController(UploadTemplatesController.class));
+        for (Class<?> page : List.of(RptByExampleController.class, RptViewAllQueryByExamplesController.class,
+                RptByExamplesAllFavoritesController.class, RptByExamplesFavoriteController.class,
+                ExportTemplateController.class, GenerateOutFilesController.class, GenerateReportController.class,
+                UploadTemplatesController.class)) {
+            assertThatThrownBy(() -> DeclaredRights.check(newController(page), "execute", securityInfoManager, request))
+                    .as(page.getSimpleName())
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage(MISSING_ADMIN);
+        }
 
         verify(securityInfoManager, times(7))
                 .hasPrivilege(loggedInInfo, "_admin", SecurityInfoManager.READ, null);
@@ -739,7 +736,7 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
     private void assertMissingLoggedInInfoFails(PageSupport action) {
         assertThatThrownBy(() -> PageRequests.answer(action, "execute", securityInfoManager, request, response))
                 .isInstanceOf(SecurityException.class)
-                .hasMessage(MISSING_ADMIN_OR_REPORT);
+                .hasMessage(MISSING_ADMIN);
     }
 
     private void authorizeFavoritePost() {
@@ -756,12 +753,6 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
         favorite.setName(name);
         favorite.setQuery(query);
         return favorite;
-    }
-
-    private void assertMissingPrivilegeFails(PageSupport action) {
-        assertThatThrownBy(() -> PageRequests.call(action, "execute", request, response))
-                .isInstanceOf(SecurityException.class)
-                .hasMessage(MISSING_ADMIN_OR_REPORT);
     }
 
     private void assertAuthorizedMigrationGateAllowsActionBody() throws Exception {

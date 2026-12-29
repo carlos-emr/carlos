@@ -13,6 +13,7 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -60,8 +61,8 @@ class KeygenCreateKeyMethodUnitTest extends CarlosUnitTestBase {
         request.setMethod(method);
         request.addParameter("name", "probe-get");
 
-        DeclaredRights.check(newController(ViewKeygenCreateKeyController.class), "execute", security, request);
-        assertThat(newController(ViewKeygenCreateKeyController.class).execute(request, response))
+        assertThat(PageRequests.answer(newController(ViewKeygenCreateKeyController.class), "execute", security,
+                request, response))
                 .as("NONE: the key-creating createKey.jsp is never forwarded to")
                 .isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);

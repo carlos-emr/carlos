@@ -583,6 +583,8 @@ class CdsImportWebActionsUnitTest extends CarlosUnitTestBase {
     void shouldNeverDeliverTheItemLog_whenFreshAuthorizationOrOwnershipIsRefused(String principal)
             throws Exception {
         String run = "11111111-1111-4111-8111-111111111111";
+        request.setParameter("runId", run);
+        request.setParameter("type", "units");
         if ("anonymous".equals(principal)) {
             request.getSession().invalidate();
             request.setSession(null);
@@ -596,10 +598,10 @@ class CdsImportWebActionsUnitTest extends CarlosUnitTestBase {
         var report =
                 new CdsImportReportController(new CdsWebService(access), imports, securityInfoManager);
         if ("anonymous".equals(principal)) {
-            assertThatThrownBy(() -> PageRequests.answer(report, "execute", securityInfoManager, request, response, run, "units"))
+            assertThatThrownBy(() -> PageRequests.answer(report, "execute", securityInfoManager, request, response))
                     .isInstanceOf(SecurityException.class);
         } else {
-            PageRequests.answer(report, "execute", securityInfoManager, request, response, run, "units");
+            PageRequests.answer(report, "execute", securityInfoManager, request, response);
             assertThat(response.getStatus()).isEqualTo(403);
         }
         assertThat(response.getHeader("Content-Disposition")).isNull();

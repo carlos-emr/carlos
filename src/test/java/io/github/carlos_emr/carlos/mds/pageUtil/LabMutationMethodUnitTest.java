@@ -148,15 +148,12 @@ class LabMutationMethodUnitTest extends CarlosUnitTestBase {
         for (int entrypoint = 0; entrypoint < 3; entrypoint++) {
             var response = new MockHttpServletResponse();
             request.removeParameter("method");
-            ReportStatusUpdateController status = newController(ReportStatusUpdateController.class);
-            String result = switch (entrypoint) {
-                case 0 -> status.execute(request, response);
-                case 1 -> {
-                    request.setParameter("method", "addComment");
-                    yield PageRequests.answer(status, "execute", security, request, response);
-                }
-                default -> PageRequests.answer(newController(ReportMacroController.class), "execute", security, request, response);
-            };
+            if (entrypoint == 1) {
+                request.setParameter("method", "addComment");
+            }
+            Object controller = entrypoint < 2 ? newController(ReportStatusUpdateController.class)
+                    : newController(ReportMacroController.class);
+            String result = PageRequests.answer(controller, "execute", security, request, response);
             assertThat(result).as("entrypoint %s result", entrypoint).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).as("entrypoint %s status", entrypoint).isEqualTo(405);
             assertThat(response.getHeader("Allow")).as("entrypoint %s Allow", entrypoint).isEqualTo("POST");

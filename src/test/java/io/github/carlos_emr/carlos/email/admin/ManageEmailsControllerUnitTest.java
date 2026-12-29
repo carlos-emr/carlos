@@ -33,7 +33,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 
-import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.EmailAttachment;
@@ -270,7 +270,7 @@ class ManageEmailsControllerUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @ValueSource(strings = {"GET", "HEAD", "PUT", "DELETE"})
     @DisplayName("should refuse Resolve outside a CSRF-protected POST")
-    void shouldRejectResolve_whenMethodIsNotPost(String method) {
+    void shouldRejectResolve_whenMethodIsNotPost(String method) throws Exception {
         MockHttpServletResponse response = resolve(method, "7003", new LoggedInInfo());
 
         verifyNoInteractions(emailManager);
@@ -290,11 +290,12 @@ class ManageEmailsControllerUnitTest extends CarlosUnitTestBase {
         verifyNoInteractions(emailComposeManager);
     }
 
-    private MockHttpServletResponse resolve(String logId, LoggedInInfo loggedInInfo) {
+    private MockHttpServletResponse resolve(String logId, LoggedInInfo loggedInInfo) throws Exception {
         return resolve("POST", logId, loggedInInfo);
     }
 
-    private MockHttpServletResponse resolve(String method, String logId, LoggedInInfo loggedInInfo) {
+    private MockHttpServletResponse resolve(String method, String logId, LoggedInInfo loggedInInfo)
+            throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest(method, "/admin/ManageEmails");
         request.setSession(session);
         LoggedInInfo.setLoggedInInfoIntoSession(session, loggedInInfo);
@@ -304,8 +305,8 @@ class ManageEmailsControllerUnitTest extends CarlosUnitTestBase {
         }
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        DeclaredRights.check(newController(ManageEmailsController.class), "execute", securityInfoManager, request);
-        assertThat(newController(ManageEmailsController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(PageRequests.answer(newController(ManageEmailsController.class), "execute", securityInfoManager,
+                request, response)).isEqualTo(PageSupport.NONE);
         return response;
     }
 

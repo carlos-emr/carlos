@@ -155,10 +155,10 @@ class VaccineCatalogueControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRejectLookup_whenPreventionAccessIsMissing() throws Exception {
+    void shouldRejectLookup_whenPreventionAccessIsMissing() {
         when(security.hasPrivilege(user, "_prevention", SecurityInfoManager.READ, null)).thenReturn(false);
-        PageRequests.answer(action, "execute", security, request, response);
-        assertThat(response.getStatus()).isEqualTo(403);
+        assertThatThrownBy(() -> PageRequests.answer(action, "execute", security, request, response))
+                .isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_prevention)");
         verifyNoInteractions(catalogue);
     }
 

@@ -2,6 +2,7 @@
 package io.github.carlos_emr.carlos.admin.web;
 
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -39,11 +40,11 @@ class FixRolesOnNotesControllerUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = {"GET", "HEAD", "PUT", "DELETE", "OPTIONS", "post", "PoSt"})
-    void shouldRefuseRepair_whenMethodIsNotPost(String method) {
+    void shouldRefuseRepair_whenMethodIsNotPost(String method) throws Exception {
         request.setMethod(method);
         request.setParameter("action", "run");
-        DeclaredRights.check(newController(FixRolesOnNotesController.class), "execute", security, request);
-        assertThat(newController(FixRolesOnNotesController.class).execute(request, response)).isEqualTo("none");
+        assertThat(PageRequests.answer(newController(FixRolesOnNotesController.class), "execute", security,
+                request, response)).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(405);
         // GET and HEAD reach the handler, which answers them itself; any other method is refused before it.
         boolean reachesHandler = "GET".equals(method) || "HEAD".equals(method);

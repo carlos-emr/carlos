@@ -140,11 +140,11 @@ class HrmAdminWebActionsUnitTest extends CarlosUnitTestBase {
         assertThat(response.getStatus()).isEqualTo(405);
 
         resetResponse();
-        new AcknowledgeHrmAlertController(securityInfoManager, ontarioAvailable, providerOf(orchestrator)).execute(request, response);
+        DeclaredMethods.refuse(new AcknowledgeHrmAlertController(securityInfoManager, ontarioAvailable, providerOf(orchestrator)), "execute", request, response);
         assertThat(response.getStatus()).isEqualTo(405);
 
         resetResponse();
-        new SaveHrmCategoryController(securityInfoManager, ontarioAvailable, categoryDao, subClassRuleRepository, categoryModels()).execute(request, response);
+        DeclaredMethods.refuse(new SaveHrmCategoryController(securityInfoManager, ontarioAvailable, categoryDao, subClassRuleRepository, categoryModels()), "execute", request, response);
         assertThat(response.getStatus()).isEqualTo(405);
 
         resetResponse();

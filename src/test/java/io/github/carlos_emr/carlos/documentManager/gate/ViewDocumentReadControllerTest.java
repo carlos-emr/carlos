@@ -93,7 +93,7 @@ class ViewDocumentReadControllerTest extends CarlosUnitTestBase {
     @ValueSource(classes = {ViewDocumentBrowserReadController.class, ViewDocumentReportReadController.class,
             ViewIncomingDocumentsController.class, ViewStoredDocumentReadController.class})
     void shouldThrowSecurityException_whenEdocReadPrivilegeMissing(Class<? extends PageSupport> page) throws Exception {
-        PageSupport controller = page.getConstructor().newInstance();
+        PageSupport controller = newController(page);
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_edoc"), eq("r"), isNull()))
                 .thenReturn(false);
 
@@ -106,7 +106,7 @@ class ViewDocumentReadControllerTest extends CarlosUnitTestBase {
     @ValueSource(classes = {ViewDocumentBrowserReadController.class, ViewDocumentReportReadController.class,
             ViewIncomingDocumentsController.class, ViewStoredDocumentReadController.class})
     void shouldThrowSecurityException_whenLoggedInInfoNull(Class<? extends PageSupport> page) throws Exception {
-        PageSupport controller = page.getConstructor().newInstance();
+        PageSupport controller = newController(page);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(null);
 

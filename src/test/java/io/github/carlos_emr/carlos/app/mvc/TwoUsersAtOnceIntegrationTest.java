@@ -60,7 +60,7 @@ class TwoUsersAtOnceIntegrationTest {
 
     /** Both requests are inside the handler when it opens. */
     private static final CyclicBarrier BOTH = new CyclicBarrier(2);
-    private static final User ANNA = new User("FAKE-Anna", "FAKE-1001", "de");
+    private static final User ANNA = new User("FAKE-Anna", "FAKE-1001", "es");
     private static final User BRUNO = new User("FAKE-Bruno", "FAKE-2002", "fr");
 
     @TempDir
@@ -214,7 +214,7 @@ class TwoUsersAtOnceIntegrationTest {
                 .POST(HttpRequest.BodyPublishers.ofString("patient=" + user.patient + "&text=note+of+" + user.name + "&issues=" + user.name + "&issues=x")));
 
         assertThat(answers).containsExactly(
-                "FAKE-Anna|FAKE-1001|note of FAKE-Anna|[FAKE-Anna, x]|de [missing text for FAKE-1001] ",
+                "FAKE-Anna|FAKE-1001|note of FAKE-Anna|[FAKE-Anna, x]|es [missing text for FAKE-1001] ",
                 "FAKE-Bruno|FAKE-2002|note of FAKE-Bruno|[FAKE-Bruno, x]|fr [missing text for FAKE-2002] ");
     }
 

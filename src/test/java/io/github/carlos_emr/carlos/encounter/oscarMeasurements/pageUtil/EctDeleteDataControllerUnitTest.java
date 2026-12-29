@@ -104,7 +104,7 @@ class EctDeleteDataControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("GET");
         request.setParameter("deleteCheckbox", "42");
 
-        String result = PageRequests.answer(action, securityInfoManager, request, response, new String[] {"42"}, null);
+        String result = PageRequests.answer(action, securityInfoManager, request, response);
 
         assertThat(result).isEqualTo(EctDeleteDataController.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
@@ -218,13 +218,14 @@ class EctDeleteDataControllerUnitTest extends CarlosUnitTestBase {
         // return to, so the answer is the success result that closes the popup, not a redirect.
         PageServletFixture.signIn(request.getSession());
         request.setParameter("demographicNo", "111");
+        request.setParameter("deleteCheckbox", "5");
         when(securityInfoManager.hasPrivilege(nullable(LoggedInInfo.class), anyString(), anyString(),
                 nullable(String.class))).thenReturn(true);
         when(securityInfoManager.isAllowedAccessToPatientRecord(nullable(LoggedInInfo.class), eq(111)))
                 .thenReturn(true);
         when(measurementDao.find((Object) Integer.valueOf(5))).thenReturn(measurementFor(111, 5));
 
-        String result = PageRequests.answer(action, securityInfoManager, request, response, new String[]{"5"}, null);
+        String result = PageRequests.answer(action, securityInfoManager, request, response);
 
         assertThat(result).isEqualTo(EctDeleteDataController.SUCCESS);
         assertThat(response.getRedirectedUrl()).isNull();

@@ -84,7 +84,7 @@ class CreateHl7LabLabelControllerUnitTest {
     @Test
     void shouldThrowSecurityExceptionFirst_whenLabWritePrivilegeDenied() {
         when(security.hasPrivilege(loggedInInfo, "_lab", "w", null)).thenReturn(false);
-        MockHttpServletRequest req = new MockHttpServletRequest("GET", "/lab/CA/ALL/createLabLabel");
+        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/lab/CA/ALL/createLabLabel");
         MockHttpServletResponse resp = new MockHttpServletResponse();
 
         assertThatThrownBy(() -> invoke(req, resp))
