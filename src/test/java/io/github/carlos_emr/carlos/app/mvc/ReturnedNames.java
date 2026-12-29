@@ -139,7 +139,7 @@ final class ReturnedNames {
                 case MethodInsnNode call -> value.add(call(self, code, call, arguments));
                 case FieldInsnNode field -> value.computed.add(simple(field.owner) + "." + field.name);
                 case AbstractInsnNode none when none.getOpcode() == Opcodes.ACONST_NULL -> value.names.add(PageRoute.HANDLED);
-                default -> value.computed.add("instruction " + origin.getOpcode());
+                default -> value.computed.add("instruction-" + origin.getOpcode());
             }
         }
         return value;

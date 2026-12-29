@@ -13,6 +13,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -35,11 +36,12 @@ import org.junit.jupiter.api.Test;
 import org.springframework.core.annotation.MergedAnnotation;
 import org.springframework.mock.web.MockServletContext;
 import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.context.support.GenericWebApplicationContext;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.multipart.MultipartFile;
-import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -63,14 +65,38 @@ class PageRouteTableUnitTest {
     private static final Set<String> OTHER_SERVLETS = Set.of("/", "/index", "/form/createpdf", "/eform/createpdf");
 
     private static GenericWebApplicationContext pages;
-    private static Map<RequestMappingInfo, HandlerMethod> handlers;
     private static List<String> rows;
+
+    /** Leads to a page, a file and an address that do not exist, and to wherever a request asks for. */
+    @Controller
+    @PublicPage
+    public static class LostController {
+
+        @GetMapping("/lost/page")
+        public String page() {
+            return "no/such/page";
+        }
+
+        @GetMapping("/lost/file")
+        public String file() {
+            return "forward:/WEB-INF/jsp/no/such/page.jsp?error=true";
+        }
+
+        @GetMapping("/lost/address")
+        public String address() {
+            return "redirect:/no/such/address?error=true";
+        }
+
+        @GetMapping("/lost/anywhere")
+        public String anywhere(@RequestParam String page) {
+            return page;
+        }
+    }
 
     @BeforeAll
     static void readMappings() {
         pages = PageServletFixture.createContext(new MockServletContext(), null, PageControllers.all());
-        handlers = pages.getBean(PageHandlerMapping.class).getHandlerMethods();
-        rows = rows();
+        rows = rows(pages);
     }
 
     @AfterAll
@@ -106,35 +132,55 @@ class PageRouteTableUnitTest {
     }
 
     @Test
-    @DisplayName("should have a file for every page an address shows")
-    void shouldHaveFile_forEveryView() {
-        assertThat(targets("view:")).hasSizeGreaterThan(500)
-                .allMatch(page -> Files.isRegularFile(WEB_ROOT.resolve(page.substring(1))));
+    @DisplayName("should lead to pages and addresses that exist")
+    void shouldLeadSomewhere_withEveryAnswer() {
+        assertThat(deadEnds(rows)).isEmpty();
     }
 
     @Test
-    @DisplayName("should have an address for every forward and redirect")
-    void shouldHaveAddress_forEveryForwardAndRedirect() {
-        Set<String> known = new TreeSet<>(OTHER_SERVLETS);
-        handlers.keySet().forEach(info -> known.addAll(info.getPatternValues()));
-
-        assertThat(targets("forward:")).isNotEmpty().allMatch(known::contains);
-        assertThat(targets("redirect:")).isNotEmpty().allMatch(known::contains);
+    @DisplayName("should notice an answer that leads nowhere, or wherever a request asks for")
+    void shouldFindDeadEnds_ofStandardController() {
+        try (GenericWebApplicationContext lost = PageServletFixture.createContext(new MockServletContext(), null,
+                List.of(LostController.class))) {
+            assertThat(deadEnds(rows(lost))).containsExactly(
+                    "/lost/address -> redirect:/no/such/address?error=true",
+                    "/lost/anywhere -> computed:parameter",
+                    "/lost/file -> forward:/WEB-INF/jsp/no/such/page.jsp?error=true",
+                    "/lost/page -> view:/WEB-INF/jsp/no/such/page.jsp");
+        }
     }
 
-    /** The pages or addresses that the answers of this kind lead to, without a query. */
-    private static Set<String> targets(String kind) {
-        return rows.stream().map(PageRoutes::route).flatMap(route -> route.targets().stream())
-                .filter(target -> target.startsWith(kind))
-                .map(target -> target.substring(kind.length()).replaceFirst("\\?.*", ""))
-                .collect(Collectors.toCollection(TreeSet::new));
+    /** The addresses with an answer that leads to no page and to no address. */
+    private static List<String> deadEnds(List<String> rows) {
+        List<PageRoutes.Route> routes = rows.stream().map(PageRoutes::route).toList();
+        Set<String> addresses = new HashSet<>(OTHER_SERVLETS);
+        routes.forEach(route -> addresses.add(route.address()));
+        return routes.stream().flatMap(route -> route.targets().stream()
+                .filter(target -> !leadsSomewhere(target, addresses))
+                .map(target -> route.address() + " -> " + target)).toList();
+    }
+
+    private static boolean leadsSomewhere(String target, Set<String> addresses) {
+        String kind = target.substring(0, target.indexOf(':'));
+        String place = target.substring(kind.length() + 1).replaceFirst("\\?.*", "");
+        return switch (kind) {
+            case "view" -> isFile(place);
+            case "forward" -> isFile(place) || addresses.contains(place);
+            case "redirect" -> addresses.contains(place);
+            case "status", "error" -> true;
+            default -> false;
+        };
+    }
+
+    private static boolean isFile(String place) {
+        return Files.isRegularFile(WEB_ROOT.resolve(place.substring(1)));
     }
 
     /** One row for each address and handler, as described at the top of the table. */
-    private static List<String> rows() {
+    private static List<String> rows(GenericWebApplicationContext pages) {
         ReturnedNames code = new ReturnedNames();
         Map<String, String> rows = new TreeMap<>();
-        handlers.forEach((info, handler) -> {
+        pages.getBean(PageHandlerMapping.class).getHandlerMethods().forEach((info, handler) -> {
             Method method = handler.getMethod();
             String methods = info.getMethodsCondition().getMethods().stream().map(Enum::name).sorted()
                     .collect(Collectors.joining(","));
@@ -194,7 +240,9 @@ class PageRouteTableUnitTest {
     private static String answers(HandlerMethod handler, ReturnedNames code) {
         Set<String> targets = new TreeSet<>();
         if (handler.getBeanType().isAnnotationPresent(Controller.class)) {
-            for (String name : code.of(handler.getBeanType(), handler.getMethod()).names()) {
+            ReturnedNames.Found found = code.of(handler.getBeanType(), handler.getMethod());
+            found.computed().forEach(source -> targets.add("computed:" + source));
+            for (String name : found.names()) {
                 if (name.startsWith("redirect:") || name.startsWith("forward:")) {
                     targets.add(name);
                 } else if (!name.equals(PageRoute.HANDLED)) {

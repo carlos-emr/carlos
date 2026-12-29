@@ -564,6 +564,8 @@ mvn test -Dtest=PageRouteTableUnitTest -Dcarlos.updateRouteSnapshot=true
 and commit the table with the change. This run writes the table and still fails, because it compares with the old one. The
 next run passes. `python3 scripts/validate_page_routes.py` checks the table against the source without a build.
 
+The same test fails when an answer names a page or an address that does not exist, and when the name comes from the request.
+
 A test asks for an address with `PageRoutes.of("/tickler/AddTickler")` or `PageRoutes.has(address)`. A Node script uses
 `scripts/lib/page-routes.js`.
 
