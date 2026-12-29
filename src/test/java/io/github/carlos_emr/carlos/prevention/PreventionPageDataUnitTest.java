@@ -76,6 +76,7 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.CVCImmunization;
 import io.github.carlos_emr.carlos.commn.model.CVCMapping;
 import io.github.carlos_emr.carlos.commn.model.Prevention;
+import io.github.carlos_emr.carlos.commn.model.PreventionExt;
 import io.github.carlos_emr.carlos.demographic.data.DemographicData;
 import io.github.carlos_emr.carlos.managers.CanadianVaccineCatalogueManager;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
@@ -172,6 +173,10 @@ class PreventionPageDataUnitTest extends CarlosUnitTestBase {
                 .isExactlyInstanceOf(PreventionSourceUnavailableException.class).hasCause(failure);
         assertThatThrownBy(() -> pageData.getPreventionData("MMR"))
                 .isExactlyInstanceOf(PreventionSourceUnavailableException.class);
+        assertThatThrownBy(() -> pageData.getPreventionKeyValues("1"))
+                .isExactlyInstanceOf(PreventionSourceUnavailableException.class).hasCause(failure);
+        assertThatThrownBy(pageData::getListedPreventionIds)
+                .isExactlyInstanceOf(PreventionSourceUnavailableException.class).hasCause(failure);
         verify(preventionDao).findNotDeletedByDemographicId(7);
         verifyNoMoreInteractions(preventionDao);
     }
@@ -271,6 +276,71 @@ class PreventionPageDataUnitTest extends CarlosUnitTestBase {
                 PartialDate.PREVENTION_PREVENTIONDATE, doses.stream().map(Prevention::getId).toList());
         verify(providers).getProviderSummariesByIds(List.of("staff1 "));
         verifyNoMoreInteractions(preventionDao, partialDateDao, providers, extensionDao);
+    }
+
+    @Test
+    void shouldExposeExtensionsAndBadgeIdsOnlyForListedRows_whenOtherTypesAreLoadedInTheBatch() {
+        var flu = prevention(1, "Flu", 2020);
+        var td = prevention(2, "Td", 2021);
+        var result = new PreventionExt();
+        result.setKeyval("result");
+        result.setVal("abnormal");
+        when(td.getPreventionExts()).thenReturn(List.of(result));
+        when(preventionDao.findNotDeletedByDemographicId(7)).thenReturn(List.of(flu, td));
+        var page = new PreventionPageData(user, PATIENT, demographicManager);
+
+        assertThat(page.getListedPreventionIds()).isEmpty();
+        assertThat(page.getPreventionKeyValues("2")).isEmpty();
+        verifyNoInteractions(preventionDao);
+
+        assertThat(page.canReadAll(List.of("Inf", "Flu"))).isTrue();
+        assertThat(page.getListedPreventionIds()).containsExactly(1);
+        assertThat(page.getPreventionKeyValues("2")).isEmpty();
+        assertThat(page.getPreventionKeyValues(null)).isEmpty();
+        assertThat(page.getPreventionKeyValues("")).isEmpty();
+        assertThatThrownBy(() -> page.getPreventionKeyValues("invalid")).isInstanceOf(NumberFormatException.class);
+
+        assertThat(page.getPreventionData(null)).extracting(row -> row.get("id")).containsExactly("1", "2");
+        assertThat(page.getPreventionKeyValues("2")).containsEntry("result", "abnormal");
+        assertThat(page.getListedPreventionIds()).containsExactlyInAnyOrder(1, 2);
+        verify(preventionDao).findNotDeletedByDemographicId(7);
+        verifyNoMoreInteractions(preventionDao, extensionDao);
+    }
+
+    @Test
+    void shouldPreserveRecordedProviderAndOutcome_whenAProviderIsExternalMissingOrBlank() {
+        var providers = mock(ProviderDao.class);
+        registerMock(ProviderDao.class, providers);
+        var external = new Prevention();
+        org.springframework.test.util.ReflectionTestUtils.setField(external, "id", 1);
+        external.setDemographicId(7);
+        external.setPreventionType("Td");
+        external.setProviderNo("-1");
+        external.setCompletedExternally(true);
+        var name = new PreventionExt();
+        name.setKeyval("providerName");
+        name.setVal("FAKE External Clinic");
+        external.addPreventionExt(name);
+        var missing = prevention(2, "Td", 2021);
+        when(missing.getDemographicId()).thenReturn(7);
+        when(missing.getProviderNo()).thenReturn("missing");
+        when(missing.isIneligible()).thenReturn(true);
+        var blank = prevention(3, "Td", 2022);
+        when(blank.getDemographicId()).thenReturn(7);
+        when(blank.getProviderNo()).thenReturn("");
+        when(blank.isRefused()).thenReturn(true);
+        when(preventionDao.findNotDeletedByDemographicId(7)).thenReturn(List.of(blank, missing, external));
+        var page = new PreventionPageData(user, PATIENT, demographicManager);
+
+        var rows = page.getPreventionData("Td");
+
+        assertThat(rows).hasSize(3);
+        assertThat(rows.getFirst()).containsEntry("provider_name", "FAKE External Clinic")
+                .containsEntry("refused", "3").containsEntry("prevention_date", "Unknown");
+        assertThat(rows.get(1)).containsEntry("provider_name", "").containsEntry("refused", "2");
+        assertThat(rows.getLast()).doesNotContainKey("provider_name").containsEntry("refused", "1");
+        verify(providers).getProviderSummariesByIds(List.of("missing"));
+        verifyNoMoreInteractions(providers, extensionDao);
     }
 
     @Test

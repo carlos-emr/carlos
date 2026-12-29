@@ -18,11 +18,25 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.List;
+import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
 
 @Tag("unit")
 class DHIRSubmissionManagerUnitTest extends CarlosUnitTestBase {
+    @Test
+    void shouldReadOnlyTheStatusProjection_whenPreparingBadgesForSeveralDoses() {
+        var logs = mock(DHIRSubmissionLogDao.class);
+        var manager = new DHIRSubmissionManager(logs, mock(ConsentDao.class), mock(CVCImmunizationDao.class));
+        var ids = List.of(37, 38, 39);
+        when(logs.findLatestStatuses(ids)).thenReturn(Map.of(37, "Submitted", 39, "Pending"));
+
+        assertThat(manager.findLatestStatuses(ids)).hasSize(2)
+                .containsEntry(37, "Submitted").containsEntry(39, "Pending");
+        verify(logs).findLatestStatuses(ids);
+        verifyNoMoreInteractions(logs);
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldCheckConsentAndBlockRepeatClaims_whenPreparingAnImmunization(boolean ispa) {

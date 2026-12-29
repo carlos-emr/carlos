@@ -176,6 +176,37 @@ class LabServiceDateSourceUnitTest extends io.github.carlos_emr.carlos.test.unit
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"", "FAKE malformed delivery"})
+    void shouldRetryTheSelectedDynacareDate_whenTheStoredMessageIsInitiallyUnreadable(String initial) {
+        var messages = mock(Hl7TextMessageDao.class);
+        registerMock(LabServiceDateCache.class, new LabServiceDateCache(messages));
+        var report = new LabResultData("HL7");
+        report.segmentID = "42";
+        report.dateTime = "2026-10-08 11:00:00";
+        var stored = mock(Hl7TextMessage.class);
+        when(stored.getId()).thenReturn(42);
+        when(stored.getType()).thenReturn(" gdml ");
+        String corrected = "MSH|^~\\&|GDML|FAKE|HTTPCLIENT|carlos|20261007101500||ORU^R01|42|P|2.3\r"
+                + "PID||9999999999|42||FAKE^PATIENT||19800102|F\r"
+                + "OBR|1|FAKE|42|CHEM^Chemistry|R|20261005100000|20261001100000\r";
+        when(stored.getBase64EncodedeMessage()).thenReturn(
+                Base64.getEncoder().encodeToString(initial.getBytes(StandardCharsets.UTF_8)),
+                Base64.getEncoder().encodeToString(corrected.getBytes(StandardCharsets.UTF_8)));
+        when(messages.findByIds(List.of(42))).thenReturn(List.of(stored));
+        var properties = mock(CarlosProperties.class);
+        try (var settings = mockStatic(CarlosProperties.class, CALLS_REAL_METHODS)) {
+            settings.when(CarlosProperties::getInstance).thenReturn(properties);
+            var first = LabServiceDateCache.forDisplay(List.of(report), LabResultData::getDateObj);
+            assertThat(first.apply(report)).isNotNull().isEqualTo(report.getDateObj());
+            for (int render = 0; render < 2; render++) {
+                var retry = LabServiceDateCache.forDisplay(List.of(report), LabResultData::getDateObj);
+                assertThat(retry.apply(report)).isEqualTo(java.sql.Date.valueOf("2026-10-01"));
+            }
+            verify(messages, times(2)).findByIds(List.of(42));
+        }
+    }
+
     @Test
     void shouldRetryFailedBatchAndKeepReportDate_whenOneParserFails() {
         Hl7TextMessageDao messages = mock(Hl7TextMessageDao.class);

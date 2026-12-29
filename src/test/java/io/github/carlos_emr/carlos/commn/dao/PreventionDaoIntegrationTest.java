@@ -44,6 +44,7 @@ import java.text.DateFormat;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.GregorianCalendar;
@@ -144,6 +145,28 @@ public class PreventionDaoIntegrationTest extends CarlosTestBase {
 
         assertThat(statuses).hasSize(2).containsEntry(first.getId(), "Submitted").containsEntry(pending.getId(), "Pending");
         assertThat(submissionDao.findLatestStatuses(List.of())).isEmpty();
+    }
+
+    @Test
+    void shouldKeepBothBatchesAndResolveEqualTimestamps_whenReadingMoreThanFiveHundredBadgeIds() {
+        Prevention first = createSimplePrevention(DEMO_1, false);
+        Prevention last = createSimplePrevention(DEMO_1, false);
+        addSubmission(first, "Pending", 1000L);
+        addSubmission(first, "Submitted", 1000L);
+        addSubmission(last, "Pending", 2000L);
+        entityManager.flush();
+        entityManager.clear();
+
+        var ids = new ArrayList<Integer>();
+        ids.add(first.getId());
+        // Missing ids fill the first query without inserting hundreds of unrelated records.
+        for (int id = 1; id < 500; id++) {
+            ids.add(-id);
+        }
+        ids.add(last.getId());
+
+        assertThat(submissionDao.findLatestStatuses(ids)).hasSize(2)
+                .containsEntry(first.getId(), "Submitted").containsEntry(last.getId(), "Pending");
     }
 
     private void addSubmission(Prevention prevention, String status, long created) {

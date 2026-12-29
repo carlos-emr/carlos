@@ -2,6 +2,7 @@
 package io.github.carlos_emr.carlos.documentManager;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.provider.dto.ProviderSummaryDTO;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import java.util.Collections;
@@ -48,6 +49,21 @@ class EDocUtilDocumentProviderNamesUnitTest extends CarlosUnitTestBase {
                 .containsEntry("missing", "");
         verify(providers).getProviderSummariesByIds(ids);
         verifyNoMoreInteractions(providers);
+    }
+
+    @Test
+    void shouldMatchSingleDocumentNames_whenStaffFieldsHaveWhitespaceOrStaffAreMissing() {
+        Provider provider = new Provider();
+        provider.setFirstName("  Zoë ");
+        provider.setLastName("  O'Neal ");
+        when(providers.getProvider("23")).thenReturn(provider);
+        when(providers.getProviderSummariesByIds(List.of("23", "missing"))).thenReturn(Map.of(
+                "23", new ProviderSummaryDTO("23", "  O'Neal ", "  Zoë ", null, "1", null)));
+
+        var names = EDocUtil.getDocumentProviderNames(List.of(List.of(document("23", "missing"))));
+
+        assertThat(names.get("23")).isEqualTo(EDocUtil.getProviderName("23")).isEqualTo("O'NEAL, ZOË");
+        assertThat(names.get("missing")).isEqualTo(EDocUtil.getProviderName("missing")).isEmpty();
     }
 
     @Test

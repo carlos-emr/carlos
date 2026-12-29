@@ -162,6 +162,31 @@ class LabPatientReadSecurityUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldSkipMalformedIdentitiesAndPreserveSpecialRowColours_whenNoReportHasAPatient() {
+        var unrouted = result("77", "HL7");
+        var previouslyMatched = result("88", "HL7");
+        previouslyMatched.isMatchedToPatient = true;
+        var hospital = result("99", "HRM");
+        var document = result("99", "DOC");
+        var rows = List.of(result("0", "HL7"), result("42", null), result("2147483648", "HL7"),
+                unrouted, previouslyMatched, hospital, document);
+        when(routings.findDemographicNosByLabTypeAndLabNos("HL7", Set.of(77, 88)))
+                .thenReturn(Map.of(77, java.util.Collections.singleton(null), 88, Set.of(0)));
+
+        assertThat(LabPatientAccess.visibleResults(rows, security, routings, login))
+                .containsExactly(unrouted, previouslyMatched, hospital, document);
+        assertThat(unrouted.isMatchedToPatient()).isFalse();
+        assertThat(previouslyMatched.isMatchedToPatient()).isTrue();
+        assertThat(hospital.isMatchedToPatient).isNull();
+        assertThat(document.isMatchedToPatient).isNull();
+        verify(routings).findDemographicNosByLabTypeAndLabNos("HL7", Set.of(77, 88));
+        verify(routings).findDemographicNosByLabTypeAndLabNos("HRM", Set.of(99));
+        verify(routings).findDemographicNosByLabTypeAndLabNos("DOC", Set.of(99));
+        verifyNoMoreInteractions(routings);
+        verify(security, never()).readOnlySnapshot(any(), anyCollection());
+    }
+
+    @Test
     void shouldFailClosed_whenBatchOwnershipCannotBeRead() {
         when(routings.findDemographicNosByLabTypeAndLabNos("HL7", Set.of(77))).thenReturn(null);
         assertThatThrownBy(() -> LabPatientAccess.visibleResults(List.of(result("77", "HL7")), security, routings, login))
@@ -169,7 +194,8 @@ class LabPatientReadSecurityUnitTest extends CarlosUnitTestBase {
     }
 
     private LabResultData result(String id, String source) {
-        var value = new LabResultData(source);
+        var value = new LabResultData();
+        value.labType = source;
         value.segmentID = id;
         return value;
     }

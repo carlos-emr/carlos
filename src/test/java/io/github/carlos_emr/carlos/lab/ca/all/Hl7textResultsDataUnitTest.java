@@ -56,6 +56,8 @@ import org.mockito.MockedStatic;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
+import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao.ChartVersion;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementsDeletedDao;
@@ -475,6 +477,61 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
         verify(infos).findVersionCandidatesByLabIds(Set.of(16));
         verify(messages, never()).find(anyInt());
         verify(messages, never()).findVersionSourceById(anyInt());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"GDML", "ExcellerisON"})
+    void shouldRequireOneCommonChartAndRecentDelivery_whenReportsLackHealthNumbers(String type) {
+        var infos = createAndRegisterMock(Hl7TextInfoDao.class);
+        var routes = createAndRegisterMock(PatientLabRoutingDao.class);
+        var ids = Set.of(20, 21, 22, 23, 24, 25, 26, 27);
+        var rows = ids.stream().sorted().map(id -> {
+            var info = infoOf(id, "");
+            // A case-insensitive database can group different spellings together.
+            info.setSendingFacility(id == 26 ? "site" : "SITE");
+            info.setAccessionNumber(id == 27 ? "accession" : "ACCESSION");
+            info.setHealthNumber("UNKNOWN");
+            info.setObrDate(id == 25 ? "2025-10-01 09:00:00" : "2026-12-01 09:00:00");
+            return new ChartVersion(info, 1L, 8L, 1L);
+        }).toList();
+        when(infos.findChartVersions(ids)).thenReturn(rows);
+        when(routes.findDemographicNosByLabTypeAndLabNos("HL7", ids)).thenReturn(Map.of(
+                20, Set.of(42), 21, Set.of(42), 22, Set.of(43), 23, Set.of(0),
+                25, Set.of(42), 26, Set.of(42), 27, Set.of(42)));
+        var types = ids.stream().collect(java.util.stream.Collectors.toMap(id -> id, id -> type));
+        var chart = new Hl7textResultsData.ListingVersions(Map.of(), types).forChart(ids);
+
+        // Only GDML also requires the exact accession spelling after the SQL comparison.
+        assertThat(chart.apply("20")).isEqualTo("GDML".equals(type) ? "20,21" : "20,21,27");
+        for (String id : List.of("22", "23", "24", "25", "26")) {
+            assertThat(chart.apply(id)).isEqualTo(id);
+        }
+        verify(routes).findDemographicNosByLabTypeAndLabNos("HL7", ids);
+        verify(infos, never()).findByLabIdViaMagic(any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"shared filler", "duplicate rows", "missing row", "query failure"})
+    void shouldKeepClsFillerSiblings_whenChartCannotProveAReportIsUnique(String scenario) {
+        var infos = createAndRegisterMock(Hl7TextInfoDao.class);
+        var ids = Set.of(20, 21);
+        var first = infoOf(20, "GTT-1");
+        var second = infoOf(21, "GTT-1");
+        when(infos.findByLabIdViaMagic(20)).thenReturn(Collections.singletonList(new Object[]{first, first}));
+        when(infos.findByFillerOrderNumber("GTT-1")).thenReturn(List.of(first, second));
+        var lookup = when(infos.findChartVersions(ids));
+        switch (scenario) {
+            case "shared filler" -> lookup.thenReturn(List.of(
+                    new ChartVersion(first, 1L, 1L, 2L), new ChartVersion(second, 2L, 1L, 2L)));
+            case "duplicate rows" -> lookup.thenReturn(List.of(
+                    new ChartVersion(first, 1L, 1L, 1L), new ChartVersion(first, 2L, 1L, 1L)));
+            case "missing row" -> lookup.thenReturn(List.of());
+            case "query failure" -> lookup.thenThrow(new IllegalStateException("Chart lookup unavailable"));
+            default -> throw new AssertionError(scenario);
+        }
+        var listing = new Hl7textResultsData.ListingVersions(Map.of(), Map.of(20, "CLS", 21, "CLS"));
+        assertThat(listing.forChart(ids).apply("20").split(",")).containsOnly("20", "21");
+        verify(infos).findByFillerOrderNumber("GTT-1");
     }
 
     @Test
