@@ -55,6 +55,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -65,6 +66,7 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
@@ -124,6 +126,18 @@ class BillingInvoiceControllerUnitTest extends CarlosUnitTestBase {
         if (loggedInInfoMock != null) {
             loggedInInfoMock.close();
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"sendEmail", "sendListEmail"})
+    void shouldPrintNothing_whenInvoicesAreToBeEmailed(String method) {
+        request.setParameter("method", method);
+        request.setParameter("invoiceNo", "1");
+
+        assertThatThrownBy(() -> newController(BillingInvoiceController.class).execute(request, response))
+                .isInstanceOf(UnsupportedOperationException.class);
+
+        verifyNoInteractions(billingManager);
     }
 
     @Test

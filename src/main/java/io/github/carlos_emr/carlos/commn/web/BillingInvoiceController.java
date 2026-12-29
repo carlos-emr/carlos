@@ -86,8 +86,8 @@ public class BillingInvoiceController extends PageSupport {
             return getListPrintPDF(request, response);
         } else if ("sendEmail".equals(method)) {
             return sendEmail();
-        } else if ("sendEmail".equals(method)) {
-            return sendEmail();
+        } else if ("sendListEmail".equals(method)) {
+            return sendListEmail();
         }
         return getPrintPDF(request, response);
     }
