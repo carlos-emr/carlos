@@ -117,9 +117,6 @@ if __name__ == "__main__":
         result = build(args.inputs, args.repository, Path(directory))
     if args.write:
         JAR.write_bytes(result)
-        for path in (JAR, JAR.with_suffix(".pom")):
-            digest = hashlib.sha1(path.read_bytes(), usedforsecurity=False).hexdigest()
-            Path(str(path) + ".sha1").write_text(digest + "\n")
     elif JAR.read_bytes() != result:
         raise SystemExit("rebuild differs from local_repo")
     print(hashlib.sha256(result).hexdigest(), JAR.name)

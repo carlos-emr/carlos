@@ -55,16 +55,20 @@ The default compares every byte with the [local Maven artifact](../../local_repo
 The SHA-256 for 1.0.0 is `2a4b980d050edd770427920b7add2058d63380e15df09bfe06ade07e2083263e`.
 Normal builds resolve this exact artifact so Maven, Jasper, test fixtures, the
 WAR and the release CycloneDX SBOM all see the same dependency. The POM records
-the three upstream versions and Apache license. Verify the generated inventory
+the three upstream versions and Apache license. The release runs
+`scripts/ci/transaction_sbom.py` to verify the selected artifact hash and supply that
+metadata even when CycloneDX cannot retrieve the local POM. Verify the generated inventory
 contains one `io.github.carlos_emr:carlos-jstl` and neither former artifact.
 
 1. Review upstream releases, file diffs, licenses and notices. Update both
    manifests from independently verified inputs. Preserve attribution and mark
    any edits. Never add a complete upstream archive to the application.
 2. Bump the subset version in build.py, the local POM and directory, project
-   dependency, packaging checks and fixtures. Run the command above with
-   `--write` to generate the JAR and Maven SHA-1 sidecars, then repeat without
-   it. Stage the new local_repo files explicitly with `git add -f`.
+   dependency, packaging checks, SBOM script and fixtures. Run the command above with
+   `--write` to generate the JAR, then repeat without it. Maven's recording audit
+   also requires legacy repository sidecars. In the artifact directory run
+   `for f in *.jar *.pom; do sha1sum "$f" | cut -d" " -f1 > "$f.sha1"; done`.
+   Trust rests on SHA-256 and SHA-512. Stage local_repo files with `git add -f`.
 3. Regenerate the dependency lock and follow the [trusted checksum procedure](../../docs/maven-trusted-checksums.md).
    Review the graph, [WAR checks](../../docs/container-provided-apis.md),
    `mvn test`, `mvn clean package -Pjspc`, and the deployed

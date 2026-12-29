@@ -21,6 +21,7 @@ class JstlSubsetIntegrationTest {
     @ValueSource(strings = {"jakarta.tags.", "http://java.sun.com/jsp/jstl/"})
     void shouldRenderAndValidateTags_withEitherUriFamily(String prefix, @TempDir Path directory) throws Exception {
         String tags = """
+                <%@ page session="false" %>
                 <%@ taglib prefix="c" uri="PREFIXcore" %>
                 <%@ taglib prefix="fmt" uri="PREFIXfmt" %>
                 <%@ taglib prefix="fn" uri="PREFIXfunctions" %>
