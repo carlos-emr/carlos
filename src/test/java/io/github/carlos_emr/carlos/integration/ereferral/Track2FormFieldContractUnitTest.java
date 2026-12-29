@@ -29,11 +29,13 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.app.mvc.form.FormFields;
 import io.github.carlos_emr.carlos.app.mvc.form.FormShape;
+import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EConsultController;
 import io.github.carlos_emr.carlos.integration.ereferral.web.ConvertEConsultToReferralController;
 import io.github.carlos_emr.carlos.integration.ereferral.web.EReferralPdfDownloadController;
@@ -54,12 +56,15 @@ import io.github.carlos_emr.carlos.integration.smart.web.SaveSmartClientControll
 import io.github.carlos_emr.carlos.integration.smart.web.SetSmartClientEnabledController;
 import io.github.carlos_emr.carlos.integration.smart.web.WithdrawSmartSigningKeyController;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.mobile.MobileBrowser;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.lang.reflect.Array;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.Parameter;
+import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -171,9 +176,16 @@ class Track2FormFieldContractUnitTest extends CarlosUnitTestBase {
     void shouldReturnBadRequest_whenTheLaunchNamesNoPatientNumber() throws Exception {
         SecurityInfoManager security = authorizeEndpoint("r", "_demographic");
         SmartEhrLaunchService launches = createAndRegisterMock(SmartEhrLaunchService.class);
-        try (PageServletFixture pages = PageServletFixture.with(CreateSmartLaunchController.class,
+        try (PageServletFixture pages = PageServletFixture.with(security, CreateSmartLaunchController.class,
                 () -> new CreateSmartLaunchController(security, providerOf(launches)))) {
             MockHttpServletRequest request = pages.signedIn("POST", "/smart/launch");
+            request.setSecure(true);
+            LoggedInInfo staff = LoggedInInfo.getLoggedInInfoFromSession(request);
+            Security login = new Security();
+            login.setSecurityNo(42);
+            staff.setLoggedInSecurity(login);
+            staff.setSession(request.getSession());
+            MobileBrowser.recordMfa(staff.getSession(), login.getId());
             request.setParameter("demographicNo", "abc");
 
             MockHttpServletResponse response = pages.send(request);
@@ -183,9 +195,15 @@ class Track2FormFieldContractUnitTest extends CarlosUnitTestBase {
             verifyNoInteractions(launches);
 
             // The right is asked before the form is read, so also for the request that was refused.
-            request.setParameter("demographicNo", "7");
-            pages.send(request);
+            when(launches.createEhrLaunch(staff, 7, null, null, null, null, null))
+                    .thenReturn(new SmartEhrLaunchService.IssuedLaunch("FAKE", Instant.MAX, "https://fake.invalid/fhir"));
+            MockHttpServletRequest valid = pages.request("POST", "/smart/launch");
+            valid.setSecure(true);
+            valid.setSession(staff.getSession());
+            valid.setParameter("demographicNo", "7");
+            assertThat(pages.send(valid).getStatus()).isEqualTo(200);
             verify(security, times(2)).hasPrivilege(any(), eq("_demographic"), eq("r"), (String) isNull());
+            verify(security).hasPrivilege(staff, "_demographic", "r", "7");
         }
     }
 }
