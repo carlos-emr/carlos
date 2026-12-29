@@ -389,9 +389,16 @@ public class UploadController extends PageSupport implements UploadReceiver {
             List<String> fileNames = Arrays.asList(submittedFileName.trim().split(","));
             CarlosProperties props = CarlosProperties.getInstance();
             File outboxDir = PathValidationUtils.resolveConfiguredDirectory(props.getProperty("ONEDT_OUTBOX", ""), "ONEDT_OUTBOX");
+            List<String> notDeleted = new ArrayList<>();
             for (String fileName : fileNames) {
                 File file = validatedOutboxFile(fileName, outboxDir);
-                file.delete();
+                // A file that is gone already, as after a second click, is no failure.
+                if (!file.delete() && file.exists()) {
+                    notDeleted.add(file.getName());
+                }
+            }
+            if (!notDeleted.isEmpty()) {
+                throw new IOException("Could not delete " + String.join(", ", notDeleted));
             }
 
         } catch (Exception e) {

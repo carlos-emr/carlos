@@ -419,6 +419,32 @@ class UploadControllerOutboxReadUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should name the file that cannot be deleted and still delete the others")
+    void shouldNameTheFileAndDeleteTheOthers_whenOneCannotBeDeleted() throws Exception {
+        // A folder with something in it stands for a file that the server may not delete.
+        Files.createDirectories(outbox.resolve("FAKE-KEPT.txt").resolve("FAKE-INNER"));
+        Path other = Files.writeString(outbox.resolve("FAKE-DEL.txt"), "sample");
+        request.setParameter("fileName", "FAKE-KEPT.txt,FAKE-DEL.txt");
+        UploadController action = newTestableUploadAction();
+
+        assertThat(action.deleteUpload(request)).isEqualTo("success");
+
+        assertThat(other).doesNotExist();
+        assertThat(action.getActionErrors()).singleElement().asString()
+                .contains("FAKE-KEPT.txt").doesNotContain("FAKE-DEL.txt").doesNotContain(outbox.toString());
+    }
+
+    @Test
+    @DisplayName("should report nothing when the file is already gone, as after a second click")
+    void shouldReportNothing_whenTheFileIsAlreadyGone() {
+        request.setParameter("fileName", "FAKE-GONE.txt");
+        UploadController action = newTestableUploadAction();
+
+        assertThat(action.deleteUpload(request)).isEqualTo("success");
+        assertThat(action.getActionErrors()).isEmpty();
+    }
+
+    @Test
     @DisplayName("should record an action error instead of throwing NPE when deleteUpload omits fileName")
     void shouldRecordActionError_whenDeleteUploadOmitsFileName() {
         UploadController action = newTestableUploadAction();
