@@ -528,7 +528,8 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
             // every draw, so the totals have to move whether or not anything is re-fetched.
             if (!acknowledgedId) { globalThis.inboxhubPatients?.invalidate(); }
             const handledInPlace = acknowledgedId
-                ? dropAcknowledgedInboxhubItem(acknowledgedId, acknowledgedType, acknowledgedRows, event.data.retainedVersionIds)
+                ? dropAcknowledgedInboxhubItem(acknowledgedId, acknowledgedType, acknowledgedRows,
+                    event.data.retainedVersionIds, event.data.affectedVersionIds)
                 : false;
             if (!handledInPlace) {
                 // An off-screen acknowledgement can add a row to the Acknowledged
@@ -908,17 +909,25 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
      * @param {string} labType its report type; older senders may not supply one
      * @param {number} clearedCount routing rows the acknowledgement cleared; see above
      * @param {Array} versionMetadata empty compatibility marker from a current sender
+     * @param {Array} affectedVersionIds server-selected versions, including the reviewed one
      * @return {boolean} true when no additional caller refresh is needed (including an already
      *                   scheduled resync); false when the caller must re-fetch the result set
      */
-    function dropAcknowledgedInboxhubItem(segmentId, labType, clearedCount, versionMetadata) {
+    function dropAcknowledgedInboxhubItem(segmentId, labType, clearedCount, versionMetadata, affectedVersionIds) {
         const itemEl = inboxhubItemElement(segmentId, labType);
         // A sender that predates the typed message — a popup running a cached script — gives
         // only an id, and then the rendered row is the one place the type can come from.
         const resolvedType = labType || (itemEl.length > 0 ? itemEl.data('labType') : null);
-        if (resolvedType === 'HL7' && !Array.isArray(versionMetadata)) {
-            // A cached sender may infer both rows and badge counts from an obsolete
-            // chain. Re-submit once to replace the list AND server-owned totals.
+        const submitted = new URLSearchParams(inboxSearchFormData);
+        const newLabs = resolvedType === 'HL7' && submitted.get('query.status') === 'N';
+        const missingVersions = newLabs && clearedRowsFrom(clearedCount) > 1
+            && (!Array.isArray(affectedVersionIds) || !affectedVersionIds.length);
+        const provider = submitted.get('query.searchProviderNo');
+        const otherInbox = newLabs && (submitted.get('query.searchAll') || (provider && provider !== searchProviderNo));
+        if (resolvedType === 'HL7' && (!Array.isArray(versionMetadata) || missingVersions || otherInbox)) {
+            // A cached sender can omit the affected IDs. Acknowledgements also
+            // affect only the current provider's routing rows. In either case
+            // the server must decide which rows and totals still belong here.
             if (!legacyInboxhubRefreshPending) {
                 legacyInboxhubRefreshPending = true;
                 refreshInboxhubAfterHrmRevoke();
@@ -932,6 +941,18 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
             globalThis.inboxhubPatients?.invalidate();
         }
         removeInboxhubRow(segmentId, resolvedType);
+        if (newLabs && Array.isArray(affectedVersionIds)) {
+            // The opener can remove the primary row before the broadcast arrives. Only
+            // replace a remembered neighbour if it too was filed by this acknowledgement.
+            for (const id of affectedVersionIds) {
+                if (String(id) === String(segmentId)) { continue; }
+                const next = nextInboxhubItem;
+                const previous = previousInboxhubItem;
+                if (!removeInboxhubRow(id, 'HL7')) { continue; }
+                if (next?.labType !== 'HL7' || next.segmentId !== String(id)) { nextInboxhubItem = next; }
+                if (previous?.labType !== 'HL7' || previous.segmentId !== String(id)) { previousInboxhubItem = previous; }
+            }
+        }
         // The total moves whether or not a row was on screen — the clinician may have changed
         // a filter while the popup was open. Row removal and counting are separate for that
         // reason, and the per-item key keeps this and removeReport from counting it twice.

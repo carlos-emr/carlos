@@ -2215,7 +2215,8 @@ function notifyInboxhubAcknowledged(doclabid, labType, clearedCount, chain) {
             segmentID: String(doclabid),
             labType: labType,
             clearedCount: clearedCount,
-            retainedVersionIds: chain ? [] : undefined
+            retainedVersionIds: chain ? [] : undefined,
+            affectedVersionIds: chain?.affectedVersionIds
         });
         bc.close();
     } catch (e) {
@@ -2223,7 +2224,7 @@ function notifyInboxhubAcknowledged(doclabid, labType, clearedCount, chain) {
         const inbox = self.opener || (window.parent !== window ? window.parent : null);
         if (inbox && typeof inbox.dropAcknowledgedInboxhubItem === 'function') {
             const handled = inbox.dropAcknowledgedInboxhubItem(String(doclabid), labType, clearedCount,
-                chain ? [] : undefined);
+                chain ? [] : undefined, chain?.affectedVersionIds);
             if (!handled && typeof inbox.fetchInboxhubData === 'function') inbox.fetchInboxhubData();
         } else if (inbox && typeof inbox.refreshView === 'function') inbox.refreshView();
         } catch (unreachableInbox) {
@@ -2374,9 +2375,14 @@ function updateStatus(formid, requireConfirmation) {//acknowledge
 					 * not there is a no-op, and this covers a view that did render one.
 					 * Removal only: the broadcast below carries the count.
 					 */
-					for (const id of (chain ? chain.affectedVersionIds : data.labType === 'HL7' ? [String(doclabid)] : acknowledgedVersionIds(data.multiID, doclabid))) {
-						removeOpenerInboxRow(id, data.labType);
-					}
+                    const affected = chain ? chain.affectedVersionIds : data.labType === 'HL7'
+                        ? [String(doclabid)] : acknowledgedVersionIds(data.multiID, doclabid);
+                    // Numeric ID order is not clinical order. Remove the reviewed row
+                    // last so the opener remembers its neighbour for Rapid Review.
+                    for (const id of affected) {
+                        if (id !== doclabid) removeOpenerInboxRow(id, data.labType);
+                    }
+                    if (affected.includes(doclabid)) removeOpenerInboxRow(doclabid, data.labType);
                     notifyInboxhubAcknowledged(doclabid, data.labType, clearedCount, chain);
                     window.close();
                 } else {

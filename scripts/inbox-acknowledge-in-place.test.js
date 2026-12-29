@@ -300,7 +300,7 @@ test('the counters move once however many times one acknowledgement arrives', ()
 
 test('a multi-version lab takes the whole chain off the badge but only its one card', () => {
   const inbox = setup('preview', twoLabs);
-  inbox.acknowledge({ action: 'refresh', segmentID: '170', labType: 'HL7', clearedCount: 3 });
+  inbox.acknowledge({ action: 'refresh', segmentID: '170', labType: 'HL7', clearedCount: 3, affectedVersionIds: [168, 169, 170] });
   assert.deepEqual(inbox.shown(), ['HL7:171']);
   assert.equal(inbox.totals.totalLabsCount, 2);
 });

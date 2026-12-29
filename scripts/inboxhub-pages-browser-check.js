@@ -12,6 +12,8 @@ const {listScript, loadInboxhubAssets} = require('./lib/inboxhub-browser');
 const jsp = name => fs.readFileSync(path.resolve(__dirname, '../src/main/webapp/WEB-INF/jsp/web/inboxhub', name), 'utf8');
 const form = jsp('InboxhubForm.jsp');
 const list = jsp('InboxhubListMode.jsp');
+const display = jsp('../../lab/CA/ALL/labDisplay.jsp');
+const macro = display.slice(display.indexOf('    function notifyInboxhubAfterMacro('), display.indexOf('    // Fetch CSRF token', display.indexOf('    function dropFromInboxhubDirectly(')));
 const functions = form.slice(form.indexOf('    var page = 1;'), form.lastIndexOf('</script>'))
     .replace(/jQuery\(document\)\.ready[\s\S]*?\n    \}\);/, '')
     .replace(/<fmt:message[^>]*\/>/g, '')
@@ -26,7 +28,8 @@ async function check() {
         const tab = await browser.newPage();
         const errors = [];
         tab.on('pageerror', error => errors.push(error.message));
-        await tab.setContent(`<form id="inboxSearchForm"><input id="btnViewMode" value="false"></form>
+        await tab.setContent(`<form id="inboxSearchForm"><input id="btnViewMode" value="false"><input name="query.status" value="N"></form>
+            <form id="lab"><input name="segmentID" value="202"><input name="labType" value="HL7"></form>
             <input id="totalDocsCount" value="45"><input id="totalLabsCount" value="205">
             <input id="totalHRMCount" value="45"><input id="totalResultsCount" value="295">
             <div id="inboxhubMode"></div><div id="ajaxErrorToast"></div>`);
@@ -35,6 +38,11 @@ async function check() {
             window.inboxContextPath = '/carlos';
             window.ShowSpin = window.HideSpin = () => {};
             window.bootstrap = {Toast: {getInstance() {}, getOrCreateInstance() { return {hide() {}, show() {}}; }}};
+            window.BroadcastChannel = class {
+                set onmessage(callback) { window.receive = callback; }
+                postMessage(data) { window.notification = {data}; }
+                close() {}
+            };
             window.queue = [];
             window.opened = [];
             window.inits = 0;
@@ -68,7 +76,7 @@ async function check() {
             window.stopPage = () => document.getElementById('stopLoadingInboxList').click();
             window.tables = () => jQuery.fn.dataTable.settings.length;
         }, {toolbar, listScript});
-        await tab.addScriptTag({content: functions});
+        await tab.addScriptTag({content: functions + macro});
         assert.deepEqual(errors, []);
         const state = () => tab.evaluate(() => ({
             requests: queue.map(r => r.number), rows: ids(), opened,
@@ -187,6 +195,44 @@ async function check() {
         await tab.evaluate(() => { more(); last().send(row('DOC', 110)); });
         assert.equal((await state()).opened.at(-1), 'DOC_110');
 
+        // A macro acknowledges the top result and files its older neighbour. Exercise
+        // both delivery orders, including a popup closing before its broadcast arrives.
+        for (const top of [202, 402]) {
+            const cleared = await tab.evaluate(top => {
+                const labs = top => Array.from({length: 100}, (_, i) => row('HL7', top - i)).join('');
+                fetchInboxhubData();
+                last().send(first(labs(top)));
+                document.querySelector('#lab input[name="segmentID"]').value = String(top);
+                jQuery('#inbox_table').DataTable().order([1, 'desc']).draw(false);
+                const before = opened.length;
+                const total = Number(totalLabsCount.value);
+                notifyInboxhubAfterMacro('lab', 2, {affectedVersionIds: [top - 1, top]});
+                if (top === 402) removeInboxhubRow(String(top), 'HL7');
+                receive(notification);
+                receive(notification);
+                last().send(first(labs(top - 2)));
+                return {opened: opened.slice(before), rows: ids(), delta: total - Number(totalLabsCount.value)};
+            }, top);
+            assert.deepEqual(cleared.opened, ['HL7_' + (top - 2)]);
+            assert.deepEqual(cleared.rows, Array.from({length: 100}, (_, i) => 'HL7_' + (top - 2 - i)));
+            assert.equal(cleared.delta, 2);
+        }
+
+        // A cached popup supplies only the number of cleared routing rows. A
+        // refresh must take precedence over advancing to an unknown successor.
+        assert.deepEqual(await tab.evaluate(() => {
+            const before = opened.length;
+            let submits = 0;
+            const submit = HTMLFormElement.prototype.submit;
+            HTMLFormElement.prototype.submit = () => submits++;
+            try {
+                dropAcknowledgedInboxhubItem('400', 'HL7', 2, []);
+                return [submits, opened.length - before];
+            } finally {
+                HTMLFormElement.prototype.submit = submit;
+            }
+        }), [1, 0]);
+
         // Exercise the independent OFFSET windows with real page sizes. Deliver two
         // more acknowledgements before the first repair returns and verify every ID.
         const result = await tab.evaluate(() => {
@@ -223,6 +269,40 @@ async function check() {
         assert.deepEqual(result.pages, [2, 2, 2]);
         assert.equal(result.shifted, true);
         assert.deepEqual(result.actual, result.expected);
+
+        // The logged-in provider acknowledges a lab that is still NEW for the
+        // selected provider. Exercise both the broadcast and an eager opener.
+        for (const count of [0, 1]) {
+            const restored = await tab.evaluate(count => {
+                const labs = Array.from({length: 100}, (_, i) => row('HL7', i + 1)).join('');
+                searchProviderNo = 'A';
+                const field = document.createElement('input');
+                field.name = 'query.searchProviderNo';
+                field.value = 'B';
+                inboxSearchForm.appendChild(field);
+                fetchInboxhubData();
+                last().send(first(labs));
+                legacyInboxhubRefreshPending = false;
+                const before = Number(totalLabsCount.value);
+                const submit = HTMLFormElement.prototype.submit;
+                let requested;
+                HTMLFormElement.prototype.submit = function() {
+                    requested = new FormData(this).get('query.searchProviderNo');
+                    fetchInboxhubData();
+                    last().send(first(labs));
+                };
+                try {
+                    if (count) removeInboxhubRow('77', 'HL7');
+                    receive({data: {segmentID: '77', labType: 'HL7', clearedCount: count,
+                        retainedVersionIds: [], affectedVersionIds: [77]}});
+                    return [requested, ids().length, ids().includes('HL7_77'), before - Number(totalLabsCount.value)];
+                } finally {
+                    HTMLFormElement.prototype.submit = submit;
+                    field.remove();
+                }
+            }, count);
+            assert.deepEqual(restored, ['B', 100, true, 0]);
+        }
         assert.deepEqual(errors, []);
     } finally {
         await browser.close();
