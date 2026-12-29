@@ -142,16 +142,12 @@
         } else {
             subClasses.addAll(subClassList);
         }
-
-        if (!consultA.isEmpty() && !consultB.isEmpty()) {
-            for (String partA : consultA) {
-                for (String partB : consultB) {
-                    subClasses.add(partA + " " + partB);
-                }
-            }
+    }
+    for (String partA : consultA) {
+        for (String partB : consultB) {
+            subClasses.add(partA + " " + partB);
         }
     }
-
 
     List<Integer> routingIdList = providerLabRoutingDao.findLastRoutingIdGroupedByProviderAndCreatedByDocCreator(user_no);
     Collections.sort(routingIdList, Collections.reverseOrder());
