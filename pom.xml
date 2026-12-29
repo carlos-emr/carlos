@@ -312,6 +312,7 @@
              Direct application API dependencies need these managed versions too. -->
         <hapifhir.version>8.12.1</hapifhir.version>
         <fhir-core.version>6.9.12</fhir-core.version>
+        <ucum.version>1.0.9</ucum.version>
         <metro.version>4.0.5</metro.version>
         <!-- Drools 10.x KIE API (upgraded from 7.74.1.Final for Jakarta EE compatibility) -->
         <drools.version>10.2.0</drools.version>
@@ -1529,6 +1530,13 @@
                     <artifactId>*</artifactId>
                 </exclusion>
             </exclusions>
+        </dependency>
+        <!-- QuestionnaireProfileUnitTest reflects on IWorkerContext, whose API exposes UcumService. -->
+        <dependency>
+            <groupId>org.fhir</groupId>
+            <artifactId>ucum</artifactId>
+            <version>${ucum.version}</version>
+            <scope>test</scope>
         </dependency>
         <!-- R4 structural tests use SchemaBaseValidator from hapi-fhir-base and these schemas. -->
         <dependency>
