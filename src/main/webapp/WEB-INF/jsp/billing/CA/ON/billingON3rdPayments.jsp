@@ -23,7 +23,7 @@
 <%--
   Purpose: Supports billingON3rdPayments in the Ontario billing workflow.
   Expected request model data includes: paymentsViewModel.
-  Keep request setup in the paired action and use CARLOS encoding helpers
+  Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
@@ -199,13 +199,13 @@
 <body bgcolor="ivory" text="#000000" topmargin="0" leftmargin="0" rightmargin="0">
 
 <c:if test="${not empty paymentTypeList}">
-    <%-- The save action expects one payment/discount pair per rendered item row,
+    <%-- The save expects one payment/discount pair per rendered item row,
          indexed by varStatus in the original page order. Keep the hidden/input
-         naming convention aligned with the assembler and action parser. --%>
+         naming convention aligned with the assembler and the controller. --%>
     <form name="editPayment" id="editPayment" method="POST" action="${pageContext.request.contextPath}/billing/CA/ON/billingON3rdPayments">
         <input type="hidden" name="method" value="savePayment"/>
         <input type="hidden" name="billingNo" value="<carlos:encode value='${paymentsViewModel.billingNo}' context='htmlAttribute'/>"/>
-        <%-- One save per rendering (issue #4225): the action issues this token, and the window
+        <%-- One save per rendering (issue #4225): the controller issues this token, and the window
              reloads after every answer, so each save is sent with a fresh one. --%>
         <input type="hidden" name="carlosFormSubmission" value="<carlos:encode value='${formSubmissionToken}' context='htmlAttribute'/>"/>
         <input type="hidden" name="id" id="paymentId" value=""/>

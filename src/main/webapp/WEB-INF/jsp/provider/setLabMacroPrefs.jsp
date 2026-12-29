@@ -334,7 +334,7 @@ function toggleMe(el){
 // ============================================================================
 // STATUS MESSAGE DISPLAY
 // ============================================================================
-// Display success or error messages based on action result.
+// Display success or error messages after a save.
 // - "success": Macros were successfully saved
 // - "error": Submitted JSON failed validation
 // - "tooLong": Submitted JSON is longer than the database column

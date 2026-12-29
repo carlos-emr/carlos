@@ -22,7 +22,7 @@
 --%>
 <%--
   Page role: Renders `efmformslistadd.jsp` for the eForm workflow.
-  Keep request setup in the paired action and use CARLOS encoding helpers
+  Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
 <!DOCTYPE html>

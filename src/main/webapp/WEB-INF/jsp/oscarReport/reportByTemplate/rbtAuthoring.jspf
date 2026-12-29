@@ -26,7 +26,7 @@
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%
-    // Evaluate the two privileges independently, just as the write actions do.
+    // Evaluate the two privileges independently, just as the controllers do before they write.
     LoggedInInfo rbtUser = LoggedInInfo.getLoggedInInfoFromSession(request);
     boolean rbtCanAuthor = rbtUser != null
             && ReportTemplateAuthoring.isAllowed(SpringUtils.getBean(SecurityInfoManager.class), rbtUser);

@@ -286,13 +286,13 @@
         if (request.getParameter("error") != null && request.getAttribute("phoneFaxError") == null) {
             String errorMessage = (String) request.getAttribute("errorMessage");
             if (StringUtils.isNullOrEmpty(errorMessage)) {
-                // The "error" result is shared by the save, print and fax actions on this form, so the
-                // fallback must not name printing: a failed Submit landed here too and told the clinician
-                // the form "could not be printed" when it had not been saved.
+                // Save, print and fax all come back here after a failure, so this text must not name
+                // printing alone: a clinician whose request was not saved would read that it "could
+                // not be printed".
                 errorMessage = "The consultation request could not be saved or printed due to an error. Please refer to the server logs for more details.";
             }
-            // When the "error" result was reached through an uncaught exception, the interceptor
-            // left the incident id that names the log entry; give the clinician that to quote.
+            // After an exception the request holds the number of the incident, under which the log
+            // has the failure. The clinician can quote it.
             Object incidentId = request.getAttribute("carlosIncidentId");
             if (incidentId != null) {
                 errorMessage = errorMessage + " Reference: " + incidentId + ".";
@@ -1934,8 +1934,8 @@
             // read-only text. Reading `.options` only worked for a <select> that this form no
             // longer renders, so this guard silently passed for every real submission and let a
             // blank service reach the server. The normal interactive form intentionally requires
-            // a service; the action still accepts null defensively for eReferrals, alternate
-            // clients, and direct requests so a missing value can never discard the referral.
+            // a service; the server still accepts none, for eReferrals, other clients and direct
+            // requests, so that a missing value can never discard the referral.
             // See issue #2241.
             var serviceElement = document.EctConsultationFormRequest2Form.service;
             if (serviceElement && !isEReferral) {
@@ -3292,12 +3292,11 @@ if (userAgent != null) {
                                         </td>
                                         <td>
                                             <%-- The saved site (or, for a new request, the site of the appointment
-                                                 the chart was opened from) must render selected. A plain <select>
-                                                 does not pick it from the form bean the way the old Struts
-                                                 html:select did, so without "selected" every request reopened on
-                                                 the first site and its next Update silently moved it there
-                                                 (issue #5274). A saved site this login is not linked to, or that
-                                                 is no longer active, is kept as an option rather than replaced. --%>
+                                                 the chart was opened from) must be marked "selected". Without it
+                                                 every request opens on the first site, and its next Update silently
+                                                 moves it there (issue #5274). A saved site this login is not linked
+                                                 to, or that is no longer active, is kept as an option rather than
+                                                 replaced. --%>
                                             <select name="siteName" id="siteName" class="form-select form-select-sm">
                                                 <% boolean savedSiteOffered = defaultSiteName == null || defaultSiteName.isEmpty();
                                                    for (int i = 0; i < vecAddressName.size(); i++) {

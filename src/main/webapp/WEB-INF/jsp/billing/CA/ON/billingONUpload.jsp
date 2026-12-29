@@ -22,7 +22,7 @@
 --%>
 <%--
   Purpose: Supports billingONUpload in the Ontario billing workflow.
-  Keep request setup in the paired action and use CARLOS encoding helpers
+  Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
 <!DOCTYPE html>
@@ -32,9 +32,7 @@
     w privilege before forwarding to this page. The form's onSubmit handler
     reroutes the multipart POST to the appropriate upload endpoint
     (DocumentUploadServlet for MOH diskette files, DocumentErrorReportUpload
-    for error reports), so this page does not POST back to the gate action.
-    The DocumentErrorReportUpload form target uses an extensionless
-    address, so no JSP-side project_home lookup is needed.
+    for error reports), so this page does not post to its own address.
 --%>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>

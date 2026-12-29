@@ -119,7 +119,7 @@
     BillingPreferencesDAO billingPreferencesDAO = SpringUtils.getBean(BillingPreferencesDAO.class);
 %>
 <%
-    // This window's bill, handed over by the action that opened or resumed it (BcBillStaging). It
+    // This window's bill, handed over by the controller that opened or resumed it (BcBillStaging). It
     // used to be the login-wide session bill: whichever bill another window opened last (#4673).
     BillingSessionBean bean = (BillingSessionBean) request.getAttribute("billingSessionBean");
     LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -838,7 +838,7 @@
             %>
 
             if (document.BillingCreateBillingForm.xml_billtype.value == "WCB") {
-                // The patient's WCB forms, through their gate action: the JSP itself is not public.
+                // The patient's WCB forms, through their address: the JSP itself is not public.
                 // Loaded once: submitting runs this again, and a reload then cleared the form the
                 // prescriber had picked while the diagnosis was still being checked, so Continue
                 // was refused with "A WCB Form must be selected."
@@ -1511,9 +1511,8 @@
             <%
                 // set up this form
                 BillingCreateBillingForm thisForm = (BillingCreateBillingForm) request.getSession().getAttribute("BillingCreateBillingForm");
-                // Since the Struts 1 form bean was removed nothing stores this form in the session, and the
-                // page answered HTTP 500 on every open (issue #4716). Build it here, so the defaults below
-                // are computed and the fields further down show them, as the bound form used to.
+                // Nothing stores this form in the session, so it is built here: the defaults below are
+                // computed in it and the fields further down show them (issue #4716).
                 if (thisForm == null) {
                     thisForm = new BillingCreateBillingForm();
                 }
@@ -1522,7 +1521,7 @@
                     thisForm.setXml_provider(bean.getBillingProvider());
                     String visitLocation = CarlosProperties.getInstance().getProperty("visitlocation");
 
-                    // sometimes the visit locations tend to contain punctuation that is offending to struts.
+                    // The list of locations below writes its values in the same way: letters only, in upper case.
                     if (visitLocation != null && !visitLocation.isEmpty()) {
                         // split the code and description, then reassemble without punctuation
                         String visitLocationCode = visitLocation.split("\\|")[0];

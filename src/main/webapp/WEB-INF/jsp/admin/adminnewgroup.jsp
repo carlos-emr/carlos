@@ -46,7 +46,7 @@
     Reached only through admin/AdminNewGroup (AdminNewGroupController), which checks the privilege,
     refuses a Delete that is not a POST, and performs the Delete of Search/Edit/Delete Groups
     before forwarding here. The page therefore never reads group members out of the request: it
-    renders the Add a Group form, or the deletion notice when the action set
+    renders the Add a Group form, or the deletion notice when the controller set
     AdminNewGroupController.MEMBERS_DELETED_ATTRIBUTE.
 --%>
 <%

@@ -42,9 +42,9 @@
       GET  -> decision/antenatal/obarriskedit_99_12 (ViewDecisionController, _form r)
       POST -> decision/antenatal/SaveAntenatalRiskConfig
               (SaveAntenatalRiskConfigController, _form w plus _admin w or _admin.misc w)
-      Persistence lives entirely in that action; this page performs no writes.
+      Only that address writes; this page does not.
 
-    Request attributes (set by the save action on its "input" result):
+    Request attributes (set when the save refuses the submission):
       riskEditorChecklist - the rejected submission, redisplayed so the edit is not lost
       riskEditorError     - a safe, user-displayable validation or storage message
     Session attribute:

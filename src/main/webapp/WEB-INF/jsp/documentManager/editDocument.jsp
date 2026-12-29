@@ -31,7 +31,7 @@
 <%--
     Purpose: Edit a patient document and record provider review acknowledgements.
     Features: Document metadata, primary reviewer and additional reviewer display and sign-off.
-    Parameters: The action supplies formdata; mode identifies the document submitted to addEditDocument.
+    Parameters: The controller supplies formdata; mode identifies the document submitted to addEditDocument.
     @since 2026-07-07
 --%>
 
@@ -364,7 +364,7 @@
         <tr>
             <td><label for="docDesc">Description:</label></td>
             <%-- No maxlength: a browser clips a paste to maxlength in UTF-16 units before any check
-                 runs. submitUpload and the action refuse a description longer than
+                 runs. submitUpload and the server refuse a description longer than
                  Document.DESCRIPTION_MAX_LENGTH code points. --%>
             <td><input <% if (docerrors.containsKey("descmissing") || docerrors.containsKey("desctoolong")) {%>
                     class="warning" <%}%> type="text" name="docDesc" id="docDesc" size="30"

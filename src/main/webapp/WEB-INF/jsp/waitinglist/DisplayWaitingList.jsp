@@ -222,8 +222,7 @@
                                     <c:forEach var="waitingListBean" items="${waitingList.waitingList}" varStatus="ctr">
                                         <%-- The row's fields are named waitingListBean[i].x: setParameters() reads the
                                              index out of the name and the update posts them under those names, which
-                                             is the shape SetupDisplayWaitingList requires. The plain names left over
-                                             from the Struts 1 indexed tags never reached the action. --%>
+                                             is the shape SetupDisplayWaitingList requires. --%>
                                         <input type="hidden" name="waitingListBean[${ctr.index}].demographicNo" value="${carlos:forHtmlAttribute(waitingListBean.demographicNo)}"/>
 
                                         <c:set var="styleClass" value="${(ctr.index % 2 == 0) ? 'data5' : 'data2'}"/>
@@ -245,13 +244,13 @@
                                         <td class="${styleClass}">
                                             <fmt:message key="oscarwaitinglist.displayWaitingList.note" var="waitingListNoteLabel"/>
                                             <%-- #6141: a refused note's message also sits by the note box of the row it came
-                                                 from. That is the row the action validated in wlNoteSelected, with the
+                                                 from. That is the row the server checked in wlNoteSelected, with the
                                                  patient number posted for it (a list re-ordered since the page was drawn
                                                  shows the message above the list only). --%>
                                             <c:set var="noteRowSelector" value="waitingListBean[${ctr.index}].note"/>
                                             <c:set var="noteRefusedHere" value="${not empty waitingListNoteErrors and param.wlNoteSelected eq noteRowSelector and param[param.demographicNumSelected] eq waitingListBean.demographicNo}"/>
-                                            <%-- #6139: on that refused row the box shows the note the user posted (the action's
-                                                 waitingListSubmittedNote request attribute, encoded for the text-area body), not
+                                            <%-- #6139: on that refused row the box shows the note the user posted (the request
+                                                 attribute waitingListSubmittedNote, encoded for the text-area body), not
                                                  the saved note, so a refusal does not cost them what they typed. Any other row,
                                                  or a row whose patient no longer matches, shows its saved note as before. --%>
                                             <textarea cols="45" name="waitingListBean[${ctr.index}].note" id="waitingListNote_${ctr.index}" aria-label="${carlos:forHtmlAttribute(waitingListNoteLabel)}"<c:if test="${noteRefusedHere}"> aria-invalid="true" aria-describedby="waitingListNoteError_${ctr.index}"</c:if> class="data3">

@@ -502,7 +502,7 @@ function fmtOscarMsg() {
 						  not post the body back: HandleMessages reads it from the database, and
 						  ordinary message text sent back through the packaged firewall (a
 						  pasted link carrying "&", a line ending "day 3 post op") was refused
-						  before the action ran.
+						  before it reached CARLOS.
 						--%>
 						<tr>
 							<td></td>

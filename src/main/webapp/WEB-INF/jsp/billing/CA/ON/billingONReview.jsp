@@ -27,7 +27,7 @@
   Parameters: reviewModel request attribute supplies calculated lines, totals, validation flags,
     payer/payment options and original request fields; billingAction selects the submitted operation.
   @since 2026-07-07
-  Keep request setup in the paired action and use CARLOS encoding helpers
+  Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
 <!DOCTYPE html>

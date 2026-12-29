@@ -4060,7 +4060,7 @@ function updateCPPNote() {
                         }
                     },
                     onFailure: function (request) {
-                        // Keep the draft on any refusal. Stop autosave only when the action confirms loss of the lock.
+                        // Keep the draft on any refusal. Stop autosave only when the server confirms loss of the lock.
                         if (request.status == 409 && request.getResponseHeader?.("X-Carlos-Note-Lock-Lost") === "true") {
                             if (!retried && noteLockRefusalMayBeLateRelease(noteId, lateWhenSent)) {
                                 // Nothing was saved. The controls keep showing the save until it is sent again.
@@ -4475,7 +4475,7 @@ function updateCPPNote() {
     var sessionEndedNotSavedError = "${carlos:forJavaScriptBlock(sessionEndedNotSavedText)}";
     var facilitySelectionPendingNotSavedError = "${carlos:forJavaScriptBlock(facilitySelectionPendingNotSavedText)}";
 
-    // A save counts only when the save action itself answered (#5868). Once the sign-in
+    // A save counts only when the address that saves answered itself (#5868). Once the sign-in
     // has ended (the inactivity limit, or a facility still to be chosen), the login filter
     // redirects every request, AJAX included, and the browser follows that redirect to the
     // sign-in page as an ordinary HTTP 200. That page must never be taken for a saved note
@@ -5281,7 +5281,7 @@ function autoSave() {
                 onSuccess: function (req) {
                     if (!currentEditor()) return;
                     // Session expiry may redirect this POST to a login page answering200.
-                    // Only this action's empty acknowledgment confirms a persisted draft.
+                    // Only this address's empty acknowledgment confirms a persisted draft.
                     if (!autosaveAcknowledged(req, url)) {
                         autosaveFailed(req, true);
                         return;

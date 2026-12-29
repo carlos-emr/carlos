@@ -229,12 +229,11 @@
         String desc = (String) request.getAttribute("desc");
         String searchDate = (String) request.getAttribute("searchDate");
 
-        // Setting defaults to match consultation request in struts 1
         if (searchDate == null) {
             searchDate = "0";
         }
 
-        // Consultant / Provider (MRP) filters, already validated and scope-checked by the action.
+        // Consultant / Provider (MRP) filters, already validated and scope-checked by the controller.
         // The attribute names differ from the parameter names on purpose (see
         // ConsultationListFilterResolver). The instanceof guards keep a wrong-typed value from ever
         // reaching a cast.

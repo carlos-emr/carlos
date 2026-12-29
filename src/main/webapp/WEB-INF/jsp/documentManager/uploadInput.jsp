@@ -2,34 +2,20 @@
     Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
     This software is published under the GPL GNU General Public License.
 
-    The "input" result of documentManager/addEditDocument: where the workflow
-    interceptor lands when the multipart layer rejects the upload before the
-    action runs. Two client shapes need different answers:
+    What documentManager/addEditDocument answers when the upload itself is refused
+    (an empty file, more than 50 MB, a body that cannot be read) and nothing was
+    stored. Two kinds of client need different answers:
 
       - the legacy inbox uploader (method=html5MultiUpload, raw XHR via
         noswfupload.js): that client treats any 2xx as success, so a 200 would
         silently report a REJECTED upload as uploaded. It reads the oscar_error
-        header on >= 400, so answer with sendError. This branch works because
-        "method" travels in the QUERY STRING, which survives a failed multipart
-        parse.
-      - every browser form (eDocs add, Add Link, edit): render the rejection
-        inline, below.
+        header on >= 400, so answer with sendError. This client sends "method" in
+        the QUERY STRING, which is there even if the body cannot be read.
+      - every browser form (eDocs add, Add Link, edit): show the refusal below.
 
-    This page renders inline rather than forwarding. When it was written, two
-    packaged-install failures forced that shape: a JSP-to-JSP <jsp:forward>
-    returned 200 with an EMPTY body, and setStatus(4xx) plus a body came back
-    as a raw 500. Both are since fixed at the root -- Tomcat 11's
-    suspendWrappedResponseAfterForward default suspended the response when a
-    forward returned, stranding the forwarded body in javamelody's writer
-    buffer and breaking ResponseSanitizationFilter's replay; the context
-    descriptors now pin that attribute false and the filter appends instead of
-    500ing (see ResponseSanitizationFilter's class javadoc). The inline render
-    is kept deliberately: it is simpler and depends on neither fix.
-
-    One constraint that remains real: do not forward to documentReport.jsp the
-    way failAdd does. The multipart parse FAILED, so every POST body parameter
-    that page is built from (function, functionid, doctype) is gone, and it
-    renders blank.
+    Do not show documentReport.jsp instead, as a refused Add does: that page is
+    built from fields of the form (function, functionid, doctype). They are gone
+    if the body could not be read, and the page is blank.
 --%><%@ page contentType="text/html;charset=UTF-8" session="false"
 %><%@ page import="java.util.Collection" %><%@ page import="java.util.ResourceBundle"
 %><%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %><%
@@ -56,7 +42,7 @@
 <body class="p-4">
 <div class="alert alert-danger" role="alert">
     <h5 class="alert-heading"><fmt:message key="dms.error.uploadError"/></h5>
-    <%-- The multipart layer's own wording; it can embed the submitted filename, so encode it. --%>
+    <%-- The message can hold the submitted file name, so encode it. --%>
     <p class="mb-0"><%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlContent(message) %></p>
 </div>
 <button type="button" class="btn btn-secondary" onclick="history.back();">

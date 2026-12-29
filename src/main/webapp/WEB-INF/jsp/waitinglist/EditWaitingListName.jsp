@@ -35,11 +35,11 @@
 
     Features:
         Three forms (rename, create, delete) post to waitinglist/WLEditWaitingListNameAction
-        with actionChosen set to change, create or remove. The action requires POST and
-        _demographic write for any of them; showing this page needs _demographic read.
+        with actionChosen set to change, create or remove. The server accepts them only by POST
+        and with _demographic write; showing this page needs _demographic read.
         Lists come from WLWaitingListNameBeanHandler for the session's group, so only
         that group's current lists can be renamed or deleted.
-        Shows the action's outcome message (a resource key) above the forms.
+        Shows what became of the change (a resource key) above the forms.
         Opened from the waiting-list manager's "Create List" link
         (Report > Waiting List).
         List names go through the CARLOS encoder.

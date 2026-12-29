@@ -26,7 +26,7 @@
   full-page or AJAX-fragment rendering without replacing the shell's jQuery.
   Parameters: orderby selects the allowed template sort; input selects the open
   upload/import panel. The X-Requested-With header identifies AJAX fragments.
-  Keep request setup in the paired action and use CARLOS encoding helpers
+  Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
   @since 2026-09-17
 --%>

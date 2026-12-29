@@ -3,8 +3,8 @@
     Purpose: authenticated CDS export submission and saved-job monitoring.
     Features: asynchronous processing, revision-checked cancellation/resume, encrypted
     package retrieval and metadata diagnostics. Includes the shared CSRF bootstrap.
-    Parameters: optional runId query parameter opens a saved job; all mutations use
-    their POST actions. The model request attribute is CdsExportViewModel, assembled
+    Parameters: optional runId query parameter opens a saved job; every change
+    is a POST to an address of its own. The model request attribute is CdsExportViewModel, assembled
     by ViewCdsExportController after authorization; this JSP does not read clinical data.
     @since 2026.08
 --%>

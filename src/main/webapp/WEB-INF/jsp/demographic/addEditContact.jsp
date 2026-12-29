@@ -31,7 +31,7 @@
 <%--
     Purpose: Create or edit a contact in the personal contact directory.
     Features: Focus the last-name control and submit the contact form through its Save handler.
-    Parameters: The action supplies the contact model; POST method=saveContact submits contact.* fields.
+    Parameters: The controller supplies the contact model; POST method=saveContact submits contact.* fields.
     @since 2026-07-07
 --%>
 

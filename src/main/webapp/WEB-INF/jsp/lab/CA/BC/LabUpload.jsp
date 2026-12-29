@@ -108,10 +108,10 @@
                 <input type="submit" name="Submit" value="Import">
                 <output id="waitingMessage" style="display:none">Uploading lab file...</output>
             </form> <%--
-                Multipart rejections reach this page through the action's
-                "input" result, before the action runs, so "outcome" below is
-                never set on that path. Without this block a rejected lab file
-                renders the bare upload form again with no explanation.
+                Why the upload itself was refused (an empty file, more than 50 MB, a
+                body that cannot be read). The file was not read then, so "outcome"
+                below is not set, and without this block the user would see the
+                form again as after a reload.
             --%><%
                 java.util.List<String> uploadErrors =
                         (java.util.List<String>) request.getAttribute("actionErrors");

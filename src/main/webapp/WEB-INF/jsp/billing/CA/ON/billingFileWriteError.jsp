@@ -22,7 +22,7 @@
 <%--
   Purpose: Surface a BillingFileWriteException (OHIP claim file generation
   failure) as an actionable operator-facing message rather than the generic
-  CARLOS Error 500 page. PageServletConfiguration names it as the answer to that
+  CARLOS Error 500 page. OntarioBillingFailures names it as the answer to that
   exception for every Ontario billing controller.
 
   Two wordings share this page. A BillingFileWriteException or a

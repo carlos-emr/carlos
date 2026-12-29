@@ -26,7 +26,7 @@
      @since 2026-10-02 --%>
 <%--
   Page role: Renders `oscarReportDxReg.jsp` for the reporting workflow.
-  Keep request setup in the paired action and use CARLOS encoding helpers
+  Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
@@ -179,7 +179,7 @@
                     <label for="dxQuickListName" class="form-label">Add Dx QuickList</label>
                     <%-- One-shot Add control: whatever it holds is posted with every Add, a single
                          code included, so it always renders on the empty placeholder. It reads
-                         dxReportQuickLists, which the action builds for every render; the patient
+                         dxReportQuickLists, which the controller builds for every render; the patient
                          Disease Registry's session allQuickLists marks a default list and must not
                          reach this page (#4547). --%>
                     <select name="quickListName" class="sel form-select" id="dxQuickListName">

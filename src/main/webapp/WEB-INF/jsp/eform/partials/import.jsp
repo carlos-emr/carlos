@@ -81,11 +81,10 @@
     </c:if>
 
     <%--
-        Multipart rejections reach this page through the action's "input"
-        result, before the action runs -- so "importErrors" below is never set
-        on that path and its block cannot report them. Render the multipart
-        layer's own errors independently, or a rejected import shows nothing at
-        all. Messages can embed the submitted filename, so they are encoded.
+        Why the upload itself was refused (an empty file, more than 50 MB, a body
+        that cannot be read). The import has not begun then, so "importErrors"
+        below is not set, and without this block the page would say nothing. The
+        messages can hold the submitted file name, so they are encoded.
     --%>
     <c:if test="${not empty actionErrors}">
         <div class="alert alert-danger" role="alert">
@@ -97,13 +96,7 @@
         List<String> importErrors = (List<String>) request.getAttribute("importErrors");
         if (importErrors != null && importErrors.size() > 0) {
     %>
-    <%-- The actionErrors block that used to be nested here was unreachable in
-         practice and redundant now: it sat inside this importErrors guard, and
-         ManageEFormController never calls addActionError -- it only sets the
-         importErrors attribute. Multipart rejections are reported by the
-         unconditional block above, which does not depend on the action having
-         run. Leaving both would have rendered the same list twice the day an
-         action error was added alongside importErrors. --%>
+    <%-- What the import found. The list of actionErrors stands above and is not repeated here. --%>
     <div class="row">
         <ul>
             <%for (String importError : importErrors) {%>

@@ -285,7 +285,7 @@ autoCompleted['<carlos:encode value='<%= acItem.key() %>' context="javaScriptBlo
         if (dao.isFiledInFolders()) {
             numDisplayed = displayFolders(dao, jscode, displayThreshold, reloadURL.toString(), request, out);
         } else if ("docs".equals(navbarName) || "eConsult".equals(navbarName)) {
-            // Preserve the action's single newest-first list, including undated documents last.
+            // Preserve the controller's single newest-first list, including undated documents last.
             ArrayList<NavBarDisplayDAO.Item> documents = new ArrayList<>();
             for (int idx = 0; idx < numItems; idx++) documents.add(dao.getItem(idx));
             numDisplayed = display(documents, numToDisplay, 0, manageItems, xpanded, numItems, jscode,
@@ -425,7 +425,7 @@ autoCompleted['<carlos:encode value='<%= acItem.key() %>' context="javaScriptBlo
 
     /**
      * Renders the panel's rows filed into collapsed folders, one per distinct folder name, folders in
-     * alphabetical order for the viewer's locale and rows in the action's order (newest first for
+     * alphabetical order for the viewer's locale and rows in the order they came in (newest first for
      * documents) inside each. Each folder is a button (name and row count) controlling a nested list.
      *
      * @return the number of folders, i.e. the rows visible before any folder is opened

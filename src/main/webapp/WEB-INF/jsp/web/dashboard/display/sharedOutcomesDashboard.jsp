@@ -55,7 +55,7 @@
             }
         })();
 
-        // The action decodes UTF-8 JSON from Base64. btoa() accepts only Latin-1, so encode to UTF-8 bytes first
+        // The server decodes UTF-8 JSON from Base64. btoa() accepts only Latin-1, so encode to UTF-8 bytes first
         // (metric names can be non-ASCII). jQuery then form-encodes the value, so "+" in Base64 survives.
         function encodeRefreshRequest(params) {
             var bytes = new TextEncoder().encode(JSON.stringify(params));

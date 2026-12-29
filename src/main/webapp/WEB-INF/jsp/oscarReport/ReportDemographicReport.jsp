@@ -88,7 +88,7 @@
         studyId = (String) request.getAttribute("studyId");
     }
 
-    // Get form bean from action for repopulating values
+    // The values of the last request, to fill in the form again
     RptDemographicReport2Form formBean = (RptDemographicReport2Form) request.getAttribute("formBean");
     if (formBean == null) {
         formBean = new RptDemographicReport2Form();

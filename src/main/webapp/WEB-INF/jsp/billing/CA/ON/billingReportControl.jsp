@@ -28,7 +28,7 @@
   includeNoShow and includeCancelled. Each status opt-in requires one true value;
   missing or repeated values preserve the exclusion default.
   Expected request model data includes: billingReportControlModel.
-  Keep request setup in the paired action and use CARLOS encoding helpers
+  Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
   @since 2006
 --%>

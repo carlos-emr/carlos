@@ -22,7 +22,7 @@
 --%>
 <%--
   Page role: Renders `documentReport.jsp` for the CARLOS EMR workflow.
-  Keep request setup in the paired action and use CARLOS encoding helpers
+  Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
 <!DOCTYPE html>
@@ -88,11 +88,9 @@
 
     UserPropertyDAO pref = SpringUtils.getBean(UserPropertyDAO.class);
 
-// NOTE: Historic GET-triggered delete / undelete scriptlets removed.
-// Delete requests now go to /documentManager/DocumentDelete (POST,
-// _edoc w) and undelete to /documentManager/DocumentUndelete (POST,
-// _admin.edocdelete w). The submitDocAction() JS helper below posts to
-// the appropriate action route.
+// Delete goes to /documentManager/DocumentDelete (POST, _edoc w) and undelete
+// to /documentManager/DocumentUndelete (POST, _admin.edocdelete w). The
+// function submitDocAction() below posts to the right one.
 
 //view  - tabs
     String view = "all";
@@ -264,7 +262,7 @@
                 return true;
             }
 
-            /** Creates a dynamic POST form to submit a document action (delete/undelete) to the appropriate action route. */
+            /** Posts a delete or an undelete to its address. */
             function submitDocAction(paramName, docId, func, funcId, viewStatus) {
                 var form = document.createElement('form');
                 form.method = 'post';

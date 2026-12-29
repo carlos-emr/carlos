@@ -560,7 +560,7 @@ ${carlos:forHtml(bpmh.note)}</textarea>
 
                         <c:if test="${ controls eq 'on' }">
 
-                            <%-- The action dispatches on "method"; a button keeps the translated label as its text. --%>
+                            <%-- The server decides by "method"; a button keeps the translated label as its text. --%>
                             <button type="submit" name="method" value="print"><fmt:message key="colcamex.formBPMH.print"/></button>
 
                             <c:if test="${bpmh.formId == 0}">

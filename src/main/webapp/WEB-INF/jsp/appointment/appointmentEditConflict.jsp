@@ -2,14 +2,14 @@
     Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
     This software is published under the GPL GNU General Public License.
 
-    "editConflict" result of the classic Edit Appointment form's write routes
-    (appointment/UpdateRecord, DeleteRecord, CutRecord) and the forward target of
-    the group page (appointmentgrouprecords.jsp) for a stale form.
+    What the addresses of the classic Edit Appointment form that write
+    (appointment/UpdateRecord, DeleteRecord, CutRecord) and the group page
+    (appointmentgrouprecords.jsp) answer to a stale form.
 
     The edit form carries the version of the appointment it was rendered from
     (AppointmentEditConflict.PARAMETER). When another user changed, cancelled or
     removed the appointment after the popup was opened, the write is refused
-    before anything is archived or stored: the action has already set HTTP 409
+    before anything is archived or stored: the controller has already set HTTP 409
     and Cache-Control: no-store. This page says so, refreshes the day sheet
     behind the popup so it shows the current appointment, and offers to reopen
     the appointment as it is now.

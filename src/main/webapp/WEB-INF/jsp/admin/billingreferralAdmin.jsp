@@ -25,8 +25,8 @@
 --%>
 <%--
     Referral directory: search and edit specialists, select a session checklist,
-    and print complete label batches (up to the action's configured batch limit).
-    Parameters: nameQuery and referral search filters are handled by the backing action.
+    and print complete label batches (up to the configured batch limit).
+    Parameters: nameQuery and referral search filters are read by the controller.
     Session: billingReferralAdminCheckList stores the selected specialists.
     @since 2026-09-19
 --%>

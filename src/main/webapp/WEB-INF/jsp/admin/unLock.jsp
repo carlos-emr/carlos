@@ -51,7 +51,7 @@
 
 
 <%
-    // Read unlock result message and lock list from the Action (UnLockController)
+    // The result message and the lock list that UnLockController hands over
     String msg = (String) request.getAttribute("msg");
     if (msg == null) msg = "";
 

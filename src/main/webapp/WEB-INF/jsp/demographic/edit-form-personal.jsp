@@ -232,7 +232,7 @@
     pageContext.setAttribute("workPhoneDisabled", !getDisabled("phone2").isEmpty());
     pageContext.setAttribute("cellPhoneDisabled", !getDisabled("demo_cell").isEmpty());
 
-    // Computed intermediate values (set by action)
+    // Computed intermediate values (set by the controller)
     String rd = (String) request.getAttribute("rd");
     String rdohip = (String) request.getAttribute("rdohip");
     String family_doc = (String) request.getAttribute("family_doc");

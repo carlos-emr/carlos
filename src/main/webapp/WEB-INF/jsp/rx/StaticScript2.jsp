@@ -30,7 +30,7 @@
 --%>
 <%--
     Displays saved medication history for the authorized patient, with re-prescribing, favourites and drug information.
-    The action supplies patient context; regionalIdentifier, cn, bn and atc filter the medication history.
+    The controller supplies patient context; regionalIdentifier, cn, bn and atc filter the medication history.
     Info passes the saved generic description (GN) and optional product DIN to the local DrugRef view.
     @since 2026-07-07
 --%>

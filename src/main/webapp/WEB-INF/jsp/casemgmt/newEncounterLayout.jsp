@@ -32,7 +32,7 @@
 <%--
     E-Chart encounter layout: assembles chart modules, note editing and the print dialog.
     Print extensions register before their controls are added and report registration failures.
-    Parameters: demographicNo, appointmentNo and encounter view preferences from the action.
+    Parameters: demographicNo, appointmentNo and encounter view preferences from the controller.
     @since 2026-07-07
 --%>
 

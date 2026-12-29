@@ -36,7 +36,7 @@
       Renders the "compose fax" screen shown before an eForm (and any attachments) is queued for
       faxing. The user reviews the assembled document, sets the recipient/cover-page details, and
       submits the job. Also reached from the document fax flow: FaxAnnotateViewer.jsp navigates
-      the browser (GET) to FaxDocument?faxReady=true, whose action forwards here.
+      the browser (GET) to FaxDocument?faxReady=true, whose controller shows this page.
 
     Access control:
       Requires the _fax READ security object. The gate scriptlet redirects to
@@ -124,9 +124,7 @@
         }
     </script>
 
-    <%--
-        Action return flashy confirmation messages.
-    --%>
+    <%-- After the fax was handed over only the confirmation stays. --%>
     <c:if test="${ not empty faxSuccessful and faxSuccessful }">
         <script type="text/javascript">
             $(document).ready(function () {

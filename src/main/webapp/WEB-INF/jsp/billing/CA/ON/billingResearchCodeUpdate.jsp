@@ -22,7 +22,7 @@
 --%>
 <%--
   Purpose: Supports billingResearchCodeUpdate in the Ontario billing workflow.
-  Keep request setup in the paired action and use CARLOS encoding helpers
+  Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
 <%--
@@ -30,8 +30,8 @@
     Receives `code_*` checkboxes from billingONShortcut.jsp, has the
     BillingResearchCodeUpdateController upstream collect them into three
     request-scoped slots, then injects those values back into the opener's
-    serviceform via a small JS handler. _billing w + POST-only is enforced
-    by the action gate.
+    serviceform via a small JS handler. The controller requires _billing w
+    and POST.
     @since 2006
 --%>
 <%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>

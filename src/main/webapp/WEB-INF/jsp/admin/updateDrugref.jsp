@@ -136,11 +136,10 @@
             var canTriggerUpdate = ${canTriggerUpdate ? 'true' : 'false'};
 
             function show(id, visible) {
-                // One choke point rather than a guard at each of the seventeen call sites: a
-                // view-only administrator must never be offered a trigger the action will refuse
-                // with an HTML 500, and a future branch that forgets to check would reintroduce
-                // exactly that. This is presentation only -- the control is the refusal in
-                // RxUpdateDrugrefController, which does not consult anything the browser sends.
+                // One check for all callers: an administrator who may only look is never offered a
+                // button that the server refuses. This is presentation only -- the control is the
+                // refusal in RxUpdateDrugrefController, which does not consult anything the browser
+                // sends.
                 if (id === 'updateButton' && (!canTriggerUpdate || updateRequestUncertain)) {
                     visible = false;
                 }
@@ -266,7 +265,7 @@
                                 } else if (!v || (v.lastUpdate == null && v.drugDatabase == null
                                         && v.version == null)) {
                                     // DrugRef stopped answering mid-run. An ALL-null payload is
-                                    // the action's unavailable fallback; testing lastUpdate
+                                    // what the server answers then; testing lastUpdate
                                     // alone also caught a healthy DrugRef that has simply never
                                     // been updated, and then accused it of being down and
                                     // polled forever with the trigger hidden. "Cannot tell" is

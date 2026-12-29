@@ -296,7 +296,7 @@
                 <%
                     DemographicNameAgeString deName = DemographicNameAgeString.getInstance();
                     DemographicData demoData = new DemographicData();
-                    // Looked up and counted by the action, so the notice above already includes
+                    // Looked up and counted by the controller, so the notice above already includes
                     // the rows whose patient record was not found.
                     Map<Integer, Demographic> reportDemographics = (Map<Integer, Demographic>) request.getAttribute("reportDemographics");
 

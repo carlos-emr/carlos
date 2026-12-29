@@ -243,7 +243,7 @@
                         </label>
                         <div class="d-flex gap-2 align-items-center">
                             <%-- No name: the picker only fills the textarea above. Posting it would
-                                 send the stored SQL a second time, as an argument the action never
+                                 send the stored SQL a second time, as an argument the controller never
                                  reads and the packaged WAF exclusion (ARGS:sql only) does not cover. --%>
                             <select id="selectedRecentSearch"
                                     class="form-select form-select-sm">

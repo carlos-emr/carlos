@@ -36,7 +36,7 @@
     Features:
         Single-document preview and details, two-or-more PDF combined preview, Add Tickler,
         Edit, Delete / Undelete and Refile (POSTed to the DocumentDelete / DocumentUndelete /
-        DocumentRefile actions).
+        DocumentRefile addresses).
 
     Parameters:
         function, functionid  the module and its owner (demographic and demographic_no).
@@ -104,13 +104,12 @@
     String errorMessage = request.getParameter("errorMessage");
     if (errorMessage == null) errorMessage = "";
 
-// NOTE: Historic GET-triggered delete / undelete / refile scriptlets
-// were removed in favor of POST-only mutation actions:
+// Changes go to addresses that take only POST:
 //   /documentManager/DocumentDelete   (_edoc w)
 //   /documentManager/DocumentUndelete (_admin.edocdelete w)
 //   /documentManager/DocumentRefile   (_edoc w)
-// The submit-helpers below (doDelete, doUndelete, doRefile) now point
-// the DisplayDoc form at the appropriate action route before posting.
+// doDelete, doUndelete and doRefile below point the DisplayDoc form at the
+// right one before they post it.
 
     QueueDao queueDao = SpringUtils.getBean(QueueDao.class);
     List<Hashtable> queues = queueDao.getQueues();

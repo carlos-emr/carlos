@@ -43,8 +43,8 @@
       orderby     - form_subject | form_name | file_name; absent or any other value sorts by date.
       scheduleNav - when canonical (ScheduleNav), keeps the schedule-navigation shell.
 
-    Every group-changing form is a POST to its action with groupListContextFields, so the actions'
-    redirect back (EFormListRedirect.toGroup) preserves the sort order and navigation shell. The
+    Every group-changing form is a POST with groupListContextFields, so that the redirect back
+    (EFormListRedirect.toGroup) preserves the sort order and navigation shell. The
     CSRF token reaches these forms, including when they arrive in inserted HTML, through the
     patched CSRFGuard client (issue #4130).
 

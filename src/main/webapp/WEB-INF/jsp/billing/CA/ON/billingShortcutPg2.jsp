@@ -23,7 +23,7 @@
 <%--
   Purpose: Supports billingShortcutPg2 in the Ontario billing workflow.
   Expected request model data includes: shortcutPg2Model.
-  Keep request setup in the paired action and use CARLOS encoding helpers
+  Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
 <%@page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
@@ -225,7 +225,7 @@
 
 </table>
 
-<%-- Post-save navigation: action layer decides between "close popup"
+<%-- Post-save navigation: the controller decides between "close popup"
      (Save button), redirect to pg1 (Save and Back / Next), or no-op
      (initial render or Back-to-Edit which is routed elsewhere). --%>
 <c:choose>

@@ -107,9 +107,7 @@
     <script type="text/javascript" src="${ctx}/library/jquery/jquery-ui-1.14.2.min.js"></script>
     <script type="text/javascript" src="${ctx}/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js"></script>
 
-    <%--
-        Action return flashy confirmation messages.
-    --%>
+    <%-- After the attempt to send, only its outcome stays. --%>
     <c:if test="${ not empty isEmailSuccessful }">
         <script type="text/javascript">
             $(document).ready(function () {

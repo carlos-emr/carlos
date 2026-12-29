@@ -23,7 +23,7 @@
 <%--
   Purpose: Supports billingONStatus in the Ontario billing workflow.
   Expected request model data includes: statusModel.
-  Keep request setup in the paired action and use CARLOS encoding helpers
+  Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
 <!DOCTYPE html>
@@ -77,9 +77,9 @@
                 //     document.invoiceForm.method.value="sendListEmail";
                 // } else
 
-                // PDF download uses a dedicated direct-response Struts action. It is POST-only, since
-                // each print stamps a "Printed" note on the bill (#7154 F8), and takes at most
-                // data-max-invoices invoices; the server refuses a longer list too (F6).
+                // The address that answers with the PDF takes only POST, since each print stamps a
+                // "Printed" note on the bill (#7154 F8), and at most data-max-invoices invoices; the
+                // server refuses a longer list too (F6).
                 var form = document.invoiceForm;
                 var selected = form.querySelectorAll('input[name="invoiceAction"]:checked').length;
                 if (selected > Number(form.dataset.maxInvoices)) {

@@ -34,7 +34,7 @@
   Features: Image previews, upload/delete controls and full-page or fragment
   rendering that preserves the administration shell's jQuery and plugins.
   Parameters: No direct page query parameters are read. X-Requested-With selects
-  fragment behavior; upload/delete forms submit their image fields to paired actions.
+  fragment behavior; the upload and delete forms each post to an address of their own.
   @since 2026-09-17
 --%>
 

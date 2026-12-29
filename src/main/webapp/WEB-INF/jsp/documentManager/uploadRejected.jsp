@@ -2,21 +2,16 @@
     Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
     This software is published under the GPL GNU General Public License.
 
-    Rendered by the "input" result of documentManager/documentUpload when the
-    multipart layer rejects the upload (e.g. an empty file) before the action
-    runs. documentUploader.jsp's XHR handler parses the response as the JSON
-    array executeUpload() writes and shows item.error to the user, so the
-    rejection must answer in that same contract -- without this, the request
-    fell through to errorpage.jsp as a raw HTML 500 and the user saw only
-    "(HTTP 500)".
+    What documentManager/documentUpload answers when the upload itself is refused
+    and nothing was stored. The script of documentUploader.jsp reads the answer as
+    the JSON array that a successful upload returns and shows item.error, so a
+    refusal has to come in the same form: of an HTML error page the user would see
+    only its status.
 
-    An empty part is NOT the only condition that lands here: the upload reader
-    (app.mvc.upload.MultipartParts and FormTexts) also refuses too many files or
-    fields, more than 16 MiB of text, a request over 50 MiB, and one it cannot
-    read. The refusal arrives in actionErrors with its real wording, so report that
-    and fall back to the zero-length key only when there is nothing to report --
-    hardcoding "Empty files not accepted." told a user whose 60MB scan was
-    rejected for its size exactly the wrong thing.
+    An empty file is not the only reason: too many files or fields, more than
+    16 MiB of text, a request over 50 MiB and one that cannot be read are refused
+    as well (app/mvc/upload). actionErrors holds the reason, so show that. The text
+    about an empty file is only for the case that there is none.
 
     The message is minimally JSON-escaped so a bundle edit -- a quote, a
     backslash, a line break -- cannot break the client's JSON.parse.

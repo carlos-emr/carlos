@@ -31,10 +31,10 @@
 
     Features:
       Server- and browser-side validation, an exact-value colour picker, inline
-      action errors, and a CSRF-protected POST update with a cancel path.
+      errors of the save, and a CSRF-protected POST update with a cancel path.
 
     Parameters:
-      id - numeric appointment-status identifier loaded by the paired action.
+      id - numeric appointment-status identifier loaded by the controller.
 
     @since 2026-08-07
 --%>

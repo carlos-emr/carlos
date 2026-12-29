@@ -38,15 +38,15 @@
     /**
      * Whether a save the server did not confirm may still have committed (#5686). Only a refusal
      * proves nothing was written, so only a refusal may be reported as NOT saved:
-     * - a 4xx: the action, a filter (login, CSRFGuard, method guard), the WAF or the proxy refused
-     *   the request before the action wrote anything;
+     * - a 4xx: the controller, a filter (login, CSRFGuard, method guard), the WAF or the proxy
+     *   refused the request before anything was written;
      * - a 5xx naming one of RX_SAVE_PRE_WRITE_ERRORS;
      * - a 2xx from another page: a login or facility-selection redirect, followed by the XHR,
-     *   means the request never reached the save action.
+     *   means the request never reached the controller that saves.
      * Everything else may follow a commit, and a retry can then issue a duplicate prescription:
      * no response at all (status 0: a lost or aborted reply, a timeout, a network failure), any
-     * other 5xx (the action can fail after its transaction commits, and a proxy can time out while
-     * Tomcat completes the save) and a 2xx from the save action without the saved script id.
+     * other 5xx (the controller can fail after its transaction commits, and a proxy can time out
+     * while Tomcat completes the save) and a 2xx from the save without the saved script id.
      *
      * @param {Object} transport the CarlosAjax transport of the request, or nothing
      * @return {boolean} true when the prescriber must check the medication profile before retrying

@@ -148,9 +148,8 @@
                 }
             }
 
-            // The write-script form is name="frm" (below); the legacy binding named the Struts 1
-            // form bean, so every field handler on this page threw. This script runs in <head>,
-            // before the form exists, so it is bound in pageLoad() (#3908).
+            // The write-script form below has the name "frm". This script runs in <head>, before the
+            // form exists, so it is bound in pageLoad() (#3908).
             var frm = null;
             var freqMin;
             var freqMax;

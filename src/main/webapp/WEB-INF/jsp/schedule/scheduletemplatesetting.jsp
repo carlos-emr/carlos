@@ -79,8 +79,8 @@
 </security:oscarSec>
 <%-- Holiday and Template Code Setting edit install-wide data (scheduleholiday, scheduletemplatecode),
      not per-site or per-team rows, so _site_access_privacy / _team_access_privacy must not hide them
-     (the seeded admin role carries _site_access_privacy; issue #4528). The popups' actions enforce
-     _admin.schedule "w" server-side; mirror that here so the links show exactly when they will open. --%>
+     (the seeded admin role carries _site_access_privacy; issue #4528). The popups' controllers require
+     _admin.schedule "w"; mirror that here so the links show exactly when they will open. --%>
 <security:oscarSec roleName="<%=roleName$%>" objectName="_admin.schedule" rights="w" reverse="<%=false%>">
     <%
         canEditGlobalScheduleSettings = true;

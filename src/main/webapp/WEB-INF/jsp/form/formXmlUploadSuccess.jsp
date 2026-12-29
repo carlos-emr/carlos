@@ -19,8 +19,8 @@
  * - Client-side redirect to /administration after 3 seconds (setTimeout, not
  *   a meta refresh, so the delay is not silently forced on assistive tech)
  *
- * Request Attributes: none; this page renders unconditionally on the
- * "success" result of the /form/xmlUpload action.
+ * Request Attributes: none; /form/xmlUpload answers with this page after an
+ * import without errors.
  *
  * @since 2026-08-05
  */

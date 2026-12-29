@@ -32,7 +32,7 @@
     View for AppointmentDeleteRecordController.
     Renders the result of an appointment deletion.
 
-    Request attributes (set by action):
+    Request attributes (set by the controller):
         success  (Boolean) - true when appointment was deleted
 
     @since 2026-04-05

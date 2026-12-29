@@ -40,7 +40,7 @@
               <form>, so CSRFGuard's client script would otherwise never populate a token
               and every save would be rejected with an HTML error the user never sees.
 
-    Params  : docId, pageCount, documentTitle, demographicNo (set by the action)
+    Params  : docId, pageCount, documentTitle, demographicNo (set by the controller)
 
     @since 2026-09
 --%>
@@ -161,7 +161,7 @@
 <fmt:message key="faxAnnotateViewer.alert.saveUnconfirmed" var="annotatesaveUnconfirmed"/>
 <script nonce="<%=cspNonce%>">
     // Server-resolved configuration for documentAnnotate.js. Every value here is either a
-    // number the action parsed or a localized string; nothing is interpolated into markup.
+    // number the controller parsed or a localized string; nothing is interpolated into markup.
     window.CARLOS_ANNOTATE = {
         contextPath: '<carlos:encode value="<%=ctx%>" context="javaScript"/>',
         docId: ${docId},

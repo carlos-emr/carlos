@@ -31,7 +31,7 @@
     copied to the MOH inbox because the inbox already holds a different file under that name.
     Empty optional attributes omit their respective report sections.
   @since 2026-07-07
-  Keep request setup in the paired action and use CARLOS encoding helpers
+  Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>

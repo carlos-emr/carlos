@@ -34,7 +34,7 @@
 
 <% 
 
-// The number billingCorrection.jsp read from its action; it includes this only when there is one.
+// The number billingCorrection.jsp got from its controller; it includes this only when there is one.
 Billing b = billingDao.find(invoiceNo);
  
  if(b!=null){

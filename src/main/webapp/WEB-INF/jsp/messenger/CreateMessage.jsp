@@ -187,7 +187,7 @@
     MsgAttachmentStaging.Staged stagedAttachments = MsgAttachmentStaging.peek(session, attachmentKey);
 
     // Reply/forward first arrive by POST. Reload must name the source and read-only
-    // operation as well as the compose key, so the action can reconstruct the quote.
+    // operation as well as the compose key, so the controller can reconstruct the quote.
     String reloadMessageNo = request.getParameter("messageNo");
     String reloadOperation = null;
     int reloadMessageId = io.github.carlos_emr.carlos.util.ConversionUtils.fromIntString(reloadMessageNo);

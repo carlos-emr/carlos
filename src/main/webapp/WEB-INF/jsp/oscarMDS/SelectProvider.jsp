@@ -87,7 +87,7 @@
       selectedProviders {"providers":[...]}
       selectedFavorites {"favorites":[...]}   the list as shown, so its edits are kept
     A lab's TYPE is its control's data-lab-type, else the form's labType field. The opener then
-    follows the action's redirect back to its own page.
+    follows the redirect back to its own page.
 
     The form is built in the opener's document so that the opener's CSRFGuard client, which hooks
     form.submit() there, adds the token, and so the result loads in the opener.

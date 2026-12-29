@@ -56,8 +56,7 @@
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.MSP.WcbHelper" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%!
-    // Field bindings (#4864): the page's Struts 1 form tags filled every field from the WCBForm bean, and the
-    // plain inputs that replaced them lost that. Each field now states its value or its checked state.
+    // Nothing fills these fields from the WCBForm bean by itself (#4864): each states its value or its checked state.
     private static String checkedIf(String actual, String value) {
         return value.equals(actual) ? " checked=\"checked\"" : "";
     }

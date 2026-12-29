@@ -339,7 +339,7 @@
     <script type="text/javascript">
         // Calendar.setup( { inputField : "asofDate", ifFormat : "%Y-%m-%d", showsTime :false, button : "date", singleClick : true, step : 1 } );
         // Unchecked boxes are not submitted, so a round trip with nothing selected would come back
-        // without the patient list. Catch it here; the actions still reject it server-side.
+        // without the patient list. Catch it here; the server still refuses it.
         function hasSelectedPatient() {
             if (document.querySelector('#listDemographic input[name="demos"]:checked')) {
                 return true;

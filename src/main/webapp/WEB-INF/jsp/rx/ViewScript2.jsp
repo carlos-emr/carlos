@@ -30,7 +30,7 @@
 --%>
 <%--
     Displays the authorized prescription workspace, preview and print/fax controls.
-    The action supplies prescription and patient context; pharmacyId selects the destination pharmacy.
+    The controller supplies prescription and patient context; pharmacyId selects the destination pharmacy.
     Drug information links pass the generic description (GN) and optional product DIN to the local DrugRef view.
     @since 2026-07-07
 --%>
@@ -173,7 +173,7 @@
             if (reprintEntry != null) {
                 bean = reprintEntry.bean();
             }
-            // Use the prescription resolved by the action, falling back to the displayed stash
+            // Use the prescription resolved by the controller, falling back to the displayed stash
             // for direct reprints. A caller-supplied scriptId must not override this identity:
             // otherwise the page can show/save notes for A while faxing signed prescription B.
             // Resolve once before rendering any client code; notes, preview, signature and fax
@@ -194,8 +194,8 @@
                 }
                 bean = previewSnapshot.bean();
             } else {
-                // An empty action result must stay empty if another request stages a drug
-                // before this JSP renders. The action alone selects ordinary saved scripts.
+                // An empty preview must stay empty if another request stages a drug
+                // before this JSP renders. The controller alone selects ordinary saved scripts.
                 RxSessionBean emptyPreview = new RxSessionBean();
                 emptyPreview.setDemographicNo(viewScriptDemographicNo);
                 emptyPreview.setProviderNo(bean.getProviderNo());
@@ -918,7 +918,7 @@
 			};
 			faxPasteCanRetry = false;
 			return fetch(url, options).then(function(ret){
-				// Only this action's explicit pre-write rejection permits another append.
+				// Only this address's explicit pre-write rejection permits another append.
 				// A 500, lost response or login redirect is not proof that nothing committed.
 				var outcome = ret.headers.get('X-Carlos-Encounter-Write');
 				if (!ret.ok || ret.redirected || outcome !== 'written') {

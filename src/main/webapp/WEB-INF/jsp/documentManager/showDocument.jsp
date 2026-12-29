@@ -262,7 +262,7 @@
     boolean faxEnabled = FaxManager.isEnabled()
         && securityInfoManager.hasPrivilege(loggedInInfo, "_fax", "r", null);
     // Exact match, matching AnnotateDocumentController's own test. contains("pdf") also matched
-    // "application/pdfx", so the button was offered for documents the action then refused.
+    // "application/pdfx", so the button was offered for documents the controller then refused.
     boolean docIsPdf = "application/pdf".equalsIgnoreCase(
         org.apache.commons.lang3.StringUtils.trimToEmpty(curdoc.getContentType()));
     // Annotation composes and files a NEW document, so it needs _edoc write. Without this the

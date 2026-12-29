@@ -61,7 +61,7 @@
                     <p class="mb-2">
                         <span class="badge bg-success"><fmt:message key="oneid.account.linked"/></span>
                     </p>
-                    <%-- The action shows a grant only while it can still be used; a step-up
+                    <%-- The controller hands over a grant only while it can still be used; a step-up
                          grant that ended without a disconnect is not shown as the session's. --%>
                     <c:if test="${not empty oneIdActiveGrant}">
                         <p class="mb-2">

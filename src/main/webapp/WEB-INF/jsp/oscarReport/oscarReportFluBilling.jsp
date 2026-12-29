@@ -62,7 +62,7 @@
         _report, so that is the effective requirement. The <security:oscarSec>
         gate below is defence in depth for direct dispatches and additionally
         accepts _admin.reporting; a user holding only _admin.reporting is
-        already rejected by the action and never reaches it.
+        already rejected by the controller and never reaches it.
 
     @since 2026-08-06
 --%>
@@ -244,7 +244,7 @@
     // loads this fragment into #dynamic-content via the leftNav contentLink handler.
     // admin/admin.jsp opens the same report standalone in a popup, where the parent
     // (and therefore the hook) does not exist; there the form falls back to its
-    // native GET submit against the same action, which is the intended degradation.
+    // native GET submit to the same address, which is the intended degradation.
     if (typeof registerFormSubmit === 'function') {
         registerFormSubmit('fluForm', 'dynamic-content');
     } else {

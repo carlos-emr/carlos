@@ -37,17 +37,17 @@
     flowsheetWriteAccess request attribute (issue #4623). Read opens the list with the Edit link
     of the clinic's own definitions; the enable/disable links and the custom flowsheet upload are rendered only when the
     attribute is true. A request that arrives without the attribute is refused.
-    Parameters: this listing takes no query parameters; its action form submits method/name
+    Parameters: this listing takes no query parameters; its form submits method/name
     to ManageFlowsheets. The optional session flashError supplies upload feedback.
     @since 2026-07-07
 --%>
 <!DOCTYPE html>
 
 <%
-    // The action's decision is the only one made here. A second, combined oscarSec tag
+    // The controller's decision is the only one made here. A second, combined oscarSec tag
     // over the three objects would disagree with it: the tag keeps ONE privilege per role across the
     // objects it names, so a role's _admin.misc "o" row can mask its _admin.flowsheet "r" and bounce a
-    // reader the action admitted. Reaching the page without that decision is refused.
+    // reader the controller admitted. Reaching the page without that decision is refused.
     Object flowsheetWriteAccess = request.getAttribute("flowsheetWriteAccess");
     if (!(flowsheetWriteAccess instanceof Boolean)) {
         response.sendRedirect(request.getContextPath() + "/securityError?type=_admin&type=_admin.misc&type=_admin.flowsheet");

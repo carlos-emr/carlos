@@ -23,7 +23,7 @@
 <%--
   Purpose: Supports billingON3rdInv in the Ontario billing workflow.
   Expected request model data includes: invoiceModel.
-  Keep request setup in the paired action and use CARLOS encoding helpers
+  Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
 <%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
@@ -57,7 +57,7 @@
     <script type="text/javascript" src="${pageContext.request.contextPath}/js/global.js"></script>
     <script type="text/javascript">
         function submitForm(methodName) {
-            // PDF download uses a dedicated direct-response Struts action.
+            // The form posts to the address that answers with the PDF.
             document.forms[0].submit();
         }
     </script>

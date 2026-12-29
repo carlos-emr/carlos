@@ -506,7 +506,7 @@
     <input type="hidden" name="scheduleVersion" value="<%= currentSchedule.getId() %>"/>
     <input type="hidden" name="method"/>
     <input type="hidden" name="tblSet"/>
-    <%-- The name the redisplayed schedule (this page) and the action read; it was demoNo (#4673). --%>
+    <%-- The name under which the controller and this page, shown again, read the patient (#4673). --%>
     <input type="hidden" name="demographic_no" value="<carlos:encode value='<%= demoNo %>' context="htmlAttribute"/>"/>
 </form>
 </body>

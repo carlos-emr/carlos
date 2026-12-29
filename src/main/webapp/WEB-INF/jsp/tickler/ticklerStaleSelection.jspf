@@ -16,7 +16,7 @@
        wrapped; the wrapper ends in the prototype's submit(), which is where the CSRF client adds
        its token. The bulk actions hand the pairs to TicklerManager.updateStatusIfCurrent.
     2. names the tasks the previous bulk action left alone because someone else had changed them
-       (remembered once in the session by the action), with their current status, so the user
+       (remembered once in the session by the controller), with their current status, so the user
        reviews them instead of assuming they were completed or deleted.
 
     Local names are prefixed "stale" because a static include shares the including page's scope.

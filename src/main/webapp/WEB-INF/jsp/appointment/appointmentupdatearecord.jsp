@@ -32,7 +32,7 @@
     View for AppointmentUpdateRecordController.
     Renders the result of an appointment update.
 
-    Request attributes (set by action):
+    Request attributes (set by the controller):
         success        (Boolean) - true when appointment was updated
         appointmentNo  (String) - appointment ID
         printReceipt   (Boolean) - true when print receipt popup should open

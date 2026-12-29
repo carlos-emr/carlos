@@ -32,7 +32,7 @@
     xml_appointment_date, useProviderMOH (the Create Report form fields).
   Expected request model data includes: mriModel, and optionally
     skippedProviders, ohipInvalidGroupProviders and ohipInvalidProviderFields.
-  Keep request setup in the paired action and use CARLOS encoding helpers
+  Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
   @since 2026-08-04
 --%>

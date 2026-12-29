@@ -257,7 +257,7 @@
             var path = "${carlos:forJavaScript(oscar_context_path)}/quickBillingBC";
             var data = "?remove=" + bill;
 
-            // The action reads a posted line first; one left in the form by Back must not be added again.
+            // The server reads a posted line first; one left in the form by Back must not be added again.
             $("#quickBillingData").prop("disabled", true);
             $("#quickBillingForm").attr("action", path + data);
             $("#quickBillingForm").submit();

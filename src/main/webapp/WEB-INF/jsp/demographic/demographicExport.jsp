@@ -488,8 +488,8 @@
             </div>
 
             <!--
-                Localized text for each X-Export-Error reason code the action can return.
-                Kept in the page (not in the action) so the message follows the user's locale;
+                Localized text for each X-Export-Error reason code the export can answer with.
+                Kept in the page (not in the controller) so the message follows the user's locale;
                 showExportError() copies the matching entry into #exportErrorDetail.
             -->
             <div id="exportErrorReasons" style="display: none;">
@@ -558,8 +558,8 @@
 
                 <fmt:message key="demographic.demographicexport.exporttemplate"/><br>
                 <%-- Only templates in DemographicExportController.SUPPORTED_TEMPLATES may be
-                     offered here. The E2E option was removed because the action never had a working
-                     implementation for it (GitHub issue #3405);
+                     offered here. E2E is not: the export has no working implementation of it
+                     (GitHub issue #3405);
                      DemographicExportControllerTemplateValidationUnitTest fails the build if
                      select drifts from the supported set. --%>
                 <select style="width: 189px" name="template">

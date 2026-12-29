@@ -32,7 +32,7 @@
                                                                   is authoritative at click time
 
     Renders the Manage Attachments button, the count badge, the per-type name lists and the
-    hidden ".delegateAttachment" inputs that carry viewable selections back to the action.
+    hidden ".delegateAttachment" inputs that carry viewable selections back to the server.
     Items of a type the reader may not open have no identifiers in the page; the hidden
     ".renderedAttachment" inputs list only the rows shown, and the service detaches only those.
     ticklerAttachmentsDialog.jspf (placed AFTER the form) holds the picker dialog and its script.
@@ -100,8 +100,8 @@
         <fmt:message key="tickler.attachments.assigneeAccessWarning"/>
     </p>
     <%-- Hidden delegates mirror the picker's checkbox names so the dialog can pre-check them and
-         the action can read the same parameters whether or not the dialog was opened. The value
-         is what the action reads (labs carry their source: "HL7:123"); data-picker-id is the
+         the server can read the same parameters whether or not the dialog was opened. The value
+         is what the server reads (labs carry their source: "HL7:123"); data-picker-id is the
          picker checkbox id the dialog pre-checks (labNoHL7123: lab ids are only unique per
          source, so the source is part of the DOM key). --%>
     <%
@@ -132,6 +132,6 @@
            value="<carlos:encode value='<%= ticklerAttachment.getSubmissionValue() %>' context="htmlAttribute"/>"/>
     <% } %>
     <input type="hidden" name="<%= io.github.carlos_emr.carlos.documentManager.data.TicklerAttachmentParameters.RENDERED_MARKER %>" value="1">
-    <%-- Set to 1 by the dialog's Save and Close; without it the action leaves the stored set alone. --%>
+    <%-- Set to 1 by the dialog's Save and Close; without it the server leaves the stored set alone. --%>
     <input type="hidden" name="<%= io.github.carlos_emr.carlos.documentManager.data.TicklerAttachmentParameters.SUBMITTED_MARKER %>" id="attachmentsSubmitted" value="">
 </div>

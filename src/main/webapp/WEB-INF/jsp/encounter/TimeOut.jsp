@@ -32,9 +32,9 @@
 <%--
     Closing page of the legacy encounter editor's Sign and Save / Verify and Sign
     (EctSaveEncounterController). It refreshes the schedule that opened the chart when that save
-    changed a visit status, which the action reports as the refreshOpener request attribute. It
-    used to decide from the login-wide EctSessionBean, which follows whichever chart was entered
-    last in any window (issue #4673).
+    changed a visit status, which the controller reports as the request attribute refreshOpener.
+    The login-wide EctSessionBean cannot tell: it follows whichever chart was entered last in any
+    window (issue #4673).
 --%>
 <!-- Jan 20, 2003,-->
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>

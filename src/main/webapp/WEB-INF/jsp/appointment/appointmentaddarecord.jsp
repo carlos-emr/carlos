@@ -32,7 +32,7 @@
     View for AppointmentAddRecordController.
     Renders the result of an appointment creation.
 
-    Request attributes (set by action):
+    Request attributes (set by the controller):
         success          (Boolean) - true when appointment was persisted
         apptId           (int) - newly created appointment ID
         printReceipt     (Boolean) - true when print receipt popup should open

@@ -43,7 +43,7 @@
     one extra matching patient determines whether Next is available.
     Access: requires _search read access. Recent-patient loading excludes missing
     or merged records before pagination and skips records removed during rendering;
-    audit history is retained. Patient-specific access remains with destination actions.
+    audit history is retained. The pages that a row opens check the access to the patient.
     @since 2026.08 (recent-patient corrections and contract documentation)
 --%>
 <%@ taglib uri="https://owasp.org/www-project-csrfguard/Owasp.CsrfGuard.tld" prefix="csrf" %>

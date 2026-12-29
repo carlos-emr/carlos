@@ -32,7 +32,7 @@
     View for AppointmentCutRecordController.
     Renders the result of an appointment cut/move operation.
 
-    Request attributes (set by action):
+    Request attributes (set by the controller):
         success  (Boolean) - true when appointment was cut
 
     @since 2026-04-05

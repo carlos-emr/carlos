@@ -22,7 +22,7 @@
 --%>
 <%--
   Page role: Renders `onAddEdit3rdAddr.jsp` for the British Columbia billing workflow.
-  Keep request setup in the paired action and use CARLOS encoding helpers
+  Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
@@ -188,7 +188,7 @@
             </tr>
             <tr>
                 <td align="center" class="myGreen" colspan="2"><input
-                        type="hidden" name="action" value="<carlos:encode value='${addrModel.action}' context='htmlAttribute'/>"> <%-- The action saves when "submit" is "Save": the button always sends that value, and only its label is
+                        type="hidden" name="action" value="<carlos:encode value='${addrModel.action}' context='htmlAttribute'/>"> <%-- The controller saves when "submit" is "Save": the button always sends that value, and only its label is
                      translated (#4962). --%><button
                         type="submit" name="submit" value="Save"
                         onclick="javascript:return onSave();"><fmt:message key="admin.resourcebaseurl.btnSave"/></button> <input type="button"

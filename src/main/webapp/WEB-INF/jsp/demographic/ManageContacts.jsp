@@ -36,7 +36,7 @@
     action attribute); indexed contact/procontact fields are posted to saveManage.
     Internal patient selection uses the search popup's formName, elementName,
     and elementId callback fields. Names and identifiers are separate values.
-    Access: this view requires _demographic read access; the save action enforces
+    Access: this view requires _demographic read access; the save enforces
     POST, patient write access, association ownership, and reciprocal permissions.
     @since 2026.08 (contact workflow corrections and contract documentation)
 --%>

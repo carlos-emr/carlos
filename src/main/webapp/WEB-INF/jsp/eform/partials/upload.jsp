@@ -83,15 +83,10 @@
             <input type="hidden" name="scheduleNav" value="1"/>
         </c:if>
 <%--
-    Upload rejections land here through this action's "input" result, and this
-    is the only place they can be seen. The alert used to carry a hardcoded
-    style="display:none" wrapped around the whole block, so the message was
-    built and then hidden -- a rejected eForm upload looked like nothing had
-    happened. Render the alert only when there is something to say, and let it
-    be visible when there is.
+    Why the upload was refused. No other place says it, so the alert must never
+    be hidden while it holds a message.
 
-    The messages come from the multipart layer and can embed the submitted
-    filename, so they are encoded rather than written raw.
+    The messages can hold the submitted file name, so they are encoded.
 --%><c:if test="${not empty actionErrors}">
     <div class="alert alert-danger" role="alert">
         <carlos:messages value="${actionErrors}" cssClass="action-errors mb-0"/>

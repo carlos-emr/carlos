@@ -23,7 +23,7 @@
 <%--
   Purpose: Supports onGenRA in the Ontario billing workflow.
   Expected request model data includes: onGenRAModel.
-  Keep request setup in the paired action and use CARLOS encoding helpers
+  Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
 <!DOCTYPE html>
@@ -95,7 +95,7 @@
 <h3><fmt:message key="admin.admin.btnBillingReconciliation"/></h3>
 
 <%-- Surface RA-import failures so the operator doesn't see a clean page
-     when the import service silently rolled back. The action sets
+     when the import service silently rolled back. The controller sets
      `raImportFailed=true` on the request when OnRaImportService
      returned false (file unreadable / parse failure). --%>
 <c:if test="${raImportFailed}">

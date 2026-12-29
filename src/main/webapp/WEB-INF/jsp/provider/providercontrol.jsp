@@ -181,8 +181,8 @@
     // get operation name from request
     String operation = requestParamDict.getDef("displaymode", "");
 
-    // Day/month stay as WEB-INF JSP includes because Struts action includes render empty
-    // under the response-buffering filter chain; keep the shared appointment gate above.
+    // The day and the month are included as JSP files, past every controller:
+    // keep the shared appointment gate above.
     String includeTarget = opToFileDict.getDef(operation, "");
     // Only fixed, supported display modes may reach a server-side include.
     // The retired history/vary modes and unknown values must not fall back to

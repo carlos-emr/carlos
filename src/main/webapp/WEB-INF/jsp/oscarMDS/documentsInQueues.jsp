@@ -420,7 +420,7 @@
         }
 
         /**
-         * Parse the packed patient-name string the action serialises into the page.
+         * Parse the packed patient-name string that the server writes into the page.
          *
          * Format: `;<id>=<lastName>,<firstName>;<id>=<lastName>,<firstName>;...`
          * Leading semicolon and empty trailing segments are tolerated.

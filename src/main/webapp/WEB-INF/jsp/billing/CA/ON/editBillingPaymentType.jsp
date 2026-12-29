@@ -23,7 +23,7 @@
 <%--
   Purpose: Supports editBillingPaymentType in the Ontario billing workflow.
   Expected request model data includes: paymentTypeModel.
-  Keep request setup in the paired action and use CARLOS encoding helpers
+  Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
 <%@ page language="java" contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>

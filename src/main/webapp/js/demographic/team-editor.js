@@ -31,7 +31,7 @@ function popUpData(data, onRendered, onError) {
         var contactCategory = '';
         var contactObject = '';
 
-        // force parameters required by the saveManage action method.
+        // force parameters required by method=saveManage.
         if (method === 'saveManage') {
             procontact_num = 1; // total number of procontacts to add.
             //id = 0; // Id of a demographicContact object - set as zero when adding new.

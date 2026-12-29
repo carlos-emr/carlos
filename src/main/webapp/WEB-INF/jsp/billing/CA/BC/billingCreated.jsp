@@ -76,7 +76,7 @@
 <%
 
     String color = "", colorflag = "";
-    // The bill under review, handed over by the action (BcBillStaging); never the login-wide
+    // The bill under review, handed over by the controller (BcBillStaging); never the login-wide
     // session bill another window opened last (issue #4673).
     BillingSessionBean bean = (BillingSessionBean) request.getAttribute("billingSessionBean");
     DemographicData demoData = new DemographicData();

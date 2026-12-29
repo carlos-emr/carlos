@@ -922,7 +922,7 @@ function bulkInboxAction(url, filelabs) {
 // timeout) and an error page from the server or something in front of it say nothing about
 // whether the work was done, so the user is sent to look at the inbox first.
 //
-// A 403 is about the user's rights only when the action itself gave it. An ended session, an
+// A 403 is about the user's rights only when the controller itself gave it. An ended session, an
 // expired security token and a proxy answer 403 as well, and a refresh is what helps there.
 function bulkInboxFailureMessage(url, xhr) {
     const done = url.includes("FileLabs") ? "filed" : "forwarded";
@@ -2343,7 +2343,7 @@ function updateStatus(formid, requireConfirmation) {//acknowledge
             const url = contextpath + "/oscarMDS/UpdateStatus";
             const formEl = document.getElementById(formid);
             const data = serializeFormToObject(formEl);
-            // Every caller here posts by XHR and throws away any page the action forwards to,
+            // Every caller here posts by XHR and throws away any page that comes back,
             // so ask for the AJAX response shape whether or not the form declares it — that is
             // what carries the cleared-routing-row count back. Some acknowledge forms already
             // have the hidden field (showDocument, MultiPageDocDisplay, labDisplayAjax); the

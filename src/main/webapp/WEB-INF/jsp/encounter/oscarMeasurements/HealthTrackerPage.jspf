@@ -238,7 +238,7 @@
 
     // Scroll offset carried back by the save round-trip. Whitelisted here rather
     // than in the markup so it is a plain integer by the time it reaches the DOM
-    // and the redirect the save action builds from it.
+    // and the redirect that the save builds from it.
     String ycoordParam = request.getParameter("ycoord");
     String safeYcoord = (ycoordParam != null && ycoordParam.matches("\\d{1,7}")) ? ycoordParam : "0";
 %>
@@ -589,7 +589,7 @@
             }
 
             // Must match HealthTrackerSubmissionParser.fieldNameFor exactly, or the
-            // inputs this page renders are not the ones the save action reads back.
+            // inputs this page renders are not the ones the save reads back.
             // Keyed on the measurement type, which is unique within a flowsheet;
             // display names are not.
             String fieldName = HealthTrackerSubmissionParser.fieldNameFor(measure);

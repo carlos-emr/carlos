@@ -22,7 +22,7 @@
 --%>
 <%--
   Purpose: Supports billingDigUpdate in the Ontario billing workflow.
-  Keep request setup in the paired action and use CARLOS encoding helpers
+  Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
 <%@page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
@@ -34,7 +34,7 @@
     // BillingDiagUpdateController enforces _billing w + POST and runs the
     // DiagnosticCodeDao.merge mutation through a persister; this JSP just
     // shows the success/error banner. Defensive fallback: if a caller forwards
-    // here without going through the action, show the error banner — never
+    // here without going through the controller, show the error banner — never
     // re-trigger the mutation.
     %>
 <html>

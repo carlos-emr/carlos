@@ -9,7 +9,7 @@
     another session, or a result page from before the change posted its CSV), the export
     answers with this page instead of a download.
 
-    The action has already set HTTP 410 and Cache-Control: no-store; nothing was written.
+    The controller has already set HTTP 410 and Cache-Control: no-store; nothing was written.
     Request attribute: templateid (a positive Integer, or absent): the "Run the report
     again" link opens that template's configuration, otherwise the Template Library.
     The page echoes no other request data.

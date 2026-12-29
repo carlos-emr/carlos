@@ -378,7 +378,7 @@
         <tr>
             <td><label for="docDesc">Description:</label></td>
             <%-- No maxlength: a browser clips a paste to maxlength in UTF-16 units before any check
-                 runs. submitUpload and the action refuse a description longer than
+                 runs. submitUpload and the server refuse a description longer than
                  Document.DESCRIPTION_MAX_LENGTH code points. --%>
             <td><input <% if (linkhtmlerrors.containsKey("descmissing") || linkhtmlerrors.containsKey("desctoolong")) {%>
                     class="warning" <%}%> type="text" name="docDesc" id="docDesc" size="30"

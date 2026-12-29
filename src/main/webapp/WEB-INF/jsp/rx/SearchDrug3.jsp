@@ -1618,10 +1618,7 @@ function renderRxStage() {
         });
     }
 
-			/*
-			 * Re-iterates the medication stack on postback and load through a session rxSessionBean
-			 * and action class. A portion of this code also persists parts of the medication in a local stack.
-			 */
+    /* Shows the medications that are staged in the session (RxSessionBean) already when the page opens. */
     function iterateStash(){
         var url=ctx + "/rx/WriteScript";
         var data="parameterValue=iterateStash&rand="+ Math.floor(Math.random()*10001);

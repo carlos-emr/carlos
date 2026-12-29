@@ -34,7 +34,7 @@
 
     Served by DemographicEditController which loads all data into request attributes.
     This page includes 3 data-sharing fragments via <jsp:include> to stay under
-    the JVM's 64KB bytecode method limit (all share attributes set by the action):
+    the JVM's 64KB bytecode method limit (all share attributes set by the controller):
       - edit-view.jsp: Read-only demographic display
       - edit-form-personal.jsp: Edit form personal info, address, HIN
       - edit-form-clinical.jsp: Roster, consent, programs, notes

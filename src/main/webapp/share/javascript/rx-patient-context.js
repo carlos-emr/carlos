@@ -142,10 +142,9 @@
     }
 
     /**
-     * Whether a request body already names a patient. The server resolves the patient from every
-     * demographicNo value it receives, so naming it in both the URL and the body is harmless there,
-     * but Struts binds a repeated parameter into a typed action property as an array; that is a
-     * conversion error, and the action answers with its missing "input" result (HTTP 404). So a
+     * Whether a request body already names a patient. Pages that ask RxSessionBeanResolver for the
+     * patient accept the same demographicNo twice. A page that reads it as a field of its form does
+     * not: two values are no number (HTTP 400), and a text field would hold "1001, 1001". So a
      * request whose body names its patient is never tagged a second time on the URL.
      */
     function bodyNamesPatient(data) {

@@ -218,7 +218,7 @@
       if (response.status === 422) {
         throw new Error('unreadable');
       }
-      // Request errors that reject the upload before the action can store the document (404: no
+      // Request errors that refuse the upload before the document is stored (404: no
       // such patient).
       if ([400, 401, 403, 404, 405].indexOf(response.status) !== -1) {
         throw new Error('failed');

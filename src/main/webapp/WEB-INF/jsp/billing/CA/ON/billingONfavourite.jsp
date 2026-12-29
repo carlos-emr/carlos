@@ -25,7 +25,7 @@
   Expected request model data: favouriteModel (BillingOnFavouriteViewModel).
   Security and mutation routing are handled by ViewBillingOnFavouriteController; this
   JSP is pure presentation.
-  Keep request setup in the paired action and use CARLOS encoding helpers for all
+  Keep request setup in the controller and use CARLOS encoding helpers for all
   dynamic output rendered by the page.
   @since 2026-04-13
 --%>

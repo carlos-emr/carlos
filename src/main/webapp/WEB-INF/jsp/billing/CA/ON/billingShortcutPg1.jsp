@@ -23,7 +23,7 @@
 <%--
   Purpose: Supports billingShortcutPg1 in the Ontario billing workflow.
   Expected request model data includes: shortcutPg1Model.
-  Keep request setup in the paired action and use CARLOS encoding helpers
+  Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>

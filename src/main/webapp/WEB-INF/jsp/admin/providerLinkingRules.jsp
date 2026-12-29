@@ -40,7 +40,7 @@
 
     The form is a real POST form with an action URL, so CSRFGuard injects its token into it.
     It posts to admin/saveProviderLinkingRules (POST only, _admin write, audited). An unchecked
-    checkbox sends nothing, which the save action reads as "off".
+    checkbox sends nothing, which the save reads as "off".
 
     @since 2026-09-26
 --%>

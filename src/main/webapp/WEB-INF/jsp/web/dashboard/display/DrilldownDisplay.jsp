@@ -22,7 +22,7 @@
 --%>
 <%--
   Page role: Renders `DrilldownDisplay.jsp` for the CARLOS EMR workflow.
-  Keep request setup in the paired action and use CARLOS encoding helpers
+  Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
@@ -30,9 +30,7 @@
 <%@ taglib prefix="fn" uri="jakarta.tags.functions" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 
-<%-- Access is enforced by DisplayDrilldownController (_dashboardDrilldown read) before this view is forwarded to.
-     The former oscarSec block here redirected users who HELD _dashboardDrilldown write (no reverse),
-     so it refused exactly the people the action had admitted. --%>
+<%-- DisplayDrilldownController checks the right (_dashboardDrilldown read) before it shows this page. --%>
 
 <!DOCTYPE html >
 <html lang="${carlos:forHtmlAttribute(pageContext.response.locale.language)}">

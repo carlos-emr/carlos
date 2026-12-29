@@ -35,7 +35,7 @@
 
     Features:
         Document list with preview, Add Tickler, Edit, Delete / Undelete and Refile (the mutations
-        POST the DisplayDoc form to the casemgmt/NoteBrowserDocument* actions); encounter-note
+        POST the DisplayDoc form to the casemgmt/NoteBrowserDocument* addresses); encounter-note
         list with preview and Print. The view-status, sort and doc-type filters re-open this
         GET-only gate with a GET built from the filter fields, never by POSTing the form.
 
@@ -136,7 +136,7 @@
         view = request.getParameter("view");
     }
     // No second URLDecoder pass: every caller (the doc-type links, the filter reload's
-    // URLSearchParams GET and the mutation actions' redirects) sends the raw type once
+    // URLSearchParams GET and the redirects after a change) sends the raw type once
     // encoded, and decoding again turned a literal "+" in a type name into a space.
 
     String module = "demographic";
@@ -198,7 +198,7 @@
         // to anything else), so the view/status/sort filters re-open the page with a GET built
         // from the filter fields only. Submitting the DisplayDoc form would POST, and its
         // CSRFGuard token must never be copied into a GET URL. The form itself stays POST for
-        // the delete/undelete/refile mutation actions.
+        // the addresses that delete, undelete and refile.
         function reloadNoteBrowser() {
             var form = document.DisplayDoc;
             var params = new URLSearchParams();

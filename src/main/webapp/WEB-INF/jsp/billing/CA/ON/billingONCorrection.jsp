@@ -26,7 +26,7 @@
   Parameters: correctionModel request attribute supplies the claim and lookup/save feedback;
     billing_no or claim_no selects a bill; admin/adminSubmit presence preserves Administration navigation.
   @since 2026-07-07
-  Keep request setup in the paired action and use CARLOS encoding helpers
+  Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
 <!DOCTYPE html>
@@ -394,11 +394,7 @@
         </table>
         </c:if>
 
-        <%-- Form posts to UpdateBillingOnCorrectionController (POST-only).
-             The legacy URL was /BillingONCorrection with a hidden
-             method=updateInvoice param; the new sibling action makes the
-             update workflow its own URL endpoint, removing the
-             string-switch dispatch on the action class. --%>
+        <%-- The address that saves the correction takes only POST. --%>
         <form action="${pageContext.request.contextPath}/billing/CA/ON/UpdateBillingONCorrection" method="post">
             <input type="hidden" name="xml_billing_no" value="${carlos:forHtmlAttribute(correctionModel.billingNo)}"/>
             <%-- The bill as rendered: the save refuses this form if the bill changed since (#7154 A18). --%>

@@ -79,7 +79,7 @@
                     renderedHistory = true;
                     String drugName = rx.getPrescribingName();
                     List<HashMap<String, String>> listMedHistory = (List<HashMap<String, String>>) bean.getListMedHistory();
-                    // The action always sets a list, but a null here would throw out of the
+                    // The controller always sets a list, but a null here would throw out of the
                     // loop below and be swallowed by the catch at the foot of the page --
                     // rendering the blank window this page exists to stop rendering.
                     if (listMedHistory == null) {

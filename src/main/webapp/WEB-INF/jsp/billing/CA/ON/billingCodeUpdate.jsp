@@ -23,7 +23,7 @@
 <%--
   Purpose: Supports billingCodeUpdate in the Ontario billing workflow.
   Expected request model data includes: codeUpdateModel.
-  Keep request setup in the paired action and use CARLOS encoding helpers
+  Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
 <%@page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
@@ -86,7 +86,7 @@
         </c:choose>
     </c:when>
     <c:otherwise>
-<%-- The action already saved the description. Return to the search while preserving unsaved bill edits. --%>
+<%-- The description is saved already. Return to the search while preserving unsaved bill edits. --%>
 <p>
 <h1>Successful Addition of a billing Record.</h1>
 </p>

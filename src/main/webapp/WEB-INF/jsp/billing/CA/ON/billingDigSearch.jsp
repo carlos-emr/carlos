@@ -23,7 +23,7 @@
 <%--
   Purpose: Supports billingDigSearch in the Ontario billing workflow.
   Expected request model data includes: digSearchModel.
-  Keep request setup in the paired action and use CARLOS encoding helpers
+  Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
 <!DOCTYPE html>

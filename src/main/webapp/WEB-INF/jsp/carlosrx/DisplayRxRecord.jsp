@@ -29,7 +29,7 @@
 
 --%>
 <%--
-    Displays the medication, dates, prescriber and indications for id. The action provides
+    Displays the medication, dates, prescriber and indications for id. The controller provides
     reviewedDrug after checking read access to its owner. The form editor uses the same record id.
 
     @since 2026-12-26

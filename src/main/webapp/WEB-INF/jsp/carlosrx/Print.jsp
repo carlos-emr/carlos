@@ -29,7 +29,7 @@
 
 --%>
 <%--
-    Shows the patient lookup for prescription printing. The search action supplies searchSurname,
+    Shows the patient lookup for prescription printing. The search supplies searchSurname,
     searchPerformed and searchResults to distinguish an empty search from no matching patients.
 
     @since 2026-12-26

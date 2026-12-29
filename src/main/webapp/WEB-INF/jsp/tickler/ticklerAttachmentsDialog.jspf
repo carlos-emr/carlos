@@ -122,7 +122,7 @@
                         // and the attachmentsSubmitted marker exactly as they were.
                         return;
                     }
-                    // Rebuild the form's selection from the picker. The action synchronises each
+                    // Rebuild the form's selection from the picker. The server synchronises each
                     // type against the stored set. Restricted items are retained server-side;
                     // unlisted delegates (items the picker does not offer) must survive the
                     // rebuild because the reader could not un-check them here.
@@ -134,7 +134,7 @@
                         .each(function () {
                             var element = jQuery(this);
                             // Lab ids are only unique per source, so a lab is submitted as
-                            // "<source>:<id>" (the action reads a bare id as HL7).
+                            // "<source>:<id>" (the server reads a bare id as HL7).
                             var labType = element.attr('data-lab-type');
                             var value = element.hasClass('lab_check') && labType
                                 ? labType + ':' + element.val()

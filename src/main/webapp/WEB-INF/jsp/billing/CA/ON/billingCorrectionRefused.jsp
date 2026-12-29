@@ -6,7 +6,7 @@
     the page a biller reads when BillingCorrectionService refused a bill
     correction (BillingCorrectionRefusedException) for a reason they can act
     on, for example a settle that would leave more paid than the corrected
-    total. The action has already set HTTP 409 and Cache-Control: no-store,
+    total. The controller has already set HTTP 409 and Cache-Control: no-store,
     and the service's transaction rolled the whole correction back: nothing in
     the submission was saved.
 

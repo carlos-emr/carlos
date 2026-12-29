@@ -37,7 +37,7 @@
     An empty model renders an empty span, and the placeholder stays hidden.
 
     Security:
-    - The action has already checked _rx read for the patient the request names.
+    - The controller has already checked _rx read for the patient the request names.
     - Every value goes through the CARLOS null-safe encoders. The script copies only anchors
       marked data-dhdr-link, and only their address, text and title, so no markup or handler
       in this fragment ever reaches the prescribing screen.

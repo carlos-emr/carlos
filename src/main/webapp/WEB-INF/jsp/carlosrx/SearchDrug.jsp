@@ -1447,10 +1447,7 @@ function renderRxStage() {
         check();
     }
 
-            /*
-             * Re-iterates the medication stack on postback and load through a session rxSessionBean
-             * and action class. A portion of this code also persists parts of the medication in a local stack.
-             */
+    /* Shows the medications that are staged in the session (RxSessionBean) already when the page opens. */
     function iterateStash() {
         // Staging before the initial read completes can append the same card twice.
         const workspace = document.getElementById('searchDrugWrapper');

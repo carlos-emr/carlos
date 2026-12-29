@@ -22,14 +22,14 @@
 --%>
 <%--
   Purpose: Supports billingOBECEA in the Ontario billing workflow.
-  Keep request setup in the paired action and use CARLOS encoding helpers
+  Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
 <%--
     billingOBECEA.jsp (view) - Ontario EDT OBEC Response Report Generator.
-    Rendered by BillingDocumentErrorReportUploadController on the "error" result
+    Shown by BillingDocumentErrorReportUploadController after a failure,
     so the operator can re-upload an OBEC response file. Auth and any
-    project_home / homepath wiring is handled upstream by the action and
+    project_home / homepath wiring is handled upstream by the controller and
     by CarlosProperties; this view is purely presentational.
     @since 2006
 --%>

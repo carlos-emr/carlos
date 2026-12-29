@@ -62,7 +62,7 @@
     // Notify the opener that PDF attachments are ready.
     // Using a targeted callback instead of location.reload() preserves any
     // request-attribute-backed state in the opener (e.g. demographic_no in
-    // CreateMessage.jsp, which is set by a Struts forward and is not in the URL).
+    // CreateMessage.jsp, which its controller sets and which is not in the URL).
     try {
         if (top.opener && !top.opener.closed && typeof top.opener.onAttachmentAdded === 'function') {
             top.opener.onAttachmentAdded();

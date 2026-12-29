@@ -294,7 +294,7 @@
 
 
 
-        // Other native actions can forward directly here. Resolve the real patient ownership
+        // Several controllers show this page directly. Resolve the real patient ownership
         // before any HL7 parser, read audit or rendering, including all selected/comparison labs.
         LabPatientAccess.requireLabs(securityInfoManager, accessRoutings, loggedInInfo,
                 new String[] {segmentID}, "HL7");

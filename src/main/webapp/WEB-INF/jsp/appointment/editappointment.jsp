@@ -158,7 +158,7 @@
     // link that carries only appointment_no (a bookmark, the receipt window, a support link)
     // does not. The appointment record is the authority for which patient it belongs to, so
     // load it up front and fall back to it rather than parsing an absent request parameter
-    // and dying with NumberFormatException before the page renders (#3729). The gate action
+    // and dying with NumberFormatException before the page renders (#3729). The controller
     // has already rejected a missing, non-numeric or unknown appointment_no.
     Appointment apptFromRequest = null;
     if (!appointment_no.isEmpty()) {

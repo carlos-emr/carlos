@@ -43,7 +43,7 @@
     write it into the page with textContent only.
 
     Security:
-    - The action has already checked _rx read for this patient and set this page's own
+    - The controller has already checked _rx read for this patient and set this page's own
       Content-Security-Policy, whose nonce it published as the cspNonce request attribute.
       Scripts are external files from CARLOS itself; the only inline block is the CSRF bootstrap
       in csrf-token.jspf, which carries that nonce.

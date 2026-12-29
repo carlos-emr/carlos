@@ -40,7 +40,7 @@
     - Localized favorite-name and SQL editing form
     - POST-only submission to RptByExamplesFavorite
 
-    Parameters (set by backing action):
+    Parameters (set by the controller):
     - favoriteName — Display name for the favorite
     - newQuery     — SQL text being edited
 

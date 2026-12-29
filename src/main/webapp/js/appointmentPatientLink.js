@@ -30,7 +30,7 @@
  * or a click on the row. Arrowing to a patient and then clicking or tabbing
  * away saved the appointment with that patient's name and demographic_no = 0.
  *
- * HOW THE SAVE ACTIONS READ THESE FIELDS, which is what the semantics below
+ * HOW THE SAVES READ THESE FIELDS, which is what the semantics below
  * are built around:
  *   - AppointmentAddRecordController: a non-empty demographic_no WINS. The
  *     appointment is booked for that patient and the typed name is replaced by

@@ -651,8 +651,6 @@ EmailComposeManager emailComposeManager = SpringUtils.getBean(EmailComposeManage
 									<img title='Minimize Display' id='readOnlyQuitImg<%=globalNoteId%>' style='float: right;' alt='Minimize Display' data-note-action="minReadOnly" data-note-id="<carlos:encode value='<%= globalNoteId %>' context="htmlAttribute"/>" src='<%=ctx %>/encounter/graphics/triangle_up.gif'>
 								<%
 							} else {
-                                // STRUTS2 TODO - below image MaxDisplay.title might need further setup to be available to the fmt bundle below
-                                // moved over from commit by Italiya 2025-02-10 as part of merging changes during STRUTS2 migration
                                %>
                                     <img title="<fmt:message key="encounter.MaxDisplay.title"/>" id='fullImg<%=globalNoteId%>' alt="Maximize Display" data-note-action="full" style='float: right;' src='<%=ctx %>/encounter/graphics/triangle_down.gif' />
                                <%

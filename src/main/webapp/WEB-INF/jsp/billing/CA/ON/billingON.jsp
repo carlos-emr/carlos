@@ -27,7 +27,7 @@
   Parameters: formModel request attribute supplies patient, provider, visit, service, payer and
     multisite state; named form fields carry the entered claim to the review action.
   @since 2026-07-07
-  Keep request setup in the paired action and use CARLOS encoding helpers
+  Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
 <!DOCTYPE html>

@@ -35,7 +35,7 @@
 
     Request attributes:
       allStatus - appointment statuses rendered in the settings table.
-      useStatus - status-usage data populated by the paired action.
+      useStatus - status-usage data set by the controller.
 
     @since 2026-08-07
 --%>

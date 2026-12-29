@@ -100,13 +100,10 @@
     </script>
 
 <body>
-<%-- Multipart rejections (an empty part, a file over the 50MB cap, too many
-     files or fields, a body that cannot be read) are
-     found by FormInterceptor BEFORE this page's action runs, and reach
-     this page through its "input" result. The action never executed, so any
-     error channel keyed off an attribute the action sets is empty here -- and
-     without this block the rejection renders the ordinary form again with no
-     explanation, which is indistinguishable from a page refresh. --%>
+<%-- Why the upload itself was refused: an empty file, more than 50 MB, too many
+     files or fields, a body that cannot be read. Nothing was done with it then,
+     so nothing else on this page says so, and without this block the user would
+     see the form again as after a reload. --%>
 <c:if test="${not empty actionErrors}">
     <div class="alert alert-danger" role="alert">
         <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>

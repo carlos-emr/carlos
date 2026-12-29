@@ -21,20 +21,18 @@
 --%>
 <%--
   Purpose: Supports billingValidationError in the Ontario billing workflow.
-  Keep request setup in the paired action and use CARLOS encoding helpers
+  Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
 <%--
-  Purpose: Surface a BillingValidationException from any billing action as an
+  Purpose: Surface a BillingValidationException from any Ontario billing controller as an
   actionable message rather than the generic "CARLOS Error 500" page. The
   audit-trail integrity is preserved by the throw site's ERROR log; this
   view is purely user-facing guidance.
 
-  PageServletConfiguration names it as the answer to that exception for every Ontario
-  billing controller, so it covers ViewBillingOnReviewController (addToPatientDx with non-numeric
-  demographic_no) and BillingCorrectionController (unparseable
-  xml_appointment_date and unparseable bill admission/billing date) without
-  per-action duplication.
+  OntarioBillingFailures names it as the answer to that exception for every Ontario
+  billing controller, for example when a diagnosis is added for a demographic_no that is no
+  number, or when the dates of a corrected bill cannot be read.
 
   Only fixed public guidance is displayed. Original exception messages and causes
   can contain clinical values and are withheld, including container-error fallbacks.

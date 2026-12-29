@@ -40,12 +40,12 @@
     (encounter/ViewCalculators), from the EchartCalculator list. Every provider sees the
     same menu; a calculator with no saved value is on. Each ticked box posts its
     EchartCalculator name as a "calculator" value; unticked ones are saved as off.
-    The hidden "calculatorSwitches" field tells the action this form showed the switches:
+    The hidden "calculatorSwitches" field tells the server that this form showed the switches:
     an unticked box posts nothing, so a form without them must not read as "all off".
 
     Also the ChartSpace default layout (#4349, SystemPreferences key chartspace_default_layout):
-    the layout of providers who have not chosen their own in Preferences > eChart. The action
-    validates it against ChartSpacePreset and saves it with the Ocean switch in one transaction; an
+    the layout of providers who have not chosen their own in Preferences > eChart. The controller
+    checks it against ChartSpacePreset and saves it with the Ocean switch in one transaction; an
     unknown value saves nothing (Ocean and calculator switches included) and shows csLayoutInvalid.
 
     Gated on the general "_admin" privilege (see EchartDisplaySettingsController for why

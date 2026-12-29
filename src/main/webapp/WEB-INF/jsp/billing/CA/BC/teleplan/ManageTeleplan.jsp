@@ -151,7 +151,7 @@
             </form>
         </oscar:oscarPropertiesCheck>
 
-        <%-- Overwrites the stored Teleplan password, so only for the billing superuser, as the action requires. --%>
+        <%-- Overwrites the stored Teleplan password, so only for the billing superuser, as the controller requires. --%>
         <oscar:oscarPropertiesCheck property="BILLING_SUPERUSER" value="<%=superUser%>">
             <h4>Set Teleplan Password</h4>
             <form action="${pageContext.request.contextPath}/billing/CA/BC/ManageTeleplan" method="post">
@@ -161,7 +161,7 @@
             </form>
         </oscar:oscarPropertiesCheck>
 
-        <%-- The remittance import needs the billing administration right, as the action requires. --%>
+        <%-- The remittance import needs the billing administration right, as the controller requires. --%>
         <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin.billing" rights="w">
         <h4>Get Remittance</h4>
         <form action="${pageContext.request.contextPath}/billing/CA/BC/ManageTeleplan" method="post">

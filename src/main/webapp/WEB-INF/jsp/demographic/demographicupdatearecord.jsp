@@ -99,7 +99,7 @@
         <fmt:message key="global.btnBack"/></b></a>
     <% } else if (Boolean.TRUE.equals(addToWl)) { %>
 
-    <%-- Waiting list form: rendered when the action determined an add-to-WL is needed --%>
+    <%-- Waiting list form: rendered when the controller determined an add-to-WL is needed --%>
     <form name="add2WLFrm" action="<%= request.getContextPath() %>/waitinglist/Add2WaitingList" method="post">
         <input type="hidden" name="listId" value="<carlos:encode value='<%= wlListId %>' context="htmlAttribute"/>"/>
         <input type="hidden" name="demographicNo" value="<carlos:encode value='<%= wlDemoNo %>' context="htmlAttribute"/>"/>

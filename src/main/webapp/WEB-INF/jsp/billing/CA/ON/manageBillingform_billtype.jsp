@@ -23,7 +23,7 @@
 <%--
   Purpose: Supports manageBillingform_billtype in the Ontario billing workflow.
   Expected request model data includes: billtypeModel.
-  Keep request setup in the paired action and use CARLOS encoding helpers
+  Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>

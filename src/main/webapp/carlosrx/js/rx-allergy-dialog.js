@@ -40,8 +40,8 @@
  *     failed and whether anything changed; the page itself refuses to render an answer that lacks
  *     the fragment it expects, so the dialogue container is never replaced with nothing.
  *   - Submitting #RxAddAllergyForm sends the same url-encoded body to the same route with fetch(),
- *     and treats the save as done ONLY when the response lands on the allergy list (the action's
- *     single success result is a redirect to /carlosrx/allergies). Anything else keeps the dialogue
+ *     and treats the save as done ONLY when the response lands on the allergy list (a save that
+ *     succeeded redirects to /carlosrx/allergies, nothing else does). Anything else keeps the dialogue
  *     and every entered value on screen, says plainly whether the allergy was not saved or could
  *     not be confirmed, and re-enables "Add Allergy" for a retry. A second click while a save is
  *     in flight is ignored, so a double click cannot record the allergy twice.
