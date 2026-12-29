@@ -259,6 +259,9 @@ public class BillingONCHeader1DaoIntegrationTest extends CarlosTestBase {
         BillingONItem kept = createAndPersistItem(bill.getId(), "A007A", "250", today);
         kept.deleteWithBill();
         createAndPersistItem(bill.getId(), "A007A", "250", today).markDeleted();
+        BillingONItem incomplete = createAndPersistItem(bill.getId(), "A007A", "250", today);
+        incomplete.setStatus(null);
+        incomplete.setServiceCount(null);
         entityManager.flush();
         entityManager.clear();
 

@@ -626,10 +626,10 @@ public class BillingONCHeader1DaoImpl extends AbstractDaoImpl<BillingONCHeader1>
             }
         }
 
-        // The explicit Deleted Bill report shows the lines the correction page can restore.
-        // Ordinary item reports must still exclude all deleted lines.
+        // Keep the existing report filter for legacy items. Only the explicit Deleted Bill
+        // report also shows lines that were deleted with the bill and can be restored.
         if (BillingONCHeader1.DELETED.equals(statusType)) {
-            app.and("(bi.status IS NULL OR bi.status != 'D' OR bi.statusBeforeBillDelete IS NOT NULL)");
+            app.and("(bi.status != 'D' OR bi.statusBeforeBillDelete IS NOT NULL)");
         } else {
             app.and("bi.status != 'D'");
         }
