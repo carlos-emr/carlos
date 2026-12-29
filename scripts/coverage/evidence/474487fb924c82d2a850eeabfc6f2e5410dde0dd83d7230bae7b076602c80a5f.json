@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "8a9cc2c590b064339709cfcf19105f3370911b6b",
+  "comparisonSha256": "c5689d733221d56a3d98cd28ff8908b277ac22657ab8160c0932d90b3d0a36c8",
+  "baselineCommit": "8c9100f4e7b1a99b5d2c93771a0a727579e24a3d",
+  "baselineSourceTree": "8a9cc2c590b064339709cfcf19105f3370911b6b",
+  "baselineReportSha256": "8ca7be9c2be4f3a96afe905ce1c0ea4b3245939e82991575dadd0040837228fa",
+  "baselineLane": "SonarCloud and Semgrep follow-up to #7629 and #7487. Focused run, JDK 25 Maven Surefire with JaCoCo 0.8.16: 123 report, dashboard, prevention and CDS guard test classes at 8c9100f4e with H2 (2,354 runs, 0 skipped). MariaDbSqlParser closes its thread pool with try-with-resources; in OscarReportProjection only a comment changed. Retain higher floors.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/report/data/OscarReportProjection.java": {
+      "executableLines": 144,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "d5616c974813187d7b8cb5422c34977d39a85672"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/MariaDbSqlParser.java": {
+      "executableLines": 150,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 96.71052631578948,
+      "sourceBlob": "c22fd6246a5b848d90aa8fb054ed7271e3fdbe9a"
+    }
+  }
+}

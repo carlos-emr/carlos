@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/utility/MariaDbSqlParser.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 151,
+    "executableLines": 150,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 96.71052631578948,
-    "sourceBlob": "90c08f7c9f94bb08c8d2c73c965c63492a906a23"
+    "sourceBlob": "c22fd6246a5b848d90aa8fb054ed7271e3fdbe9a"
   },
-  "evidenceSha256": "1effb48854c5a2e2e7f89256cfe7a577080ed67d25d0b7edf96a2ebafea4001d"
+  "evidenceSha256": "474487fb924c82d2a850eeabfc6f2e5410dde0dd83d7230bae7b076602c80a5f"
 }
