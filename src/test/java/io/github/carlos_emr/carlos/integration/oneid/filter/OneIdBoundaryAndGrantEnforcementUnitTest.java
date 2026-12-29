@@ -175,9 +175,7 @@ class OneIdBoundaryAndGrantEnforcementUnitTest extends CarlosUnitTestBase {
         assertThat(wrapped).isInstanceOf(SessionCreationForbiddenRequestWrapper.class);
         assertThat(wrapped.getAttribute(OneIdAuthorizationFlowService.ATTR_CAPTURED_FORM_POST_BODY))
                 .isEqualTo("code=oidc-auth-code&state=oidc-state".getBytes(StandardCharsets.UTF_8));
-        assertThat(wrapped.getSession()).isNull();
-        assertThat(wrapped.getSession(true)).isNull();
-        assertThatThrownBy(wrapped::changeSessionId).isInstanceOf(IllegalStateException.class);
+        assertThatNobodyGetsASession(wrapped);
         assertThat(wrapped.getParameter("code")).isEqualTo("oidc-auth-code");
         assertThat(wrapped.getParameter("state")).isEqualTo("oidc-state");
         assertThat(wrapped.getParameter("token")).isNull();
@@ -197,7 +195,17 @@ class OneIdBoundaryAndGrantEnforcementUnitTest extends CarlosUnitTestBase {
         filter.doFilter(logoutRetReq, new MockHttpServletResponse(), (req, resp) -> seenLogout.set((HttpServletRequest) req));
         assertThat(seenLogout.get()).isInstanceOf(SessionCreationForbiddenRequestWrapper.class);
         assertThat(seenLogout.get().getParameter("code")).isNull();
-        assertThat(seenLogout.get().getSession(true)).isNull();
+        assertThatNobodyGetsASession(seenLogout.get());
+    }
+
+    /** A clinician may be signed in: the request says that there is no session, and refuses to make or rename one. */
+    private static void assertThatNobodyGetsASession(HttpServletRequest request) {
+        assertThat(request.getSession(false)).isNull();
+        // null here would be an answer that the servlet contract rules out: the caller fails later, at another place.
+        assertThatThrownBy(request::getSession).isInstanceOf(IllegalStateException.class).hasMessageContaining("getSession(false)");
+        assertThatThrownBy(() -> request.getSession(true)).isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("getSession(false)");
+        assertThatThrownBy(request::changeSessionId).isInstanceOf(IllegalStateException.class);
     }
 
     @ParameterizedTest
