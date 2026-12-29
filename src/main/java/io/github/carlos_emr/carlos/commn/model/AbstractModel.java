@@ -110,7 +110,7 @@ public abstract class AbstractModel<T> implements java.io.Serializable {
      * @param value entity or proxy, including detached proxies
      * @return identifier, or null for an unsaved entity without an assigned ID
      */
-    public static Object persistentId(AbstractModel<?> value) {
+    static Object persistentId(AbstractModel<?> value) {
         LazyInitializer proxy = HibernateProxy.extractLazyInitializer(value);
         return proxy == null ? value.getId() : proxy.getInternalIdentifier();
     }

@@ -105,7 +105,7 @@ class TimelineNoteDaoIntegrationTest extends CaseManagementNoteDaoBaseIntegratio
         response.setIssues(detail.getIssues());
         var json = new ObjectMapper().valueToTree(response);
         assertThat(json.at("/issues/0/issue/code").asText()).isEqualTo("TLD");
-        assertThat(json.at("/issues/0/notes").isMissingNode()).isTrue();
+        assertThat(json.at("/issues/0/notes").isNull()).isTrue();
         assertThat(Hibernate.isInitialized(detail.getExtend())).isFalse();
 
         var issues = caseManagementIssueDAO.getIssuesByDemographic(PATIENT);

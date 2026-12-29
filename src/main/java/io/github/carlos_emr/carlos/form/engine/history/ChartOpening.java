@@ -21,6 +21,7 @@ package io.github.carlos_emr.carlos.form.engine.history;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
+import com.github.benmanes.caffeine.cache.Scheduler;
 import io.github.carlos_emr.carlos.form.engine.store.HistorySource;
 import io.github.carlos_emr.carlos.form.engine.store.RecordDirectory;
 import io.github.carlos_emr.carlos.form.engine.store.RecordDirectory.SourceRecords;
@@ -61,14 +62,14 @@ public enum ChartOpening {
 
         // A hidden panel may never ask. Bound abandoned pairs by both size and time.
         private final Cache<Key, Scan> pending = Caffeine.newBuilder()
-                .maximumSize(128).expireAfterWrite(Duration.ofSeconds(15)).build();
+                .maximumSize(128).expireAfterWrite(Duration.ofSeconds(15)).scheduler(Scheduler.systemScheduler()).build();
 
         Map<String, SourceRecords> read(LoggedInInfo user, int patient, int chart, List<HistorySource> sources,
                                         RecordDirectory directory) {
-            Request request = CURRENT.orElse(null);
-            if (request == null || user.getSession() == null || user.getLoggedInProviderNo() == null) {
+            if (!CURRENT.isBound() || user.getSession() == null || user.getLoggedInProviderNo() == null) {
                 return directory.chartRecords(sources, chart);
             }
+            Request request = CURRENT.get();
             Key key = new Key(request.opening(), user.getSession().getId(), user.getLoggedInProviderNo(), patient, chart, sources);
             Scan mine = new Scan(request.panel(), new CompletableFuture<>());
             Scan first = pending.asMap().putIfAbsent(key, mine);
@@ -82,7 +83,8 @@ public enum ChartOpening {
             // No database access under the cache lock. A failed read must never look like an empty history.
             try {
                 var rows = directory.chartRecords(sources, chart);
-                if (rows.values().stream().anyMatch(source -> source.failure() != null)) pending.asMap().remove(key, mine);
+                // Missing optional tables are normal. Preserve per-source failures too, so each
+                // panel can report its own gaps without scanning all healthy tables again.
                 mine.rows().complete(rows);
                 return rows;
             } catch (RuntimeException | Error failure) {

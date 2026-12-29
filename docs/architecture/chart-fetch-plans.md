@@ -21,7 +21,7 @@ The 11 ordinary associations use lazy mappings. Hibernate eagerly resolves a to-
 
 ### Tickler comments
 
-- `ticklerEdit.jsp` and `ticklerDemoMain.jsp` use detail and patient-list queries. Their managed comments receive optional authors in batches of up to 500 ticklers. The list DTO already projects names by left join. `TicklerConverter` expands provider numbers in bulk. Writes and history retain the raw number. `TicklerDaoFindIntegrationTest` checks both detached JSP paths with present, stale, blank and null IDs. `TicklerUpdate` belongs to #7622.
+- `ticklerEdit.jsp` and `ticklerDemoMain.jsp` use detail and patient-list queries. Their managed comments receive optional authors in batches of up to 500 comments without selecting the message again. The list DTO already projects names by left join. `TicklerConverter` expands provider numbers in bulk. Writes and history retain the raw number. `TicklerDaoFindIntegrationTest` checks both detached JSP paths with present, stale, blank and null IDs. `TicklerUpdate` belongs to #7622.
 
 ### Consultations
 

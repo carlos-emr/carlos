@@ -31,6 +31,7 @@ import io.github.carlos_emr.carlos.form.engine.status.HandlerProblem;
 import io.github.carlos_emr.carlos.form.engine.status.HandlerState;
 import io.github.carlos_emr.carlos.form.engine.plan.Registration;
 import io.github.carlos_emr.carlos.form.engine.store.HistorySource;
+import io.github.carlos_emr.carlos.form.engine.store.RecordDirectory;
 import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
 import io.github.carlos_emr.carlos.form.engine.store.StorageMismatch;
 import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege.PrivilegeRow;
@@ -40,6 +41,11 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import org.springframework.mock.web.MockHttpSession;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
@@ -59,17 +65,20 @@ class ChartHistoryUnitTest {
     void shouldScanOnceAndRefreshIndependently_whenBothPanelsOpen(ChartOpening first) {
         var second = first == ChartOpening.TIMELINE ? ChartOpening.SIDEBAR : ChartOpening.TIMELINE;
         var history = site.history();
-        site.user.setSession(new org.springframework.mock.web.MockHttpSession());
-        String opening = java.util.UUID.randomUUID().toString();
+        site.user.setSession(new MockHttpSession());
+        String opening = UUID.randomUUID().toString();
         for (String source : List.of("form", "formGrowth0_36")) {
             site.describe(source);
             site.row(source, 99, "2020-01-01");
             site.row(source, 5, "2020-01-02");
             site.row(source, 7, "2020-01-02");
         }
+        site.describe("optional");
+        site.failures.put("optional", new StorageMismatch(StorageMismatch.Reason.RELATION_MISSING, "form_optional"));
         ChartForms one = first.read(opening, () -> history.chart(site.user, CHART));
         ChartForms two = second.read(opening, () -> history.chart(site.user, CHART));
-        assertThat(site.asked).containsExactly(Set.of("form", "formGrowth0_36"));
+        assertThat(site.asked).containsExactly(Set.of("form", "formGrowth0_36", "optional"));
+        assertThat(two.gaps()).isEmpty();
         assertThat(refs(two)).isEqualTo(refs(one)).hasSize(6);
         assertThat(two.started()).extracting(entry -> entry.ref().id()).containsExactly(7, 7);
 
@@ -80,10 +89,27 @@ class ChartHistoryUnitTest {
     }
 
     @Test
+    void shouldPerformOneRead_whenInitialRequestsRace() throws Exception {
+        String opening = UUID.randomUUID().toString();
+        var scans = new ChartOpening.Scans();
+        site.user.setSession(new MockHttpSession());
+        var start = new CyclicBarrier(2);
+        var directory = org.mockito.Mockito.mock(RecordDirectory.class);
+        try (var threads = Executors.newVirtualThreadPerTaskExecutor()) {
+            var requests = java.util.Arrays.stream(ChartOpening.values()).map(panel -> threads.submit(() -> {
+                start.await(10, TimeUnit.SECONDS);
+                return panel.read(opening, () -> scans.read(site.user, CHART, CHART, List.of(), directory));
+            })).toList();
+            for (var request : requests) assertThat(request.get(10, TimeUnit.SECONDS)).isEmpty();
+        }
+        org.mockito.Mockito.verify(directory).chartRecords(List.of(), CHART);
+    }
+
+    @Test
     void shouldRecheckAccessAndIsolateReads_whenOpeningIsReused() {
         var history = site.history();
-        String opening = java.util.UUID.randomUUID().toString();
-        site.user.setSession(new org.springframework.mock.web.MockHttpSession());
+        String opening = UUID.randomUUID().toString();
+        site.user.setSession(new MockHttpSession());
         site.describe("visit");
         site.row("visit", 1, "2020-01-01");
         ChartOpening.TIMELINE.read(opening, () -> history.chart(site.user, CHART));
@@ -92,7 +118,7 @@ class ChartHistoryUnitTest {
                 .isInstanceOf(SecurityException.class);
         site.locked.clear();
         assertThat(ChartOpening.SIDEBAR.read(opening, () -> history.chart(site.user, 88)).records()).isEmpty();
-        site.user.setSession(new org.springframework.mock.web.MockHttpSession());
+        site.user.setSession(new MockHttpSession());
         ChartOpening.SIDEBAR.read(opening, () -> history.chart(site.user, CHART));
         assertThat(site.asked).hasSize(3);
     }
