@@ -1559,7 +1559,7 @@ test('a missing widget renderer warns without blocking the other clinical boxes'
 // Run the same leave decision the notes frame uses for Exit, including its draft timer.
 function encounterFrame() {
   const vm = require('node:vm');
-  const source = fs.readFileSync(path.join(JS_DIR, '../newCaseManagementView.js.jsp'), 'utf8');
+  const source = fs.readFileSync(path.join(JS_DIR, '../newCaseManagementView.js'), 'utf8');
   const fields = { editor: { value: 'initial' }, observationDate: { value: 'today' } };
   const calls = [];
   const frame = vm.createContext({

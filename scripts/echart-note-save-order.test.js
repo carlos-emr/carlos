@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { chartActionUrlSource } = require('./lib/chart-action-url-source');
-const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/newCaseManagementView.js.jsp'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/newCaseManagementView.js'), 'utf8');
 const chartHelper = chartActionUrlSource(source);
 const start = source.indexOf('    var ajaxRequest;');
 const end = source.indexOf('    function submitIssue(', start);
@@ -18,6 +18,7 @@ function harness() {
   const fields = { unresolvedIssues: {}, newIssueId: { value: '42' }, issueAutocomplete: { value: 'fixture' },
     observationDate: { value: 'date' } };
   const context = {
+    chartSettings: {},
     caseNote: 'editor1', noteEditRequest: 0, demographicNo: '123', ctx: '/carlos', chartContext: '', savingNoteError: 'save failed',
     document: { forms: { caseManagementEntryForm: { method: {}, ajax: {} } } },
     Form: { serialize: () => 'fixture=form' },

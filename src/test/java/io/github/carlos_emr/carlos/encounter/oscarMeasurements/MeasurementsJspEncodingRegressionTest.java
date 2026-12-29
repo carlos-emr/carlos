@@ -56,7 +56,7 @@ class MeasurementsJspEncodingRegressionTest extends io.github.carlos_emr.carlos.
     private static final Path ADD_MEASUREMENT_JSP = resolveProjectPath(Path.of("src", "main", "webapp", "WEB-INF",
             "jsp", "encounter", "oscarMeasurements", "AddMeasurementData.jsp"));
     private static final Path CASE_MANAGEMENT_RECEIVER = resolveProjectPath(Path.of("src", "main", "webapp", "js",
-            "newCaseManagementView.js.jsp"));
+            "newCaseManagementView.js"));
     private static final Path TEMPLATE_FLOWSHEET = resolveProjectPath(Path.of("src", "main", "webapp", "WEB-INF",
             "jsp", "encounter", "oscarMeasurements", "TemplateFlowSheetPage.jspf"));
     private static final Path TEMPLATE_FLOWSHEET_PRINT = resolveProjectPath(Path.of("src", "main", "webapp",

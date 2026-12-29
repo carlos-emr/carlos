@@ -52,7 +52,7 @@ import org.junit.jupiter.params.provider.MethodSource;
  *
  * <p>This is a source-pattern guard over the shipping JSP sources: it finds every
  * {@code caseNote_note} textarea and checks the shared DOM builder used by
- * {@code newCaseManagementView.js.jsp}, requiring {@code wrap} to be soft. The browser behaviour
+ * {@code newCaseManagementView.js}, requiring {@code wrap} to be soft. The browser behaviour
  * (the submitted form value equals what the clinician typed, and the saved note carries no
  * inserted breaks) is asserted by {@code scripts/echart-note-soft-wrap-playwright-checks.js}.
  *
@@ -67,7 +67,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 class CaseNoteTextareaWrapRegressionTest {
 
     private static final Path NEW_CASE_MANAGEMENT_VIEW_JS =
-            Path.of("src/main/webapp/js/newCaseManagementView.js.jsp");
+            Path.of("src/main/webapp/js/newCaseManagementView.js");
     private static final Path CASE_MANAGEMENT_ENTRY =
             Path.of("src/main/webapp/WEB-INF/jsp/casemgmt/CaseManagementEntry.jsp");
     private static final Path CHART_NOTES_AJAX =

@@ -1154,6 +1154,7 @@ class TestStaticAssetCompressionAndCaching(unittest.TestCase):
             "/carlos/library/flatpickr/flatpickr.min.js",
             "/carlos/js/schedule-workspace/workspace-calendar.js",
             "/carlos/js/newEncounterLayout.js",
+            "/carlos/js/newCaseManagementView.js",
             "/carlos/js/encounterLayout.js",
             "/carlos/css/schedule-workspace.css",
             "/carlos/css/encounterStyles.css",
@@ -1204,6 +1205,7 @@ class TestStaticAssetCompressionAndCaching(unittest.TestCase):
 
         for uri in ("/carlos/js/schedule-workspace/workspace-calendar.js", "/carlos/css/schedule-workspace.css",
                     "/carlos/js/newEncounterLayout.js", "/carlos/js/encounterLayout.js",
+                    "/carlos/js/newCaseManagementView.js",
                     "/carlos/js/noteFormatToolbar.js", "/carlos/css/encounterStyles.css",
                     "/carlos/share/javascript/select.js",
                     "/carlos/share/javascript/mainMenu.js", "/carlos/css/topnav.css"):
@@ -1248,6 +1250,7 @@ class TestStaticAssetCompressionAndCaching(unittest.TestCase):
                     ("/carlos/library/jquery/jquery.validate-1.21.0.min.js", "", immutable),
                     ("/carlos/js/schedule-workspace/workspace-calendar.js", "a1b2c3d4e5", immutable),
                     ("/carlos/js/newEncounterLayout.js", "a1b2c3d4e5", immutable),
+                    ("/carlos/js/newCaseManagementView.js", "a1b2c3d4e5", immutable),
                     ("/carlos/js/encounterLayout.js", "a1b2c3d4e5", immutable),
                     ("/carlos/js/noteFormatToolbar.js", "a1b2c3d4e5", immutable),
                     ("/carlos/css/schedule-workspace.css", "0123456789", immutable),
@@ -1306,6 +1309,7 @@ class TestStaticAssetCompressionAndCaching(unittest.TestCase):
             ("/carlos/js/schedule-workspace/workspace-calendar.js", "ABCDEF0123"),
             ("/carlos/js/schedule-workspace/workspace-calendar.js", "01234567890"),
             ("/carlos/js/newEncounterLayout.js", ""),
+            ("/carlos/js/newCaseManagementView.js", ""),
             ("/carlos/js/encounterLayout.js", ""),
             ("/carlos/css/encounterStyles.css", ""),
             ("/carlos/share/javascript/mainMenu.js", ""),

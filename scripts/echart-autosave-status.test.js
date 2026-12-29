@@ -27,7 +27,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const modernSource = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/newCaseManagementView.js.jsp'), 'utf8');
+const modernSource = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/newCaseManagementView.js'), 'utf8');
 const legacySource = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/casemgmt/CaseManagementEntry.jsp'), 'utf8');
 const resourceSource = fs.readFileSync(path.join(__dirname, '../src/main/resources/oscarResources_en.properties'), 'utf8');
 const recoveryMessage = /^encounter\.draftSaveConflict\.msg=(.*)$/m.exec(resourceSource)[1];
@@ -65,6 +65,7 @@ function modern() {
   const diagnostics = [];
   const elements = { editor, autosaveTime: status, observationDate: { value: 'today' } };
   const context = {
+    chartSettings: { ...labels, measurementUnconfirmedLabel: 'Confirm draft', measurementRetryLabel: 'Retry' },
     caseNote: 'editor', noteEditRequest: 0, demographicNo: '101', case_program_id: '11',
     document: { getElementById: id => elements[id], forms: { caseManagementEntryForm: { noteId: { value: '0' } } } },
     $: id => elements[id], $F: id => elements[id].value,
@@ -87,8 +88,8 @@ function modern() {
   vm.runInContext(modernSource.slice(modernSource.indexOf('    var NOTE_LOCK_SETTLING_MAX_MS'), modernSource.indexOf("    // Whether this window's editor is open on note element")), context);
   // Checking the lock again after a late release asks the server; here that check ends at once.
   context.retakeNoteLockAfterLateRelease = (nId, done) => done();
-  vm.runInContext(renderLabels(modernSource.slice(modernSource.indexOf('var month=new Array(12);'),
-    modernSource.indexOf('    var unsavedNoteMsg;', modernSource.indexOf('var month=new Array(12);')))), context);
+  vm.runInContext(modernSource.slice(modernSource.indexOf('var month=new Array(12);'),
+    modernSource.indexOf('    var unsavedNoteMsg;', modernSource.indexOf('var month=new Array(12);'))), context);
   context.msgDraftSaved = 'Draft saved';
   return { context, status, editor, requests, timers, intervals, elements, diagnostics };
 }
@@ -929,7 +930,7 @@ function editorAfterLostLock(kind, accepted) {
     : '        //we want to make sure update issue ajax call';
   const to = modernSource.indexOf(boundary, from);
   assert.ok(from > 0 && to > from);
-  let body = modernSource.slice(from, to).replace(/<%--[\s\S]*?--%>/g, '');
+  let body = modernSource.slice(from, to);
   body += kind === 'newNote' ? '        } return false; }' : ' return false; }';
   // The edit request helpers that newNote and editNote start their request with.
   vm.runInContext(modernSource.slice(modernSource.indexOf('    var noteLockKeptForRequest'),

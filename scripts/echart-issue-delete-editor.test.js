@@ -7,7 +7,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { chartActionUrlSource } = require('./lib/chart-action-url-source');
 const { install } = require('./lib/chart-notes-test');
-const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/newCaseManagementView.js.jsp'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/newCaseManagementView.js'), 'utf8');
 
 function block(from, to) {
   const start = source.indexOf(from); const end = source.indexOf(to, start);
@@ -40,6 +40,7 @@ function chart(noteId = '501') {
       : elements.filter(({ id }) => id === 'observationDate' || id.startsWith('encTypeSelect')),
   };
   const context = {
+    chartSettings: {},
     caseNote: editor.id, demographicNo: '123', ctx: '/carlos', chartContext: '', updatedNoteId: -1,
     origCaseNote: 'FAKE saved text', origObservationDate: '24-Dec-2026 09:00', noteIssuesChanged: false,
     lostNoteLock: false, autoSaveTimer: null, showIssue: false, expandedIssues: [], maxNcId: 1,

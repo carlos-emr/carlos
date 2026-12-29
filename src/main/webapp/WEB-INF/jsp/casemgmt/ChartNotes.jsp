@@ -213,7 +213,7 @@
 <script src="${carlos:forHtmlAttribute(ctx)}/share/javascript/select.js" integrity="sha384-QU9y4/sOQbK5/UuabRg2OUHakE6PPMngz4w9Ah/TGIAlHOMmiG259vL6stigFm1H" type="text/javascript"></script>
 <script src="${carlos:forHtmlAttribute(ctx)}/js/encounterContext.js" integrity="sha384-g96aquCVY5S9reVcaDMtfmTvz/90ovH1RL0nOYHnaNnOoKMCUXseyRNOW5hDcSRw"
         data-chart-context="<%= SafeEncode.forHtmlAttribute(io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request)) %>"></script>
-<script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/js/newCaseManagementView.js.jsp?v=${carlos:forUriComponent(carlos:assetVersion())}"></script>
+<%@ include file="/WEB-INF/jsp/casemgmt/caseManagementScript.jspf" %>
 <% CarlosProperties props = CarlosProperties.getInstance(); %>
 <div id="topContent" data-chart-notes
      data-context="${carlos:forHtmlAttribute(ctx)}"
@@ -244,7 +244,7 @@
         <input type="hidden" id="resetFilter" name="resetFilter" value="false">
 
         <%-- Names the filter in use, so that a shortened list of notes is not read as the whole record.
-             notesTakeAppliedFilter() in newCaseManagementView.js.jsp fills it from the panel below. --%>
+             notesTakeAppliedFilter() in newCaseManagementView.js fills it from the panel below. --%>
         <div id="filteredresults" role="status" hidden
              style="margin:0 0 5px;padding:4px 8px;border:1px solid #b8860b;background:#fff8dc;color:#000;">
             <strong data-filter-notice hidden><fmt:message key="encounter.filterInUse.msg"/></strong>
@@ -263,7 +263,7 @@
              note through window.opener. The last argument marks an outside site, which is opened
              without an opener. Buttons, not links: the addresses can carry the patient's sex
              and age, and are never exposed as a followable URL. Behaviour (open/close, Escape,
-             click-away) lives in newCaseManagementView.js.jsp, because this panel is inserted by
+             click-away) lives in newCaseManagementView.js, because this panel is inserted by
              script and its own inline scripts would not run. Hidden entirely when the clinic has
              switched every calculator off. --%>
         <c:if test="${not empty chartCalculators}">
@@ -608,8 +608,7 @@
                 <div id="save-sign-bill-buttons">
                     <%-- "Display eChart Timer" in the provider's eChart preferences (on by default).
                          setTime() in newEncounterLayout.js tolerates the button's absence. --%>
-                    <% if (SpringUtils.getBean(EchartDisplayPreferenceResolver.class)
-                            .resolve(loggedInInfo.getLoggedInProviderNo()).showTimer()) { %>
+                    <% if (navEchartPrefs.showTimer()) { %>
                     <button type="button" data-note-action="pasteTimer" id="aTimer"
                             title="<fmt:message key="encounter.Index.pasteTimer"/>">00:00
                     </button>

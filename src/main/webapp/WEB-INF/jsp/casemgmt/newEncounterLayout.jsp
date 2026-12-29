@@ -204,8 +204,7 @@
                 data-episode="<%= SafeEncode.forHtmlAttribute(Colour.getInstance().episode) %>"
                 data-pregancies="<%= SafeEncode.forHtmlAttribute(Colour.getInstance().episode) %>"
                 data-contacts="<%= SafeEncode.forHtmlAttribute(Colour.getInstance().contacts) %>"></script>
-<!--js code for newCaseManagementView.jsp -->
-<script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/js/newCaseManagementView.js.jsp"></script>
+<%@ include file="/WEB-INF/jsp/casemgmt/caseManagementScript.jspf" %>
 
             <%
                 int appointmentNoVal = 0;

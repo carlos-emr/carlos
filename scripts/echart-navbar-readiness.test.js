@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { chartActionUrlSource } = require('./lib/chart-action-url-source');
-const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/newCaseManagementView.js.jsp'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/newCaseManagementView.js'), 'utf8');
 const chartHelper = chartActionUrlSource(source);
 const ajaxSource = fs.readFileSync(path.join(__dirname, '../src/main/webapp/share/javascript/carlos-ajax.js'), 'utf8');
 const { watchNavbarRecovery } = require('./patient-photo-upload-playwright-checks');
@@ -14,7 +14,7 @@ const { consumeInjectedFault } = require('./echart-navbar-retry-playwright-check
 const start = source.indexOf('    function updateNavbarLoadState(');
 const end = source.indexOf('// display in place editor', start);
 assert.ok(start > 0 && end > start);
-const script = source.slice(start, end).replace(/<%--[\s\S]*?--%>/g, '');
+const script = source.slice(start, end);
 const loadDivStart = source.indexOf('    function loadDiv(');
 const loadDivEnd = source.indexOf('\n    /*', loadDivStart);
 assert.ok(loadDivStart > 0 && loadDivEnd > loadDivStart);

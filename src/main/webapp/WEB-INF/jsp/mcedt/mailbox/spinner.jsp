@@ -105,5 +105,5 @@
 </script>
 <div id="screen" class="screen"></div>
 <div id="spinner" class="spinner">
-    <img id="img-spinner" src="<%=request.getContextPath() %>/images/spinner.jpg" alt="Loading"/>
+    <img id="img-spinner" src="<%=request.getContextPath() %>/images/spinner.jpg" loading="lazy" alt="Loading"/>
 </div>

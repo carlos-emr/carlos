@@ -188,7 +188,10 @@
             <result name="success">/WEB-INF/jsp/carlosrx/SelectReason.jsp</result>
         </action>
         <action name="carlosrx/GetRxPageSizeInfo" class="io.github.carlos_emr.carlos.prescript.pageUtil.RxRxPageSizeInfo2Action">
-            <result name="success">/WEB-INF/jsp/carlosrx/ViewScript2.jsp</result>
+            <!-- The page-load request only sets rxPageSize in the session for later print previews. -->
+            <result name="success" type="httpheader">
+                <param name="status">204</param>
+            </result>
         </action>
         <action name="carlosrx/WriteToEncounter" class="io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteToEncounter2Action">
             <result name="success">/WEB-INF/jsp/carlosrx/ViewScript2.jsp</result>

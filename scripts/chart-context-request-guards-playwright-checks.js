@@ -93,7 +93,7 @@ function acknowledgeResponse(recorder, response, before) {
     && /^Failed to load resource:.*500/.test(entry.text));
   h.assert(console.length <= 1, 'The controlled failure recorded duplicate resource diagnostics');
   const reported = recorder.consoleIssues.filter(entry => !before.console.has(entry)
-    && /\/js\/newCaseManagementView\.js\.jsp(?:\?|$)/.test(entry.location?.url || '')
+    && /\/js\/newCaseManagementView\.js(?:\?|$)/.test(entry.location?.url || '')
     && /^CaseManagement autoSave failed 500(?: Internal Server Error)?$/.test(entry.text.trim()));
   h.assert(reported.length === 1, 'The failed autosave did not log its exact server failure');
   recorder.badResponses = recorder.badResponses.filter(entry => !responses.includes(entry));
@@ -307,7 +307,7 @@ async function workflow(s) {
       h.assert(injected === 1 && await chartA.locator(NOTE).inputValue() === `${marker}-timeout-retained`
         && drafts(sql, [A, B]) === baseline, 'A login-page response lost text or claimed a persistent save');
       const diagnostics = s.recorder.consoleIssues.filter(entry => !before.has(entry)
-        && /\/js\/newCaseManagementView\.js\.jsp(?:\?|$)/.test(entry.location?.url || '')
+        && /\/js\/newCaseManagementView\.js(?:\?|$)/.test(entry.location?.url || '')
         && entry.text.trim() === 'CaseManagement autoSave failed 200 Unexpected autosave response');
       h.assert(diagnostics.length === 1, 'The false-success response did not record its exact diagnostic');
       s.recorder.consoleIssues = s.recorder.consoleIssues.filter(entry => !diagnostics.includes(entry));
@@ -345,7 +345,7 @@ async function workflow(s) {
       h.assert(rejected === 1 && failures.length === 1, 'Network probe did not record exactly its rejected autosave');
       const diagnostics = s.recorder.consoleIssues.filter(entry => !before.console.has(entry)
         && ((entry.location?.url === request.url() && /^Failed to load resource:.*ERR_FAILED/.test(entry.text))
-          || (/\/js\/newCaseManagementView\.js\.jsp(?:\?|$)/.test(entry.location?.url || '')
+          || (/\/js\/newCaseManagementView\.js(?:\?|$)/.test(entry.location?.url || '')
             && /^CaseManagement autoSave failed 0(?: Network Error)?$/.test(entry.text.trim()))));
       h.assert(diagnostics.length >= 1 && diagnostics.length <= 2, 'Network failure did not produce the expected diagnostics');
       s.recorder.requestFailures = s.recorder.requestFailures.filter(entry => !failures.includes(entry));
