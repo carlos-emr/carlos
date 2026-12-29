@@ -1,0 +1,89 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "dd5a088b016bcbb9772b7dabfaa8c5ba8fc84191",
+  "comparisonSha256": "f19de513938a04a8c073c6f2aec6e0faa3d58001e06259bd224105346b4d5dd9",
+  "baselineCommit": "c4e78b2e50fedacbebf5ee00884feb3258f2311b",
+  "baselineSourceTree": "dd5a088b016bcbb9772b7dabfaa8c5ba8fc84191",
+  "baselineReportSha256": "adc6e6e046854fcda1de6e109ae65e91f05eb067d4ebc5fdba7f9f44b1d3e9ff",
+  "baselineLane": "Release #7661 source freshness follow-up. 39 focused forms and related regression test classes on Ubuntu 26.04, JDK 25, JaCoCo 0.8.16 (1101 passed, 0 skipped)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/web/Pregnancy2Action.java": {
+      "lines": 0.0,
+      "branches": 100.0,
+      "instructions": 0.0,
+      "executableLines": 4,
+      "sourceBlob": "d6b0193be842ad4da70eb6994a6226fdacce9455"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormPDFServlet.java": {
+      "lines": 96.0,
+      "branches": 97.05882352941177,
+      "instructions": 98.55072463768116,
+      "executableLines": 50,
+      "sourceBlob": "1c47e94cf3228fc08791d4ec082180dcb261f704"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/Frm2Action.java": {
+      "lines": 88.15789473684211,
+      "branches": 80.76923076923077,
+      "instructions": 91.02564102564102,
+      "executableLines": 76,
+      "sourceBlob": "47b93788e42dac882405b667d8dc26b5594c45ce"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/FrmBCAR20202Action.java": {
+      "lines": 100.0,
+      "branches": 100.0,
+      "instructions": 100.0,
+      "executableLines": 38,
+      "sourceBlob": "9982b18382758161292b557b968d39005e587dbf"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/FrmRecordFactory.java": {
+      "lines": 58.8235294117647,
+      "branches": 50.0,
+      "instructions": 62.16216216216216,
+      "executableLines": 17,
+      "sourceBlob": "675f693b6b924ab5b9a09818af285b613327469b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/LastVisitedPageResolver.java": {
+      "lines": 100.0,
+      "branches": 100.0,
+      "instructions": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "33b213f8037ad0cfbf06adf42edfbf81be62b4fa"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/LegacyFormRefusal.java": {
+      "lines": 86.66666666666667,
+      "branches": 95.0,
+      "instructions": 91.91919191919192,
+      "executableLines": 30,
+      "sourceBlob": "23c8e8c7749fe8b69f4b292a6ea2b8cabcdd4df9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/lifecycle/RecordOpener.java": {
+      "lines": 80.69164265129683,
+      "branches": 66.58476658476658,
+      "instructions": 74.77034120734908,
+      "executableLines": 347,
+      "sourceBlob": "2a5843eef0166e23141922b81119d53b822d40f7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/web/FormPageAssembler.java": {
+      "lines": 95.47511312217195,
+      "branches": 84.87394957983193,
+      "instructions": 96.33853541416566,
+      "executableLines": 221,
+      "sourceBlob": "4f2ab245e76c10eba1b107d12efce3935aff0e27"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmPDFServlet.java": {
+      "lines": 84.48275862068965,
+      "branches": 95.45454545454545,
+      "instructions": 87.26790450928382,
+      "executableLines": 58,
+      "sourceBlob": "fd2bb63921cffbf887c342224c461e9465553877"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/web/BpmhFormRetrieve2Action.java": {
+      "lines": 96.26865671641791,
+      "branches": 85.65217391304348,
+      "instructions": 95.47945205479452,
+      "executableLines": 268,
+      "sourceBlob": "2ca637ff4e4bf7179d6bbc89dea92e9160af1ba5"
+    }
+  }
+}

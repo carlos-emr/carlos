@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/lifecycle/RecordOpener.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 349,
     "lines": 98.07073954983923,
-    "instructions": 97.38562091503267,
     "branches": 89.39828080229226,
-    "sourceBlob": "ba783c730d5b806a9764c376289ee0687e831ab8"
+    "instructions": 97.38562091503267,
+    "executableLines": 347,
+    "sourceBlob": "2a5843eef0166e23141922b81119d53b822d40f7"
   },
-  "evidenceSha256": "8ebd2ab48861e6e56efc505efcf94ff38cb29a4e9a0fe7e9e4345ac8ddb38960"
+  "evidenceSha256": "369781c3368294aa9a9528ca305da792645b972e6928f4e68bf8db5700334e3d"
 }
