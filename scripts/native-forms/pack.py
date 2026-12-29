@@ -372,6 +372,22 @@ def check_exports(resource, path, settings):
             if field['name'] in seen:
                 raise Refused(path, pointer, 'duplicate XML field')
             seen.add(field['name'])
+            for line in field.get('textLines', []):
+                if questions.get(line) not in ('string', 'text'):
+                    raise Refused(path, pointer, 'expected a text question')
+            if 'integerList' in field:
+                slots = field['integerList']
+                if slots['minimum'] > slots['maximum'] or questions.get(field['answer']) not in ('string', 'text'):
+                    raise Refused(path, pointer, 'invalid integer list')
+                for slot in slots['following']:
+                    if slot in seen:
+                        raise Refused(path, pointer, 'duplicate XML field')
+                    seen.add(slot)
+            if 'omitCode' in field:
+                options = [option['valueCoding']['code'] for page in resource['item'] for item in page.get('item', [])
+                           if item['linkId'] == field['answer'] for option in item.get('answerOption', [])]
+                if field['omitCode'] not in options:
+                    raise Refused(path, pointer, 'unknown choice code')
             if 'answer' in field:
                 kind = questions.get(field['answer'])
                 numeric = ('string',) if field.get('number') == 'wholeText' else ('decimal', 'integer')

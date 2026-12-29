@@ -457,10 +457,35 @@ Each saved record yields a UTF-8 document in field order. Use `namespace` for a 
 `latestOfEach` includes the current record of each history and `all` includes earlier records too.
 An `answer` copies a scalar response. ISO dates require a date question and rounding to a whole
 number (nearest, ties away from zero) requires a decimal. For older measurements stored as
-a short string, declare `"number":"wholeText"`. The saved text must parse as a decimal. The first marked boolean wins in array
-order. An unanswered field produces no element unless a tick group declares `ifUnticked`, the
-outside specification’s explicit default code. Use this only when the receiving format defines
-the meaning of a missing tick. The only patient facts are `name`, `birthDate`, `birthMonth` (YYYY-MM),
+a short string, declare `"number":"wholeText"`. The saved text must parse as a decimal.
+An outside format may also declare the following constrained rules at field level.
+
+- `"date":"isoUtc"` emits the saved calendar date with a `Z` suffix, independent of the
+  host time zone. It never shifts the day. Use `"date":"iso"` for dates without a zone.
+- `"scale":{"factor":1000,"below":100}` modifies a number conversion. Use only when the
+  input and destination units are known. The source must be a positive plain decimal strictly
+  below the limit, with up to twelve digits on each side of the point. Multiply before rounding.
+  Other inputs, including unit suffixes and ambiguous magnitudes, stay in reconciliation.
+- `"omitCode":"unset"` with a scalar choice answer leaves that declared option out of the
+  XML. The compiler checks the code against the question. The answer remains in reconciliation.
+- `"textLines":["note","previousNote"]` writes the recorded text in order, separated by LF.
+  Use one entry for a required string. Without any recorded text this emits an empty element.
+- `"answer":"stops","integerList":{"following":["second","third"],"minimum":1,"maximum":20}`
+  emits the first item under the field name, then fills the named slots in order. Supply
+  distinct, in-range unsigned integers without leading zeros, separated by whitespace,
+  commas or semicolons. Only supplied items are written. Reject the entire list to
+  reconciliation on malformed input, duplicates, extra items or over 1,024 trimmed characters.
+  At most 32 slots are allowed, including the field itself. Names must be unique in the document.
+- The first marked boolean wins in array order. An unanswered group emits no element unless
+  it declares `ifUnticked`, the receiving format’s explicit default code. When no question
+  exists for a destination, `"unassessed":"U"` may supply only the receiving format’s
+  explicit unassessed code. It cannot be combined with an answer or other source.
+
+The receiving format may require elements for which the record has no value. Installation
+checks these rules and their sources. It cannot certify conformance to an external schema.
+Validate synthetic output against that schema before releasing a package for clinical use.
+
+The only patient facts are `name`, `birthDate`, `birthMonth` (YYYY-MM),
 `healthNumber`, `sex` and `postalPrefix` (first three characters). The standalone export reads
 these from the authorized chart at export time. A patient field may declare a `codes` object
 mapping exact source strings to output codes. Unrecognized values refuse the record. No scripting, templates or external references

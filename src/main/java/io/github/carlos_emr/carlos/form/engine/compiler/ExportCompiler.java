@@ -29,6 +29,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /** Resolve every link at installation. A repeating answer needs a format that can express rows. */
 final class ExportCompiler {
@@ -43,13 +44,14 @@ final class ExportCompiler {
                 String name = field.at("name").text();
                 if (!names.add(name)) throw field.error(Code.REFERENCE, "Duplicate element");
                 var answer = field.at("answer");
-                boolean whole = field.at("number").exists();
-                boolean date = field.at("date").exists();
-                if (answer.exists() || whole || date) {
-                    var question = scalar(questions, answer);
-                    var numeric = "wholeText".equals(field.at("number").text()) ? Question.Type.STRING : Question.Type.DECIMAL;
-                    if (whole && question.type() != numeric || date && question.type() != Question.Type.DATE)
-                        throw field.error(Code.REFERENCE, "Conversion does not match the question type");
+                var list = integerList(field, names);
+                String omitCode = field.at("omitCode").text();
+                if (answer.exists()) checkType(field, scalar(questions, answer), omitCode);
+                var scale = field.at("scale");
+                var lines = new ArrayList<String>();
+                for (var line : field.at("textLines").entries()) {
+                    if (!text(scalar(questions, line))) throw line.error(Code.REFERENCE, "Expected a text question");
+                    lines.add(line.text());
                 }
                 var ticks = new ArrayList<ExportFormat.Tick>();
                 for (var tick : field.at("firstTicked").entries()) {
@@ -60,13 +62,44 @@ final class ExportCompiler {
                 }
                 var codes = new LinkedHashMap<String, String>();
                 for (var code : field.at("codes").entries()) codes.put(code.key(), code.text());
-                fields.add(new ExportFormat.Field(name, answer.text(), field.at("patient").text(), whole, date,
-                        List.copyOf(ticks), Map.copyOf(codes), field.at("ifUnticked").text()));
+                fields.add(new ExportFormat.Field(name, answer.text(), field.at("patient").text(),
+                        field.at("number").text(), field.at("date").text(), List.copyOf(ticks),
+                        Map.copyOf(codes), field.at("ifUnticked").text(), field.at("unassessed").text(),
+                        List.copyOf(lines), list, omitCode, scale.exists() ? new ExportFormat.Scale(
+                                scale.number("factor", 0), scale.number("below", 0)) : null));
             }
             result.put(format.key(), new ExportFormat(format.at("title").text(), format.at("element").text(),
                     format.at("namespace").text(), "latestOfEach".equals(format.at("records").text()), List.copyOf(fields)));
         }
         return Collections.unmodifiableMap(result);
+    }
+
+    private static ExportFormat.IntegerList integerList(Cursor field, Set<String> names) throws SpecException {
+        var list = field.at("integerList");
+        if (!list.exists()) return null;
+        var slots = new ArrayList<String>();
+        slots.add(field.at("name").text());
+        for (var slot : list.at("following").entries()) {
+            if (!names.add(slot.text())) throw slot.error(Code.REFERENCE, "Duplicate element");
+            slots.add(slot.text());
+        }
+        int min = list.number("minimum", 0);
+        int max = list.number("maximum", 0);
+        if (min > max) throw list.error(Code.REFERENCE, "Reversed integer range");
+        return new ExportFormat.IntegerList(List.copyOf(slots), min, max);
+    }
+
+    private static boolean text(Question question) {
+        return question.type() == Question.Type.STRING || question.type() == Question.Type.TEXT;
+    }
+
+    private static void checkType(Cursor field, Question question, String omitCode) throws SpecException {
+        var numeric = "wholeText".equals(field.at("number").text()) ? Question.Type.STRING : Question.Type.DECIMAL;
+        if (field.at("number").exists() && question.type() != numeric
+                || field.at("date").exists() && question.type() != Question.Type.DATE
+                || field.at("integerList").exists() && !text(question)
+                || omitCode != null && question.options().stream().noneMatch(option -> omitCode.equals(option.code())))
+            throw field.error(Code.REFERENCE, "Conversion does not match the question type");
     }
 
     private static Question scalar(Map<String, Question> questions, Cursor answer) throws SpecException {

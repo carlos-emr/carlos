@@ -101,6 +101,26 @@ class PackageTool(unittest.TestCase):
         self.assertEqual(1, self.run_tool('pack', form, self.root / 'broken'))
         self.assertIn('incompatible question', self.errors.getvalue())
 
+    def test_outside_lists_reserve_every_destination_and_check_each_source(self):
+        form = self.copy(AUTHORING / 'first-form')
+        rule = {'name': 'Start', 'answer': 'remarks',
+                'integerList': {'following': ['End'], 'minimum': 1, 'maximum': 20}}
+        fields = [rule, {'name': 'Note', 'textLines': ['painWhere', 'remarks']},
+                  {'name': 'Status', 'unassessed': 'U'}]
+        document = {'format': 1, 'exports': {'trail': {'title': 'Route', 'type': 'xml', 'element': 'walk',
+                                                        'records': 'latestOfEach', 'fields': fields}}}
+        path = form / 'exports.json'
+        path.write_text(json.dumps(document), encoding='utf-8')
+        self.assertEqual(0, self.run_tool('pack', form, self.root / 'made'), self.errors.getvalue())
+        for bad in [{'name': 'End', 'answer': 'weight'}, {'name': 'Bad', 'textLines': ['weight', 'remarks']},
+                    {'name': 'Bad', 'patient': 'name', 'date': 'iso'}, {'name': 'Bad', 'answer': 'weight', 'omitCode': 'X'},
+                    {'name': 'Bad', 'answer': 'remarks', 'integerList': {'following': ['New'], 'minimum': 6, 'maximum': 2}}]:
+            with self.subTest(bad=bad):
+                fields.append(bad)
+                path.write_text(json.dumps(document), encoding='utf-8')
+                self.assertEqual(1, self.run_tool('pack', form, self.root / 'broken'))
+                fields.pop()
+
     def test_the_stored_packages_are_what_the_tool_makes(self):
         self.assertEqual(['episode-note', 'first-form', 'partly-stored', 'shape-map', 'visit-check'], NAMES)
         for name in NAMES:

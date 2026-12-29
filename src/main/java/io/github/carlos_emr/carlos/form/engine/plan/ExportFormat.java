@@ -23,19 +23,21 @@ import java.util.List;
 
 /** Checked flat XML. The package cannot supply an expression, executable template or file path. */
 public record ExportFormat(String title, String element, String namespace, boolean latestOnly, List<Field> fields) {
-    /**
-     * One XML element with exactly one source, an answer, a patient fact or a nonempty tick list.
-     *
-     * @param name String output element name
-     * @param answer String question identifier, null for other sources
-     * @param patient String patient fact name, null for other sources
-     * @param whole boolean requesting half-up rounding of a numeric answer
-     * @param date boolean requesting an ISO date, mutually exclusive with whole
-     * @param ticks List of Tick rules in first-match priority order, empty for other sources
-     * @param codes Map of String patient fact substitutions, empty when unused
-     * @param ifUnticked String fallback code or null to omit the element
-     */
-    public record Field(String name, String answer, String patient, boolean whole, boolean date, List<Tick> ticks, java.util.Map<String, String> codes, String ifUnticked) { }
+    /** A single source, optionally split into a bounded set of adjacent XML elements. */
+    public record Field(String name, String answer, String patient, String number, String dateFormat,
+                        List<Tick> ticks, java.util.Map<String, String> codes, String ifUnticked,
+                        String unassessed, List<String> textLines, IntegerList integerList,
+                        String omitCode, Scale scale) {
+        public boolean date() { return dateFormat != null; }
+        public boolean whole() { return number != null; }
+    }
+
+    /** The original field name followed by each additional destination in document order. */
+    public record IntegerList(List<String> names, int minimum, int maximum) { }
+
+    /** Multiply positive, plain decimal input strictly below the declared limit before rounding. */
+    public record Scale(int factor, int below) { }
+
     /**
      * One candidate in a first-ticked mapping. The first affirmative answer wins.
      *

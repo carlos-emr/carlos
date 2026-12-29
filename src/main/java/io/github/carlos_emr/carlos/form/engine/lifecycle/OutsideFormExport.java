@@ -26,12 +26,14 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import javax.xml.stream.XMLOutputFactory;
 import javax.xml.stream.XMLStreamException;
+import javax.xml.stream.XMLStreamWriter;
 
 /** Serialize the closed XML vocabulary of an approved form, with no external lookups. */
 public final class OutsideFormExport {
@@ -39,6 +41,16 @@ public final class OutsideFormExport {
 
     /** Missing destinations are visible to the recipient in a separate reconciliation file. */
     public record Document(byte[] content, List<String> omitted) {
+        public Document {
+            content = content.clone();
+            omitted = List.copyOf(omitted);
+        }
+
+        @Override public byte[] content() { return content.clone(); }
+        @Override public boolean equals(Object other) {
+            return other instanceof Document that && Arrays.equals(content, that.content) && omitted.equals(that.omitted);
+        }
+        @Override public int hashCode() { return 31 * Arrays.hashCode(content) + omitted.hashCode(); }
         @Override public String toString() { return "OutsideFormExport.Document[protected]"; }
     }
 
@@ -66,12 +78,11 @@ public final class OutsideFormExport {
             xml.writeStartElement(spec.element());
             if (spec.namespace() != null) xml.writeDefaultNamespace(spec.namespace());
             for (var field : spec.fields()) {
-                String value = value(field, answers.values(), patient, used);
-                if (value == null) continue;
-                if (!value.codePoints().allMatch(OutsideFormExport::xmlCharacter)) throw refused();
-                xml.writeStartElement(field.name());
-                xml.writeCharacters(value);
-                xml.writeEndElement();
+                if (field.integerList() != null) {
+                    writeList(xml, field, answers.values(), used);
+                } else {
+                    writeElement(xml, field.name(), value(field, answers.values(), patient, used));
+                }
             }
             xml.writeEndElement();
             xml.writeEndDocument();
@@ -90,6 +101,35 @@ public final class OutsideFormExport {
         return new Document(bytes.toByteArray(), List.copyOf(omitted));
     }
 
+    private static void writeElement(XMLStreamWriter xml, String name, String value)
+            throws XMLStreamException, FormRefusal {
+        if (value == null) return;
+        if (!value.codePoints().allMatch(OutsideFormExport::xmlCharacter)) throw refused();
+        xml.writeStartElement(name);
+        xml.writeCharacters(value);
+        xml.writeEndElement();
+    }
+
+    /** Validate the complete list before emitting any slot. Leave ambiguous answers in reconciliation. */
+    private static void writeList(XMLStreamWriter xml, ExportFormat.Field field, Map<String, Answer> answers,
+                                  Set<String> used) throws XMLStreamException, FormRefusal {
+        var answer = answers.getOrDefault(field.answer(), Answer.NULL);
+        if (!answer.isRecorded()) return;
+        var slots = field.integerList();
+        String input = answer.text().strip();
+        if (input.length() > 1024) return;
+        String[] parts = input.replaceAll("\\s+", " ").replaceAll(" ?[,;] ?", " ").split(" ", -1);
+        if (parts.length > slots.names().size()) return;
+        var seen = new HashSet<Integer>();
+        for (String part : parts) {
+            if (!part.matches("0|[1-9][0-9]{0,5}")) return;
+            int item = Integer.parseInt(part);
+            if (item < slots.minimum() || item > slots.maximum() || !seen.add(item)) return;
+        }
+        for (int i = 0; i < parts.length; i++) writeElement(xml, slots.names().get(i), parts[i]);
+        used.add(field.answer());
+    }
+
     private static boolean xmlCharacter(int ch) {
         return ch == 9 || ch == 10 || ch == 13 || ch >= 32 && ch <= 0xd7ff
                 || ch >= 0xe000 && ch <= 0xfffd || ch >= 0x10000 && ch <= 0x10ffff;
@@ -97,6 +137,18 @@ public final class OutsideFormExport {
 
     private static String value(ExportFormat.Field field, Map<String, Answer> answers, Map<String, String> patient,
                                 Set<String> used) throws FormRefusal {
+        if (field.unassessed() != null) return field.unassessed();
+        if (!field.textLines().isEmpty()) {
+            var lines = new ArrayList<String>();
+            for (String id : field.textLines()) {
+                var line = answers.getOrDefault(id, Answer.NULL);
+                if (line.isRecorded()) {
+                    lines.add(line.text());
+                    used.add(id);
+                }
+            }
+            return String.join("\n", lines);
+        }
         if (field.patient() != null) {
             String value = patient.get(field.patient());
             if (value == null || field.codes().isEmpty()) return value;
@@ -116,11 +168,22 @@ public final class OutsideFormExport {
             return field.ifUnticked();
         }
         var saved = answers.getOrDefault(field.answer(), Answer.NULL);
-        if (!saved.isRecorded()) return null;
-        used.add(field.answer());
-        if (field.date()) return LocalDate.parse(saved.text()).toString();
-        if (!field.whole()) return saved.text();
-        var number = new BigDecimal(saved.text());
+        if (!saved.isRecorded() || saved.text().equals(field.omitCode())) return null;
+        String result = convert(field, saved.text());
+        if (result != null) used.add(field.answer());
+        return result;
+    }
+
+    private static String convert(ExportFormat.Field field, String text) throws FormRefusal {
+        if (field.date()) return LocalDate.parse(text).toString() + ("isoUtc".equals(field.dateFormat()) ? "Z" : "");
+        if (!field.whole()) return text;
+        var scale = field.scale();
+        if (scale != null && !text.matches("[0-9]{1,12}(?:[.][0-9]{1,12})?")) return null;
+        var number = new BigDecimal(text);
+        if (scale != null) {
+            if (number.signum() <= 0 || number.compareTo(BigDecimal.valueOf(scale.below())) >= 0) return null;
+            number = number.multiply(BigDecimal.valueOf(scale.factor()));
+        }
         if (number.scale() < -1024 || number.scale() > 1024 || number.precision() > 1024) throw refused();
         return number.setScale(0, RoundingMode.HALF_UP).toPlainString();
     }
