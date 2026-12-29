@@ -23,8 +23,10 @@ package io.github.carlos_emr.carlos.casemgmt.web;
 
 import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementIssueDAO;
+import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFormBean;
@@ -316,11 +318,16 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
         else assertThat(form.getCaseNote()).isNull();
     }
 
+    /** Ticks a result of the issue search that the patient has already, and adds it. */
     private String addIssue() throws Exception {
-        doReturn("").when(action).getDemoName(anyString());
-        doReturn("").when(action).getDemoAge(anyString());
-        doReturn("").when(action).getDemoDOB(anyString());
-        return action.issueAdd(request, response);
+        stubPatientDisplay();
+        when(createAndRegisterMock(CaseManagementIssueDAO.class).getIssuebyId("101", "52"))
+                .thenReturn(new CaseManagementIssue());
+        var found = new CheckIssueBoxBean();
+        found.getIssue().setId(52L);
+        action.setNewIssueCheckList(new CheckIssueBoxBean[]{found});
+        request.setParameter("issueId", "52");
+        return action.issueAdd(request, response, PageRequests.messages());
     }
 
     @ParameterizedTest
@@ -365,7 +372,8 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
         var pending = new CheckIssueBoxBean[0];
         form.setNewIssueCheckList(pending);
 
-        assertThat("makeIssue".equals(operation) ? action.makeIssue(request, response) : action.issueAdd(request, response)).isEqualTo("none");
+        assertThat("makeIssue".equals(operation) ? action.makeIssue(request, response)
+                : action.issueAdd(request, response, PageRequests.messages())).isEqualTo("none");
 
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(form.getNewIssueCheckList()).isSameAs(pending);

@@ -6,10 +6,15 @@ package io.github.carlos_emr.carlos.casemgmt.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.PMmodule.service.ProviderManager;
+import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementIssueDAO;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteExtDAO;
@@ -38,6 +43,7 @@ import jakarta.servlet.http.HttpSession;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Stream;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.jsoup.nodes.FormElement;
@@ -48,6 +54,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.web.context.WebApplicationContext;
 
@@ -71,7 +78,8 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
  *   <li>the Change-diagnosis issue search ({@code IssueSearch.jsp}, the {@code IssueSearch} result of
  *       {@code changeDiagnosis} and {@code issueSearch}) echoes {@code changeDiagnosisIssueId}
  *       (was {@code change_diagnosis_id}), so "add checked issue" replaces the issue that was
- *       clicked.</li>
+ *       clicked. Each result names its issue by id, too: a search in another tab replaces the results
+ *       in the session, and a position would then mean another issue. Only one can be chosen.</li>
  * </ul>
  *
  * <p>Before #6336 no test rendered these pages: the action tests stop at request attributes and
@@ -99,7 +107,12 @@ class ChartIssueIdentityJspIntegrationTest {
     private static final String FORM_KEY = "caseManagementEntryForm" + PATIENT;
     private static final String HOSTILE_DESCRIPTION = "FAKE <img src=x onerror=alert(1)> & co";
 
+    private static final String PROGRAM = "7";
+    /** What the search page offers for each result: a check box, or a radio button where only one can be chosen. */
+    private static final String CHOICE = "input[type=checkbox], input[type=radio]";
+
     private static final CaseManagementManager CASES = mock(CaseManagementManager.class);
+    private static final CaseManagementIssueDAO PATIENT_ISSUES = mock(CaseManagementIssueDAO.class);
 
     @TempDir
     static Path directory;
@@ -111,10 +124,11 @@ class ChartIssueIdentityJspIntegrationTest {
         when(preferences.resolve(PROVIDER)).thenReturn(EchartDisplayPreferences.defaults());
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(any(), any())).thenReturn(true);
         server = JspRenderServer.builder(directory)
                 .jsp(CLASSIC_EDITOR, CHART_NOTES, ISSUE_SEARCH, NOTE_SEARCH)
                 .controller(CaseManagementEntryController.class, () -> newController(CaseManagementEntryController.class,
-                        mock(CaseManagementNoteDAO.class), mock(CaseManagementIssueDAO.class),
+                        mock(CaseManagementNoteDAO.class), PATIENT_ISSUES,
                         mock(CaseManagementNoteExtDAO.class), mock(IssueDAO.class), mock(CasemgmtNoteLockDao.class),
                         mock(TicklerManager.class), security, CASES, mock(ClientImageManager.class),
                         mock(ProviderManager.class)))
@@ -318,7 +332,7 @@ class ChartIssueIdentityJspIntegrationTest {
         assertThat(form.select("input[name=changeDiagnosisIssueId]").eachAttr("value")).containsExactly("5101");
         assertThat(form.select("input[name=change_diagnosis]").eachAttr("value")).containsExactly("true");
         assertThat(html.select("input[name=change_diagnosis_id]")).isEmpty();
-        assertThat(form.select("input[name^=newIssueCheckList]")).isEmpty();
+        assertThat(form.select(CHOICE)).isEmpty();
     }
 
     @Test
@@ -349,14 +363,37 @@ class ChartIssueIdentityJspIntegrationTest {
         assertThat(form.formData().stream().filter(field -> field.key().equals("changeDiagnosisIssueId"))
                 .map(field -> field.value())).containsExactly("5101");
         assertThat(form.select("input[name=change_diagnosis]").eachAttr("value")).containsExactly("true");
-        assertThat(form.select("input[type=checkbox]").eachAttr("name"))
-                .containsExactly("newIssueCheckList[0].checked", "newIssueCheckList[1].checked");
+        assertThat(form.select(CHOICE).eachAttr("name")).containsExactly("issueId", "issueId");
+        assertThat(form.select(CHOICE).eachAttr("value")).containsExactly("61", "62");
+        assertThat(form.select("input[checked]")).isEmpty();
+        assertThat(html.select("ul.errorMessage")).isEmpty();
         Element add = form.selectFirst("input[name=submit_add_issue]");
         assertThat(add.attr("onclick")).contains("this.form.method.value='issueAdd'", "this.form.submit()");
         assertThat(html.select("input[name=change_diagnosis_id]")).isEmpty();
     }
 
-    /** The rows are those of this search, not of the one before: "add checked issue" sends only their positions. */
+    /** One issue takes the place of a diagnosis. Of new issues, several can be added at once. */
+    @ParameterizedTest
+    @CsvSource({"true, radio", "'', checkbox"})
+    void shouldOfferASingleChoice_onlyForTheChangeOfADiagnosis(String changeDiagnosis, String type) throws Exception {
+        Document html = server.request(ISSUE_SEARCH)
+                .parameter("demographicNo", PATIENT)
+                .render(request -> {
+                    signIn(request);
+                    request.setAttribute("change_diagnosis", changeDiagnosis);
+                    request.setAttribute("showList", "true");
+                    request.setAttribute("newIssueCheckList", new CheckIssueBoxBean[] {
+                            replacement(61L, "FAKE-R61", "FAKE diagnosis 61"),
+                            replacement(62L, "FAKE-R62", "FAKE diagnosis 62")});
+                })
+                .assertOk()
+                .document();
+
+        assertThat(html.select(CHOICE).eachAttr("type")).containsExactly(type, type);
+        assertThat(html.select("input[name=issueId]").eachAttr("value")).containsExactly("61", "62");
+    }
+
+    /** The rows are those of this search, not of the one before, on the page and in the session. */
     @Test
     void shouldListWhatTheSearchFound_throughTheRealAction() throws Exception {
         when(CASES.searchIssues(PROVIDER, null, "FAKE diagnosis")).thenReturn(List.of(
@@ -380,12 +417,81 @@ class ChartIssueIdentityJspIntegrationTest {
                 .document();
 
         assertThat(html.select("table tr:not(.title) td:nth-child(3)").eachText()).containsExactly("FAKE-R61", "FAKE-R62");
-        assertThat(html.select("input[type=checkbox]").eachAttr("name"))
-                .containsExactly("newIssueCheckList[0].checked", "newIssueCheckList[1].checked");
+        assertThat(html.select("input[type=radio][name=issueId]").eachAttr("value")).containsExactly("61", "62");
         assertThat(editor.getNewIssueCheckList()).extracting(row -> row.getIssue().getCode())
                 .containsExactly("FAKE-R61", "FAKE-R62");
         assertThat(html.select("input[name=changeDiagnosisIssueId]").eachAttr("value")).containsExactly("5101");
         assertThat(html.select("input[name=change_diagnosis]").eachAttr("value")).containsExactly("true");
+    }
+
+    @Test
+    void shouldTakeTheIssueOfTheTickedRow_whenAnotherTabHasSearchedInTheSameChart() throws Exception {
+        CaseManagementEntryFormBean editor = editorWithIssue(5101L);
+        Document firstTab = searchForAnotherDiagnosis(editor, 61L, 62L);
+        searchForAnotherDiagnosis(editor, 62L, 61L);
+        Elements firstRow = firstTab.select(CHOICE).eq(0);
+        assertThat(firstRow.first().closest("tr").text()).contains("FAKE diagnosis 61");
+
+        tickAndSubmit(firstTab, firstRow, editor).assertOk();
+
+        assertThat(editor.getIssueCheckList().getFirst().getIssue().getIssue().getDescription()).isEqualTo("FAKE diagnosis 61");
+        verify(CASES).saveCaseIssue(argThat(saved -> saved.getId() == 5101L && saved.getIssue_id() == 61L));
+    }
+
+    @Test
+    void shouldAskForAnotherSearch_whenTheTickedIssueIsNotInTheLastResults() throws Exception {
+        CaseManagementEntryFormBean editor = editorWithIssue(5101L);
+        Document firstTab = searchForAnotherDiagnosis(editor, 61L, 62L);
+        searchForAnotherDiagnosis(editor, 63L);
+
+        JspRenderServer.RenderedPage page = tickAndSubmit(firstTab, firstTab.select(CHOICE).eq(0), editor);
+
+        assertThat(page.status()).isEqualTo(409);
+        Document html = page.document();
+        assertThat(html.select("ul.errorMessage > li").eachText()).containsExactly("The list you chose from is no longer "
+                + "valid: another search has replaced it, or the note was opened again. Nothing was saved. Please search again.");
+        assertThat(html.select("table")).isEmpty();
+        assertThat(html.select(CHOICE)).isEmpty();
+        // The next search is still for the diagnosis that the user wants to change.
+        assertThat(html.select("form input[name=searString]")).hasSize(1);
+        assertThat(html.select("form input[name=changeDiagnosisIssueId]").eachAttr("value")).containsExactly("5101");
+        assertThat(html.select("form input[name=change_diagnosis]").eachAttr("value")).containsExactly("true");
+        verify(CASES, never()).saveCaseIssue(any());
+    }
+
+    @Test
+    void shouldShowTheResultsAgain_whenNothingIsChosen() throws Exception {
+        CaseManagementEntryFormBean editor = editorWithIssue(5101L);
+        Document results = searchForAnotherDiagnosis(editor, 61L, 62L);
+
+        JspRenderServer.RenderedPage page = tickAndSubmit(results, new Elements(), editor);
+
+        assertThat(page.status()).isEqualTo(400);
+        Document html = page.document();
+        assertThat(html.select("ul.errorMessage > li").eachText()).containsExactly("No issue is selected. Nothing was saved. "
+                + "Select an issue in the list, or go back to the notes.");
+        assertThat(html.select("input[type=radio][name=issueId]").eachAttr("value")).containsExactly("61", "62");
+        assertThat(html.select("form input[name=changeDiagnosisIssueId]").eachAttr("value")).containsExactly("5101");
+        verify(CASES, never()).saveCaseIssue(any());
+    }
+
+    @Test
+    void shouldShowTheResultsAsText_onTheSearchPage() throws Exception {
+        CheckIssueBoxBean found = replacement(61L, "FAKE <i>code</i>", HOSTILE_DESCRIPTION);
+        found.getIssue().setRole("FAKE <u>role</u>");
+        Document html = server.request(ISSUE_SEARCH)
+                .parameter("demographicNo", PATIENT)
+                .render(request -> {
+                    signIn(request);
+                    request.setAttribute("showList", "true");
+                    request.setAttribute("newIssueCheckList", new CheckIssueBoxBean[] {found});
+                })
+                .assertOk()
+                .document();
+
+        assertThat(html.select("table tr:not(.title) td").eachText())
+                .containsExactly("Local", "FAKE <i>code</i>", HOSTILE_DESCRIPTION, "FAKE <u>role</u>");
+        assertThat(html.select("table i, table u, table img")).isEmpty();
     }
 
     @Test
@@ -403,6 +509,51 @@ class ChartIssueIdentityJspIntegrationTest {
 
         assertThat(html.selectFirst("input[name=changeDiagnosisIssueId]").val()).isEqualTo(hostile);
         assertThat(html.getElementById("injected")).isNull();
+    }
+
+    /** The editor of a chart window, which all its tabs share, with one issue of the patient. */
+    private static CaseManagementEntryFormBean editorWithIssue(long caseIssueId) {
+        CheckBoxBean row = issue(caseIssueId, 41L, "FAKE Asthma", "local", false, false);
+        row.getIssue().setDemographic_no(Integer.valueOf(PATIENT));
+        CaseManagementEntryFormBean editor = new CaseManagementEntryFormBean();
+        editor.setIssueCheckList(new ArrayList<>(List.of(row)));
+        clearInvocations(CASES);
+        when(CASES.canWriteIssue(any(), any(), any())).thenReturn(true);
+        when(PATIENT_ISSUES.findById(caseIssueId)).thenReturn(row.getIssue());
+        return editor;
+    }
+
+    /** A search on the Change page of the chart window, in whichever tab. */
+    private static Document searchForAnotherDiagnosis(CaseManagementEntryFormBean editor, Long... found) throws Exception {
+        List<Issue> issues = Stream.of(found).map(id -> replacement(id, "FAKE-R" + id, "FAKE diagnosis " + id).getIssue()).toList();
+        issues.forEach(issue -> when(CASES.getIssue(issue.getId().toString())).thenReturn(issue));
+        when(CASES.searchIssues(PROVIDER, PROGRAM, "FAKE diagnosis")).thenReturn(issues);
+        return server.open("/CaseManagementEntry").post()
+                .parameter("method", "issueSearch")
+                .parameter("demographicNo", PATIENT)
+                .parameter("providerNo", PROVIDER)
+                .parameter("searString", "FAKE diagnosis")
+                .parameter("change_diagnosis", "true")
+                .parameter("changeDiagnosisIssueId", "5101")
+                .render(request -> openEditor(request, editor))
+                .assertOk()
+                .document();
+    }
+
+    /** What a browser sends when the user chooses these results of the page and presses "add checked issue". */
+    private static JspRenderServer.RenderedPage tickAndSubmit(Document page, Elements boxes,
+            CaseManagementEntryFormBean editor) throws Exception {
+        boxes.attr("checked", "checked");
+        page.selectFirst("input[name=method]").val("issueAdd");
+        JspRenderServer.Request submit = server.open("/CaseManagementEntry").post();
+        ((FormElement) page.selectFirst("form")).formData().forEach(field -> submit.parameter(field.key(), field.value()));
+        return submit.render(request -> openEditor(request, editor));
+    }
+
+    private static void openEditor(HttpServletRequest request, CaseManagementEntryFormBean editor) {
+        signInToChart(request);
+        request.getSession().setAttribute(ChartProgramContext.class.getName() + "." + PATIENT, PROGRAM);
+        request.getSession().setAttribute(FORM_KEY, editor);
     }
 
     private static Element classicEditor() throws Exception {

@@ -107,6 +107,8 @@
     <b>Client name: <I>${carlos:forHtml(requestScope.demoName)}</I></b>
     <br><br>
 
+    <carlos:messages value="${actionErrors}" cssClass="errorMessage error"/>
+
     <P><b>Search the Issue </b></P>
     <input type="text" name="searString" />
     <input type="submit" value="search" onclick="this.form.method.value='issueSearch';" />
@@ -124,24 +126,26 @@
 
                 <%-- table contents --%>
 
-                <c:forEach var="newIssueCheckList" items="${newIssueCheckList}" varStatus="status">
+                <c:forEach var="row" items="${newIssueCheckList}" varStatus="status">
                     <tr bgcolor="${status.index % 2 == 0 ? '#EEEEFF' : 'white'}" align="center">
                         <td>
-                            <input type="checkbox" name="newIssueCheckList[${status.index}].checked" value="true" ${newIssueCheckList.checked ? 'checked' : ''} />
+                            <%-- Which issue, not which row: a search in another tab replaces the results in the session.
+                                 Only one issue can take the place of a diagnosis. --%>
+                            <input type="${change_diagnosis == 'true' ? 'radio' : 'checkbox'}" name="issueId" value="${carlos:forHtmlAttribute(row.issue.id)}" />
                         </td>
                         <td>
-                            <c:if test="${newIssueCheckList.communityString == 'false'}">
+                            <c:if test="${row.communityString == 'false'}">
                                 Local
                             </c:if>
-                            <c:if test="${newIssueCheckList.communityString != 'false'}">
+                            <c:if test="${row.communityString != 'false'}">
                                 Community
                             </c:if>
                         </td>
-                        <td>${newIssueCheckList.issue.code}</td>
-                        <td bgcolor="${newIssueCheckList.issue.priority == 'allergy' ? 'yellow' : ''}">
-                            ${newIssueCheckList.issue.description}
+                        <td><carlos:encode value="${row.issue.code}"/></td>
+                        <td bgcolor="${row.issue.priority == 'allergy' ? 'yellow' : ''}">
+                            <carlos:encode value="${row.issue.description}"/>
                         </td>
-                        <td>${newIssueCheckList.issue.role}</td>
+                        <td><carlos:encode value="${row.issue.role}"/></td>
                     </tr>
                 </c:forEach>
         </table>

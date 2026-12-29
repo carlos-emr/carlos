@@ -30,6 +30,7 @@ import io.github.carlos_emr.carlos.PMmodule.model.ProgramAccess;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.PMmodule.utility.ProgramAccessCache;
 import io.github.carlos_emr.carlos.PMmodule.utility.RoleCache;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementIssueDAO;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
@@ -300,7 +301,7 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
         String key = ChartProgramContext.formKey(request, "101");
         request.getSession().setAttribute(key, form);
 
-        assertThatThrownBy(() -> entry.execute(request, response)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> entry.execute(request, response, PageRequests.messages())).isInstanceOf(SecurityException.class);
 
         assertThat(request.getSession().getAttribute(key)).isSameAs(form);
         assertThat(form.getCaseNote()).isSameAs(draft);

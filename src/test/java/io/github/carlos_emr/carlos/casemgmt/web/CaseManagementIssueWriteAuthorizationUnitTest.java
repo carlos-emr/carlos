@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.casemgmt.web;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFormBean;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
@@ -51,7 +52,7 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         doThrow(new SecurityException("Synthetic unauthorized storage access"))
                 .when(manager).saveAndUpdateCaseIssues(any());
 
-        assertThatThrownBy(() -> action.execute(request, new MockHttpServletResponse())).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(request, new MockHttpServletResponse(), PageRequests.messages())).isInstanceOf(SecurityException.class);
         verify(manager, never()).saveAndUpdateCaseIssues(any());
     }
     @org.junit.jupiter.params.ParameterizedTest
@@ -65,7 +66,7 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         when(permissions.hasPrivilege(user,"_demographic","r","101")).thenReturn(true);
         var manager=mock(CaseManagementManager.class);
         var action=newController(CaseManagementEntryController.class,manager,permissions);
-        assertThatThrownBy(() -> action.execute(request, new MockHttpServletResponse())).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(request, new MockHttpServletResponse(), PageRequests.messages())).isInstanceOf(SecurityException.class);
         verifyNoInteractions(manager);
         org.assertj.core.api.Assertions.assertThat(request.getSession().getAttribute("issueStatusChanged")).isNull();
     }
@@ -313,7 +314,7 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
             case "issueChange" -> () -> fixture.action.issueChange(request, response);
             case "issueDelete" -> () -> fixture.action.issueDelete(request, response);
             case "ajaxChangeDiagnosis" -> () -> fixture.action.ajaxChangeDiagnosis(request, response);
-            default -> () -> fixture.action.submitChangeDiagnosis(request, response);
+            default -> () -> fixture.action.submitChangeDiagnosis(request, response, PageRequests.messages());
         };
         assertThatThrownBy(mutation).isInstanceOf(SecurityException.class);
 
@@ -342,7 +343,7 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         request.getServletContext().setAttribute(org.springframework.web.context.WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE, context);
         var issue = fixture.form.getIssueCheckList().get(0).getIssue();
         fixture.action.setNewIssueCheckList(null);
-        assertThat(fixture.action.submitChangeDiagnosis(request, response)).isEqualTo("view");
+        assertThat(fixture.action.submitChangeDiagnosis(request, response, PageRequests.messages())).isEqualTo("IssueSearch");
         verify(fixture.manager).canWriteIssue(any(), same(issue), eq(0));
         verify(fixture.manager, never()).canWriteIssue(any(), same(issue), eq(23));
         verifyNoInteractions(programs);
@@ -359,7 +360,7 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         replacement.setCode("R52");
         when(fixture.manager.getIssue("52")).thenReturn(replacement);
 
-        assertThat(ajax ? fixture.action.ajaxChangeDiagnosis(request, response) : fixture.action.submitChangeDiagnosis(request, response))
+        assertThat(ajax ? fixture.action.ajaxChangeDiagnosis(request, response) : fixture.action.submitChangeDiagnosis(request, response, PageRequests.messages()))
                 .isEqualTo(ajax ? "issueList_ajax" : "view");
 
         var issue = fixture.form.getIssueCheckList().get(0).getIssue();
@@ -368,71 +369,6 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         assertThat(issue.getIssue()).isSameAs(replacement);
         assertThat(issue.getIssue_id()).isEqualTo(52L);
         if (ajax) assertThat(fixture.form.getCaseNote().getIssues()).containsExactly(issue);
-    }
-
-    /** The search page sends only the position of a ticked row. A tick of an earlier attempt no longer counts. */
-    @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.CsvSource({"1,53", "0,52", ","})
-    void shouldChangeTheDiagnosis_toTheRowTickedOnTheSearchPage(Integer row, Long expected) throws Exception {
-        var fixture = diagnosisFixture();
-        request.setParameter("change_diagnosis", "true");
-        postSearchPage(fixture, row);
-
-        assertThat(fixture.action.execute(request, response)).isEqualTo("view");
-
-        var issue = fixture.form.getIssueCheckList().getFirst().getIssue();
-        if (expected == null) {
-            verify(fixture.manager, never()).saveCaseIssue(any());
-            assertThat(issue.getIssue().getDescription()).isEqualTo("Original diagnosis");
-        } else {
-            verify(fixture.manager).saveCaseIssue(issue);
-            assertThat(issue.getIssue_id()).isEqualTo(expected);
-        }
-    }
-
-    @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.CsvSource({"1,53", "0,52", ","})
-    void shouldAddTheIssue_tickedOnTheSearchPage(Integer row, Long expected) throws Exception {
-        var fixture = diagnosisFixture();
-        fixture.action.setDemographicNo("101");
-        postSearchPage(fixture, row);
-
-        assertThat(fixture.action.execute(request, response)).isEqualTo("view");
-
-        var chart = fixture.form.getIssueCheckList();
-        assertThat(chart.getFirst().getIssue().getId()).isEqualTo(91L);
-        if (expected == null) {
-            assertThat(chart).hasSize(1);
-            verify(fixture.manager, never()).saveAndUpdateCaseIssues(any());
-        } else {
-            assertThat(chart).hasSize(2);
-            var added = chart.getLast().getIssue();
-            assertThat(added.getIssue_id()).isEqualTo(expected);
-            assertThat(added.getDemographic_no()).isEqualTo(101);
-            assertThat(chart.getLast().getChecked()).isEqualTo("on");
-            verify(fixture.manager).saveAndUpdateCaseIssues(List.of(added));
-        }
-    }
-
-    /** Two rows found by the search, the first still ticked from before; the browser sends the ticked position only. */
-    private void postSearchPage(Fixture fixture, Integer ticked) {
-        var rows = new CheckIssueBoxBean[] {new CheckIssueBoxBean(), new CheckIssueBoxBean()};
-        for (int each = 0; each < rows.length; each++) {
-            var diagnosis = new io.github.carlos_emr.carlos.casemgmt.model.Issue();
-            diagnosis.setId(52L + each);
-            diagnosis.setCode("FAKE" + each);
-            diagnosis.setRole("nurse");
-            diagnosis.setDescription("FAKE diagnosis " + each);
-            rows[each].setIssue(diagnosis);
-            rows[each].setChecked(each == 0);
-            when(fixture.manager.getIssue(String.valueOf(52 + each))).thenReturn(diagnosis);
-        }
-        fixture.form.setNewIssueCheckList(rows);
-        request.setParameter("method", "issueAdd");
-        if (ticked != null) request.setParameter("newIssueCheckList[" + ticked + "].checked", "true");
-        var permissions = (SecurityInfoManager)
-                org.springframework.test.util.ReflectionTestUtils.getField(fixture.action, "securityInfoManager");
-        when(permissions.hasPrivilege(any(), eq("_demographic"), eq("r"), isNull())).thenReturn(true);
     }
 
     @org.junit.jupiter.params.ParameterizedTest
@@ -457,7 +393,7 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         replacement.setDescription("Replacement diagnosis");
         when(fixture.manager.getIssue("52")).thenReturn(replacement);
 
-        assertThat(ajax ? fixture.action.ajaxChangeDiagnosis(request, response) : fixture.action.submitChangeDiagnosis(request, response))
+        assertThat(ajax ? fixture.action.ajaxChangeDiagnosis(request, response) : fixture.action.submitChangeDiagnosis(request, response, PageRequests.messages()))
                 .isEqualTo(ajax ? "issueList_ajax" : "view");
         verify(fixture.manager).saveCaseIssue(clicked.getIssue());
         assertThat(clicked.getIssue().getIssue()).isSameAs(replacement);
@@ -491,7 +427,7 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
             request.setParameter("change_diagnosis_id", "0");
         }
 
-        assertThat(ajax ? fixture.action.ajaxChangeDiagnosis(request, response) : fixture.action.submitChangeDiagnosis(request, response))
+        assertThat(ajax ? fixture.action.ajaxChangeDiagnosis(request, response) : fixture.action.submitChangeDiagnosis(request, response, PageRequests.messages()))
                 .isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(fixture.manager);
@@ -504,7 +440,7 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         var issue = fixture.form.getIssueCheckList().get(0).getIssue();
         var original = issue.getIssue();
 
-        assertThat(ajax ? fixture.action.ajaxChangeDiagnosis(request, response) : fixture.action.submitChangeDiagnosis(request, response)).isEqualTo("none");
+        assertThat(ajax ? fixture.action.ajaxChangeDiagnosis(request, response) : fixture.action.submitChangeDiagnosis(request, response, PageRequests.messages())).isEqualTo("none");
 
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(issue.getIssue()).isSameAs(original);
@@ -523,10 +459,10 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         original.setRole("nurse");
         fixture.form.getIssueCheckList().get(0).getIssue().setIssue(original);
         fixture.action.setIssueCheckList(fixture.form.getIssueCheckList());
-        var selected = new CheckIssueBoxBean();
-        selected.setChecked(true);
-        selected.getIssue().setId(52L);
-        fixture.action.setNewIssueCheckList(new CheckIssueBoxBean[]{selected});
+        var found = new CheckIssueBoxBean();
+        found.getIssue().setId(52L);
+        fixture.action.setNewIssueCheckList(new CheckIssueBoxBean[]{found});
+        request.setParameter("issueId", "52");
         request.setParameter("changeDiagnosisIssueId", "91");
         request.setParameter("newIssueId", "52");
         doReturn("").when(fixture.action).getDemoName(anyString());
@@ -590,7 +526,7 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         replacement.setRole("doctor");
         when(fixture.manager.getIssue("52")).thenReturn(replacement);
         org.assertj.core.api.ThrowableAssert.ThrowingCallable change = ajax
-                ? () -> fixture.action.ajaxChangeDiagnosis(request, response) : () -> fixture.action.submitChangeDiagnosis(request, response);
+                ? () -> fixture.action.ajaxChangeDiagnosis(request, response) : () -> fixture.action.submitChangeDiagnosis(request, response, PageRequests.messages());
         assertThatThrownBy(change)
                 .isInstanceOf(SecurityException.class);
         assertThat(original.getIssue()).isSameAs(diagnosis);
@@ -605,20 +541,6 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         fixture.form.setCaseNote(null);
         assertThat(fixture.action.ajaxChangeDiagnosis(request, response)).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(400);
-        verify(fixture.manager, never()).saveCaseIssue(any());
-    }
-
-    @Test
-    void shouldIgnoreMissingAndSparseSelections_whenNoReplacementWasSelected() {
-        var fixture = diagnosisFixture();
-        var unchecked = new CheckIssueBoxBean();
-        var missingIssue = mock(CheckIssueBoxBean.class);
-        when(missingIssue.isChecked()).thenReturn(true);
-        when(missingIssue.getIssue()).thenReturn(null);
-        for (CheckIssueBoxBean[] choices : new CheckIssueBoxBean[][]{null, {null}, {unchecked, missingIssue}}) {
-            fixture.action.setNewIssueCheckList(choices);
-            assertThat(fixture.action.submitChangeDiagnosis(request, response)).isEqualTo("view");
-        }
         verify(fixture.manager, never()).saveCaseIssue(any());
     }
 
@@ -646,10 +568,10 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         }
 
         if ("missing-selection".equals(scenario) || "missing-id".equals(scenario)) {
-            assertThat(fixture.action.submitChangeDiagnosis(request, response)).isEqualTo("none");
+            assertThat(fixture.action.submitChangeDiagnosis(request, response, PageRequests.messages())).isEqualTo("none");
             assertThat(response.getStatus()).isEqualTo(400);
         } else {
-            assertThatThrownBy(() -> fixture.action.submitChangeDiagnosis(request, response)).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> fixture.action.submitChangeDiagnosis(request, response, PageRequests.messages())).isInstanceOf(SecurityException.class);
         }
 
         verifyNoInteractions(fixture.manager);
@@ -667,7 +589,7 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         request.setParameter("caseIssueId", id);
 
         String result = switch (operation) {
-            case "submit" -> fixture.action.submitChangeDiagnosis(request, response);
+            case "submit" -> fixture.action.submitChangeDiagnosis(request, response, PageRequests.messages());
             case "ajax" -> fixture.action.ajaxChangeDiagnosis(request, response);
             case "delete" -> fixture.action.issueDelete(request, response);
             default -> fixture.action.issueChange(request, response);
@@ -714,7 +636,7 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         else fixture.form.setIssueCheckList(null);
 
         String result = switch (operation) {
-            case "submit" -> fixture.action.submitChangeDiagnosis(request, response);
+            case "submit" -> fixture.action.submitChangeDiagnosis(request, response, PageRequests.messages());
             case "ajax" -> fixture.action.ajaxChangeDiagnosis(request, response);
             default -> fixture.action.issueChange(request, response);
         };

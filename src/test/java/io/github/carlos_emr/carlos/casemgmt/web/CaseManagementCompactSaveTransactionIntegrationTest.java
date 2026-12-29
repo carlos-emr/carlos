@@ -29,6 +29,7 @@ import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.PMmodule.utility.ProgramAccessCache;
 import io.github.carlos_emr.carlos.PMmodule.utility.RoleCache;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.dao.*;
@@ -1695,7 +1696,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
 
         String result = tx().execute(status -> {
             try {
-                return routed ? action.execute(request, response) : action.releaseNoteLock(request, response);
+                return routed ? action.execute(request, response, PageRequests.messages()) : action.releaseNoteLock(request, response);
             } catch (Exception failed) {
                 throw new IllegalStateException(failed);
             }
@@ -1731,7 +1732,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
 
         String result = tx().execute(status -> {
             try {
-                return routed ? action.execute(request, response) : action.releaseNoteLock(request, response);
+                return routed ? action.execute(request, response, PageRequests.messages()) : action.releaseNoteLock(request, response);
             } catch (Exception failed) {
                 throw new IllegalStateException(failed);
             }
@@ -2049,7 +2050,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
                 "select l.id from CasemgmtNoteLock l", Long.class).getResultList()));
         Throwable failure = catchThrowable(() -> tx().executeWithoutResult(status -> {
             try {
-                if (dispatch) action.execute(request, response);
+                if (dispatch) action.execute(request, response, PageRequests.messages());
                 else if (update) action.updateNoteLock(request, response);
                 else action.isNoteEdited(request, response);
             } catch (RuntimeException e) { throw e; }
@@ -2147,7 +2148,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
 
         Throwable failure = catchThrowable(() -> tx().executeWithoutResult(status -> {
             try {
-                if (dispatch) action.execute(request, response);
+                if (dispatch) action.execute(request, response, PageRequests.messages());
                 else action.renewNoteLock(request, response);
             } catch (RuntimeException e) { throw e; }
             catch (Exception e) { throw new IllegalStateException(e); }

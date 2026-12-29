@@ -44,6 +44,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.module.SimpleModule;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.math.NumberUtils;
 import org.apache.logging.log4j.Logger;
@@ -58,6 +59,7 @@ import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
@@ -262,7 +264,7 @@ public class CaseManagementEntryController extends PageSupport {
     @Outcome(name = "showHistory", view = "/WEB-INF/jsp/casemgmt/showHistory.jsp")
     @Outcome(name = "issueList_ajax", view = "/WEB-INF/jsp/casemgmt/noteIssueList.jsp")
     @Outcome(name = "expired", view = "/WEB-INF/jsp/casemgmt/expired.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages) throws Exception {
         String operation = request.getParameter("method") != null ? request.getParameter("method")
                 : (String) request.getAttribute("method");
         if ("releaseNoteLock".equals(operation) && !requireNoteReleasePost(request, response)) return NONE;
@@ -286,7 +288,7 @@ public class CaseManagementEntryController extends PageSupport {
         }
         if (!restoreFromSession(request, response)) return NONE;
 
-        String result = dispatchRequest(request, response);
+        String result = dispatchRequest(request, response, messages);
         if ("view".equals(result)) {
             prepareBillingUrl(request, getDemographicNo(request));
         }
@@ -478,7 +480,7 @@ public class CaseManagementEntryController extends PageSupport {
         }
     }
 
-    private String dispatchRequest(HttpServletRequest request, HttpServletResponse response) throws Exception {
+    private String dispatchRequest(HttpServletRequest request, HttpServletResponse response, PageMessages messages) throws Exception {
         String method = request.getParameter("method") != null ? request.getParameter("method") : (String) request.getAttribute("method");
         
         if ("setUpMainEncounter".equals(method)) {
@@ -514,12 +516,11 @@ public class CaseManagementEntryController extends PageSupport {
         } else if ("makeIssue".equals(method)) {
             return makeIssue(request, response);
         } else if ("issueAdd".equals(method)) {
-            tickPostedRows(request);
-            return issueAdd(request, response);
+            return issueAdd(request, response, messages);
         } else if ("changeDiagnosis".equals(method)) {
             return changeDiagnosis(request);
         } else if ("submitChangeDiagnosis".equals(method)) {
-            return submitChangeDiagnosis(request, response);
+            return submitChangeDiagnosis(request, response, messages);
         } else if ("ajaxChangeDiagnosis".equals(method)) {
             return ajaxChangeDiagnosis(request, response);
         } else if ("issueDelete".equals(method)) {
@@ -3325,16 +3326,7 @@ public class CaseManagementEntryController extends PageSupport {
 
         HttpSession session = request.getSession();
         String programId = ChartProgramContext.resolve(request);
-
-        request.setAttribute("change_flag", "true");
-
-        request.setAttribute("from", sanitizeFromParam(request.getParameter("from")));
-        this.setShowList("true");
-
         String demono = getDemographicNo(request);
-        request.setAttribute("demoName", getDemoName(demono));
-        request.setAttribute("demoAge", getDemoAge(demono));
-        request.setAttribute("demoDOB", getDemoDOB(demono));
 
         // get the issue list have search string
         String search = this.getSearString();
@@ -3367,74 +3359,79 @@ public class CaseManagementEntryController extends PageSupport {
         sessionFrm.setShowList("true");
         // The page draws the rows of this action, which took over those of the search before.
         setNewIssueCheckList(issueList);
+        return issueSearchPage(request);
+    }
 
+    /** The search page, still open for what it was opened for: to add issues, or to change one diagnosis. */
+    private String issueSearchPage(HttpServletRequest request) {
+        String demono = getDemographicNo(request);
+        request.setAttribute("change_flag", "true");
+        request.setAttribute("from", sanitizeFromParam(request.getParameter("from")));
+        request.setAttribute("demoName", getDemoName(demono));
+        request.setAttribute("demoAge", getDemoAge(demono));
+        request.setAttribute("demoDOB", getDemoDOB(demono));
         if (request.getParameter("change_diagnosis") != null)
             request.setAttribute("change_diagnosis", request.getParameter("change_diagnosis"));
         if (request.getParameter(CHANGE_DIAGNOSIS_ISSUE_ID) != null)
             request.setAttribute(CHANGE_DIAGNOSIS_ISSUE_ID, request.getParameter(CHANGE_DIAGNOSIS_ISSUE_ID));
-
+        this.setShowList(Boolean.toString(newIssueCheckList != null));
         return "IssueSearch";
     }
 
-    // we need to convert single issue into checkbox array so we can play nicely with CaseManagementEntryFormBean
+    /** Adds the issue that was chosen in the autocomplete field of the chart. */
     public String makeIssue(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        if (!requireIssueWriteAccess(request, response)) return NONE;
-        if (readNoteTimes(request, response) == null) return NONE;
-        HttpSession session = request.getSession();
-        // grab the issue we want to add
-        String issueId = request.getParameter("newIssueId");
-
-        String sessionFrmName = ChartProgramContext.formKey(request, this.getDemographicNo(request));
-        CaseManagementEntryFormBean sessionFrm = (CaseManagementEntryFormBean) session.getAttribute(sessionFrmName); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- FP (CWE-501): read of own-session form bean keyed by validated demographic scope
-
-        // check to see if this issue has already been associated with this demographic
-        long lIssueId = Long.parseLong(issueId);
-        List<CheckBoxBean> existingCaseIssueList = sessionFrm.getIssueCheckList();
-        if (existingCaseIssueList != null) {
-            for (CheckBoxBean checkBoxBean : existingCaseIssueList) {
-                if (checkBoxBean.getIssue().getIssue_id() == lIssueId) {
-                    break;
-                }
-            }
-        }
-
-        // if issue hasn't been added, add it
-        // if it has do nothing;-> change to if it's already added, still keep it but won't
-        CheckIssueBoxBean[] caseIssueList = new CheckIssueBoxBean[1];
-
-        caseIssueList[0] = new CheckIssueBoxBean();
-        Issue issue = caseManagementMgr.getIssue(issueId);
-        caseIssueList[0].setIssue(issue);
-        caseIssueList[0].setChecked(true);
-        sessionFrm.setNewIssueCheckList(caseIssueList);
-
-        return issueAdd(request, response);
-    }
-
-    /** The issue search page sends the ticked rows by their position in the list of the last search. */
-    private void tickPostedRows(HttpServletRequest request) {
-        if (newIssueCheckList == null) return;
-        for (int row = 0; row < newIssueCheckList.length; row++) {
-            newIssueCheckList[row].setChecked(WebUtils.isChecked(request, "newIssueCheckList[" + row + "].checked"));
-        }
-    }
-
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String issueAdd(HttpServletRequest request, HttpServletResponse response) throws Exception {
         if (!requireIssueWriteAccess(request, response)) return NONE;
         NoteTimes times = readNoteTimes(request, response);
         if (times == null) return NONE;
+        if (request.getSession().getAttribute("userrole") == null) return "expired";
+        return addIssues(request, response, times, List.of(caseManagementMgr.getIssue(request.getParameter("newIssueId"))));
+    }
+
+    /** Adds the issues ticked on the search page, or puts the ticked one in the place of a diagnosis. */
+    public String issueAdd(HttpServletRequest request, HttpServletResponse response, PageMessages messages) throws Exception {
+        if (!requireIssueWriteAccess(request, response)) return NONE;
+        NoteTimes times = readNoteTimes(request, response);
+        if (times == null) return NONE;
+        if (request.getSession().getAttribute("userrole") == null) return "expired";
+        if (Boolean.parseBoolean(request.getParameter("change_diagnosis"))) {
+            return submitChangeDiagnosis(request, response, messages);
+        }
+        List<Issue> ticked = tickedIssues(request, response, messages);
+        return ticked.isEmpty() ? issueSearchPage(request) : addIssues(request, response, times, ticked);
+    }
+
+    /**
+     * The issues ticked on the search page, in the order of the page. The page sends their ids, not their positions: the
+     * session holds the results of the last search only, and that can have been made in another tab.
+     *
+     * @return empty if nothing may be saved; the search page then says why
+     */
+    private List<Issue> tickedIssues(HttpServletRequest request, HttpServletResponse response, PageMessages messages) {
+        List<String> ids = List.of(ArrayUtils.nullToEmpty(request.getParameterValues("issueId")));
+        Map<String, Issue> results = new HashMap<>();
+        if (newIssueCheckList != null) {
+            for (CheckIssueBoxBean row : newIssueCheckList) results.put(row.getIssue().getId().toString(), row.getIssue());
+        }
+        if (newIssueCheckList == null || !results.keySet().containsAll(ids)) {
+            // The user has not chosen from these results, so the page does not show them. The session keeps them.
+            newIssueCheckList = null;
+            response.setStatus(HttpServletResponse.SC_CONFLICT);
+            messages.addError("casemgmt.issueSearch.msgResultsReplaced");
+            return List.of();
+        }
+        if (ids.isEmpty()) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            messages.addError("casemgmt.issueSearch.msgNothingSelected");
+        }
+        return ids.stream().distinct().map(results::get).toList();
+    }
+
+    /** Adds issues of the catalogue to those of the patient, and ticks them for the note that is open. */
+    private String addIssues(HttpServletRequest request, HttpServletResponse response, NoteTimes times,
+            List<Issue> chosen) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
-
         HttpSession session = request.getSession();
-        if (session.getAttribute("userrole") == null) return "expired";
-
-        String changeDiagnosis = request.getParameter("change_diagnosis");
-        if (changeDiagnosis != null && changeDiagnosis.equalsIgnoreCase("true")) {
-            return submitChangeDiagnosis(request, response);
-        }
         try {
             if (rejectFutureObservationDate(request, response, NoteObservationDate.parse(this.getObservation_date(),
                     LocaleUtils.resolveBundleLocale(request)))) {
@@ -3474,29 +3471,8 @@ public class CaseManagementEntryController extends PageSupport {
             }
         }
 
-        // add checked new issues to client's issue list
-        // client's old issues
-                List<CheckBoxBean> oldList = sessionFrm.getIssueCheckList();
-        // client's new issues
-        CheckIssueBoxBean[] issueList = sessionFrm.getNewIssueCheckList();
-        int k = 0;
-        if (issueList != null) {
-            for (int i = 0; i < issueList.length; i++) {
-
-                // duplicated issues should be discarded.
-                if (caseManagementIssueDao.getIssuebyId(demono, String.valueOf(issueList[i].getIssue().getId())) != null) {
-                    continue;
-                }
-
-                if (issueList[i].isChecked()) k++;
-            }
-        }
-
-        List<CheckBoxBean> caseIssueList = new ArrayList<CheckBoxBean>();
-        for (CheckBoxBean bean : oldList) {
-            caseIssueList.add(bean);
-        }
-        k = 0;
+        List<CheckBoxBean> oldList = sessionFrm.getIssueCheckList();
+        List<CheckBoxBean> caseIssueList = new ArrayList<>(oldList);
 
         String programIdStr = ChartProgramContext.resolve(request);
         Integer programId = null;
@@ -3510,54 +3486,47 @@ public class CaseManagementEntryController extends PageSupport {
             logger.warn("Unable to load Dx properties file");
         }
 
-        if (issueList != null) {
-            for (int i = 0; i < issueList.length; i++) {
-                if (issueList[i].isChecked()) {
-                    if (caseManagementIssueDao.getIssuebyId(demono, String.valueOf(issueList[i].getIssue().getId())) != null) {
-                        //issue already added
-                        for (int j = 0; j < oldList.size(); j++) {
-                            if (oldList.get(j).getIssue().getIssue_id() == issueList[i].getIssue().getId().longValue()) { //find old issue and check it
-                                caseIssueList.get(j).setChecked("on");
-                                caseIssueList.get(j).getIssue().setAcute(false);
-                                caseIssueList.get(j).getIssue().setCertain(false);
-                                caseIssueList.get(j).getIssue().setMajor(false);
-                                caseIssueList.get(j).getIssue().setResolved(false);
+        for (Issue issue : chosen) {
+            if (caseManagementIssueDao.getIssuebyId(demono, String.valueOf(issue.getId())) != null) {
+                //issue already added
+                for (int j = 0; j < oldList.size(); j++) {
+                    if (oldList.get(j).getIssue().getIssue_id() == issue.getId().longValue()) { //find old issue and check it
+                        caseIssueList.get(j).setChecked("on");
+                        caseIssueList.get(j).getIssue().setAcute(false);
+                        caseIssueList.get(j).getIssue().setCertain(false);
+                        caseIssueList.get(j).getIssue().setMajor(false);
+                        caseIssueList.get(j).getIssue().setResolved(false);
 
-                                caseIssueList.get(j).getIssueDisplay().setAcute("chronic");
-                                caseIssueList.get(j).getIssueDisplay().setCertain("uncertain");
-                                caseIssueList.get(j).getIssueDisplay().setMajor("not major");
-                                caseIssueList.get(j).getIssueDisplay().setResolved("unresolved");
-                            }
-                        }
-                    } else {
-                        CheckBoxBean newBean = new CheckBoxBean();
-                        CaseManagementIssue cmi = newIssueToCIssue(sessionFrm, issueList[i].getIssue(), programId);
-                        newBean.setIssue(cmi);
-                        newBean.setChecked("on");
-                        IssueDisplay issueDisplay = issueListLoader.getIssueDisplay(LoggedInInfo.getLoggedInInfoFromSession(request), providerNo, programId, cmi);
-                        newBean.setIssueDisplay(issueDisplay);
-
-                        // should issue be automagically added to Dx? check config file
-                        if (dxProps != null && dxProps.get(issueList[i].getIssue().getCode()) != null) {
-                            String codingSystem = dxProps.getProperty("coding_system");
-                            if (newBean.getIssue().isCertain()) {
-                                logger.debug("adding to Dx");
-                                this.caseManagementMgr.saveToDx(loggedInInfo, getDemographicNo(request), issueList[i].getIssue().getCode(), codingSystem, false);
-                                newBean.getIssue().setMajor(true);
-                            }
-                        }
-                        caseIssueList.add(newBean);
-
-                        k++;
+                        caseIssueList.get(j).getIssueDisplay().setAcute("chronic");
+                        caseIssueList.get(j).getIssueDisplay().setCertain("uncertain");
+                        caseIssueList.get(j).getIssueDisplay().setMajor("not major");
+                        caseIssueList.get(j).getIssueDisplay().setResolved("unresolved");
                     }
                 }
+            } else {
+                CheckBoxBean newBean = new CheckBoxBean();
+                CaseManagementIssue cmi = newIssueToCIssue(sessionFrm, issue, programId);
+                newBean.setIssue(cmi);
+                newBean.setChecked("on");
+                IssueDisplay issueDisplay = issueListLoader.getIssueDisplay(LoggedInInfo.getLoggedInInfoFromSession(request), providerNo, programId, cmi);
+                newBean.setIssueDisplay(issueDisplay);
+
+                // should issue be automagically added to Dx? check config file
+                if (dxProps != null && dxProps.get(issue.getCode()) != null) {
+                    String codingSystem = dxProps.getProperty("coding_system");
+                    if (newBean.getIssue().isCertain()) {
+                        logger.debug("adding to Dx");
+                        this.caseManagementMgr.saveToDx(loggedInInfo, getDemographicNo(request), issue.getCode(), codingSystem, false);
+                        newBean.getIssue().setMajor(true);
+                    }
+                }
+                caseIssueList.add(newBean);
             }
         }
         this.setIssueCheckList(caseIssueList);
         sessionFrm.setIssueCheckList(caseIssueList);
 
-        String ajax = request.getParameter("ajax");
-        if (ajax != null && ajax.equalsIgnoreCase("true")) {
+        if (Boolean.parseBoolean(request.getParameter("ajax"))) {
             request.setAttribute("caseManagementEntryForm", sessionFrm);
             return ISSUE_LIST_AJAX_RESULT;
         } else return "view";
@@ -3579,7 +3548,7 @@ public class CaseManagementEntryController extends PageSupport {
         return "IssueSearch";
     }
 
-    public String submitChangeDiagnosis(HttpServletRequest request, HttpServletResponse response) {
+    public String submitChangeDiagnosis(HttpServletRequest request, HttpServletResponse response, PageMessages messages) {
         if (!requireIssueWriteAccess(request, response)) return NONE;
         logger.debug("submitChangeDiagnosis");
         if (request.getSession().getAttribute("userrole") == null) return "expired";
@@ -3600,48 +3569,37 @@ public class CaseManagementEntryController extends PageSupport {
         }
         CaseManagementIssue currentIssue = requireCurrentIssueWriteAccess(request, selected.getIssue(), demono);
 
-        CheckIssueBoxBean substitution = selectedDiagnosis();
-        String origIssueDesc = null;
-        String newIssueDesc = null;
-
-        if (substitution != null) {
-            Issue oldIssue = currentIssue.getIssue();
-            origIssueDesc = oldIssue.getDescription();
-
-            Issue newIssue = caseManagementMgr.getIssue(String.valueOf(substitution.getIssue().getId().longValue()));
-            if (newIssue == null) {
-                response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                return NONE;
-            }
-            requireReplacementIssueWriteAccess(request, currentIssue, newIssue);
-            newIssueDesc = newIssue.getDescription();
-
-            selected.setIssue(currentIssue);
-            selected.getIssue().setIssue(newIssue);
-            selected.getIssue().setIssue_id(substitution.getIssue().getId().longValue());
-            selected.getIssue().setType(newIssue.getType());
-            selected.getIssueDisplay().setCode(newIssue.getCode());
-            selected.getIssueDisplay().setCodeType(newIssue.getType());
-            selected.getIssueDisplay().setDescription(newIssue.getDescription());
-
-            caseManagementMgr.saveCaseIssue(selected.getIssue());
+        List<Issue> ticked = tickedIssues(request, response, messages);
+        if (ticked.size() > 1) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            messages.addError("casemgmt.issueSearch.msgOneIssueOnly");
         }
+        if (ticked.size() != 1) return issueSearchPage(request);
+
+        long newIssueId = ticked.getFirst().getId();
+        Issue newIssue = caseManagementMgr.getIssue(String.valueOf(newIssueId));
+        if (newIssue == null) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
+        }
+        requireReplacementIssueWriteAccess(request, currentIssue, newIssue);
+        String origIssueDesc = currentIssue.getIssue().getDescription();
+
+        selected.setIssue(currentIssue);
+        selected.getIssue().setIssue(newIssue);
+        selected.getIssue().setIssue_id(newIssueId);
+        selected.getIssue().setType(newIssue.getType());
+        selected.getIssueDisplay().setCode(newIssue.getCode());
+        selected.getIssueDisplay().setCodeType(newIssue.getType());
+        selected.getIssueDisplay().setDescription(newIssue.getDescription());
+
+        caseManagementMgr.saveCaseIssue(selected.getIssue());
 
         this.setIssueCheckList(oldList);
-        if (substitution != null && origIssueDesc != null)
-            this.caseManagementMgr.changeIssueInCPP(demono, origIssueDesc, newIssueDesc);
+        if (origIssueDesc != null)
+            this.caseManagementMgr.changeIssueInCPP(demono, origIssueDesc, newIssue.getDescription());
 
         return "view";
-    }
-
-    /** Finds the first selected diagnosis while tolerating missing and sparse form selections. */
-    private CheckIssueBoxBean selectedDiagnosis() {
-        CheckIssueBoxBean[] choices = getNewIssueCheckList();
-        if (choices == null) return null;
-        for (CheckIssueBoxBean choice : choices) {
-            if (choice != null && choice.isChecked() && choice.getIssue() != null) return choice;
-        }
-        return null;
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md

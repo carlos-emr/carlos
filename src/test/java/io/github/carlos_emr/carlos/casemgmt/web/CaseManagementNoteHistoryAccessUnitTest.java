@@ -2,6 +2,7 @@
 package io.github.carlos_emr.carlos.casemgmt.web;
 
 import java.util.List;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
@@ -285,7 +286,7 @@ class CaseManagementNoteHistoryAccessUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(user, "_demographic", "r", null)).thenReturn(true);
         request.setParameter("method", "issuehistory");
 
-        assertThat(action.execute(request, response)).isEqualTo("showHistory");
+        assertThat(action.execute(request, response, PageRequests.messages())).isEqualTo("showHistory");
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(request.getAttribute("history")).isEqualTo(List.of(note));

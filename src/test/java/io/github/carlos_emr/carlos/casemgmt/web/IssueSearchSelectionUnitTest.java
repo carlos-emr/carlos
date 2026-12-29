@@ -1,0 +1,262 @@
+/*
+ * SPDX-FileCopyrightText: 2026 CARLOS Contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+package io.github.carlos_emr.carlos.casemgmt.web;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
+import java.util.stream.LongStream;
+import java.util.stream.Stream;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockHttpSession;
+
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
+import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementIssueDAO;
+import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
+import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
+import io.github.carlos_emr.carlos.casemgmt.model.Issue;
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFormBean;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/**
+ * What the classic note editor saves of the rows that a user ticks on its issue search page.
+ *
+ * <p>The session holds the results of the last search of a chart window only. A search in a second tab replaces those
+ * that the first tab still shows. The page therefore sends which issues are ticked, not where they stood, and an issue
+ * that the last search did not find is refused.</p>
+ *
+ * @since 2026-12-29
+ */
+@Tag("unit")
+@Tag("casemgmt")
+@DisplayName("Ticked rows of the classic issue search")
+class IssueSearchSelectionUnitTest extends CarlosUnitTestBase {
+
+    private static final String RESULTS_REPLACED = "casemgmt.issueSearch.msgResultsReplaced";
+    private static final String NOTHING_SELECTED = "casemgmt.issueSearch.msgNothingSelected";
+    private static final String ONE_ISSUE_ONLY = "casemgmt.issueSearch.msgOneIssueOnly";
+
+    /** What the page was opened for. */
+    enum Purpose { ADD_ISSUES, CHANGE_DIAGNOSIS }
+
+    private final MockHttpSession session = new MockHttpSession();
+    private final SecurityInfoManager permissions = mock(SecurityInfoManager.class);
+    private final CaseManagementManager manager = mock(CaseManagementManager.class);
+    private final CaseManagementIssueDAO patientIssues = mock(CaseManagementIssueDAO.class);
+    private final CaseManagementEntryFormBean editor = new CaseManagementEntryFormBean();
+    private final CheckBoxBean patientIssue = new CheckBoxBean();
+    private final List<Long> saved = new ArrayList<>();
+
+    private MockHttpServletResponse response;
+    private PageMessages messages;
+
+    @BeforeEach
+    void openEditor() {
+        LoggedInInfo user = mock(LoggedInInfo.class);
+        when(user.getLoggedInProviderNo()).thenReturn("999998");
+        LoggedInInfo.setLoggedInInfoIntoSession(session, user);
+        session.setAttribute("userrole", "doctor");
+        when(permissions.hasPrivilege(eq(user), anyString(), anyString(), any())).thenReturn(true);
+        when(permissions.isAllowedAccessToPatientRecord(user, 101)).thenReturn(true);
+        MockHttpServletRequest chart = new MockHttpServletRequest();
+        chart.setSession(session);
+        chart.setParameter("demographicNo", "101");
+        ChartProgramContext.remember(chart, "7");
+
+        patientIssue.getIssue().setId(91L);
+        patientIssue.getIssue().setDemographic_no(101);
+        patientIssue.getIssue().setIssue(issue(51));
+        patientIssue.getIssue().setIssue_id(51L);
+        editor.setIssueCheckList(new ArrayList<>(List.of(patientIssue)));
+        editor.setCaseNote(new CaseManagementNote());
+        session.setAttribute("caseManagementEntryForm101", editor);
+
+        when(patientIssues.findById(91L)).thenReturn(patientIssue.getIssue());
+        when(manager.canWriteIssue(eq(user), any(), anyInt())).thenReturn(true);
+        LongStream.rangeClosed(51, 55).forEach(id -> when(manager.getIssue(String.valueOf(id))).thenReturn(issue(id)));
+        doAnswer(call -> {
+            call.<List<CaseManagementIssue>>getArgument(0).forEach(added -> saved.add(added.getIssue_id()));
+            return null;
+        }).when(manager).saveAndUpdateCaseIssues(any());
+        doAnswer(call -> {
+            saved.add(call.<CaseManagementIssue>getArgument(0).getIssue_id());
+            return null;
+        }).when(manager).saveCaseIssue(any());
+    }
+
+    @ParameterizedTest
+    @EnumSource
+    @DisplayName("should save the issue the user has ticked, when a search in another tab has put another one in its row")
+    void shouldSaveTheTickedIssue_whenAnotherSearchHasPutAnotherOneInItsRow(Purpose purpose) throws Exception {
+        search(52, 53);
+        search(53, 52);
+
+        assertThat(add(purpose, "52")).isEqualTo("view");
+
+        assertThat(saved).containsExactly(52L);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"ADD_ISSUES, 52", "ADD_ISSUES, 53 52", "ADD_ISSUES, 999", "CHANGE_DIAGNOSIS, 52", "CHANGE_DIAGNOSIS, FAKE"})
+    @DisplayName("should save nothing and say so, when a ticked issue is not among the results of the last search")
+    void shouldSaveNothing_whenATickedIssueIsNotInTheLastResults(Purpose purpose, String ticked) throws Exception {
+        search(52, 53);
+        CheckIssueBoxBean[] lastResults = search(53, 54);
+
+        assertRefused(add(purpose, ticked.split(" ")), 409, RESULTS_REPLACED, lastResults);
+    }
+
+    @Test
+    @DisplayName("should ask for another search, when the note was opened again and has no results")
+    void shouldAskForAnotherSearch_whenTheEditorHasNoResults() throws Exception {
+        search(52, 53);
+        editor.setNewIssueCheckList(null);
+
+        assertRefused(add(Purpose.ADD_ISSUES, "52"), 409, RESULTS_REPLACED, null);
+    }
+
+    @Test
+    @DisplayName("should ask for another search, when the note editor is gone")
+    void shouldAskForAnotherSearch_whenTheEditorIsGone() throws Exception {
+        CheckIssueBoxBean[] results = search(52, 53);
+        session.removeAttribute("caseManagementEntryForm101");
+
+        assertRefused(add(Purpose.ADD_ISSUES, "52"), 409, RESULTS_REPLACED, results);
+    }
+
+    @ParameterizedTest
+    @EnumSource
+    @DisplayName("should say that nothing is ticked")
+    void shouldAskForATick_whenNothingIsTicked(Purpose purpose) throws Exception {
+        CheckIssueBoxBean[] results = search(52, 53);
+
+        assertRefused(add(purpose), 400, NOTHING_SELECTED, results);
+    }
+
+    /** A page that is open since before an update sends the position of a row. It can mean another issue. */
+    @Test
+    @DisplayName("should not take the position of a row for a tick")
+    void shouldAskForATick_whenOnlyAPositionIsSent() throws Exception {
+        CheckIssueBoxBean[] results = search(52, 53);
+
+        String outcome = send("issueAdd", fields -> fields.setParameter("newIssueCheckList[0].checked", "true"));
+
+        assertRefused(outcome, 400, NOTHING_SELECTED, results);
+    }
+
+    @Test
+    @DisplayName("should save nothing and ask for one issue, when two are ticked to replace one diagnosis")
+    void shouldAskForOneIssue_whenTwoAreTickedToReplaceOneDiagnosis() throws Exception {
+        CheckIssueBoxBean[] results = search(52, 53);
+
+        assertRefused(add(Purpose.CHANGE_DIAGNOSIS, "52", "53"), 400, ONE_ISSUE_ONLY, results);
+    }
+
+    @Test
+    @DisplayName("should add every ticked issue once, in the order of the page")
+    void shouldAddEveryTickedIssueOnce_inTheOrderOfThePage() throws Exception {
+        search(52, 53, 54);
+
+        assertThat(add(Purpose.ADD_ISSUES, "54", "52", "54")).isEqualTo("view");
+
+        assertThat(saved).containsExactly(54L, 52L);
+        assertThat(editor.getIssueCheckList()).hasSize(3).startsWith(patientIssue)
+                .allSatisfy(row -> assertThat(row.getIssue().getDemographic_no()).isEqualTo(101));
+        assertThat(editor.getIssueCheckList().subList(1, 3)).allSatisfy(row -> assertThat(row.getChecked()).isEqualTo("on"));
+    }
+
+    @Test
+    @DisplayName("should leave the search results alone, when the autocomplete field adds an issue")
+    void shouldKeepTheSearchResults_whenTheAutocompleteFieldAddsAnIssue() throws Exception {
+        CheckIssueBoxBean[] results = search(52, 53);
+
+        assertThat(send("makeIssue", fields -> fields.setParameter("newIssueId", "55"))).isEqualTo("view");
+
+        assertThat(saved).containsExactly(55L);
+        assertThat(editor.getNewIssueCheckList()).isSameAs(results);
+    }
+
+    /** A search of this chart window, in whichever tab, and what the session holds of it. */
+    private CheckIssueBoxBean[] search(long... found) throws Exception {
+        List<Issue> issues = LongStream.of(found).mapToObj(IssueSearchSelectionUnitTest::issue).toList();
+        when(manager.searchIssues("999998", "7", "FAKE")).thenReturn(issues);
+        assertThat(send("issueSearch", fields -> { })).isEqualTo("IssueSearch");
+        return editor.getNewIssueCheckList();
+    }
+
+    /** The button "add checked issue" of the search page. */
+    private String add(Purpose purpose, String... ticked) throws Exception {
+        return send("issueAdd", fields -> {
+            if (purpose == Purpose.CHANGE_DIAGNOSIS) {
+                fields.setParameter("change_diagnosis", "true");
+                fields.setParameter("changeDiagnosisIssueId", "91");
+            }
+            Stream.of(ticked).forEach(id -> fields.addParameter("issueId", id));
+        });
+    }
+
+    /** Every request has a controller of its own, and all of a chart window share its editor in the session. */
+    private String send(String operation, Consumer<MockHttpServletRequest> fields) throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/CaseManagementEntry");
+        request.setSession(session);
+        request.setParameter("demographicNo", "101");
+        request.setParameter("method", operation);
+        fields.accept(request);
+        response = new MockHttpServletResponse();
+        messages = PageRequests.messageKeys();
+        CaseManagementEntryController controller = newController(CaseManagementEntryController.class, manager, permissions,
+                patientIssues, mock(CaseManagementIssueListLoader.class));
+        controller.setSearString("FAKE");
+        return PageRequests.call(controller, "execute", request, response, messages);
+    }
+
+    /** The search page comes back with a reason. Nothing is saved, and the editor in the session is as it was. */
+    private void assertRefused(String outcome, int status, String reason, CheckIssueBoxBean[] results) {
+        assertThat(saved).isEmpty();
+        assertThat(outcome).isEqualTo("IssueSearch");
+        assertThat(response.getStatus()).isEqualTo(status);
+        assertThat(messages.errors()).containsExactly(reason);
+        verify(manager, never()).changeIssueInCPP(any(), any(), any());
+        assertThat(editor.getNewIssueCheckList()).isSameAs(results);
+        assertThat(editor.getIssueCheckList()).containsExactly(patientIssue);
+        assertThat(patientIssue.getIssue().getIssue_id()).isEqualTo(51L);
+        assertThat(patientIssue.getChecked()).isEqualTo("off");
+    }
+
+    private static Issue issue(long id) {
+        Issue issue = new Issue();
+        issue.setId(id);
+        issue.setCode("FAKE" + id);
+        issue.setRole("doctor");
+        issue.setDescription("FAKE diagnosis " + id);
+        return issue;
+    }
+}

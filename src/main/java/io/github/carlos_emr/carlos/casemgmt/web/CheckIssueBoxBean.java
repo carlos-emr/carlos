@@ -33,18 +33,9 @@ import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 
 
 public class CheckIssueBoxBean implements Serializable {
-    private boolean isChecked = false;
     private Issue issue = new Issue();
     private boolean community = false;
     private String communityString = Boolean.toString(community);
-
-    public boolean isChecked() {
-        return isChecked;
-    }
-
-    public void setChecked(boolean isChecked) {
-        this.isChecked = isChecked;
-    }
 
     public Issue getIssue() {
         return issue;

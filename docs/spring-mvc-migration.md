@@ -111,7 +111,7 @@ old version.
 | 11 | After signing in with ONE ID, a user with the role "Patient Intake" came to a page that does not exist | The user comes to the start page, like everybody else |
 | 12 | When several users opened a chart just after a start, a panel of the chart could stay missing until the next start | The panels are always complete |
 | 13 | The PDF import of the eForm editor could not load its fonts and its files for text recognition. It always said "Text recognition unavailable. Review the fields manually." | It can load them |
-| 14 | In the classic note editor, the search for an issue showed the results of the search before it, and nothing the first time | It shows its own results |
+| 14 | In the classic note editor, the search for an issue showed the results of the search before it, and nothing the first time. An issue that was ticked there was not saved | It shows its own results and saves the ticked issues. To change a diagnosis, only one issue can be chosen. If a later search, for example in a second tab, has replaced the list and a ticked issue is not in the new one, nothing is saved and the page says so |
 | 37 | When an operation of the schedule failed, such as a change of a group or of the preferences, a page of Tomcat with technical details came. A refusal had status 200 | The error page of CARLOS comes. A refusal has status 403 |
 | 38 | The address of a dashboard that does not exist led to the error page, with status 500 | "Page not found", with status 404 |
 | 48 | A form with files that did not arrive whole was handled with the fields that had arrived, or with none, on every page that takes no files | It is refused, with the reason, and nothing is saved |

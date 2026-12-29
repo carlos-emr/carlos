@@ -2,6 +2,7 @@
 package io.github.carlos_emr.carlos.casemgmt.web;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartSessionKeys;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
@@ -260,11 +261,11 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
                 CaseManagementEntryController action = action(request);
                 // Persistence and diagnosis changes have separate coverage; execute's lifecycle is real.
                 if (method.equals("save")) doReturn("view").when(action).save(any(), any());
-                else doReturn("view").when(action).submitChangeDiagnosis(any(), any());
+                else doReturn("view").when(action).submitChangeDiagnosis(any(), any(), any());
                 assertThat(request.getAttribute("billing_url")).isNull();
-                assertThat(action.execute(request, response)).isEqualTo("view");
+                assertThat(action.execute(request, response, PageRequests.messages())).isEqualTo("view");
                 if (method.equals("save")) verify(action).save(any(), any());
-                else verify(action).submitChangeDiagnosis(any(), any());
+                else verify(action).submitChangeDiagnosis(any(), any(), any());
                 verify(action, never()).edit(any(), any());
                 assertThat(billingParameters(request)).containsEntry("demographic_no", patient)
                         .doesNotContainKey("demographic_name")
@@ -741,7 +742,6 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
         pendingCatalog.setDescription("New issue " + program);
         CheckIssueBoxBean pending = new CheckIssueBoxBean();
         pending.setIssue(pendingCatalog);
-        pending.setChecked(true);
         pending.setCommunity(true);
         CaseManagementNoteExt extension = new CaseManagementNoteExt();
         extension.setId(noteId + 400);

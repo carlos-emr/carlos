@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.casemgmt.web;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteLinkDAO;
@@ -124,7 +125,7 @@ class CaseManagementNoteWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         request.setParameter("method", operation);
         Object retained = new Object();
         request.getSession().setAttribute("caseManagementEntryForm101", retained);
-        assertThat(action.execute(request, response)).isEqualTo("none");
+        assertThat(action.execute(request, response, PageRequests.messages())).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(request.getSession().getAttribute("caseManagementEntryForm101")).isSameAs(retained);
         assertThat(request.getAttribute("casemgmt_DemoNo")).isNull();
@@ -164,7 +165,7 @@ class CaseManagementNoteWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         Object retained = new Object();
         request.getSession().setAttribute(formKey, retained);
 
-        assertThat(dispatch ? action.execute(request, response) : invoke(operation)).isEqualTo("none");
+        assertThat(dispatch ? action.execute(request, response, PageRequests.messages()) : invoke(operation)).isEqualTo("none");
 
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(request.getSession().getAttribute(formKey)).isSameAs(retained);
