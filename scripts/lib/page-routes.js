@@ -18,20 +18,29 @@ const ROUTE_TABLE = path.join(__dirname, '..', '..', 'src', 'test', 'resources',
 const FEWEST_ROUTES = 1000;
 
 /**
- * Every page address, in the order of the table.
+ * Every page address, in the order of the table. An address with one handler for showing and one for saving
+ * has two entries.
  *
  * @returns {{address: string, methods: string[], controller: string, handler: string, flags: string[],
- *   outcomes: Object<string, string>, pages: string[]}[]} `address` starts with a slash; an outcome is
- *   `view:<page>`, `forward:<address>`, `redirect:<address>`, `status:<code>` or `error:<code>`
+ *   outcomes: Object<string, string>, answers: string[], pages: string[]}[]} `address` starts with a slash.
+ *   `flags` say who may use it (`right:<object>,<object>:<level>`, `sign-in` or `public`), and more. An answer is
+ *   `view:<page>`, `forward:<address>`, `redirect:<address>`, `status:<code>` or `error:<code>`; `outcomes` has
+ *   those with a name, `answers` those without.
  */
 function pageRoutes(table = fs.readFileSync(ROUTE_TABLE, 'utf8')) {
   const routes = table.split('\n').filter((line) => line && !line.startsWith('#')).map((line) => {
     const [address, methods, handler, flags, outcomes] = line.split('\t');
     const [controller, method] = handler.split('#');
-    const named = Object.fromEntries((outcomes === '-' ? [] : outcomes.split(' ')).map((outcome) => {
-      const equals = outcome.indexOf('=');
-      return [outcome.slice(0, equals), outcome.slice(equals + 1)];
-    }));
+    const named = {};
+    const answers = [];
+    for (const outcome of outcomes === '-' ? [] : outcomes.split(' ')) {
+      const [, name, answer] = /^(?:([^:=]+)=)?(.*)$/.exec(outcome);
+      if (name === undefined) {
+        answers.push(answer);
+      } else {
+        named[name] = answer;
+      }
+    }
     return {
       address,
       methods: methods.split(','),
@@ -39,7 +48,8 @@ function pageRoutes(table = fs.readFileSync(ROUTE_TABLE, 'utf8')) {
       handler: method,
       flags: flags === '-' ? [] : flags.split(' '),
       outcomes: named,
-      pages: Object.values(named).filter((target) => target.startsWith('view:'))
+      answers,
+      pages: [...Object.values(named), ...answers].filter((target) => target.startsWith('view:'))
         .map((target) => target.slice('view:'.length).split('?')[0]),
     };
   });
@@ -49,13 +59,21 @@ function pageRoutes(table = fs.readFileSync(ROUTE_TABLE, 'utf8')) {
   return routes;
 }
 
-/** The route of an address, for example `/tickler/AddTickler`; fails when CARLOS has no such page. */
-function pageRoute(address, routes = pageRoutes()) {
-  const found = routes.find((route) => route.address === address);
-  if (!found) {
+/**
+ * The route of an address, for example `/tickler/AddTickler`; fails when CARLOS has no such page.
+ *
+ * @param {string} [method] needed for an address with two handlers; HEAD comes with GET
+ */
+function pageRoute(address, routes = pageRoutes(), method = undefined) {
+  const found = routes.filter((route) => route.address === address
+    && (method === undefined || route.methods.includes(method === 'HEAD' ? 'GET' : method)));
+  if (found.length === 0) {
     throw new Error(`no controller answers ${address}`);
   }
-  return found;
+  if (found.length > 1) {
+    throw new Error(`${address} has a handler for ${found.map((route) => route.methods).join(' and one for ')}`);
+  }
+  return found[0];
 }
 
 module.exports = { FEWEST_ROUTES, ROUTE_TABLE, pageRoute, pageRoutes };

@@ -10,6 +10,7 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
@@ -157,8 +158,9 @@ public final class FormShape {
      * called from here. A copy with another type, made for a generic base class, does not count.
      */
     private static boolean isWritten(Method method) {
-        return !method.isBridge() || BridgeMethodResolver.isVisibilityBridgeMethodPair(method,
-                BridgeMethodResolver.findBridgedMethod(method));
+        Method original = BridgeMethodResolver.findBridgedMethod(method);
+        return original.getReturnType() == method.getReturnType()
+                && Arrays.equals(original.getParameterTypes(), method.getParameterTypes());
     }
 
     private Constructor<?> constructor(String property, Class<?> type) {

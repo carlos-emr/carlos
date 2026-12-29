@@ -170,25 +170,24 @@ public class CarlosCsrfGuardFilter implements Filter {
                     httpResponse.sendError(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
                     return;
                 }
-                try {
-                    MultiReadHttpServletRequest multiRead = new MultiReadHttpServletRequest(httpRequest);
-                    if (contentLength < 0) {
-                        // No length was announced. The form would run without its values if the size
-                        // showed only when somebody asks for a parameter.
+                MultiReadHttpServletRequest multiRead = new MultiReadHttpServletRequest(httpRequest);
+                if (contentLength < 0) {
+                    // No length was announced, so only the body itself shows whether it is too large.
+                    try {
                         multiRead.readBody();
+                    } catch (MultiReadHttpServletRequest.BodyTooLargeException e) {
+                        LOGGER.warn("Rejecting oversized multipart request without a declared length for {} method",
+                                httpRequest.getMethod());
+                        httpResponse.sendError(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
+                        return;
+                    } catch (IOException e) {
+                        // Usually a cancelled upload. What follows treats it like a body that ends before
+                        // its announced length: a form that did not arrive whole, which has no fields.
+                        LOGGER.debug("The body of a multipart {} request broke off: {}",
+                                httpRequest.getMethod(), e.getClass().getName());
                     }
-                    httpRequest = multiRead;
-                } catch (MultiReadHttpServletRequest.BodyTooLargeException e) {
-                    LOGGER.warn("Rejecting oversized multipart request without a declared length for {} method",
-                            httpRequest.getMethod());
-                    httpResponse.sendError(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
-                    return;
-                } catch (Exception e) {
-                    LOGGER.error("Failed to wrap multipart request for {} method — rejecting with 400",
-                            httpRequest.getMethod(), e);
-                    httpResponse.sendError(HttpServletResponse.SC_BAD_REQUEST);
-                    return;
                 }
+                httpRequest = multiRead;
             }
         }
 

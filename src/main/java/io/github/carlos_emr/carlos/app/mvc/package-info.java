@@ -33,7 +33,7 @@
  * </ul>
  *
  * <p>Sub-packages: {@code form} turns request parameters into field values, {@code upload} reads
- * uploaded files. The contract is described in {@code docs/architecture/mvc.md}.</p>
+ * uploaded files. The contract is described in {@code docs/web-pages.md}.</p>
  *
  * @since 2026-12-28
  */

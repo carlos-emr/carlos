@@ -14,23 +14,30 @@ import sys
 
 ROOT = Path(__file__).resolve().parent.parent
 FEWEST_ROUTES = 1000
-TARGET = re.compile(r"[\w.-]+=(?:view:(/[^? ]+)\S*|forward:/\S+|redirect:/\S*|(?:status|error):\d{3})\Z")
+METHODS = re.compile(r"(?:DELETE|GET|HEAD|PATCH|POST|PUT)(?:,(?:DELETE|GET|HEAD|PATCH|POST|PUT))*\Z")
+ACCESS = re.compile(r"right:[\w.]+(?:,[\w.]+)*:[rwud]|sign-in|public")
+TARGET = re.compile(r"(?:[\w.-]+=)?(?:view:(/[^? ]+)\S*|forward:/\S+|redirect:/\S*|(?:status|error):\d{3})\Z")
 
 
 def problems(table, java_root, web_root, fewest=FEWEST_ROUTES):
     """Every mistake in the table, one line each, and the number of addresses."""
-    found, seen, sources = [], set(), {}
+    found, seen, sources = [], {}, {}
     for number, line in enumerate(table.read_text(encoding="utf-8").splitlines(), 1):
         if not line or line.startswith("#"):
             continue
         fields = line.split("\t")
-        if len(fields) != 5 or "#" not in fields[2] or not fields[0].startswith("/"):
+        if len(fields) != 5 or "#" not in fields[2] or not fields[0].startswith("/") or not METHODS.match(fields[1]):
             found.append(f"{table.name}:{number}: not a row of address, methods, handler, flags and outcomes")
             continue
-        address, _, target, _, outcomes = fields
-        if address in seen:
-            found.append(f"{address}: listed twice")
-        seen.add(address)
+        address, methods, target, flags, outcomes = fields
+        # Showing and saving may have a handler each, but no method may have two.
+        answered = {"GET" if method == "HEAD" else method for method in methods.split(",")}
+        if answered & seen.setdefault(address, set()):
+            found.append(f"{address}: listed twice for {', '.join(sorted(answered & seen[address]))}")
+        seen[address] |= answered
+        who = [flag for flag in flags.split(" ") if flag.startswith(("right:", "sign-in", "public"))]
+        if len(who) > 1 or not all(map(ACCESS.fullmatch, who)):
+            found.append(f"{address}: cannot read who may use it: {flags}")
 
         controller, handler = target.split("#")
         source = java_root.joinpath(*controller.split(".")).with_suffix(".java")

@@ -7,8 +7,11 @@ package io.github.carlos_emr.carlos.app;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.SequenceInputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Map;
@@ -16,7 +19,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 
+import org.apache.catalina.connector.ClientAbortException;
+import org.apache.commons.io.input.BrokenInputStream;
 import org.apache.commons.io.input.NullInputStream;
+import org.apache.logging.log4j.Level;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -38,6 +44,7 @@ import jakarta.servlet.ServletRequest;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.Part;
 
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.utility.RefusalNotice;
 
 /**
@@ -317,6 +324,34 @@ class CarlosCsrfGuardFilterMultipartIntegrationTest {
 
         assertThat(outcome.reached()).isFalse();
         assertThat(outcome.status()).isEqualTo(400);
+        assertThat(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE)).isEqualTo("upload.refused.form");
+    }
+
+    /** A cancelled upload is nothing an administrator has to look at. */
+    @Test
+    @DisplayName("should treat an upload without a length that breaks off like any other incomplete form")
+    void shouldLogNoFault_whenBodyWithoutLengthBreaksOff() throws Exception {
+        MockHttpSession session = authenticatedSession("999998");
+        issueToken(session);
+        InputStream brokenOff = new SequenceInputStream(new ByteArrayInputStream(body(BOUNDARY, "a", "b"), 0, 90),
+                new BrokenInputStream(new ClientAbortException("FAKE-connection reset")));
+        RecordingRequest request = new RecordingRequest(UPLOAD_PATH) {
+            @Override
+            public ServletInputStream getInputStream() {
+                return new DelegatingServletInputStream(brokenOff);
+            }
+        };
+        request.setServletPath(UPLOAD_PATH);
+        request.setContentType("multipart/form-data; boundary=" + BOUNDARY);
+        request.setSession(session);
+
+        try (LogCapture log = LogCapture.forLogger(CarlosCsrfGuardFilter.class)) {
+            Outcome outcome = run(request);
+
+            assertThat(outcome.status()).isEqualTo(400);
+            assertThat(outcome.reached()).isFalse();
+            assertThat(log.events()).noneMatch(event -> event.getLevel().isMoreSpecificThan(Level.ERROR));
+        }
         assertThat(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE)).isEqualTo("upload.refused.form");
     }
 

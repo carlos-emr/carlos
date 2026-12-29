@@ -5,6 +5,7 @@
 package io.github.carlos_emr.carlos.app.mvc;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.carlos_emr.carlos.app.CsrfGuardFixture;
 import io.github.carlos_emr.carlos.app.CsrfGuardScriptInjectionFilter;
@@ -21,8 +22,9 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Function;
+import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -188,19 +190,40 @@ class NestedForwardIntegrationTest {
     @Test
     @DisplayName("should have no longer chain in the application than the ones tested here")
     void shouldHaveNoLongerChain_inTheApplication() {
-        Map<String, PageRoutes.Route> routes = PageRoutes.all().stream()
-                .collect(Collectors.toMap(PageRoutes.Route::address, Function.identity()));
+        Map<String, Set<String>> next = PageRoutes.all().stream().collect(Collectors.toMap(PageRoutes.Route::address,
+                NestedForwardIntegrationTest::forwards, (get, post) -> Stream.of(get, post).flatMap(Set::stream).collect(Collectors.toSet())));
 
-        assertThat(pagesAfter(routes.get("/form/select"), routes)).isEqualTo(1);
-        assertThat(routes.values()).allSatisfy(route ->
-                assertThat(pagesAfter(route, routes)).as(route.address()).isLessThanOrEqualTo(LONGEST_CHAIN));
+        assertThat(pagesAfter(List.of("/form/select"), next)).isEqualTo(1);
+        assertThat(next.keySet()).allSatisfy(address ->
+                assertThat(pagesAfter(List.of(address), next)).as(address).isLessThanOrEqualTo(LONGEST_CHAIN));
     }
 
-    /** The most pages that a request passes after this one; none after the servlet that prints forms, which has no route. */
-    private static int pagesAfter(PageRoutes.Route route, Map<String, PageRoutes.Route> routes) {
-        return route == null ? 0 : route.outcomes().values().stream().filter(target -> target.startsWith("forward:"))
-                .map(target -> routes.get(target.substring("forward:".length()).split("\\?", 2)[0]))
-                .mapToInt(next -> 1 + pagesAfter(next, routes)).max().orElse(0);
+    @Test
+    @DisplayName("should notice pages that hand over to each other")
+    void shouldNoticeCircle_betweenPages() {
+        Map<String, Set<String>> circle = Map.of("/a", Set.of("/b", "/servlet"), "/b", Set.of("/a"));
+
+        assertThatThrownBy(() -> pagesAfter(List.of("/a"), circle)).isInstanceOf(AssertionError.class)
+                .hasMessageContaining("/a, /b, /a");
+    }
+
+    private static Set<String> forwards(PageRoutes.Route route) {
+        return route.outcomes().values().stream().filter(target -> target.startsWith("forward:"))
+                .map(target -> target.substring("forward:".length()).split("\\?", 2)[0]).collect(Collectors.toSet());
+    }
+
+    /**
+     * The most pages that a request can pass after the last one of {@code way}. An address that is no page, such as
+     * that of the servlet that prints forms, hands over to none.
+     */
+    private static int pagesAfter(List<String> way, Map<String, Set<String>> next) {
+        String here = way.getLast();
+        if (way.indexOf(here) < way.size() - 1) {
+            throw new AssertionError("Pages that hand over to each other for ever: " + way);
+        }
+        return next.getOrDefault(here, Set.of()).stream()
+                .mapToInt(there -> 1 + pagesAfter(Stream.concat(way.stream(), Stream.of(there)).toList(), next))
+                .max().orElse(0);
     }
 
     @Test

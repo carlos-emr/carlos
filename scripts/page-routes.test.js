@@ -32,14 +32,28 @@ function run([program, script], ...args) {
 test('the table gives every address with its controller, methods and answers', () => {
   const routes = pageRoutes();
   assert.ok(routes.length > FEWEST_ROUTES);
-  assert.equal(new Set(routes.map((route) => route.address)).size, routes.length);
+  assert.equal(new Set(routes.map((route) => `${route.methods} ${route.address}`)).size, routes.length);
   assert.ok(routes.every((route) => route.address.startsWith('/') && route.controller.startsWith('io.github.carlos_emr.')
-    && /^\w+$/.test(route.handler) && route.methods.includes('POST')));
+    && /^\w+$/.test(route.handler) && route.methods.length > 0));
 
   const login = pageRoute('/login', routes);
   assert.equal(login.outcomes.provider, 'redirect:/provider/providercontrol');
   assert.ok(login.pages.length > 0 && login.pages.every((page) => page.startsWith('/WEB-INF/jsp/')));
   assert.throws(() => pageRoute('/no/such/page', routes), /no controller answers \/no\/such\/page/);
+});
+
+test('an address can have a handler for showing and one for saving, with answers without a name', () => {
+  const rows = Array.from({ length: FEWEST_ROUTES }, (_, i) => `/page${i}\tGET,POST\ta.B#show\tsign-in\t-`);
+  const routes = pageRoutes([...rows,
+    '/x\tGET\ta.X#show\tright:_x,_y:r\tview:/WEB-INF/jsp/x.jsp',
+    '/x\tPOST\ta.X#save\tright:_x:w\tredirect:/x?id=* view:/WEB-INF/jsp/x.jsp'].join('\n'));
+
+  assert.equal(pageRoute('/x', routes, 'HEAD').handler, 'show');
+  const save = pageRoute('/x', routes, 'POST');
+  assert.deepEqual([save.answers, save.outcomes, save.pages, save.flags],
+    [['redirect:/x?id=*', 'view:/WEB-INF/jsp/x.jsp'], {}, ['/WEB-INF/jsp/x.jsp'], ['right:_x:w']]);
+  assert.throws(() => pageRoute('/x', routes), /\/x has a handler for GET and one for POST/);
+  assert.throws(() => pageRoute('/x', routes, 'PUT'), /no controller answers \/x/);
 });
 
 test('a table that was cut off is refused, not read as fewer addresses', () => {
@@ -49,7 +63,8 @@ test('a table that was cut off is refused, not read as fewer addresses', () => {
 test('the check that CI runs accepts the routes of this checkout', () => {
   const result = run(CHECKED_BY_CI.routes);
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, new RegExp(`Page addresses checked: ${pageRoutes().length}, mistakes: 0`));
+  const addresses = new Set(pageRoutes().map((route) => route.address));
+  assert.match(result.stdout, new RegExp(`Page addresses checked: ${addresses.size}, mistakes: 0`));
 });
 
 const SHOW = {
@@ -58,12 +73,16 @@ const SHOW = {
 };
 for (const [mistake, row, expected] of [
   ['nothing wrong', '/show\tGET\ta.Show#show\t-\tx=view:/WEB-INF/show.jsp y=redirect:/show z=status:204', null],
+  ['nothing wrong with two handlers', '/show\tGET\ta.Show#show\tright:_a,_b.c:w\tview:/WEB-INF/show.jsp redirect:/show?a=*\n'
+    + '/show\tPOST\ta.Show#show\tbare public\t-', null],
+  ['a right nobody can read', '/show\tGET\ta.Show#show\tright:_a\t-', /\/show: cannot read who may use it: right:_a/],
+  ['two answers to who may use an address', '/show\tGET\ta.Show#show\tsign-in public\t-', /cannot read who may use it/],
   ['a controller that is gone', '/show\tGET\ta.Gone#show\t-\t-', /\/show: no source file for a\.Gone/],
   ['an address the controller does not declare', '/other\tGET\ta.Show#show\t-\t-', /\/other: does not stand in Show\.java/],
   ['a handler that is gone', '/show\tGET\ta.Show#gone\t-\t-', /Show\.java has no public method gone/],
   ['a page that does not exist', '/show\tGET\ta.Show#show\t-\tx=view:/WEB-INF/gone.jsp', /no such page \/WEB-INF\/gone\.jsp/],
   ['an answer nobody can read', '/show\tGET\ta.Show#show\t-\tx=jump:/show', /cannot read the outcome x=jump:\/show/],
-  ['an address listed twice', '/show\tGET\ta.Show#show\t-\t-\n/show\tGET\ta.Show#show\t-\t-', /\/show: listed twice/],
+  ['an address listed twice', '/show\tGET,POST\ta.Show#show\t-\t-\n/show\tHEAD\ta.Show#show\t-\t-', /\/show: listed twice for GET/],
   ['a broken row', '/show GET', /routes\.tsv:1: not a row/],
 ]) {
   test(`the check of the table reports ${mistake}`, (t) => {

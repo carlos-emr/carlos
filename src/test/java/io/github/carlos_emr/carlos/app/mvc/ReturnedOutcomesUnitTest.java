@@ -18,6 +18,8 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.annotation.AnnotatedElementUtils;
+import org.springframework.web.bind.annotation.RequestMapping;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -137,8 +139,11 @@ class ReturnedOutcomesUnitTest {
     }
 
     private static Method handler(PageRoutes.Route route) {
-        return Arrays.stream(route.controllerType().getMethods())
-                .filter(method -> method.getName().equals(route.handler()) && !method.isBridge()).findFirst().orElseThrow();
+        List<Method> found = Arrays.stream(route.controllerType().getMethods())
+                .filter(method -> method.getName().equals(route.handler()) && !method.isBridge()
+                        && AnnotatedElementUtils.hasAnnotation(method, RequestMapping.class)).toList();
+        assertThat(found).as(route.toString()).hasSize(1);
+        return found.getFirst();
     }
 
     @Test

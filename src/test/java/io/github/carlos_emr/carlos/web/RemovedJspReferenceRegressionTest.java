@@ -168,8 +168,9 @@ class RemovedJspReferenceRegressionTest {
         String traceabilityPermissionCleanup = Files.readString(Path.of(
                 "database/mysql/updates/update-2026-05-26-remove-traceability-permission.sql"), StandardCharsets.UTF_8);
 
-        assertThat(PageRoutes.all()).noneMatch(route -> (route.address() + route.controller() + route.outcomes())
-                .matches("(?i).*(GenerateTrace|TraceReport|traceability).*"));
+        assertThat(PageRoutes.all()).allSatisfy(route ->
+                assertThat(route.address() + " " + route.controller() + " " + route.outcomes())
+                        .doesNotContainIgnoringCase("GenerateTrace", "TraceReport", "traceability"));
         assertThat(adminJsp)
                 .doesNotContain("ViewTraceReport")
                 .doesNotContain("admin.traceability")
