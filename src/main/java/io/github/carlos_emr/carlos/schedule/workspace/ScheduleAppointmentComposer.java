@@ -352,17 +352,27 @@ public class ScheduleAppointmentComposer {
         Provider owner = context.loggedInInfo().getLoggedInProvider();
         for (ScheduleWorkspaceSettings.ScreenQuickLink quickLink : screen.quickLinks()) {
             String url = quickLink.url();
-            boolean hinExposed = url.contains("${demographicHin}") || url.contains("${demographicVer}");
-            url = url.replace("${contextPath}", contextPath)
-                    .replace("${demographicId}", ScheduleUrl.encode(demographicNo))
-                    .replace("${appointmentId}", ScheduleUrl.encode(appointmentNo))
-                    .replace("${providerId}", ScheduleUrl.encode(context.loggedInInfo().getLoggedInProviderNo()))
-                    .replace("${providerOhip}", owner == null || owner.getOhipNo() == null ? "" : ScheduleUrl.encode(owner.getOhipNo().trim()))
-                    .replace("${demographicHin}", demographic == null || demographic.getHin() == null ? ""
-                            : ScheduleUrl.encode(demographic.getHin().trim()))
-                    .replace("${demographicVer}", demographic == null || demographic.getVer() == null ? ""
-                            : ScheduleUrl.encode(demographic.getVer().trim()));
-            if (!AppointmentQuickLinks.allowed(url)) {
+            boolean hinExposed = AppointmentQuickLinks.exposesHealthNumber(url);
+            AppointmentQuickLinks.Validation validation = AppointmentQuickLinks.validate(url);
+            if (validation == AppointmentQuickLinks.Validation.VALID) {
+                url = url.replace("${contextPath}", contextPath)
+                        .replace("${demographicId}", ScheduleUrl.encode(demographicNo))
+                        .replace("${appointmentId}", ScheduleUrl.encode(appointmentNo))
+                        .replace("${providerId}", ScheduleUrl.encode(context.loggedInInfo().getLoggedInProviderNo()))
+                        .replace("${providerOhip}", owner == null || owner.getOhipNo() == null ? "" : ScheduleUrl.encode(owner.getOhipNo().trim()))
+                        .replace("${demographicHin}", demographic == null || demographic.getHin() == null ? ""
+                                : ScheduleUrl.encode(demographic.getHin().trim()))
+                        .replace("${demographicVer}", demographic == null || demographic.getVer() == null ? ""
+                                : ScheduleUrl.encode(demographic.getVer().trim()));
+                validation = AppointmentQuickLinks.validate(url, hinExposed);
+            }
+            if (validation == AppointmentQuickLinks.Validation.HTTPS_REQUIRED) {
+                String explanation = context.messages().get("provider.providerpreference.js.quickLinkHttpsRequired",
+                        "External quick links with a health number or version code require HTTPS.");
+                links.add(new LinkDto("blockedQuickLink", truncate(quickLink.name(), screen.nameLength()),
+                        explanation, null, null, null, null, null));
+            }
+            if (validation != AppointmentQuickLinks.Validation.VALID) {
                 continue;
             }
             String title = hinExposed ? context.messages().get("schedule.workspace.healthNumberExposed",

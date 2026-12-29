@@ -367,12 +367,22 @@
     });
 
     var links = (appointment.links || []).filter(function (link) {
-      return link.kind !== 'edit' && link.label && openable(link, opts.contextPath, opts.base);
+      return link.kind !== 'edit' && link.label
+        && (link.kind === 'blockedQuickLink' || openable(link, opts.contextPath, opts.base));
     });
     if (links.length) {
       var linkLine = el(doc, 'span', 'sw-appt-links');
       links.forEach(function (link) {
         linkLine.appendChild(el(doc, 'span', 'sw-link-separator', '|'));
+        if (link.kind === 'blockedQuickLink') {
+          var blocked = el(doc, 's', 'sw-blocked-quick-link', link.label);
+          blocked.setAttribute('role', 'link');
+          blocked.setAttribute('aria-disabled', 'true');
+          blocked.title = link.title;
+          blocked.addEventListener('click', function (event) {event.stopPropagation();});
+          linkLine.appendChild(blocked);
+          return;
+        }
         linkLine.appendChild(link.kind === 'unbill' ? unbillButton(doc, link, opts) : linkElement(doc, link, opts));
       });
       line.appendChild(linkLine);

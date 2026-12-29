@@ -284,6 +284,23 @@ class AppointmentDaySheetJspIntegrationTest {
     }
 
     @Test
+    @DisplayName("a stored HTTP health-number link stays visible without a destination")
+    void shouldDisableExternalHttpQuickLink_whenItWouldExposeAHealthNumber() throws Exception {
+        PREFERENCE.getAppointmentScreenQuickLinks().add(new ProviderPreference.QuickLink(
+                "Old", "http://fake.example.invalid/?hin=${demographicHin}"));
+        Demographic chart = patient(501, "Firstchart");
+        chart.setHin("0000007478");
+        visit(11, 501, chart, "t", "09:00", "09:14");
+
+        var cell = cellOf(open("viewall", "0"), 11);
+
+        var disabled = cell.select("[role=link][aria-disabled=true]");
+        assertThat(disabled.text()).isEqualTo("Old");
+        assertThat(disabled.attr("title")).contains("HTTPS");
+        assertThat(cell.html()).doesNotContain("fake.example.invalid", "0000007478");
+    }
+
+    @Test
     @DisplayName("the page title shows the signed-in provider's name as text, whatever it contains")
     void shouldShowTheProvidersNameAsText_inThePageTitle() throws Exception {
         viewerLastName = "FAKE</title><s>&amp;";
