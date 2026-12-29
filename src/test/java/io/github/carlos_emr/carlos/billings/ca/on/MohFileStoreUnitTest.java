@@ -368,6 +368,30 @@ class MohFileStoreUnitTest {
     }
 
     @Test
+    void shouldLeaveAnInboxDirectoryAlone_whenDownloadNeedsANewName() throws Exception {
+        Path taken = Files.createDirectory(tempDir.resolve("X1"));
+        assertThat(download("new", "X1")).isEqualTo("X1-2");
+        assertThat(taken).isEmptyDirectory();
+        assertThat(tempDir.resolve("X1-2")).hasContent("new");
+    }
+
+    @Test
+    void shouldReleaseTheNewName_whenWritingADownloadFails() throws Exception {
+        Path target = tempDir.resolve("X1");
+        try (var ignored = mockStatic(Files.class, call -> {
+            if (call.getMethod().getName().equals("write") && target.equals(call.getArgument(0))) {
+                throw new IOException("fixture cannot finish download");
+            }
+            return call.callRealMethod();
+        })) {
+            assertThatThrownBy(() -> download("new", "X1"))
+                    .isInstanceOf(IOException.class).hasMessage("fixture cannot finish download");
+        }
+        assertThat(target).doesNotExist();
+        assertThat(download("new", "X1")).isEqualTo("X1");
+    }
+
+    @Test
     void shouldRefuse_whenEveryNumberedNameIsTaken() throws Exception {
         Path directory = Files.createDirectory(tempDir.resolve("documents"));
         Files.writeString(directory.resolve("X1"), "other");
@@ -377,6 +401,9 @@ class MohFileStoreUnitTest {
         Path upload = Files.writeString(tempDir.resolve("upload.tmp"), "new");
         File dir = directory.toFile();
 
+        assertThatThrownBy(() -> MohFileStore.storeDownload(Files.readAllBytes(upload), "X1", dir))
+                .isInstanceOf(IOException.class)
+                .hasMessageContaining("No free name");
         assertThatThrownBy(() -> MohFileStore.storeWithoutOverwriting(upload, "X1", dir))
                 .isInstanceOf(IOException.class)
                 .hasMessageContaining("No free name");
