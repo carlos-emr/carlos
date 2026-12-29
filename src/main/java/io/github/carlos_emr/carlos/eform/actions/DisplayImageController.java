@@ -422,7 +422,12 @@ public class DisplayImageController extends PageSupport {
             files = new ArrayList<String>();
         }
         if (dir.isDirectory()) {
-            for (String fileName : dir.list()) {
+            String[] names = dir.list();
+            if (names == null) {
+                MiscUtils.getLogger().warn("Unable to list the eForm image directory");
+                return files;
+            }
+            for (String fileName : names) {
                 if (fileName.toLowerCase().matches(ext)) {
                     files.add(fileName);
                 }

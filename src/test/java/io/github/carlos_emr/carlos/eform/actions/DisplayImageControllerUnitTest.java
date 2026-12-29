@@ -56,6 +56,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
@@ -137,6 +138,16 @@ class DisplayImageControllerUnitTest extends CarlosUnitTestBase {
                         });
             }
         }
+    }
+
+    @Test
+    @DisplayName("should list no images when the image directory cannot be read")
+    void shouldListNoImages_whenTheDirectoryCannotBeRead() {
+        File directory = mock(File.class);
+        when(directory.isDirectory()).thenReturn(true);
+        when(directory.list()).thenReturn(null);
+
+        assertThat(DisplayImageController.getFiles(directory, ".*\\.png$", null)).isEmpty();
     }
 
     @Nested
