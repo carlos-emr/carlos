@@ -151,6 +151,21 @@ class MappedRowLoader {
     }
 
     private StoredRecord record(FormPlan plan, MappedLayout layout, Rows rows, int demographicNo, int id, boolean latest, boolean inserted) {
+        var pin = ledger.pin(layout.record().table().name(), demographicNo, id);
+        var chain = ledger.chain(layout.record().table().name(), demographicNo);
+        var history = new History(pin.map(FormLedgerDao.Pin::manifest).orElse(null), chain.origin(id), chain.beginning(id), chain.revisionOrigin(id));
+        return decode(plan, layout, rows, demographicNo, id, latest, history, isReadOnly(plan, layout, rows, inserted || RecordChain.OWN.equals(history.revisionOrigin())));
+    }
+
+    private record History(String manifest, String origin, StoredRecord.Beginning beginning, String revisionOrigin) { }
+
+    /** The capture knows only the writing digest. Do not consult or infer the history of the visit. */
+    static StoredRecord captured(FormPlan plan, MappedLayout layout, Rows rows, int demographicNo, String manifest) {
+        var history = new History(manifest, RecordChain.UNKNOWN, null, RecordChain.UNKNOWN);
+        return decode(plan, layout, rows, demographicNo, rows.id(), true, history, true);
+    }
+
+    private static StoredRecord decode(FormPlan plan, MappedLayout layout, Rows rows, int demographicNo, int id, boolean latest, History history, boolean readOnly) {
         var values = new LinkedHashMap<String, Answer>();
         for (String linkId : plan.questions().keySet()) {
             AnswerColumn column = layout.answers().get(linkId);
@@ -189,12 +204,10 @@ class MappedRowLoader {
         String author = rows.record().get(heading.author());
         String created = rows.record().get(heading.created());
         String edited = rows.record().get(heading.edited());
-        var pin = ledger.pin(layout.record().table().name(), demographicNo, id);
-        var chain = ledger.chain(layout.record().table().name(), demographicNo);
         return new StoredRecord(new RecordRef(layout.source().key(), id), demographicNo, author, AnswerText.moment(created), AnswerText.moment(edited),
-                pin.map(FormLedgerDao.Pin::manifest).orElse(null), chain.origin(id), new Answers(values, groups), kept(plan, layout, rows).stream().filter(value -> value.disclosed() && !beside.contains(value.column())).map(KeptValue::shown).toList(),
-                fingerprint(layout, rows), latest, isReadOnly(plan, layout, rows, inserted || RecordChain.OWN.equals(chain.revisionOrigin(id))) || !unreadable.isEmpty(), null, chain.beginning(id), page(layout.storage().record().page(), rows),
-                unreadable, chain.revisionOrigin(id), oneDigitTexts(layout, rows, values));
+                history.manifest(), history.origin(), new Answers(values, groups), kept(plan, layout, rows).stream().filter(value -> value.disclosed() && !beside.contains(value.column())).map(KeptValue::shown).toList(),
+                fingerprint(layout, rows), latest, readOnly || !unreadable.isEmpty(), null, history.beginning(), page(layout.storage().record().page(), rows),
+                unreadable, history.revisionOrigin(), oneDigitTexts(layout, rows, values));
     }
 
     private static Map<String, String> oneDigitTexts(MappedLayout layout, Rows rows, Map<String, Answer> answers) {

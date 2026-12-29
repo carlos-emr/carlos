@@ -19,6 +19,7 @@
  */
 package io.github.carlos_emr.carlos.form.engine.store;
 
+import com.google.common.base.Ascii;
 import io.github.carlos_emr.carlos.form.engine.store.LiveTable.Column;
 import java.util.Collection;
 import java.util.HashMap;
@@ -107,6 +108,23 @@ class LiveTableLoader {
     private static boolean isNonRetryable(StorageMismatch mismatch) {
         return mismatch.reason() == StorageMismatch.Reason.RELATION_MISSING
                 || mismatch.reason() == StorageMismatch.Reason.NOT_GRANTED;
+    }
+
+    /** A capture keeps the catalogue spelling. A differently cased physical table can be the same one only on a folding server. */
+    boolean sameTable(String physical, String captured) throws StorageMismatch {
+        if (physical.equals(captured)) return true;
+        if (captured == null || !Ascii.equalsIgnoreCase(physical, captured)) return false;
+        Number mode;
+        try {
+            mode = persistence.read(() -> persistence.scalar("SELECT @@lower_case_table_names", List.of(), Number.class));
+        } catch (StoreRefusal unavailable) {
+            throw new StorageMismatch(StorageMismatch.Reason.UNAVAILABLE, "Cannot read the table name case mode");
+        }
+        return switch (mode == null ? -1 : mode.intValue()) {
+            case 0 -> false;
+            case 1, 2 -> true;
+            default -> throw new StorageMismatch(StorageMismatch.Reason.UNAVAILABLE, "Unknown table name case mode");
+        };
     }
 
     Optional<LiveTable> find(String name) {
