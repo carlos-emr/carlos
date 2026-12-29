@@ -5,7 +5,6 @@
 # Do not edit a row by hand: mvn test -Dtest=PageRouteTableUnitTest -Dcarlos.updateRouteSnapshot=true
 #
 # address	methods (GET includes HEAD)	handler	flags	outcomes: name=kind:target
-/ArchiveView	POST	io.github.carlos_emr.carlos.casemgmt.web.ArchiveViewController#execute	right:_demographic:r	view=redirect:/provider/providercontrol
 /BillingInvoice	POST	io.github.carlos_emr.carlos.commn.web.BillingInvoiceController#execute	right:_billing:r	-
 /BillingInvoiceListPrint	POST	io.github.carlos_emr.carlos.commn.web.BillingInvoiceListPrintController#execute	right:_billing:r bare	-
 /BillingInvoicePrint	POST	io.github.carlos_emr.carlos.commn.web.BillingInvoicePrintController#execute	right:_billing:r bare	-
