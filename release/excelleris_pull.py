@@ -231,9 +231,9 @@ EXIT_LOCKED = 3
 MAX_RESPONSE_BYTES = 256 * 1024 * 1024
 
 # The largest multipart request each EMR accepts; anything bigger is refused
-# before the upload action runs. CARLOS: struts.multipart.maxSize in
-# struts.xml (52428800). OSCAR 19: maxFileSize="100M" on the Struts 1
-# controller in struts-config.xml.
+# before the upload action runs. CARLOS: MAX_BODY_BYTES in
+# MultipartReader.java (52428800). OSCAR 19: maxFileSize="100M" on the
+# Struts 1 controller in struts-config.xml.
 MULTIPART_MAX_BYTES = {
     "carlos": 50 * 1024 * 1024,
     "oscar19": 100 * 1024 * 1024,
@@ -2134,7 +2134,7 @@ class CarlosSession:
     The upload action, its parameters and its crypto are the same in both;
     only routing and the CSRF layer differ.
 
-      flavour = carlos  (Struts 7, extensionless routes, CSRFGuard 4.5)
+      flavour = carlos  (Spring MVC, extensionless routes, CSRFGuard 4.5)
         POST /login              username, password, pin, ajaxResponse=true
                                  -> 302 to /provider/providercontrol: a provider
                                  account is redirected before Login2Action's JSON
@@ -2415,9 +2415,9 @@ class CarlosSession:
         the action always answers 200 with an ``<outcome>`` document
         (``uploadComplete.jsp``, what the Mule bridge parsed), so only that
         document is a result: a bare status, 409 included, came from a proxy,
-        a filter or Struts, not from the action, and is retried rather than
-        believed. Anything else with HTTP 200, such as the HTML page Struts
-        renders when the multipart layer refuses the request, is not a
+        a filter or the page servlet, not from the action, and is retried rather
+        than believed. Anything else with HTTP 200, such as the HTML page CARLOS
+        draws when the multipart layer refuses the request, is not a
         success either; treating it as one would archive an unimported file.
         """
         if resp.status == 429:
