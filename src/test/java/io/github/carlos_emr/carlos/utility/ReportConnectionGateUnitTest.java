@@ -257,6 +257,50 @@ class ReportConnectionGateUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldFreeTheSlot_whenTheDriverClosesWithAnError() throws Exception {
+        var failure = new LinkageError("driver unavailable");
+        var raw = mock(Connection.class);
+        doThrow(failure).when(raw).close();
+        var gate = gate(() -> raw);
+        var lease = gate.open(end());
+
+        assertThatThrownBy(lease::close).isSameAs(failure);
+
+        verify(raw).abort(any());
+        assertThat(gate.metrics().active()).isZero();
+        assertThat(gate.metrics().discarded()).isOne();
+    }
+
+    @Test
+    void shouldFreeTheSlotAndLogTheFailure_whenACancelledSetupAbortsWithAnError() throws Exception {
+        var raw = mock(Connection.class);
+        doThrow(new LinkageError("driver unavailable")).when(raw).abort(any());
+        var refused = new CountDownLatch(1);
+        var gate = new ReportConnectionGate(1, 1, () -> raw, (session, cancelled) -> {
+            try {
+                refused.await(10, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                throw new SQLException(e);
+            }
+            return session;
+        });
+        try (var log = LogCapture.forLogger(ReportConnectionGate.Lease.class)) {
+            assertThatThrownBy(() -> gate.open(System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(100)))
+                    .isInstanceOf(SQLTimeoutException.class);
+            refused.countDown();
+
+            gate.shutdown().get(5, TimeUnit.SECONDS);
+            verify(raw).close();
+            assertThat(gate.metrics().active()).isZero();
+            long deadline = end();
+            while (log.events().isEmpty() && deadline - System.nanoTime() > 0) {
+                LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(1));
+            }
+            assertThat(log.messages()).containsExactly("Report setup abort failed (LinkageError)");
+        }
+    }
+
+    @Test
     void shouldReleaseOnlyAfterClosing_whenSessionInitializationFails() throws Exception {
         Connection raw = mock(Connection.class);
         var statement = mock(java.sql.Statement.class);

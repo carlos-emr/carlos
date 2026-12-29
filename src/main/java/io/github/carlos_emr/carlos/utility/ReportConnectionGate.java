@@ -267,7 +267,7 @@ public final class ReportConnectionGate {
             if (login.isDone()) abortSetup();
             try {
                 close();
-            } catch (SQLException | RuntimeException cleanup) {
+            } catch (SQLException | RuntimeException | Error cleanup) {
                 if (cleanup != failure) failure.addSuppressed(cleanup);
             } finally {
                 login.completeExceptionally(failure);
@@ -277,7 +277,7 @@ public final class ReportConnectionGate {
         private void abortSetup() {
             try {
                 abort(Runnable::run);
-            } catch (SQLException | RuntimeException failure) {
+            } catch (SQLException | RuntimeException | Error failure) {
                 MiscUtils.getLogger().warn("Report setup abort failed ({})", failure.getClass().getSimpleName());
             }
         }
@@ -297,7 +297,7 @@ public final class ReportConnectionGate {
             if (cancelled) markDiscarded();
             try {
                 connection().close();
-            } catch (SQLException | RuntimeException failure) {
+            } catch (SQLException | RuntimeException | Error failure) {
                 markDiscarded();
                 terminateAfterFailedClose(failure);
                 throw failure;
@@ -310,11 +310,11 @@ public final class ReportConnectionGate {
             markedDiscarded = true;
         }
 
-        private void terminateAfterFailedClose(Exception failure) {
+        private void terminateAfterFailedClose(Throwable failure) {
             if (!abortSucceeded) {
                 try {
                     connection().abort(Runnable::run);
-                } catch (SQLException | RuntimeException abortFailure) {
+                } catch (SQLException | RuntimeException | Error abortFailure) {
                     if (abortFailure != failure) failure.addSuppressed(abortFailure);
                     scheduleRetry();
                     return;
@@ -340,7 +340,7 @@ public final class ReportConnectionGate {
             retryPending = false;
             try {
                 close();
-            } catch (SQLException | RuntimeException failure) {
+            } catch (SQLException | RuntimeException | Error failure) {
                 MiscUtils.getLogger().warn("Report close retry failed ({})", failure.getClass().getSimpleName());
             }
         }
@@ -348,7 +348,7 @@ public final class ReportConnectionGate {
         private void discard() {
             try (Lease lease = this) {
                 lease.abort(Runnable::run);
-            } catch (SQLException | RuntimeException failure) {
+            } catch (SQLException | RuntimeException | Error failure) {
                 MiscUtils.getLogger().warn("Report cleanup failed ({})", failure.getClass().getSimpleName());
             }
         }
