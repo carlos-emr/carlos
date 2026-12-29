@@ -587,7 +587,7 @@
                                                 accompanying your family member/friend is at the moment.</i></td>
                                     </tr>
                                     <tr class="answer" align="center">
-                                        <td><img src="${pageContext.request.contextPath}/form/graphics/caregiver/SRB.jpg" border="0"/></td>
+                                        <td><fmt:message key="form.original.pictureMissing"/></td>
                                     </tr>
                                     <tr>
                                         <td class="answer">SRB Score <input type="text"

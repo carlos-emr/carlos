@@ -136,7 +136,7 @@ public final class TableSortValues {
                 return "";
             }
             return Long.toString(date.toInstant(ZoneOffset.UTC).toEpochMilli());
-        } catch (DateTimeParseException invalidDate) {
+        } catch (DateTimeParseException _) {
             return "";
         }
     }

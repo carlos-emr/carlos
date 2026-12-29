@@ -136,7 +136,7 @@ XSS = "<script>alert(1)</script>"
 # Prose lines CRS 921110 reads as a smuggled request line: a method word ("get", "post",
 # "head", "copy"...), one token and a line break. Each was answered 403 by 921110 alone
 # on the raw body of a chart note, a tickler, a consultation, a message, the Rx PDF and
-# the Rourke form before exclusion 1099.
+# an encounter form before exclusion 1099.
 SMUGGLING_SHAPES = (
     ("get-line", "Plan: get CBC\nfollow up 2 wks"),
     ("post-line", "Wound clean, day 3 post op\nSutures out Friday"),
@@ -804,7 +804,7 @@ def body_smuggling_targets(repo):
         "eform/addEForm": ("Letter", ()),
         "Pregnancy": ("notes", (("method", "create"),)),
         "admin/ProviderTemplate": ("value", (("dboperation", "Save"),)),
-        "form/formname": ("c_birthRemarks", (("form_class", "Rourke2020"),)),
+        "form/formname": ("admissionNotes", (("form_class", "DischargeSummary"),)),
         "form/RHPrevention": ("pmHisBlClDisordersComment", (("form_class", "RhImmuneGlobulin"),)),
         "encounter/Measurements": ("comments-1", ()),
         "oscarMDS/SubmitLab": ("test_1.labnotes", ()),
@@ -861,31 +861,19 @@ def build_cases(phrases, corpus, repo=ROOT):
         ("remaining-supply", "2 bottles of 100 mL; supply balance from original pack"),
     ):
         cases.append(request_case(f"favourite-quantity-{name}", 6424, "/carlos/rx/updateFavorite2", "quantity", quantity))
-    rourke = "/carlos/form/formname"
-    identity = (("form_class", "Rourke2020"),)
-    cases.append(request_case("rourke-prose", 5400, rourke, "c_birthRemarks", corpus, extra=identity))
+    form_save = "/carlos/form/formname"
+    identity = (("form_class", "DischargeSummary"),)
+    cases.append(request_case("form-prose", 5400, form_save, "admissionNotes", corpus, extra=identity))
     for label, route, field, method, extra in (
-        ("wrong-route", rourke + "Evil", "c_birthRemarks", "POST", identity),
-        ("wrong-form", rourke, "c_birthRemarks", "POST", (("form_class", "Other"),)),
-        ("wrong-method", rourke, "c_birthRemarks", "GET", identity),
-        ("other-field", rourke, "demographic_no", "POST", identity),
+        ("wrong-route", form_save + "Evil", "admissionNotes", "POST", identity),
+        ("wrong-form", form_save, "admissionNotes", "POST", (("form_class", "Other"),)),
+        ("wrong-method", form_save, "admissionNotes", "GET", identity),
+        ("other-field", form_save, "demographic_no", "POST", identity),
     ):
-        cases.append(request_case("rourke-" + label, 5400, route, field, RFI, method, extra=extra,
+        cases.append(request_case("form-" + label, 5400, route, field, RFI, method, extra=extra,
                                   expect="inbound", signatures=("931100",)))
-    cases.append(request_case("rourke-xss", 5400, rourke, "c_birthRemarks", XSS, extra=identity,
+    cases.append(request_case("form-xss", 5400, form_save, "admissionNotes", XSS, extra=identity,
                               expect="inbound", signatures=("941100", "941110")))
-    # Exercise the real exclusion scan at normal/sweep cardinalities. Browser
-    # integration separately proves the actual controls and stored clinical data.
-    generated = (repo / "debian/assets/modsecurity/REQUEST-901-FORM-PROSE-EXCLUSIONS-BEFORE-CRS.conf").read_text()
-    block = re.search(r"(?ms)^# \d+: /carlos/form/formname form_class=Rourke2020\b[^\n]*\n(.*?)(?=^# \d+:|\Z)", generated)
-    if not block:
-        raise ValueError("generated Rourke prose exclusions are missing")
-    prose_names = sorted(set(re.findall(r";ARGS:([A-Za-z0-9_.-]+)", block[1])))
-    for count, budget in ((450, 6.5), (1397, 15)):
-        fields = [*identity, *((name, "FAKE clinical note") for name in prose_names),
-                  *((f"checkbox{i}", "on") for i in range(count))]
-        cases.append(Case(f"rourke-{count}-controls-budget", 5400, "POST", rourke,
-                          urlencode(fields), response_budget_seconds=budget))
     for operation in ("create", "complete"):
         for name, value in (("baseline", "Routine follow up."), ("corpus", corpus), ("literal-markup", XSS)):
             cases.append(request_case(f"pregnancy-{operation}-{name}", 5184, PREGNANCY, "notes", value,
@@ -1548,22 +1536,22 @@ def build_cases(phrases, corpus, repo=ROOT):
 
     # Issue #6802 (#6891): multi-value parameter (HPP) cardinality, case-sensitive selectors & multiline anchor enforcement
     # across REQUEST-901 form_class rules and REQUEST-900 conditional rules (1402, 1098, 1142, 1096, 1097).
-    cases.append(request_case("form-discharge-multiline-prose", 6802, rourke, "admissionNotes", corpus,
+    cases.append(request_case("form-discharge-multiline-prose", 6802, form_save, "admissionNotes", corpus,
                               extra=(("form_class", "DischargeSummary"),)))
     for label, extras in (
-        ("dup-other-first", (("form_class", "DischargeSummary"), ("form_class", "Rourke2020"))),
-        ("dup-rourke-first", (("form_class", "Rourke2020"), ("form_class", "DischargeSummary"))),
-        ("dup-same-class", (("form_class", "Rourke2020"), ("form_class", "Rourke2020"))),
-        ("wrong-case-only", (("FORM_CLASS", "Rourke2020"),)),
-        ("cross-case-dup", (("form_class", "DischargeSummary"), ("FORM_CLASS", "Rourke2020"))),
+        ("dup-other-first", (("form_class", "DischargeSummary"), ("form_class", "PalliativeCare"))),
+        ("dup-palliative-first", (("form_class", "PalliativeCare"), ("form_class", "DischargeSummary"))),
+        ("dup-same-class", (("form_class", "PalliativeCare"), ("form_class", "PalliativeCare"))),
+        ("wrong-case-only", (("FORM_CLASS", "PalliativeCare"),)),
+        ("cross-case-dup", (("form_class", "DischargeSummary"), ("FORM_CLASS", "PalliativeCare"))),
     ):
-        cases.append(request_case(f"rourke-hpp-{label}", 6802, rourke, "c_birthRemarks", RFI,
+        cases.append(request_case(f"form-hpp-{label}", 6802, form_save, "diagnosis", RFI,
                                   extra=extras, expect="inbound", signatures=("931100",)))
-    cases.append(request_case("rourke-hpp-query-and-body", 6802, rourke + "?form_class=DischargeSummary",
-                              "c_birthRemarks", RFI, extra=(("form_class", "Rourke2020"),),
+    cases.append(request_case("form-hpp-query-and-body", 6802, form_save + "?form_class=DischargeSummary",
+                              "diagnosis", RFI, extra=(("form_class", "PalliativeCare"),),
                               expect="inbound", signatures=("931100",)))
-    cases.append(request_case("discharge-hpp-dup-form-class", 6802, rourke, "admissionNotes", RFI,
-                              extra=(("form_class", "Rourke2020"), ("form_class", "DischargeSummary")),
+    cases.append(request_case("discharge-hpp-dup-form-class", 6802, form_save, "admissionNotes", RFI,
+                              extra=(("form_class", "PalliativeCare"), ("form_class", "DischargeSummary")),
                               expect="inbound", signatures=("931100",)))
 
     # Rule 1098 (Pregnancy): verify embedded/trailing newlines and wrong-case METHOD are blocked.
@@ -2054,16 +2042,16 @@ def relocate(text, mappings):
     return "".join(lines)
 
 
-def validate_rourke_rule_inventory(repo, crs_dir, installed_version=None):
-    """Fail on CRS drift before exercising the generated ID-based exclusions."""
-    inventory = json.loads((repo / "scripts/waf/rourke-prose-rule-ids.json").read_text())
+def validate_prose_rule_inventory(repo, crs_dir, installed_version=None):
+    """Fail when CRS adds or drops a rule that the form prose exclusions switch off by tag."""
+    inventory = json.loads((repo / "scripts/waf/form-prose-rule-ids.json").read_text())
     if installed_version is not None:
         upstream_version = installed_version.split(":")[-1].split("-")[0]
         if upstream_version != inventory["crs_version"]:
-            raise ValueError("installed CRS version differs from the reviewed Rourke inventory; review before upgrading")
+            raise ValueError("installed CRS version differs from the reviewed prose rule inventory; review before upgrading")
     tags = {"attack-sqli", "attack-rce", "attack-injection-php", "attack-protocol", "attack-lfi", "attack-rfi"}
     if set(inventory["content_attack_tags"]) != tags:
-        raise ValueError("Rourke inventory must retain exactly the six existing prose attack families")
+        raise ValueError("Prose rule inventory must retain exactly the six existing prose attack families")
     actual = {str(level): [] for level in range(1, 5)}
     for source in (crs_dir / "rules").glob("*.conf"):
         for line in source.read_text().replace("\\\n", " ").splitlines():
@@ -2079,7 +2067,7 @@ def validate_rourke_rule_inventory(repo, crs_dir, installed_version=None):
     actual = {level: sorted(ids) for level, ids in actual.items()}
     expected = inventory["rules_by_paranoia_level"]
     if not any(actual.values()) or any(type(rule) is not int for ids in expected.values() for rule in ids) or expected != actual:
-        raise ValueError("Rourke prose rule inventory differs from installed CRS ARGS rules; review and regenerate before upgrading")
+        raise ValueError("Prose rule inventory differs from installed CRS ARGS rules; review and regenerate before upgrading")
     return expected
 
 
@@ -2102,8 +2090,8 @@ def prepare_prefix(prefix, args):
     corpus_file = args.repo / "scripts/lib/clinical-prose-corpus.js"
     hashes[str(corpus_file)] = hashlib.sha256(corpus_file.read_bytes()).hexdigest()
     shutil.copyfile(corpus_file, prefix / "clinical-prose-corpus.js")
-    validate_rourke_rule_inventory(args.repo, prefix / "crs")
-    inventory_file = args.repo / "scripts/waf/rourke-prose-rule-ids.json"
+    validate_prose_rule_inventory(args.repo, prefix / "crs")
+    inventory_file = args.repo / "scripts/waf/form-prose-rule-ids.json"
     hashes[str(inventory_file)] = hashlib.sha256(inventory_file.read_bytes()).hexdigest()
     mappings = [
         ("/etc/carlos-emr/modsecurity", prefix / "policy"),
@@ -2490,13 +2478,13 @@ class MechanicsTests(unittest.TestCase):
                       token(length).lower(), token(length) + "\n", token(length) + "-", "A", "ABCD-E"):
             self.assertIsNone(gate.match(other), other)
 
-    def test_rourke_inventory_matches_tagged_args_and_rejects_crs_drift(self):
+    def test_prose_inventory_matches_tagged_args_and_rejects_crs_drift(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / "scripts/waf").mkdir(parents=True)
             rules = root / "crs/rules"
             rules.mkdir(parents=True)
-            inventory = root / "scripts/waf/rourke-prose-rule-ids.json"
+            inventory = root / "scripts/waf/form-prose-rule-ids.json"
             manifest = {"crs_version": "3.3.8", "content_attack_tags": ["attack-sqli", "attack-rce", "attack-injection-php",
                                                "attack-protocol", "attack-lfi", "attack-rfi"],
                         "rules_by_paranoia_level": {"1": [942100], "2": [], "3": [], "4": []}}
@@ -2505,18 +2493,18 @@ class MechanicsTests(unittest.TestCase):
             source.write_text("SecRule ARGS \"@rx sql\" \"id:942100,tag:'attack-sqli',tag:'paranoia-level/1'\"\n"
                               "SecRule ARGS \"@rx script\" \"id:941100,tag:'attack-xss'\"\n"
                               "SecRule REQUEST_HEADERS \"@rx protocol\" \"id:920100,tag:'attack-protocol'\"\n")
-            self.assertEqual(validate_rourke_rule_inventory(root, root / "crs"), manifest["rules_by_paranoia_level"])
-            self.assertEqual(validate_rourke_rule_inventory(root, root / "crs", "1:3.3.8-1ubuntu1"),
+            self.assertEqual(validate_prose_rule_inventory(root, root / "crs"), manifest["rules_by_paranoia_level"])
+            self.assertEqual(validate_prose_rule_inventory(root, root / "crs", "1:3.3.8-1ubuntu1"),
                              manifest["rules_by_paranoia_level"])
             with self.assertRaisesRegex(ValueError, "installed CRS version differs"):
-                validate_rourke_rule_inventory(root, root / "crs", "3.3.9-1")
+                validate_prose_rule_inventory(root, root / "crs", "3.3.9-1")
             source.write_text(source.read_text() + "SecRule ARGS \"@rx sql\" \"id:942110,tag:'attack-sqli',tag:'paranoia-level/2'\"\n")
             with self.assertRaisesRegex(ValueError, "differs from installed CRS"):
-                validate_rourke_rule_inventory(root, root / "crs")
+                validate_prose_rule_inventory(root, root / "crs")
             manifest["content_attack_tags"].append("attack-xss")
             inventory.write_text(json.dumps(manifest))
             with self.assertRaisesRegex(ValueError, "six existing prose attack families"):
-                validate_rourke_rule_inventory(root, root / "crs")
+                validate_prose_rule_inventory(root, root / "crs")
 
     """Harness integrity tests, not substitutes for live security checks."""
 
@@ -2833,8 +2821,8 @@ def main(argv=None):
                 ["dpkg-query", "-W", "-f=${Version}", "modsecurity-crs"],
                 capture_output=True, text=True, timeout=5, check=True, shell=False,
             ).stdout.strip()
-            validate_rourke_rule_inventory(args.repo, args.crs_dir, version)
-            print("PASS installed CRS version and Rourke rule inventory")
+            validate_prose_rule_inventory(args.repo, args.crs_dir, version)
+            print("PASS installed CRS version and prose rule inventory")
             return 0
         if args.evidence_dir:
             args.evidence_dir.mkdir(parents=True, exist_ok=True, mode=0o700)

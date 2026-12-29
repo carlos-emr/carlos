@@ -2,16 +2,10 @@
 package io.github.carlos_emr.carlos.form.model;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
-import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.commn.dao.forms.FormBooleanValueDao;
 import io.github.carlos_emr.carlos.commn.dao.forms.Rourke2017Dao;
-import io.github.carlos_emr.carlos.commn.model.Demographic;
-import io.github.carlos_emr.carlos.form.FrmRourke2017Record;
-import io.github.carlos_emr.carlos.managers.DemographicManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import java.util.UUID;
 import org.hibernate.cfg.Configuration;
@@ -24,7 +18,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 class Rourke2017PersistenceIntegrationTest {
 
     @Test
-    void shouldRenderImportedAnswers_whenOpeningAnExistingFormInTheChart() {
+    void shouldReadImportedAnswers_forTheExactStoredVisit() {
         var configuration = new Configuration()
                 .addAnnotatedClass(FormRourke2017.class)
                 .addAnnotatedClass(FormBooleanValue.class)
@@ -40,17 +34,6 @@ class Rourke2017PersistenceIntegrationTest {
             ReflectionTestUtils.setField(answers, "entityManager", session);
             spring.when(() -> SpringUtils.getBean(Rourke2017Dao.class)).thenReturn(forms);
             spring.when(() -> SpringUtils.getBean(FormBooleanValueDao.class)).thenReturn(answers);
-
-            var user = new LoggedInInfo();
-            var patients = mock(DemographicManager.class);
-            var patient = mock(Demographic.class);
-            spring.when(() -> SpringUtils.getBean(DemographicManager.class)).thenReturn(patients);
-            when(patients.getDemographic(user, 999901)).thenReturn(patient);
-            when(patient.getDemographicNo()).thenReturn(999901);
-            when(patient.getFormattedName()).thenReturn("Example, Patient");
-            when(patient.getYearOfBirth()).thenReturn("2025");
-            when(patient.getMonthOfBirth()).thenReturn("01");
-            when(patient.getDateOfBirth()).thenReturn("15");
 
             // An imported row starts with no in-memory map. Another form and a
             // different edition share field names but must not supply its answers.
@@ -70,7 +53,7 @@ class Rourke2017PersistenceIntegrationTest {
             session.getTransaction().commit();
             session.clear();
 
-            var properties = new FrmRourke2017Record().getFormRecord(user, 999901, 15);
+            var properties = forms.find(15).toProperties();
             assertThat(properties).containsEntry("c_birthRemarks", "Example")
                     .containsEntry("p1_alcohol", "checked='checked'")
                     .containsEntry("p1_drugs", "")

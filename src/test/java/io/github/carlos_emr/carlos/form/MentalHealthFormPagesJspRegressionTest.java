@@ -161,8 +161,7 @@ class MentalHealthFormPagesJspRegressionTest {
     }
 
     @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = {"formmhreferral.jsp", "formmhassessment.jsp", "formmhoutcome.jsp", "formrourke2006p1.jsp",
-            "formrourke2006p2.jsp", "formrourke2006p3.jsp", "formrourke2006p4.jsp"})
+    @ValueSource(strings = {"formmhreferral.jsp", "formmhassessment.jsp", "formmhoutcome.jsp"})
     @DisplayName("should quote the hidden c_lastVisited so the page posts its name without a slash")
     void shouldQuoteLastVisited_onEveryPage(String name) throws IOException {
         String page = jsp(name);
@@ -175,8 +174,7 @@ class MentalHealthFormPagesJspRegressionTest {
 
     @ParameterizedTest(name = "{0}")
     @CsvSource(delimiter = '|', value = {
-            "formmentalhealth.jsp|LastVisitedPageResolver.resolve(props.getProperty(\"c_lastVisited\"), \"referral\", \"assessment\", \"outcome\")",
-            "formrourke2006.jsp|LastVisitedPageResolver.resolve(props.getProperty(\"c_lastVisited\"), \"p1\", \"p2\", \"p3\", \"p4\")"})
+            "formmentalhealth.jsp|LastVisitedPageResolver.resolve(props.getProperty(\"c_lastVisited\"), \"referral\", \"assessment\", \"outcome\")"})
     @DisplayName("should reopen a saved record on a page the form has")
     void shouldResolveStoredPage_beforeIncludingIt(String name, String resolution) throws IOException {
         String page = jsp(name);

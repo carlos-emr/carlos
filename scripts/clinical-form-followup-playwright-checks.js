@@ -9,7 +9,8 @@ const ui=require('./lib/playwright-ui');
 const {runWorkflow,expectValue}=require('./lib/workflow-session');
 const {waitForNavbars}=require('./echart-navbar-modules-playwright-checks');
 const {FORMS:catalog,revealSavedForm}=require('./form-catalog-smoke-playwright-checks');
-const forms=catalog.filter(f=>['rourke','labreq'].includes(f.key));
+const { savedFormAddress } = require('./lib/saved-form-link');
+const forms=catalog.filter(f=>['growth036','labreq'].includes(f.key));
 const key=process.env.FOLLOWUP_FORM;
 const clear=process.env.FOLLOWUP_ACTION==='clear';
 const name=`clinical-followup-${key}-${clear?'clear':'revise'}`;
@@ -19,12 +20,12 @@ async function workflow(s){
   h.assert(['revise','clear',undefined].includes(process.env.FOLLOWUP_ACTION),'Unknown FOLLOWUP_ACTION');
   const {sql,patient,marker,provider}=s,q=h.sqlString;
   const title=`${marker} ${form.code}`,value=`../form/${form.view}.jsp?fixture=${marker}&demographic_no=`;
-  const fields=[...(form.prose?[{...form.prose,value:`${marker} baseline`}]:[]),...form.fields.map(f=>({...f}))];
+  const fields=[...(form.prose?[{...form.prose,value:`${marker} baseline`.slice(0,form.prose.limit)}]:[]),...form.fields.map(f=>({...f}))];
   const primary=fields[0];
   h.assert(primary&&title.length<=30,'Invalid follow-up form configuration');
   if(primary.check&&!clear)primary.value='0';
   const stored=f=>f.check?(f.value==='0'?'0':'1'):(f.stored||f.value);
-  const revised=primary.check?'1':(/^\d+(\.\d+)?$/.test(primary.value)?String(Number(primary.value)+1):`${marker} revised`);
+  const revised=primary.check?'1':(/^\d+(\.\d+)?$/.test(primary.value)?String(Number(primary.value)+1):`${marker} revised`.slice(0,primary.limit));
   const expected=clear?(primary.check?'0':''):revised;
   s.cleanup(()=>{
     sql.execute(`DELETE FROM ${form.table} WHERE demographic_no=${patient};
@@ -69,7 +70,7 @@ async function workflow(s){
       s.recorder.requestFailures.push(...failures.filter(entry=>harvest.keepFailure(entry)).filter(entry=>!(entry.resourceType==='ping'&&entry.errorText==='net::ERR_ABORTED'
         &&new URL(entry.url).pathname.endsWith('/CaseManagementEntry'))));
     } finally {harvest.finish();}
-    const link=chart.locator(`#leftNavBar a[onclick*="formname=${title}&"],#rightNavBar a[onclick*="formname=${title}&"]`).first();
+    const link=chart.locator(`#leftNavBar a[onclick*="${savedFormAddress(sql, form.table)}"],#rightNavBar a[onclick*="${savedFormAddress(sql, form.table)}"]`).first();
     await revealSavedForm(chart,link);
     page=await ui.clickOpensPopup(chart,link,{context:s.context,recorder:s.recorder,label:`followup-${key}`,position:{x:8,y:9}});
     if(form.reveal)await form.reveal(page);

@@ -676,8 +676,7 @@
                 <version>3.0.4</version>
             </dependency>
             <!-- Expression Language 6.0, the version Tomcat 11 implements (#5416).
-                 Provided on every path: the JSTL API (jakarta.servlet.jsp.jstl-api)
-                 still asks for EL 5 at compile scope, and Tomcat always loads
+                 Provided on every path: Tomcat always loads
                  jakarta.el.* from its own lib/el-api.jar, so a copy in WEB-INF/lib is
                  never used. See
                  docs/container-provided-apis.md. -->
@@ -1091,19 +1090,11 @@
             <version>${twelvemonkeys.version}</version>
         </dependency>
 
-        <!-- Tomcat supplies no JSTL. Keep the API even when table dependencies change. -->
+        <!-- Rebuilt from the Apache-2.0 sources listed in third-party/jstl (#7607). -->
         <dependency>
-            <groupId>jakarta.servlet.jsp.jstl</groupId>
-            <artifactId>jakarta.servlet.jsp.jstl-api</artifactId>
-            <version>3.0.2</version>
-        </dependency>
-        <!-- Glassfish JSTL 3.0.1 implementation (Jakarta EE 10 - jakarta.tags namespace).
-             Bundles shaded Xalan 2.7.2, unaffected by separately resolved Xalan artifacts.
-             See docs/security/jstl-shaded-xalan.md for CVE-2022-34169 triage. -->
-        <dependency>
-            <groupId>org.glassfish.web</groupId>
-            <artifactId>jakarta.servlet.jsp.jstl</artifactId>
-            <version>3.0.1</version>
+            <groupId>io.github.carlos_emr</groupId>
+            <artifactId>carlos-jstl</artifactId>
+            <version>1.0.0</version>
         </dependency>
 
         <!-- OpenPDF (LGPL), shared by all PDF producers. Keep upstream's Brotli
@@ -1415,6 +1406,12 @@
             <groupId>org.owasp</groupId>
             <artifactId>csrfguard-jsp-tags</artifactId>
             <version>${csrfguard.version}</version>
+            <exclusions>
+                <exclusion>
+                    <groupId>jakarta.servlet.jsp.jstl</groupId>
+                    <artifactId>jakarta.servlet.jsp.jstl-api</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
 
         <!-- ==================== Testing ==================== -->
@@ -2548,6 +2545,25 @@
                 <artifactId>maven-enforcer-plugin</artifactId>
                 <version>3.6.3</version>
                 <executions>
+                    <execution>
+                        <id>ban-competing-jstl</id>
+                        <goals><goal>enforce</goal></goals>
+                        <configuration>
+                            <rules>
+                                <bannedDependencies>
+                                    <searchTransitive>true</searchTransitive>
+                                    <excludes>
+                                        <exclude>jakarta.servlet.jsp.jstl:jakarta.servlet.jsp.jstl-api</exclude>
+                                        <exclude>org.glassfish.web:jakarta.servlet.jsp.jstl</exclude>
+                                        <exclude>org.apache.tomee:taglibs-shade</exclude>
+                                        <exclude>xalan:xalan</exclude>
+                                        <exclude>org.apache.bcel:bcel</exclude>
+                                    </excludes>
+                                    <message>Use only the CARLOS core, formatting and functions subset. See third-party/jstl (#7607).</message>
+                                </bannedDependencies>
+                            </rules>
+                        </configuration>
+                    </execution>
                     <execution>
                         <id>ban-duplicate-transaction-apis</id>
                         <goals><goal>enforce</goal></goals>

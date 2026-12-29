@@ -204,7 +204,7 @@ class Rourke2009ChoiceHistoryIntegrationTest {
 
     private int assertAppend(Properties post, int selected, int alternative, int hint) throws SQLException {
         var original = jdbc.queryForMap(SELECT, 42);
-        int saved = new FrmRourke2009Record().saveFormRecord(post);
+        int saved = RourkeVisitWriter.edition(2009).saveFormRecord(post);
         assertThat(saved).isGreaterThan(43);
         assertThat(jdbc.queryForMap(SELECT, saved))
                 .containsEntry(PATIENT, 7).containsEntry("c_birthRemarks", "updated")
@@ -230,7 +230,7 @@ class Rourke2009ChoiceHistoryIntegrationTest {
         // A stray value in an obsolete client must not replace information it cannot display.
         post.setProperty("c_famHistory", "other");
 
-        int saved = new FrmRourke2009Record().saveFormRecord(post);
+        int saved = RourkeVisitWriter.edition(2009).saveFormRecord(post);
 
         assertThat(jdbc.queryForMap(query, saved)).isEqualTo(original);
         assertThat(jdbc.queryForMap(query, 42)).isEqualTo(original);
@@ -249,7 +249,7 @@ class Rourke2009ChoiceHistoryIntegrationTest {
     @Test
     void shouldRejectThePreviousVisitAndAllowTheLatestAcrossAnIdDigitBoundary() throws SQLException {
         jdbc.execute("ALTER TABLE formRourke2009 ALTER COLUMN ID RESTART WITH 100");
-        var form = new FrmRourke2009Record();
+        var form = RourkeVisitWriter.edition(2009);
         var post = submitted();
         assertThat(form.saveFormRecord(post)).isEqualTo(100);
         assertThatThrownBy(() -> form.saveFormRecord(post)).isInstanceOf(StaleFormRevisionException.class);
@@ -336,7 +336,7 @@ class Rourke2009ChoiceHistoryIntegrationTest {
         post.setProperty(HINT, CHECKED);
 
         // When a genuine first revision is saved
-        int saved = new FrmRourke2009Record().saveFormRecord(post);
+        int saved = RourkeVisitWriter.edition(2009).saveFormRecord(post);
 
         // Then there is no inheritance from an earlier visit
         assertThat(jdbc.queryForMap(SELECT, saved)).containsEntry(OK, 0)
@@ -478,7 +478,7 @@ class Rourke2009ChoiceHistoryIntegrationTest {
         // Given a different connection holding only the chart lock, with the original revision still current
         keeper.setAutoCommit(false);
         lockPatientOnKeeper();
-        var formRecord = new FrmRourke2009Record();
+        var formRecord = RourkeVisitWriter.edition(2009);
         var post = submitted();
 
         // When the competing writer attempts an append, it cannot pass the chart lock.
@@ -503,7 +503,7 @@ class Rourke2009ChoiceHistoryIntegrationTest {
     void shouldHoldChartLockUntilCallerFinishes_whenJoiningAnExistingTransaction() throws SQLException {
         // Given an independent connection that can test the lock after the legacy helper returns
         keeper.setAutoCommit(false);
-        var formRecord = new FrmRourke2009Record();
+        var formRecord = RourkeVisitWriter.edition(2009);
 
         // When the calling transaction owns the append, the other connection still cannot lock the chart.
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
@@ -534,7 +534,7 @@ class Rourke2009ChoiceHistoryIntegrationTest {
         post.setProperty("c_birthDate", "29/02/2024");
         post.setProperty("otherTime", "20260304101112");
         post.setProperty("c_birthRemarks", "  FAKE narrative  ");
-        var form = new FrmRourke2009Record();
+        var form = RourkeVisitWriter.edition(2009);
         int saved = form.saveFormRecord(post);
         var dao = SpringUtils.getBean(Rourke2009DAO.class);
         var visit = dao.readVisit(7, saved);
@@ -567,7 +567,7 @@ class Rourke2009ChoiceHistoryIntegrationTest {
         jdbc.execute("ALTER TABLE formRourke2009 ADD p1_date1w DATE");
         var post = submitted();
         post.setProperty("p1_date1w", invalid);
-        assertThatThrownBy(() -> new FrmRourke2009Record().saveFormRecord(post))
+        assertThatThrownBy(() -> RourkeVisitWriter.edition(2009).saveFormRecord(post))
                 .isInstanceOf(IllegalArgumentException.class).hasMessage("Invalid Rourke visit date or time");
         assertThat(jdbc.queryForObject(COUNT, Integer.class)).isEqualTo(3);
     }
@@ -580,7 +580,7 @@ class Rourke2009ChoiceHistoryIntegrationTest {
         var post = submitted();
         post.setProperty("p1_date1w", " ");
         post.setProperty("otherTime", "");
-        int saved = new FrmRourke2009Record().saveFormRecord(post);
+        int saved = RourkeVisitWriter.edition(2009).saveFormRecord(post);
         assertThat(jdbc.queryForMap("SELECT formEdited, p1_date1w, otherTime FROM formRourke2009 WHERE ID = ?", saved))
                 .containsEntry("p1_date1w", null).containsEntry("otherTime", null).doesNotContainEntry("formEdited", null);
     }
@@ -599,7 +599,7 @@ class Rourke2009ChoiceHistoryIntegrationTest {
         ReflectionTestUtils.setField(SpringUtils.getBean(Rourke2009DAO.class), "entityManager", context);
         try (var clock = mockStatic(NativeFormArchive.class, CALLS_REAL_METHODS)) {
             clock.when(NativeFormArchive::currentSecond).thenReturn(now);
-            int id = new FrmRourke2009Record().saveFormRecord(submitted());
+            int id = RourkeVisitWriter.edition(2009).saveFormRecord(submitted());
             assertThat(jdbc.queryForObject("SELECT formEdited FROM formRourke2009 WHERE ID = ?", Timestamp.class, id))
                     .isEqualTo(Timestamp.valueOf(now.toLocalDateTime().plusSeconds(2)));
         }
@@ -621,7 +621,7 @@ class Rourke2009ChoiceHistoryIntegrationTest {
         when(CarlosProperties.getInstance().getProperty("form_record_path", "/root")).thenReturn(archive.toString());
         var post = submitted();
         post.setProperty("c_birthRemarks", condition);
-        assertThatThrownBy(() -> new FrmRourke2009Record().saveFormRecord(post))
+        assertThatThrownBy(() -> RourkeVisitWriter.edition(2009).saveFormRecord(post))
                 .isInstanceOf(FormStorageUnavailableException.class);
         assertThat(jdbc.queryForObject(COUNT, Integer.class)).isEqualTo(3);
         assertThat(archive).isEmptyDirectory();
@@ -634,7 +634,7 @@ class Rourke2009ChoiceHistoryIntegrationTest {
         when(CarlosProperties.getInstance().getProperty("form_record_path", "/root")).thenReturn(archive.toString());
         try (var xml = mockStatic(JDBCUtil.class)) {
             xml.when(() -> JDBCUtil.formDocument(anyMap())).thenThrow(new ParserConfigurationException());
-            assertThatThrownBy(() -> new FrmRourke2009Record().saveFormRecord(submitted()))
+            assertThatThrownBy(() -> RourkeVisitWriter.edition(2009).saveFormRecord(submitted()))
                     .isInstanceOf(IllegalStateException.class).hasCauseInstanceOf(ParserConfigurationException.class);
         }
         assertThat(jdbc.queryForObject(COUNT, Integer.class)).isEqualTo(3);
@@ -653,7 +653,7 @@ class Rourke2009ChoiceHistoryIntegrationTest {
             when(result.executeUpdate()).thenReturn(0);
         }
         ReflectionTestUtils.setField(SpringUtils.getBean(Rourke2009DAO.class), "entityManager", context);
-        assertThatThrownBy(() -> new FrmRourke2009Record().saveFormRecord(submitted()))
+        assertThatThrownBy(() -> RourkeVisitWriter.edition(2009).saveFormRecord(submitted()))
                 .isInstanceOf(FormStorageUnavailableException.class);
         assertThat(jdbc.queryForObject(COUNT, Integer.class)).isEqualTo(3);
     }
@@ -662,7 +662,7 @@ class Rourke2009ChoiceHistoryIntegrationTest {
     void shouldRollBackTransactionalInsert_whenReadingGeneratedIdFails() {
         // Given a checked SQL error after the native insert
         when(CarlosProperties.getInstance().getProperty("db_type", "")).thenReturn("unknown");
-        var formRecord = new FrmRourke2009Record();
+        var formRecord = RourkeVisitWriter.edition(2009);
 
         // When the insert fails to return an ID, then the writer preserves the checked error and rolls back.
         assertThatThrownBy(() -> formRecord.saveFormRecord(submitted()))
@@ -736,7 +736,7 @@ class Rourke2009ChoiceHistoryIntegrationTest {
     }
 
     private void assertRejected(Properties post) {
-        var form = new FrmRourke2009Record();
+        var form = RourkeVisitWriter.edition(2009);
         assertThatThrownBy(() -> form.saveFormRecord(post)).isInstanceOf(StaleFormRevisionException.class);
         assertThat(jdbc.queryForObject(COUNT, Integer.class)).isEqualTo(3);
     }

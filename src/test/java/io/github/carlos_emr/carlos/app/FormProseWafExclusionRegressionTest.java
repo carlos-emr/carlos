@@ -23,8 +23,6 @@ package io.github.carlos_emr.carlos.app;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -119,7 +117,7 @@ class FormProseWafExclusionRegressionTest {
     @Test
     @DisplayName("should preserve field names after embedded fmt:message attributes in start tags")
     void shouldPreserveFieldName_whenEmbeddedFmtMessagePrecedesNameAttribute() {
-        String jsp = "<textarea id=\"p1_pConcern2w\" aria-label=\"<fmt:message key='encounter.formRourke1.formParentalConcerns'/> 2w\" "
+        String jsp = "<textarea id=\"p1_pConcern2w\" aria-label=\"<fmt:message key='form.parentalConcerns'/> 2w\" "
                 + "name=\"p1_pConcern2w\"></textarea>\n"
                 + "<input type=\"text\" placeholder=\"<fmt:message key='form.placeholder'/>\" name=\"t_obHistoryPresentHealth1\"/>";
         List<String[]> tags = findTags(jsp);
@@ -149,7 +147,7 @@ class FormProseWafExclusionRegressionTest {
                 .collect(Collectors.joining("\n"));
 
         assertThat(groups).as("at least the well-known forms are covered")
-                .containsKeys(List.of("/carlos/form/formname", "Rourke2020"),
+                .containsKeys(List.of("/carlos/form/formname", "PalliativeCare"),
                         List.of("/carlos/form/formname", "DischargeSummary"),
                         List.of("/carlos/form/BCAR2020", ""));
         assertThat(actual)
@@ -415,60 +413,34 @@ class FormProseWafExclusionRegressionTest {
         return groups;
     }
 
-    private static String render(Map<List<String>, List<String>> groups) throws IOException {
-        JsonNode inventory = new ObjectMapper().readTree(Files.readString(resolveProjectPath(
-                Path.of("scripts", "waf", "rourke-prose-rule-ids.json")), StandardCharsets.UTF_8));
-        Map<Integer, List<Integer>> rourkeRulesByLevel = new TreeMap<>();
-        List<Integer> allIds = new ArrayList<>();
-        for (int level = 1; level <= 4; level++) {
-            List<Integer> ids = new ArrayList<>();
-            inventory.get("rules_by_paranoia_level").get(String.valueOf(level))
-                    .forEach(id -> ids.add(id.intValue()));
-            rourkeRulesByLevel.put(level, ids);
-            allIds.addAll(ids);
-        }
-        assertThat(allIds).hasSize(98).doesNotHaveDuplicates();
+    private static String render(Map<List<String>, List<String>> groups) {
         StringBuilder out = new StringBuilder();
         int ruleId = FIRST_RULE_ID;
         for (Map.Entry<List<String>, List<String>> e : groups.entrySet()) {
             String route = e.getKey().get(0);
             String formClass = e.getKey().get(1);
-            boolean rourke = "Rourke2020".equals(formClass);
-            for (int level = rourke ? 1 : 0; level <= (rourke ? 4 : 0); level++) {
-                boolean keyed = !formClass.isEmpty();
-                int phase = keyed ? 2 : 1;
-                out.append("SecRule REQUEST_URI \"@rx ^").append(route).append("(?:[;?]|$)\" \\\n")
-                        .append("    \"id:").append(ruleId).append(",phase:").append(phase).append(",pass,nolog,chain\"\n")
-                        .append("    SecRule REQUEST_METHOD \"@streq POST\" \\\n");
-                String indent = keyed ? "            " : "        ";
-                if (keyed) {
-                    out.append("        \"t:none,chain\"\n")
-                            .append("        SecRule &ARGS:form_class \"@eq 1\" \"t:none,chain\"\n")
-                            .append("        SecRule ARGS:/\\A(?-i:form_class)\\z/ \"@streq ").append(formClass).append("\" \\\n");
-                    if (rourke) {
-                        out.append("            \"t:none,chain\"\n")
-                                .append("            SecRule TX:executing_paranoia_level \"@ge ").append(level).append("\" \\\n");
-                        indent += "    ";
-                    }
-                }
-                out.append(indent).append("\"t:none,\\\n");
-                List<String> ctl = new ArrayList<>();
-                for (String name : e.getValue()) {
-                    if (rourke) {
-                        for (int id : rourkeRulesByLevel.get(level)) {
-                            ctl.add(indent + "ctl:ruleRemoveTargetById=" + id + ";ARGS:" + name);
-                        }
-                    } else {
-                        for (String tag : CONTENT_ATTACK_TAGS) {
-                            ctl.add(indent + "ctl:ruleRemoveTargetByTag=" + tag + ";ARGS:" + name);
-                        }
-                    }
-                }
-                for (int i = 0; i < ctl.size(); i++) {
-                    out.append(ctl.get(i)).append(i < ctl.size() - 1 ? ",\\\n" : "\"\n");
-                }
-                ruleId++;
+            boolean keyed = !formClass.isEmpty();
+            int phase = keyed ? 2 : 1;
+            out.append("SecRule REQUEST_URI \"@rx ^").append(route).append("(?:[;?]|$)\" \\\n")
+                    .append("    \"id:").append(ruleId).append(",phase:").append(phase).append(",pass,nolog,chain\"\n")
+                    .append("    SecRule REQUEST_METHOD \"@streq POST\" \\\n");
+            String indent = keyed ? "            " : "        ";
+            if (keyed) {
+                out.append("        \"t:none,chain\"\n")
+                        .append("        SecRule &ARGS:form_class \"@eq 1\" \"t:none,chain\"\n")
+                        .append("        SecRule ARGS:/\\A(?-i:form_class)\\z/ \"@streq ").append(formClass).append("\" \\\n");
             }
+            out.append(indent).append("\"t:none,\\\n");
+            List<String> ctl = new ArrayList<>();
+            for (String name : e.getValue()) {
+                for (String tag : CONTENT_ATTACK_TAGS) {
+                    ctl.add(indent + "ctl:ruleRemoveTargetByTag=" + tag + ";ARGS:" + name);
+                }
+            }
+            for (int i = 0; i < ctl.size(); i++) {
+                out.append(ctl.get(i)).append(i < ctl.size() - 1 ? ",\\\n" : "\"\n");
+            }
+            ruleId++;
         }
         return out.toString().stripTrailing();
     }

@@ -26,7 +26,7 @@ import java.util.Arrays;
 /**
  * Picks the page a saved multi-page form reopens on from the {@code c_lastVisited} value stored in its row.
  *
- * <p>The reopen wrappers ({@code formmentalhealth.jsp}, {@code formrourke2006.jsp}) include
+ * <p>The reopen wrapper {@code formmentalhealth.jsp} includes
  * {@code /WEB-INF/jsp/form/<prefix><page>.jsp}, where {@code <page>} is the stored value. The pages
  * used to write that value as an unquoted attribute directly before {@code />}, so the browser posted
  * {@code referral/} or {@code p1/} and the row kept the slash (issue #4595). The include then named a

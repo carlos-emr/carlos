@@ -37,7 +37,6 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -45,7 +44,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * The legacy form pages carry {@code <base href="<context>/">}, so an address of another form page written without
  * {@code form/}, in a link or in a pop-up call, resolves to {@code /<context>/formX}, which does not exist, instead of
  * the page's route {@code /<context>/form/formX}. The page links and pop-ups of BC-NewBorn 2008, BC-AR 2007,
- * BC-AR 2012 and Rourke, and the physician-name picker on seven BC form pages, answered 404 that way
+ * BC-AR 2012, and the physician-name picker on seven BC form pages, answered 404 that way
  * (issue #4930).
  *
  * @since 2026-10-18
@@ -109,9 +108,6 @@ class FormPageLinksUnitTest {
             "formbcar2012pg1, formbcar2012pg2 formbcar2012pg3",
             "formbcar2012pg2, formbcar2012pg1 formbcar2012pg3",
             "formbcar2012pg3, formbcar2012pg1 formbcar2012pg2",
-            "formrourke1, formrourke2 formrourke3",
-            "formrourke2, formrourke1 formrourke3",
-            "formrourke3, formrourke1 formrourke2",
             // The physician-name picker, opened in a pop-up
             "formBCNewBorn2008pg1, formbcarpg1namepopup",
             "formbcnewbornpg1, formbcarpg1namepopup",
@@ -128,18 +124,5 @@ class FormPageLinksUnitTest {
                     .containsPattern("form/" + other + "[?\"']")
                     .doesNotContainPattern("[\"']" + other + "[?\"']");
         }
-    }
-
-    /**
-     * The Rourke 2006 Notes button submits a form to {@code Rourke2006_Notes.pdf}, which lives beside the pages in
-     * {@code form/}. Written bare, it resolved under the context root ({@code /<context>/Rourke2006_Notes.pdf}).
-     * {@code FormStaticAssetRoutingUnitTest} checks that the file itself is served (findings log 364).
-     */
-    @ParameterizedTest
-    @ValueSource(strings = {"formrourke2006p1", "formrourke2006p2", "formrourke2006p3", "formrourke2006p4"})
-    void shouldOpenTheRourke2006Notes_underForm(String page) throws IOException {
-        assertThat(read(page)).as("%s opens its notes under form/", page)
-                .contains("frm.action = \"form/Rourke2006_Notes.pdf\"")
-                .doesNotContain("\"Rourke2006_Notes.pdf\"");
     }
 }

@@ -21,7 +21,7 @@ package io.github.carlos_emr.carlos.form.model;
 
 import io.github.carlos_emr.carlos.commn.dao.forms.FormBooleanValueDao;
 import io.github.carlos_emr.carlos.commn.dao.forms.Rourke2017Dao;
-import io.github.carlos_emr.carlos.form.FrmRourke2017Record;
+import io.github.carlos_emr.carlos.form.RourkeVisitWriter;
 import io.github.carlos_emr.carlos.form.OriginalFormTable;
 import io.github.carlos_emr.carlos.form.StaleFormRevisionException;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -61,7 +61,7 @@ class Rourke2017ChoicesIntegrationTest {
             spring.when(() -> SpringUtils.getBean(OriginalFormTable.class)).thenReturn(originals);
             spring.when(() -> SpringUtils.getBean(FormBooleanValueDao.class)).thenReturn(booleans);
             spring.when(() -> SpringUtils.getBean(Rourke2017Dao.class)).thenReturn(dao);
-            var editor = new FrmRourke2017Record();
+            var editor = RourkeVisitWriter.edition(2017);
             var source = new FormRourke2017();
             source.setDemographicNo(7);
             add(source, NO, null);

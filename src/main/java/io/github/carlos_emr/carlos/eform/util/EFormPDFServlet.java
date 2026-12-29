@@ -43,7 +43,6 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.Enumeration;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Properties;
 
@@ -281,23 +280,6 @@ public class EFormPDFServlet extends HttpServlet {
     static final String UPLOAD_ADVICE_KEY = "eform.pdf.uploadAdvice";
 
     /**
-     * Chart PDFs CARLOS bundles, by the template name an eForm asks for them under. Used only when
-     * the clinic's eForm image directory holds no file of that name: a clinic's own file always wins.
-     *
-     * <p>The OSCAR 19 "Rourke Baby Record" asks its first growth-graph button ("Length/Wt GRAPH
-     * &lt;24m") to draw on {@code GrowthChartRourke2009Boys0_24m.pdf} or the Girls file, two pages:
-     * birth to 24 months, then 2 to 19 years. No package of the form ever carried a file of that
-     * name ({@code release/rbr2014.zip} does not), so the button ended in a 500 at every clinic
-     * that had not found the PDF elsewhere. The chart its layouts were measured against
-     * ({@code GrowthChartRourke2009BoyGraphic.txt}/{@code 2} on page 1, {@code 5}/{@code 6} on
-     * page 2; same origins and scales as the Rourke 2009 form's own) is the two-page WHO chart
-     * CARLOS already ships for that form.</p>
-     */
-    static final Map<String, String> BUNDLED_TEMPLATES = Map.of(
-            "GrowthChartRourke2009Boys0_24m.pdf", "/oscar/form/prop/GrowthChartRourke2009Boys.pdf",
-            "GrowthChartRourke2009Girls0_24m.pdf", "/oscar/form/prop/GrowthChartRourke2009Girls.pdf");
-
-    /**
      * Generates a PDF document by overlaying e-form field values onto a PDF template.
      *
      * <p>The form txt config file has lines in the form:</p>
@@ -358,11 +340,8 @@ public class EFormPDFServlet extends HttpServlet {
                 throw new FileValidationException("PDF template is outside the eForm image directory.", outside);
             }
             String propFilename = templateFile.getPath();
-            // Decided now, before the document opens, for the same reason as the checks above. A
-            // template the library does not hold is drawn from the chart CARLOS bundles under that
-            // name, if there is one; otherwise the request is answered by naming the missing file.
-            String bundledTemplate = templateFile.isFile() ? null : BUNDLED_TEMPLATES.get(template);
-            if (bundledTemplate == null && !templateFile.isFile()) {
+            // Decided now, before the document opens, for the same reason as the checks above.
+            if (!templateFile.isFile()) {
                 throw new EFormPdfFileMissingException(TEMPLATE_MISSING_KEY, template);
             }
 
@@ -395,11 +374,7 @@ public class EFormPDFServlet extends HttpServlet {
 
 
             try {
-                // A bundled chart is read whole from the classpath; were it ever missing from the
-                // WAR, the null URL fails here like any other unreadable template.
-                reader = bundledTemplate == null
-                        ? new PdfReader(propFilename)
-                        : new PdfReader(EFormPDFServlet.class.getResource(bundledTemplate));
+                reader = new PdfReader(propFilename);
                 log.debug("Found form template");
             } catch (Exception dex) {
                 log.warn("Cannot find template");

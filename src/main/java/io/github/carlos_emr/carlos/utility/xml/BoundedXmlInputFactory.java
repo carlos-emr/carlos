@@ -23,6 +23,20 @@ public final class BoundedXmlInputFactory {
     }
 
     /**
+     * The declaration names an XML version this parser does not read. A transport that otherwise
+     * treats a parse failure as an unfinished prefix must not do so for this one.
+     *
+     * @since 2026-12-29
+     */
+    public static final class UnsupportedVersionException extends XMLStreamException {
+        private static final long serialVersionUID = 1L;
+
+        private UnsupportedVersionException() {
+            super("Unsupported XML version");
+        }
+    }
+
+    /**
      * Opens a bounded reader, taking ownership of the source even if initialization fails.
      * Close the returned handle to release both parser and input.
      *
@@ -82,7 +96,7 @@ public final class BoundedXmlInputFactory {
         try {
             // JDK-8343885: in XML 1.1, Java misses the end of CDATA after "]]]>". It then misreads the
             // text, and BoundedXmlReader no longer sees which markup Java is parsing.
-            if ("1.1".equals(handle.getVersion())) throw new XMLStreamException("Unsupported XML version");
+            if ("1.1".equals(handle.getVersion())) throw new UnsupportedVersionException();
             if (input instanceof XmlDecoder.DeclarationReader declaration) {
                 declaration.selectEncoding(handle.getCharacterEncodingScheme());
             }

@@ -14,7 +14,7 @@ import unittest
 import zipfile
 
 from modsecurity_packages import versions as modsecurity_versions
-from transaction_sbom import add_component
+from transaction_sbom import add_component, describe_jstl
 
 ROOT = Path(__file__).resolve().parents[2]
 REPO = "test/release"
@@ -124,11 +124,14 @@ class ReleaseWorkflowTest(unittest.TestCase):
             archive.writestr("WEB-INF/classes/buildNumber.properties", f"git-sha-1={commit}\n")
         original = source.read_bytes()
         sbom_name = f"carlos-{tag}-cyclonedx.json"
+        jar = ROOT / "local_repo/io/github/carlos_emr/carlos-jstl/1.0.0/carlos-jstl-1.0.0.jar"
+        jstl = {"name": "carlos-jstl", "group": "io.github.carlos_emr", "version": "1.0.0", "bom-ref": "jstl",
+                "hashes": [{"alg": "SHA-256", "content": hashlib.sha256(jar.read_bytes()).hexdigest()}]}
         (target / sbom_name).write_text(json.dumps({
             "bomFormat": "CycloneDX", "specVersion": "1.6",
             "metadata": {"component": {"bom-ref": "carlos"}},
-            "components": [{"name": "hibernate-core", "bom-ref": "hibernate"}],
-            "dependencies": [{"ref": "carlos", "dependsOn": ["hibernate"]}],
+            "components": [{"name": "hibernate-core", "bom-ref": "hibernate"}, jstl],
+            "dependencies": [{"ref": "carlos", "dependsOn": ["hibernate", "jstl"]}],
         }))
         target.chmod(0o555)
         self.addCleanup(target.chmod, 0o755)
@@ -152,7 +155,15 @@ class ReleaseWorkflowTest(unittest.TestCase):
             self.assertEqual(archive.read(properties).decode().splitlines(),
                              ["build.job=carlos-emr-deb", "build.number=2030.08.0~beta1"])
         staged_bom = json.loads((staged / sbom_name).read_text())
-        hibernate, subset = staged_bom["components"]
+        hibernate, provider, subset = staged_bom["components"]
+        self.assertEqual(provider["licenses"], [{"license": {"id": "Apache-2.0"}}])
+        self.assertIn("GlassFish JSTL 3.0.1", provider["description"])
+        provider["hashes"] = []
+        with self.assertRaisesRegex(ValueError, "JSTL SBOM hash"):
+            describe_jstl(staged_bom)
+        staged_bom["components"].append({"name": "jakarta.servlet.jsp.jstl"})
+        with self.assertRaisesRegex(ValueError, "only the CARLOS JSTL"):
+            describe_jstl(staged_bom)
         self.assertEqual(hibernate["name"], "hibernate-core")
         self.assertEqual(subset["licenses"], [{"license": {"id": "Apache-2.0"}}])
         self.assertEqual(subset["bom-ref"], "pkg:generic/apache/tomcat@11.0.29#java/jakarta/transaction")
@@ -160,7 +171,7 @@ class ReleaseWorkflowTest(unittest.TestCase):
         self.assertIn(subset["externalReferences"][1]["url"], (subset_dir / "README.md").read_text())
         self.assertIn("Files: third-party/tomcat-transaction/src/*", (ROOT / "debian/copyright").read_text())
         self.assertEqual(staged_bom["dependencies"], [
-            {"ref": "carlos", "dependsOn": ["hibernate", subset["bom-ref"]]},
+            {"ref": "carlos", "dependsOn": ["hibernate", "jstl", subset["bom-ref"]]},
             {"ref": subset["bom-ref"], "dependsOn": []},
         ])
         for name in (war_name, sbom_name):

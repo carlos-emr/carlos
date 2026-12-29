@@ -5,7 +5,7 @@
 /**
  * Vanilla JS implementation of the ylib.widget.TextCounter widget.
  * Stops typing at a character and line limit and shows how much is left.
- * Drop-in compatible with legacy calling conventions used in Rourke growth chart forms.
+ * Drop-in compatible with legacy calling conventions used in the original chart forms.
  *
  * Creates a hidden counter span after the textarea that shows the remaining characters on focus.
  * The limits are for the room on paper; the record takes more. A text that is already longer

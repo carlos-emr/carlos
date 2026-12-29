@@ -42,7 +42,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.CarlosProperties;
@@ -50,15 +49,9 @@ import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.util.LabelValueBean;
 
-import javax.imageio.ImageIO;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.awt.*;
-import java.awt.geom.Point2D;
-import java.awt.image.BufferedImage;
-import java.io.File;
 import java.io.IOException;
-import java.io.OutputStream;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.*;
@@ -841,83 +834,6 @@ Repeat antibody screen
         }
 
         return results;
-    }
-
-
-    // FindSecBugs PATH_TRAVERSAL_IN: path derived from trusted configuration/constant/DB value, not user-controllable input
-    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path derived from trusted configuration/constant/DB value, not user-controllable input")
-    public String getFundalImage() throws IOException {
-
-        List<Point2D.Double> points = new ArrayList<Point2D.Double>();
-        int index = 1;
-        while (true) {
-            String ga = request.getParameter("ga" + index);
-            String cm = request.getParameter("fh" + index);
-            if (ga == null || cm == null)
-                break;
-
-            String weeks = null;
-            String offset = null;
-            try {
-                weeks = ga.substring(0, ga.indexOf("w"));
-                offset = "0";
-                if (ga.indexOf("+") != -1)
-                    offset = ga.substring(ga.indexOf("+") + 1);
-            } catch (Exception e) {
-                MiscUtils.getLogger().warn("Error", e);
-            }
-
-            if (weeks != null && offset != null) {
-                try {
-                    double gaa = Integer.parseInt(weeks) + (Integer.parseInt(offset) / 7);
-                    double cma = Double.parseDouble(cm);
-                    Point2D.Double p = new Point2D.Double(gaa, cma);
-                    points.add(p);
-                } catch (NumberFormatException e) {
-                    MiscUtils.getLogger().warn("Error", e);
-                }
-            }
-            index++;
-        }
-
-        File file = PathValidationUtils.resolveTrustedPath(new File(request.getSession().getServletContext().getRealPath("/") + "WEB-INF/classes/oscar/form/prop/fundal_graph.png"));
-        BufferedImage bufferedImage = ImageIO.read(file);
-        Graphics2D g = bufferedImage.createGraphics();
-        g.setColor(Color.black);
-        g.setStroke(new BasicStroke(2));
-
-        int xStart = 23;  //each week is 10.25pixels
-        int yStart = 318; //each height is 10.6pixels
-        int width = 7;
-        int height = 7;
-        int startingWeek = 20;
-        int startingHeight = 15;
-
-        Point2D.Double lastPoint = null;
-
-        for (Point2D.Double p : points) {
-            if (p.x < startingWeek || p.x > 42)
-                continue;
-            if (p.y < startingHeight || p.y > 45)
-                continue;
-
-            Rectangle r = new Rectangle((int) (xStart + (10.25 * (p.x - startingWeek)) - (width / 2)), (int) (yStart - (10.60 * (p.y - startingHeight)) - (height / 2)), width, height);
-            g.fill(r);
-
-            if (lastPoint != null) {
-                g.drawLine((int) (xStart + (10.25 * (lastPoint.x - startingWeek))), (int) (yStart - (10.60 * (lastPoint.y - startingHeight))),
-                        (int) (xStart + (10.25 * (p.x - startingWeek))), (int) (yStart - (10.60 * (p.y - startingHeight))));
-            }
-            lastPoint = p;
-        }
-
-        g.dispose();
-        response.setContentType("image/png");
-        OutputStream outputStream = response.getOutputStream();
-        ImageIO.write(bufferedImage, "png", outputStream);
-        outputStream.close();
-
-        return null;
     }
 
     public String recordPrint() {
