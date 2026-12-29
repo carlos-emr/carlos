@@ -20,8 +20,9 @@ the form and its files.
   "2020 v6" HTML. Upload the supporting files from `rbr2014.zip` or import the ZIP
   before loading the SQL.
 
-The Nipissing (NDDS) follow-up forms are `release/ndss.sql`, with their images in
-`release/ndss.zip`.
+The Nipissing (NDDS) follow-up forms in `release/ndss.sql` also need the clinic's
+licensed images, stylesheet and script in the eForm image library. CARLOS does
+not include these files. See `release/README.md` for the assets each eForm needs.
 
 `EFormReleaseBundleUnitTest` imports a synthetic package of the same shape and reads the
 shipped SQL, so SQL that stops being loadable fails the build. An archive whose

@@ -3,7 +3,7 @@
 
 # `release/` — release data assets
 
-This directory holds reference SQL, eForm bundles, form images and optional
+This directory holds reference SQL, eForm templates and scripts, and optional
 Excelleris lab helpers.
 
 For OSCAR 19 migrations, see [in-place adoption](../docs/oscar19-legacy-adoption.md)
@@ -73,14 +73,23 @@ unprivileged account behind an nginx/ModSecurity front door.
   supported demo dataset for the deb install is the optional
   `carlos-ctl demo-data` load (see `docs/install-deb.md`), built from
   `.devcontainer/db/scripts/development.sql`.
-- eForm bundles and their assets (`ndss.zip`/`ndss.sql`, `Document/`,
-  `OPR-2017*.png`, `4422-84v9-1.png`, `labDecisionSupport.js`,
-  `editControl2.js`). The Rourke Baby Record is licensed work and comes from
+- Optional eForm templates and helpers (`ndss.sql`, `Document/`,
+  `labDecisionSupport.js`, `editControl2.js`). The Rourke Baby Record is licensed work and comes from
   `legacy-eforms/` of `github.com/carlos-emr/carlos-forms-rourke`.
 - Excelleris lab downloads. `ExcellerisDownload.sh` hands files to a Mule /
   hl7_file_management bridge. [`excelleris_pull.py`](../docs/excelleris-pull.md)
   uploads directly into CARLOS or OSCAR 19. See `excelleris_pull.conf.example`
   and `test_excelleris_pull.py` for configuration and tests.
+
+Before loading the optional eForm SQL, check that the clinic has authorised
+copies of the matching assets in its eForm image library. CARLOS does not
+supply them. Preserve the original filenames when migrating a clinic.
+
+- `opr2017.sql` uses five Ontario Perinatal Record images, `OPR-2017a.png`
+  through `OPR-2017e.png`.
+- `ndss.sql` uses the Nipissing (NDDS) images for each age group,
+  `NDDS_new.css` and `NDDS_prompts.js`.
+- `ontarioLab.sql` references `4422-84v11.png` for the laboratory requisition.
 
 The `carlos-emr` package omits these optional files. A site can load a
 reference SQL file with a command such as
