@@ -76,6 +76,7 @@ TICKLERS = "/carlos/tickler/ListTicklers"
 ENCOUNTER = "/carlos/encounter/IncomingEncounter"
 VITALS = "/carlos/encounter/Measurements"
 FORWARD = "/carlos/casemgmt/ViewForward"
+CHARTSPACE = "/carlos/encounter/chartspace"
 ENTRY = "/carlos/CaseManagementEntry"
 PREVENTION = "/carlos/prevention/AddPrevention"
 PREGNANCY = "/carlos/Pregnancy"
@@ -907,6 +908,8 @@ def build_cases(phrases, corpus, repo=ROOT):
         ("encounter-reason", 4575, ENCOUNTER, "reason", "GET", ()),
         ("encounter-forward", 4575, FORWARD, "reason", "GET", ()),
         ("encounter-setup", 4575, ENTRY, "reason", "GET", (("method", "setUpMainEncounter"),)),
+        ("encounter-chartspace", 4575, CHARTSPACE, "reason", "GET", ()),
+        ("encounter-notes", 4575, ENTRY, "reason", "POST", (("method", "edit"), ("ajaxview", "ajaxView"))),
     ]
     for name, issue, route, field, method, extra in fields:
         cases.append(request_case(f"{name}-baseline", issue, route, field, "Routine follow up.", method, extra))
@@ -970,10 +973,14 @@ def build_cases(phrases, corpus, repo=ROOT):
                         ("duplicate-method", (("method", "setUpMainEncounter"), ("method", "save"))),
                         ("duplicate-setup", (("method", "setUpMainEncounter"), ("method", "setUpMainEncounter")))):
         cases.append(request_case(f"encounter-setup-{name}", 4575, ENTRY, "reason", RFI, "GET", extra, **inbound))
+    cases.append(request_case("encounter-notes-other-argument", 4575, ENTRY, "encType", RFI, extra=(("method", "edit"),), **inbound))
+    cases.append(request_case("encounter-notes-xss-still-inspected", 4575, ENTRY, "reason", XSS, extra=(("method", "edit"),),
+                              expect="inbound", signatures=("941100", "941110")))
 
     lfi = {"expect": "inbound", "signatures": ("930100", "930110")}
     for name, route, field in (("tickler", TICKLERS, "search[value]"), ("encounter", ENCOUNTER, "reason"),
-                               ("forward", FORWARD, "reason"), ("setup", ENTRY, "reason")):
+                               ("forward", FORWARD, "reason"), ("setup", ENTRY, "reason"),
+                               ("chartspace", CHARTSPACE, "reason")):
         # Final encounter setup is selected by a GET operation argument.
         operation = "method=setUpMainEncounter&" if route == ENTRY else ""
         raw = "See+scanned+report+../../images/ecg.png+for+the+tracing."
@@ -1011,7 +1018,9 @@ def build_cases(phrases, corpus, repo=ROOT):
                               route + ";slot=/" + segment + "private?" + operation + urlencode({field: "Routine"}),
                               expect="inbound", signatures=("930110",)))
         cases.append(request_case(f"{name}-prefix-query-traversal", 4575, route + "Evil", field, TRAVERSAL, "GET", **lfi))
-        cases.append(request_case(f"{name}-wrong-method-traversal", 4575, route, field, TRAVERSAL, "POST", **lfi))
+        # The chart page posts the reason to the address of its setup as well.
+        cases.append(request_case(f"{name}-wrong-method-traversal", 4575, route, field, TRAVERSAL,
+                                  "PUT" if route == ENTRY else "POST", **lfi))
         cases.append(request_case(f"{name}-xss-still-inspected", 4575, route, field, XSS, "GET",
                                   expect="inbound", signatures=("941100", "941110")))
 

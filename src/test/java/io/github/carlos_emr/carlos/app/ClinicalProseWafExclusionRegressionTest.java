@@ -214,8 +214,10 @@ class ClinicalProseWafExclusionRegressionTest {
                 Arguments.of("1185", "/carlos/olis/query", "POST", List.of("consentReason")),
                 // The message box of the eReferral page.
                 Arguments.of("1186", "/carlos/ereferral/sendMessage", "POST", List.of("messageText")),
-                Arguments.of("1143", "/carlos/casemgmt/ViewForward", "GET", List.of("reason")),
+                Arguments.of("1143", "/carlos/(?:casemgmt/ViewForward|encounter/chartspace)", "GET", List.of("reason")),
                 Arguments.of("1144", "/carlos/CaseManagementEntry", "GET", List.of("reason")),
+                // The chart page asks for its notes with the parameters it was opened with.
+                Arguments.of("1189", "/carlos/CaseManagementEntry", "POST", List.of("reason")),
                 // 2026.08.0 second-pass sweep: the clinical pages, then (1169 on) the
                 // preference and administration pages.
                 Arguments.of("1148", "/carlos/form/createcustomedpdf", "POST", List.of("rx", "rx_no_newlines", "additNotes")),
@@ -273,7 +275,7 @@ class ClinicalProseWafExclusionRegressionTest {
     /** Routes whose prose rides a GET query string; everything else must chain to POST. */
     private static final List<String> GET_ROUTES = List.of(
             "/carlos/encounter/IncomingEncounter", "/carlos/tickler/ListTicklers",
-            "/carlos/casemgmt/ViewForward", "/carlos/CaseManagementEntry");
+            "/carlos/(?:casemgmt/ViewForward|encounter/chartspace)", "/carlos/CaseManagementEntry");
 
     @ParameterizedTest(name = "rule {0}: {2} {1}")
     @MethodSource("exemptedProseRoutes")
