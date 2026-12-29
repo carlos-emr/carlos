@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/ExportPatientSets.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 13,
+    "lines": 100.0,
+    "instructions": 96.96969696969697,
+    "branches": 66.66666666666667,
+    "sourceBlob": "8a0361b40e90d663c1f6877389491216fc0a06f4"
+  },
+  "evidenceSha256": "f23a778962ec9746bf27815832551c315534632e08f45b4deacc39394dde4ab0"
+}

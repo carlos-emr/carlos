@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/dto/CdsExportCapturedTableDto.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 71,
+    "executableLines": 73,
     "lines": 97.1830985915493,
     "instructions": 96.85039370078741,
     "branches": 78.0,
-    "sourceBlob": "094efed91212b657f0a6943d1d3bd4b74fd81dfc"
+    "sourceBlob": "d2d166a93d36b5916b1179e0a58a3bfdc9430a74"
   },
-  "evidenceSha256": "d897e0c0d5f0ff628a1eea5bd462f2ffa91ebec9492c53a008824598d9e9e9d2"
+  "evidenceSha256": "f23a778962ec9746bf27815832551c315534632e08f45b4deacc39394dde4ab0"
 }

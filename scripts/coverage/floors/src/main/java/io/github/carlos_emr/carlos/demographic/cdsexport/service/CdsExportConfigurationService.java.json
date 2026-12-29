@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportConfigurationService.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 72,
+    "executableLines": 88,
     "lines": 91.66666666666667,
     "instructions": 94.00630914826499,
     "branches": 73.33333333333333,
-    "sourceBlob": "0ee2902c51dcddd88021929a6ec99cd4ad17565e"
+    "sourceBlob": "e12f97a2136ac3d25c144b252c1832ebbfe47b92"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "f23a778962ec9746bf27815832551c315534632e08f45b4deacc39394dde4ab0"
 }

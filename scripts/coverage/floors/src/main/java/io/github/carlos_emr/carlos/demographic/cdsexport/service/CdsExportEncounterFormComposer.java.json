@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportEncounterFormComposer.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 65,
+    "executableLines": 72,
     "lines": 89.23076923076923,
     "instructions": 84.84107579462103,
     "branches": 72.22222222222223,
-    "sourceBlob": "7933a937febfe263e10c3c02c483c202a1312837"
+    "sourceBlob": "4b1ca792582acd16bb5d402dcc183c27b0c4ae3b"
   },
-  "evidenceSha256": "d897e0c0d5f0ff628a1eea5bd462f2ffa91ebec9492c53a008824598d9e9e9d2"
+  "evidenceSha256": "f23a778962ec9746bf27815832551c315534632e08f45b4deacc39394dde4ab0"
 }
