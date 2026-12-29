@@ -171,6 +171,11 @@ class PageDispatcherServletUnitTest {
     @PageController
     public static class Failures {
 
+        @PageAttribute
+        public String getTitle() {
+            return "FAKE title";
+        }
+
         @RequestMapping("/fail/refused")
         public String refused() {
             throw new SecurityException("missing required sec object (_demographic)");
@@ -787,6 +792,17 @@ class PageDispatcherServletUnitTest {
 
             assertThat(response.getStatus()).isEqualTo(500);
             assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/own.jsp");
+        }
+
+        @ParameterizedTest
+        @CsvSource({"/fail/ownPage, FAKE title", "/fail/fault,", "/fail/refused,"})
+        @DisplayName("should hand the values of a controller that failed only to the page it declares for that")
+        void shouldHandOverValues_toOwnPageOnly(String address, String title) throws Exception {
+            MockHttpServletRequest request = pages.signedIn("GET", address);
+
+            pages.send(request);
+
+            assertThat(request.getAttribute("title")).isEqualTo(title);
         }
 
         @Test

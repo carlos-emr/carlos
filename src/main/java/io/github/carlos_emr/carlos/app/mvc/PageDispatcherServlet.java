@@ -216,8 +216,11 @@ public final class PageDispatcherServlet extends DispatcherServlet {
             sendError(response);
             return;
         }
+        // The values of the controller belong on the page it declares for its failures, not on a general one.
+        boolean isOwnPage = handler instanceof HandlerMethod method
+                && mapping.route(method.getMethod()).failurePage() == answer.getView();
         try {
-            show(answer, handler instanceof HandlerMethod method ? method : null, request, target);
+            show(answer, isOwnPage ? (HandlerMethod) handler : null, request, target);
         } catch (Exception second) {
             if (ClientAbort.isClientAbort(second)) {
                 throw second;

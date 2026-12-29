@@ -65,7 +65,7 @@ class EctImmCreateImmunizationSetInitControllerUnitTest {
     @DisplayName("should refuse a user without the right before the values are looked at")
     void shouldRefuseUser_beforeValuesAreChecked() throws Exception {
         assertThat(send(false, null, null, null).getStatus()).isEqualTo(403);
-        assertThat(request.getAttribute("actionErrors")).isEqualTo(List.of());
+        assertThat(request.getAttribute("actionErrors")).isNull();
     }
 
     private MockHttpServletResponse send(boolean allowed, String name, String rows, String columns) throws Exception {

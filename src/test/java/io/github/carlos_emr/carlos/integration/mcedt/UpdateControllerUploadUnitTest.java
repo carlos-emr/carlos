@@ -116,7 +116,7 @@ class UpdateControllerUploadUnitTest extends CarlosUnitTestBase {
             MockHttpServletRequest form = postedForm(pages, "");
 
             assertThat(pages.send(form).getStatus()).isEqualTo(403);
-            assertThat(form.getAttribute("actionErrors")).asInstanceOf(LIST).isEmpty();
+            assertThat(form.getAttribute("actionErrors")).isNull();
         }
     }
 
