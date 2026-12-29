@@ -94,3 +94,24 @@ These were component tests with synthetic grants using the CLI Spring configurat
 ## Screenshots
 
 [Chart export](patient.png) · [Patient sets](demographicCdsExport.png) · [Clinic settings](cdsExportSettings.png) · [Export forms](export-forms.png) · [Fictional printed sheet](layout.png) · [Ordered answers](answers.png)
+
+## Scoped comparison with the legacy chart exporter
+
+The same synthetic demographic number, names, sex, birth date, patient status, official language and primary provider went to both writers in each province. The legacy chart action used its test fixture with an empty document list. The new writer used the captured encounter-form rows from the stock provincial tests. The comparison inspected all XML leaf values and attributes outside Reports and counted report entries and document references.
+
+| Province | Matching non-report fields | Legacy Reports | Current Reports | Current contents |
+|---|---:|---:|---:|---|
+| Ontario | 13 of 13 | 0 | 102 | 51 summary PDFs with FHIR and 51 printed forms |
+| BC | 13 of 13 | 0 | 116 | 58 summary PDFs with FHIR and 58 printed forms |
+
+Every added entry has its own file reference. The additional content consists of the summaries of captured form data and the separate latest-version print for each form. The comparison did not exercise other clinical categories, uploaded report files, identical full data sources, or complete archive contents. It cannot justify removing the legacy path. The independent [2009 XML comparison](https://github.com/carlos-emr/carlos-forms-rourke/blob/0358a9f3582edd044efa4c97570d55a543beb3f1/README.md#2009-xml-review) also has unresolved differences.
+
+## Installed browser and CLI
+
+The repository's installed test ran on Ubuntu 26.04 with the pinned CLI, the CARLOS WAR from `17b035c6caa`, an isolated Ontario database and synthetic records. Both the CLI and authenticated Chromium browser produced independently decrypted certificate deliveries. The independent oracle confirmed 129 facts and exercised 21 schema-valid mutations for each delivery. The fixture verified the two ledger entries, matching compatibility digests, source values and retirement of the temporary CLI authorizations.
+
+The additional fresh setup test ran the updated setup helper and a repackaged WAR containing the corrected pages from `03eafba2d88` on another fresh Ontario database. It used the same compiled application, an administrator login over TLS and no prewritten export policy. Both POST forms had one CSRF token. The test saved clinic settings, opened Export forms, checked the patient fragment, submitted one synthetic chart and verified one processed patient and zero held. It downloaded the AES-protected package, requested the password separately and opened the inner ZIP. It did not install the complete CARLOS Debian package through debconf.
+
+[Clinic settings](live-clinic.png) · [Prefilled chart](live-patient.png) · [Completed job](live-ready.png)
+
+The installed screenshots hide the submission and job identifiers. No passwords, keys, clinical data or form artwork are included.
