@@ -30,7 +30,6 @@
 
 package io.github.carlos_emr.carlos.casemgmt.print;
 
-import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsTemporalReadService;
 
 import io.github.carlos_emr.carlos.commn.printing.PdfFonts;
 
@@ -43,6 +42,7 @@ import java.util.Collection;
 import java.util.Date;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.ResourceBundle;
@@ -53,7 +53,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.awt.Color;
 import io.github.carlos_emr.carlos.commn.printing.FontSettings;
 import io.github.carlos_emr.carlos.commn.printing.PdfWriterFactory;
-import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import org.openpdf.text.*;
 import org.openpdf.text.pdf.*;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
@@ -75,7 +74,6 @@ import io.github.carlos_emr.carlos.commn.model.DemographicCust;
 import io.github.carlos_emr.carlos.commn.model.DemographicExt;
 import io.github.carlos_emr.carlos.commn.model.Dxresearch;
 import io.github.carlos_emr.carlos.commn.model.Prevention;
-import io.github.carlos_emr.carlos.commn.model.PartialDate;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Tickler;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
@@ -120,6 +118,13 @@ public class OscarChartPrinter implements java.io.Closeable {
     /** Default number of columns for tabular layouts. */
     public final int NUMCOLS = 2;
 
+    // Keep clinic-defined statuses verbatim. These are the standard codes on the demographic form.
+    private static final Map<String, String> PATIENT_STATUSES = Map.of(
+            "AC", "Active", "IN", "Inactive", "DE", "Deceased", "MO", "Moved", "FI", "Fired");
+    private static final Map<String, String> ROSTER_STATUSES = Map.of(
+            "NR", "Not rostered", "RO", "Rostered", "TE", "Terminated", "FS", "Fee for service");
+
+    private final ChartPrintSections sections;
     private Demographic demographic;
     private String signingProvider;
 
@@ -172,6 +177,7 @@ public class OscarChartPrinter implements java.io.Closeable {
         bf = PdfFonts.createFont(BaseFont.HELVETICA, BaseFont.CP1252, BaseFont.NOT_EMBEDDED);
         font = new Font(bf, FONTSIZE, Font.NORMAL);
         boldFont = new Font(bf, FONTSIZE, Font.BOLD);
+        sections = new ChartPrintSections(document, writer, font, formatter);
     }
 
 
@@ -374,7 +380,7 @@ public class OscarChartPrinter implements java.io.Closeable {
         PdfFonts.addText(phrase, "First Name: " + orBlank(demographic.getFirstName()) + "\n", phrase.getFont());
         PdfFonts.addText(phrase, "Gender: " + orBlank(demographic.getSex()) + "\n", phrase.getFont());
         PdfFonts.addText(phrase, "Date of Birth: " + demographic.getFormattedDob() + "\n", phrase.getFont());
-        PdfFonts.addText(phrase, "Offical Language: " + orBlank(demographic.getOfficialLanguage()) + "\n", phrase.getFont());
+        PdfFonts.addText(phrase, "Official Language: " + orBlank(demographic.getOfficialLanguage()) + "\n", phrase.getFont());
         PdfFonts.addText(phrase, "Spoken Language: " + orBlank(demographic.getSpokenLanguage()) + "\n", phrase.getFont());
         PdfFonts.addText(phrase, "\n", phrase.getFont());
         p.add(phrase);
@@ -382,9 +388,13 @@ public class OscarChartPrinter implements java.io.Closeable {
 
         p = new Paragraph();
         phrase = PdfFonts.phrase(LEADING, "", font);
-        PdfFonts.addText(phrase, "Roster Status: " + orBlank(demographic.getRosterStatus()) + "\n", phrase.getFont());
-        PdfFonts.addText(phrase, "Date Rostered: " + "\n", phrase.getFont());
-        PdfFonts.addText(phrase, "Patient Status: " + orBlank(demographic.getPatientStatus()) + "\n", phrase.getFont());
+        String roster = orBlank(demographic.getRosterStatus());
+        String status = orBlank(demographic.getPatientStatus());
+        PdfFonts.addText(phrase, "Roster Status: " + ROSTER_STATUSES.getOrDefault(roster, roster) + "\n", phrase.getFont());
+        if (demographic.getRosterDate() != null) {
+            PdfFonts.addText(phrase, "Date Rostered: " + formatter.format(demographic.getRosterDate()) + "\n", phrase.getFont());
+        }
+        PdfFonts.addText(phrase, "Patient Status: " + PATIENT_STATUSES.getOrDefault(status, status) + "\n", phrase.getFont());
         PdfFonts.addText(phrase, "Chart No (MRN): " + orBlank(demographic.getChartNo()) + "\n", phrase.getFont());
         if (demographic.getDateJoined() != null) {
             PdfFonts.addText(phrase, "Date Joined: " + formatter.format(demographic.getDateJoined()) + "\n", phrase.getFont());
@@ -555,21 +565,22 @@ public class OscarChartPrinter implements java.io.Closeable {
      * @throws DocumentException if PDF content cannot be added to the document
      */
     public void printAppointmentHistory() throws DocumentException {
+        List<Appointment> appts = appointmentDao.getAppointmentHistory(demographic.getDemographicNo());
+        if (appts.isEmpty()) {
+            return;
+        }
         if (newPage) {
             document.newPage();
             newPage = false;
         }
 
-        List<Appointment> appts = appointmentDao.getAppointmentHistory(demographic.getDemographicNo());
-
-        PdfPTable table = new PdfPTable(6);
+        PdfPTable table = new PdfPTable(new float[]{16, 9, 9, 22, 19, 25});
         table.setWidthPercentage(100f);
-        table.getDefaultCell().setBorder(PdfPCell.NO_BORDER);
-        // Same 12pt size as OpenPDF's default cell font, but embedded like the rest of the chart.
-        Font columnFont = PdfFonts.getFont(BaseFont.HELVETICA, 12);
+        table.getDefaultCell().setBorder(PdfPCell.BOTTOM);
         for (String column : new String[]{"Date", "From", "To", "Reason", "Provider", "Notes"}) {
-            table.addCell(PdfFonts.phrase(column, columnFont));
+            table.addCell(PdfFonts.phrase(column, boldFont));
         }
+        table.setHeaderRows(1);
 
         for (Appointment appt : appts) {
             table.addCell(generalCellForApptHistory(formatter.format(appt.getAppointmentDate())));
@@ -593,23 +604,10 @@ public class OscarChartPrinter implements java.io.Closeable {
      * @throws DocumentException if PDF content cannot be added to the document
      */
     public void printCPPItem(String heading, Collection<CaseManagementNote> notes) throws DocumentException {
-        if (newPage)
-            document.newPage();
-        //  else
-        //      newPage = true;
-
-        Font obsfont = new Font(bf, FONTSIZE, Font.UNDERLINE);
-
-        Paragraph p = null;
-        Phrase phrase = null;
-
-
-        p = new Paragraph();
-        p.setAlignment(Paragraph.ALIGN_LEFT);
-        phrase = PdfFonts.phrase(LEADING, heading, obsfont);
-        p.add(phrase);
-        document.add(p);
-        newPage = false;
+        if (notes.isEmpty()) {
+            return;
+        }
+        sectionHeading(heading);
         this.printNotes(notes, true);
         // No text object is open here: the former cb.endText() made OpenPDF throw "unbalanced
         // begin/end text operators", cutting the chart off after the first CPP section (#5046).
@@ -690,34 +688,35 @@ public class OscarChartPrinter implements java.io.Closeable {
     }
 
 
-    /**
-     * Prints the patient's allergy list with an underlined "Allergies" heading.
-     *
-     * @param allergies List&lt;Allergy&gt; the patient's allergy records
-     * @throws DocumentException if PDF content cannot be added to the document
-     */
-    public void printAllergies(List<Allergy> allergies) throws DocumentException {
-
-        Font obsfont = new Font(getBaseFont(), FONTSIZE, Font.UNDERLINE);
-
-        Paragraph p = new Paragraph();
-        p.setAlignment(Paragraph.ALIGN_LEFT);
-        Phrase phrase = PdfFonts.phrase(LEADING, "\n", getFont());
-        p.add(phrase);
-        phrase = PdfFonts.phrase(LEADING, "Allergies", obsfont);
-        p.add(phrase);
-        getDocument().add(p);
-
-        for (Allergy allergy : allergies) {
-            p = new Paragraph();
-            phrase = PdfFonts.phrase(LEADING, "", getFont());
-            PdfFonts.addText(phrase, allergy.getDescription(), phrase.getFont());
-            p.add(phrase);
-            getDocument().add(p);
+    private void sectionHeading(String title) throws DocumentException {
+        if (newPage) {
+            document.newPage();
+            newPage = false;
         }
-        getDocument().add(new Phrase("\n", getFont()));
+        sections.heading(title, Element.ALIGN_LEFT);
     }
 
+    /** Print only the active allergies in the DAO's severity order. */
+    public void printAllergies(List<Allergy> allergies) throws DocumentException {
+        boolean first = true;
+        for (Allergy allergy : allergies) {
+            if (allergy.getArchived()) {
+                continue;
+            }
+            if (first) {
+                sectionHeading("Allergies");
+                first = false;
+            }
+            Paragraph entry = PdfFonts.paragraph(StringUtils.defaultIfBlank(allergy.getDescription(), "Unknown"), boldFont);
+            if (StringUtils.isNotBlank(allergy.getReaction())) {
+                PdfFonts.addText(entry, "\nReaction: " + allergy.getReaction(), font);
+            }
+            if (StringUtils.isNotBlank(allergy.getSeverityOfReaction())) {
+                PdfFonts.addText(entry, "\nSeverity: " + allergy.getSeverityOfReactionDesc(), font);
+            }
+            document.add(entry);
+        }
+    }
 
     /**
      * Prints current (non-archived) prescriptions for the patient.
@@ -737,54 +736,11 @@ public class OscarChartPrinter implements java.io.Closeable {
      * @throws DocumentException if PDF content cannot be added to the document
      */
     public void printRx(String demoNo, List<CaseManagementNote> cpp) throws DocumentException {
-        if (demoNo == null)
-            return;
-        /*
-        if( newPage )
-            document.newPage();
-        else
-            newPage = true;
-        */
-        RxPrescriptionData prescriptData = new RxPrescriptionData();
-        RxPrescriptionData.Prescription[] arr = {};
-        arr = prescriptData.getUniquePrescriptionsByPatient(Integer.parseInt(demoNo));
-
-        if (arr.length == 0) {
-            return;
+        if (demoNo != null) {
+            sections.currentMedications(demoNo, newPage, Element.ALIGN_LEFT);
+            newPage = false;
         }
-
-        Paragraph p = new Paragraph();
-        Font obsfont = new Font(bf, FONTSIZE, Font.UNDERLINE);
-        Phrase phrase = PdfFonts.phrase(LEADING, "", obsfont);
-        p.setAlignment(Paragraph.ALIGN_LEFT);
-        PdfFonts.addText(phrase, "Prescriptions", phrase.getFont());
-        p.add(phrase);
-        document.add(p);
-
-        Font normal = new Font(bf, FONTSIZE, Font.NORMAL);
-
-
-        Font curFont;
-        for (int idx = 0; idx < arr.length; ++idx) {
-            RxPrescriptionData.Prescription drug = arr[idx];
-            p = new Paragraph();
-            p.setAlignment(Paragraph.ALIGN_LEFT);
-            if (drug.isCurrent() && !drug.isArchived()) {
-                curFont = normal;
-                phrase = PdfFonts.phrase(LEADING, "", curFont);
-                String startLabel = SpringUtils.getBean(
-                        CdsTemporalReadService.class)
-                        .display(drug.getRxDate(), PartialDate.DRUGS, drug.getDrugId(),
-                                PartialDate.DRUGS_STARTDATE, formatter);
-                PdfFonts.addText(phrase, startLabel + " - ", phrase.getFont());
-                PdfFonts.addText(phrase, drug.getFullOutLine().replace(';', ' '), phrase.getFont());
-                p.add(phrase);
-                document.add(p);
-            }
-        }
-
     }
-
 
     /**
      * Prints the patient's prevention (immunization) history. Skips the section
@@ -795,29 +751,15 @@ public class OscarChartPrinter implements java.io.Closeable {
     public void printPreventions() throws DocumentException {
         List<Prevention> preventions = preventionDao.findNotDeletedByDemographicId(demographic.getDemographicNo());
 
-        if (preventions.size() == 0) {
+        if (preventions.isEmpty()) {
             return;
         }
-
-        Paragraph p = new Paragraph();
-        Font obsfont = new Font(bf, FONTSIZE, Font.UNDERLINE);
-        Phrase phrase = PdfFonts.phrase(LEADING, "", obsfont);
-        p.setAlignment(Paragraph.ALIGN_LEFT);
-        PdfFonts.addText(phrase, "Preventions", phrase.getFont());
-        p.add(phrase);
-        document.add(p);
-
+        sectionHeading("Preventions");
         for (Prevention prevention : preventions) {
-            String type = prevention.getPreventionType();
             String date = preventionDates.get().displayDate(prevention, formatter);
-
-            p = new Paragraph();
-            phrase = PdfFonts.phrase(LEADING, "", getFont());
-            PdfFonts.addText(phrase, type + " " + date + "\n", phrase.getFont());
-            p.add(phrase);
-            getDocument().add(p);
+            String status = ChartPrintSections.preventionStatus(prevention);
+            document.add(getParagraph(prevention.getPreventionType() + " " + date + " (" + status + ")"));
         }
-
     }
 
     /**
@@ -836,31 +778,25 @@ public class OscarChartPrinter implements java.io.Closeable {
             return;
         }
 
-        Paragraph p = new Paragraph();
-        Font obsfont = new Font(bf, FONTSIZE, Font.UNDERLINE);
-        Phrase phrase = PdfFonts.phrase(LEADING, "", obsfont);
-        p.setAlignment(Paragraph.ALIGN_LEFT);
-        PdfFonts.addText(phrase, "Ticklers", phrase.getFont());
-        p.add(phrase);
-        document.add(p);
+        sectionHeading("Ticklers");
 
         for (Tickler tickler : ticklers) {
             String providerName = getProviderName(tickler.getCreator());
             String assigneeName = getProviderName(tickler.getTaskAssignedTo());
             String serviceDate = tickler.getServiceDateWeb();
             String priority = tickler.getPriority().toString();
-            char status = tickler.getStatus().toString().charAt(0);
+            String status = tickler.getStatus() == null ? "Unknown" : tickler.getStatusDesc(Locale.ENGLISH);
             String message = tickler.getMessage();
 
 
-            p = new Paragraph();
-            phrase = PdfFonts.phrase(LEADING, "", getFont());
-            PdfFonts.addText(phrase, "Provider:" + providerName + "\n", phrase.getFont());
-            PdfFonts.addText(phrase, "Assignee:" + assigneeName + "\n", phrase.getFont());
-            PdfFonts.addText(phrase, "Service Date:" + serviceDate + "\n", phrase.getFont());
-            PdfFonts.addText(phrase, "Priority:" + priority + "\n", phrase.getFont());
-            PdfFonts.addText(phrase, "Status:" + status + "\n", phrase.getFont());
-            PdfFonts.addText(phrase, "Message:" + message + "\n\n", phrase.getFont());
+            Paragraph p = new Paragraph();
+            Phrase phrase = PdfFonts.phrase(LEADING, "", getFont());
+            PdfFonts.addText(phrase, "Provider: " + providerName + "\n", phrase.getFont());
+            PdfFonts.addText(phrase, "Assignee: " + assigneeName + "\n", phrase.getFont());
+            PdfFonts.addText(phrase, "Service Date: " + serviceDate + "\n", phrase.getFont());
+            PdfFonts.addText(phrase, "Priority: " + priority + "\n", phrase.getFont());
+            PdfFonts.addText(phrase, "Status: " + status + "\n", phrase.getFont());
+            PdfFonts.addText(phrase, "Message: " + message + "\n\n", phrase.getFont());
 
             p.add(phrase);
             getDocument().add(p);
@@ -884,32 +820,32 @@ public class OscarChartPrinter implements java.io.Closeable {
         if (dxs.size() == 0) {
             return;
         }
-        Paragraph p = new Paragraph();
-        Font obsfont = new Font(bf, FONTSIZE, Font.UNDERLINE);
-        Phrase phrase = PdfFonts.phrase(LEADING, "", obsfont);
-        p.setAlignment(Paragraph.ALIGN_LEFT);
-        PdfFonts.addText(phrase, "Disease Registry", phrase.getFont());
-        p.add(phrase);
-        document.add(p);
+        sectionHeading("Disease Registry");
 
         for (Dxresearch dx : dxs) {
             String codingSystem = dx.getCodingSystem();
             String code = dx.getDxresearchCode();
             Date startDate = dx.getStartDate();
-            char status = dx.getStatus();
+            String status = switch (dx.getStatus()) {
+                case 'A' -> "Active";
+                case 'C' -> "Resolved";
+                case 'D' -> "Deleted";
+                case null -> "Unknown";
+                default -> dx.getStatus().toString();
+            };
 
             Issue issue = issueDao.findIssueByTypeAndCode(codingSystem, code);
 
 
-            p = new Paragraph();
-            phrase = PdfFonts.phrase(LEADING, "", getFont());
-            PdfFonts.addText(phrase, "Start Date:" + formatter.format(startDate) + "\n", phrase.getFont());
+            Paragraph p = new Paragraph();
+            Phrase phrase = PdfFonts.phrase(LEADING, "", getFont());
+            PdfFonts.addText(phrase, "Start Date: " + formatter.format(startDate) + "\n", phrase.getFont());
             if (issue != null) {
-                PdfFonts.addText(phrase, "Issue:" + issue.getDescription() + "\n", phrase.getFont());
+                PdfFonts.addText(phrase, "Issue: " + issue.getDescription() + "\n", phrase.getFont());
             } else {
                 PdfFonts.addText(phrase, "Issue: <Unknown>" + "\n", phrase.getFont());
             }
-            PdfFonts.addText(phrase, "Status:" + status + "\n\n", phrase.getFont());
+            PdfFonts.addText(phrase, "Status: " + status + "\n\n", phrase.getFont());
 
             p.add(phrase);
             getDocument().add(p);
@@ -923,19 +859,16 @@ public class OscarChartPrinter implements java.io.Closeable {
      * @throws DocumentException if PDF content cannot be added to the document
      */
     public void printCurrentIssues(List<CaseManagementIssue> issues) throws DocumentException {
-        Paragraph p = new Paragraph();
-        Font obsfont = new Font(bf, FONTSIZE, Font.UNDERLINE);
-        Phrase phrase = PdfFonts.phrase(LEADING, "", obsfont);
-        p.setAlignment(Paragraph.ALIGN_LEFT);
-        PdfFonts.addText(phrase, "Current Issues", phrase.getFont());
-        p.add(phrase);
-        document.add(p);
+        if (issues.isEmpty()) {
+            return;
+        }
+        sectionHeading("Current Issues");
 
         for (CaseManagementIssue issue : issues) {
             String description = issue.getIssue().getDescription();
 
-            p = new Paragraph();
-            phrase = PdfFonts.phrase(LEADING, "", getFont());
+            Paragraph p = new Paragraph();
+            Phrase phrase = PdfFonts.phrase(LEADING, "", getFont());
             PdfFonts.addText(phrase, description + "\n\n", phrase.getFont());
 
             p.add(phrase);

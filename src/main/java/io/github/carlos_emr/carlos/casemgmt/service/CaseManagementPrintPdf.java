@@ -35,7 +35,7 @@ import io.github.carlos_emr.carlos.commn.printing.PdfFonts;
 
 
 import java.awt.Color;
-import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
+import io.github.carlos_emr.carlos.casemgmt.print.ChartPrintSections;
 import org.openpdf.text.*;
 import org.openpdf.text.pdf.BaseFont;
 import org.openpdf.text.pdf.ColumnText;
@@ -99,6 +99,7 @@ public class CaseManagementPrintPdf {
     private float upperYcoord;
     private Document document;
     private PdfWriter writer;
+    private ChartPrintSections sections;
     private PdfContentByte cb;
     private BaseFont bf;
     private Font font;
@@ -189,6 +190,7 @@ public class CaseManagementPrintPdf {
         //Create the font we are going to print to
         bf = PdfFonts.createFont(BaseFont.HELVETICA, BaseFont.CP1252, BaseFont.NOT_EMBEDDED);
         font = new Font(bf, FONTSIZE, Font.NORMAL);
+        sections = new ChartPrintSections(document, writer, font, formatter);
 
 
         //set up document title and header
@@ -304,45 +306,19 @@ public class CaseManagementPrintPdf {
         if (preventions == null) {
             return;
         }
-
-
-        if (newPage)
+        var visible = preventions.stream().filter(item -> !item.isDeleted()).toList();
+        if (newPage && !visible.isEmpty()) {
             document.newPage();
-        else
-            newPage = true;
-
-        Paragraph p = new Paragraph();
-        Font obsfont = new Font(bf, FONTSIZE, Font.UNDERLINE);
-        Phrase phrase = PdfFonts.phrase(LEADING, "", obsfont);
-        p.setAlignment(Paragraph.ALIGN_CENTER);
-        PdfFonts.addText(phrase, "Patient Preventions History", phrase.getFont());
-        p.add(phrase);
-        document.add(p);
-
-        Font normal = new Font(bf, FONTSIZE, Font.NORMAL);
-        Font curFont;
-        for (int idx = 0; idx < preventions.size(); idx++) {
-            Prevention prevention = preventions.get(idx);
-            p = new Paragraph();
-            p.setAlignment(Paragraph.ALIGN_LEFT);
-            if (!prevention.isDeleted()) {
-                curFont = normal;
-                phrase = PdfFonts.phrase(LEADING, "", curFont);
-                String refused = prevention.isRefused() ? " (Refused)" : "";
-                String preventionDate = preventionDates.get().displayDate(prevention, formatter);
-                 PdfFonts.addText(phrase, preventionDate + " - ", phrase.getFont());
-                PdfFonts.addText(phrase, prevention.getPreventionType() + refused, phrase.getFont());
-                p.add(phrase);
-                document.add(p);
-            }
         }
-        if (preventions.isEmpty()) {
-            p = new Paragraph();
-            p.setAlignment(Paragraph.ALIGN_LEFT);
-            Phrase noPreventionsPhrase = PdfFonts.phrase(LEADING, "", normal);
-            PdfFonts.addText(noPreventionsPhrase, "No preventions found", noPreventionsPhrase.getFont());
-            p.add(noPreventionsPhrase);
-            document.add(p);
+        newPage = true;
+        sections.heading("Patient Preventions History", Element.ALIGN_CENTER);
+        if (visible.isEmpty()) {
+            document.add(PdfFonts.paragraph("No preventions found", font));
+        }
+        for (Prevention prevention : visible) {
+            String date = preventionDates.get().displayDate(prevention, formatter);
+            String status = ChartPrintSections.preventionStatus(prevention);
+            document.add(PdfFonts.paragraph(date + " - " + prevention.getPreventionType() + " (" + status + ")", font));
         }
     }
 
@@ -357,20 +333,15 @@ public class CaseManagementPrintPdf {
         if (allergies == null) {
             return;
         }
-
-        if (newPage)
+        if (newPage && !allergies.isEmpty()) {
             document.newPage();
-        else
-            newPage = true;
+        }
+        newPage = true;
+        sections.heading("Patient Allergies", Element.ALIGN_CENTER);
 
-        Paragraph p = new Paragraph();
+        Paragraph p;
+        Phrase phrase;
         Font obsfont = new Font(bf, FONTSIZE, Font.UNDERLINE);
-        Phrase phrase = PdfFonts.phrase(LEADING, "", obsfont);
-        p.setAlignment(Paragraph.ALIGN_CENTER);
-        PdfFonts.addText(phrase, "Patient Allergies", phrase.getFont());
-        p.add(phrase);
-        document.add(p);
-
         Font normal = new Font(bf, FONTSIZE, Font.NORMAL);
         Font curFont;
         for (int idx = 0; idx < allergies.size(); idx++) {
@@ -472,59 +443,15 @@ public class CaseManagementPrintPdf {
      * @throws DocumentException if an OpenPDF document error occurs
      */
     public void printRx(String demoNo, List<CaseManagementNote> cpp) throws DocumentException {
-        if (demoNo == null)
+        if (demoNo == null) {
             return;
-
-        if (newPage)
-            document.newPage();
-        else
-            newPage = true;
-
-        Paragraph p = new Paragraph();
-        Font obsfont = new Font(bf, FONTSIZE, Font.UNDERLINE);
-        Phrase phrase = PdfFonts.phrase(LEADING, "", obsfont);
-        p.setAlignment(Paragraph.ALIGN_CENTER);
-        PdfFonts.addText(phrase, "Patient Rx History", phrase.getFont());
-        p.add(phrase);
-        document.add(p);
-
-        Font normal = new Font(bf, FONTSIZE, Font.NORMAL);
-
-        RxPrescriptionData prescriptData = new RxPrescriptionData();
-        RxPrescriptionData.Prescription[] arr = {};
-        arr = prescriptData.getUniquePrescriptionsByPatient(Integer.parseInt(demoNo));
-
-
-        Font curFont;
-        for (int idx = 0; idx < arr.length; ++idx) {
-            RxPrescriptionData.Prescription drug = arr[idx];
-            p = new Paragraph();
-            p.setAlignment(Paragraph.ALIGN_LEFT);
-            if (drug.isCurrent() && !drug.isArchived()) {
-                curFont = normal;
-                phrase = PdfFonts.phrase(LEADING, "", curFont);
-                String dateLabel = SpringUtils.getBean(CdsTemporalReadService.class).display(
-                        drug.getRxDate(), PartialDate.DRUGS, drug.getDrugId(),
-                        PartialDate.DRUGS_STARTDATE, formatter);
-                PdfFonts.addText(phrase, dateLabel + " - ", phrase.getFont());
-                PdfFonts.addText(phrase, drug.getFullOutLine().replaceAll(";", " "), phrase.getFont());
-                p.add(phrase);
-                document.add(p);
-            }
         }
-
-        if (cpp != null) {
-            List<CaseManagementNote> notes = cpp;
-            if (notes != null && notes.size() > 0) {
-                p = new Paragraph();
-                p.setAlignment(Paragraph.ALIGN_LEFT);
-                phrase = PdfFonts.phrase(LEADING, "\nOther Meds\n", obsfont); //TODO:Needs to be i18n
-                p.add(phrase);
-                document.add(p);
-                newPage = false;
-                this.printNotes(notes);
-            }
-
+        sections.currentMedications(demoNo, newPage, Element.ALIGN_CENTER);
+        newPage = true;
+        if (cpp != null && !cpp.isEmpty()) {
+            sections.heading("Other Meds", Element.ALIGN_LEFT);
+            newPage = false;
+            printNotes(cpp);
         }
     }
 
@@ -538,39 +465,28 @@ public class CaseManagementPrintPdf {
      * @throws DocumentException if an OpenPDF document error occurs
      */
     public void printCPP(HashMap<String, List<CaseManagementNote>> cpp) throws DocumentException {
-        if (cpp == null)
+        if (cpp == null) {
             return;
-
-        if (newPage)
-            document.newPage();
-        else
-            newPage = true;
-
-        Font obsfont = new Font(bf, FONTSIZE, Font.UNDERLINE);
-
-
-        Paragraph p = new Paragraph();
-        p.setAlignment(Paragraph.ALIGN_CENTER);
-        Phrase phrase = PdfFonts.phrase(LEADING, "\n\n", font);
-        p.add(phrase);
-        phrase = PdfFonts.phrase(LEADING, "Patient CPP", obsfont);
-        p.add(phrase);
-        document.add(p);
-        //upperYcoord -= p.leading() * 2f;
-        //lworkingYcoord = rworkingYcoord = upperYcoord;
-        //ColumnText ct = new ColumnText(cb);
-        String[] headings = {"Social History\n", "Other Meds\n", "Medical History\n", "Ongoing Concerns\n", "Reminders\n", "Family History\n", "Risk Factors\n"};
+        }
+        String[] headings = {"Social History", "Other Meds", "Medical History", "Ongoing Concerns",
+                "Reminders", "Family History", "Risk Factors"};
         String[] issueCodes = {"SocHistory", "OMeds", "MedHistory", "Concerns", "Reminders", "FamHistory", "RiskFactors"};
-        //String[] content = {cpp.getSocialHistory(), cpp.getFamilyHistory(), cpp.getMedicalHistory(), cpp.getOngoingConcerns(), cpp.getReminders()};
-
-        for (int idx = 0; idx < headings.length; ++idx) {
-            p = new Paragraph();
-            p.setAlignment(Paragraph.ALIGN_LEFT);
-            phrase = PdfFonts.phrase(LEADING, headings[idx], obsfont);
-            p.add(phrase);
-            document.add(p);
+        boolean first = true;
+        for (int i = 0; i < issueCodes.length; i++) {
+            List<CaseManagementNote> entries = cpp.get(issueCodes[i]);
+            if (entries == null || entries.isEmpty()) {
+                continue;
+            }
+            if (first) {
+                if (newPage) {
+                    document.newPage();
+                }
+                sections.heading("Patient CPP", Element.ALIGN_CENTER);
+                first = false;
+            }
+            sections.heading(headings[i], Element.ALIGN_LEFT);
             newPage = false;
-            this.printNotes(cpp.get(issueCodes[idx]));
+            printNotes(entries);
         }
     }
 
