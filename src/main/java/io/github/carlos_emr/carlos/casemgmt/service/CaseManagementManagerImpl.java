@@ -2444,8 +2444,8 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
      * to be i18n compliant). If nothing is found in the resource bundle the value
      * is added as a blank in the returned formatted string. This is the default
      * signing line.
-     * ECHART_SIGN_LINE=[${encounter.class.EctSaveEncounterController.msgSigned}
-     * ${DATE} ${encounter.class.EctSaveEncounterController.msgSigBy}
+     * ECHART_SIGN_LINE=[${encounter.class.EctSaveEncounterAction.msgSigned}
+     * ${DATE} ${encounter.class.EctSaveEncounterAction.msgSigBy}
      * ${USERSIGNATURE}]\n
      *
      * @param template string with template values used to create the String that is
