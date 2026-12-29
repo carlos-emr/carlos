@@ -39,6 +39,8 @@
     <title>Diagnostic Code Search</title>
     <style>
         body { margin: 0; }
+        .search-title { font-family: Helvetica, sans-serif; color: #000; }
+        .selection-limit { font-family: Arial, Helvetica, sans-serif; color: #f00; }
         td { font: small Arial, Helvetica, sans-serif; }
         td form { margin: 0; }
     </style>
@@ -46,8 +48,8 @@
 <body bgcolor="#FFFFFF" text="#000000">
 <table border="0" cellspacing="0" cellpadding="0" width="100%">
     <tr>
-        <th align="center" nowrap bgcolor="#CCCCFF"><font face="Helvetica" color="#000000">Diagnostic Code Search ICD9</font>
-            <font face="Arial, Helvetica, sans-serif" color="#FF0000">(Maximum 3 selections)</font></th>
+        <th align="center" nowrap bgcolor="#CCCCFF"><span class="search-title">Diagnostic Code Search ICD9</span>
+            <span class="selection-limit">(Maximum 3 selections)</span></th>
     </tr>
 </table>
 <form id="selection" method="post" action="${context}/billing/CA/BC/BillingDigNewConfirm">

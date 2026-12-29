@@ -45,6 +45,8 @@
     </script>
     <style>
         body { margin: 0; }
+        .search-title { font-family: Helvetica, sans-serif; color: #000; }
+        .selection-limit { font-family: Arial, Helvetica, sans-serif; color: #f00; }
         td, p { font: small Arial, Helvetica, sans-serif; }
         td form { margin: 0; }
         .diagnostic-code-button { background: none; border: 0; padding: 0; font: inherit; color: #0000ee; text-decoration: underline; cursor: pointer; }
@@ -53,8 +55,8 @@
 <body bgcolor="#FFFFFF" text="#000000">
 <table border="0" cellspacing="0" cellpadding="0" width="100%">
     <tr>
-        <th align="center" nowrap bgcolor="#CCCCFF"><font face="Helvetica" color="#000000">Diagnostic Code Search</font>
-            <font face="Arial, Helvetica, sans-serif" color="#FF0000">(Maximum 3 selections)</font></th>
+        <th align="center" nowrap bgcolor="#CCCCFF"><span class="search-title">Diagnostic Code Search</span>
+            <span class="selection-limit">(Maximum 3 selections)</span></th>
     </tr>
 </table>
 <form name="codesearch" method="get" action="${context}/billing/CA/BC/ViewBillingDigSearch">
