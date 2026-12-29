@@ -2,7 +2,7 @@
 
 The WAR no longer carries POI, JFreeChart, Selenium or displaytag. The WAR packaging check
 (`scripts/check-war-container-apis.py`) verifies container API and JSTL boundaries. POI is a test-only independent
-reader for the spreadsheet round trips. The JSTL API is declared directly, because Tomcat
+reader for the spreadsheet round trips. The [JSTL subset](../third-party/jstl/README.md) is declared directly, because Tomcat
 does not supply it; the existing WAR packaging check also requires the API and implementation.
 
 ## Output and deployment differences requiring review

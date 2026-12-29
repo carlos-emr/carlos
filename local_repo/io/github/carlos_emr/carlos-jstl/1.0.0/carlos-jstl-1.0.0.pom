@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Copyright 2026 CARLOS Contributors. SPDX-License-Identifier: Apache-2.0 -->
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+    <modelVersion>4.0.0</modelVersion>
+    <groupId>io.github.carlos_emr</groupId>
+    <artifactId>carlos-jstl</artifactId>
+    <version>1.0.0</version>
+    <name>CARLOS JSTL subset</name>
+    <description>Core, formatting and functions from Jakarta Tags API 3.0.2, GlassFish JSTL 3.0.1 and Apache TomEE taglibs-shade 10.3.0.</description>
+    <url>https://github.com/carlos-emr/carlos/tree/release/2026.08/third-party/jstl</url>
+    <licenses>
+        <license>
+            <name>Apache License, Version 2.0</name>
+            <url>https://www.apache.org/licenses/LICENSE-2.0</url>
+        </license>
+    </licenses>
+</project>

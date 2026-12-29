@@ -230,3 +230,19 @@ path = [
 ]
 SPDX-FileCopyrightText = "2026 CARLOS Contributors"
 SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+[[annotations]]
+path = ["third-party/jstl/SHA256SUMS", "third-party/jstl/archives.sha256"]
+SPDX-FileCopyrightText = "2026 CARLOS Contributors"
+SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+[[annotations]]
+path = ["third-party/jstl/LICENSE", "third-party/jstl/NOTICE", "local_repo/io/github/carlos_emr/carlos-jstl/**"]
+SPDX-FileCopyrightText = [
+  "1999-2026 The Apache Software Foundation",
+  "1997-2020 Oracle and/or its affiliates",
+  "2020 Payara Services Ltd.",
+  "2021-2022 Contributors to the Eclipse Foundation",
+  "2026 CARLOS Contributors",
+]
+SPDX-License-Identifier = "Apache-2.0"

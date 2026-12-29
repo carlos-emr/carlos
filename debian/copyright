@@ -21,6 +21,23 @@ Copyright: 2001-2026 CARLOS Contributors
            2001-2012 Department of Family Medicine, McMaster University
 License: GPL-2+
 
+Files: third-party/jstl/*
+Copyright: 2026 CARLOS Contributors
+License: AGPL-3.0-or-later
+
+Files: local_repo/io/github/carlos_emr/carlos-jstl/*
+       third-party/jstl/LICENSE
+       third-party/jstl/NOTICE
+Copyright: 1999-2026 The Apache Software Foundation
+           1997-2020 Oracle and/or its affiliates
+           2020 Payara Services Ltd.
+           2021-2022 Contributors to the Eclipse Foundation
+           2026 CARLOS Contributors
+License: Apache-2.0
+ On Debian systems see /usr/share/common-licenses/Apache-2.0.
+Comment: See META-INF/NOTICE and META-INF/LICENSE in the carlos-jstl JAR
+ for attribution and details of the modified tag descriptors.
+
 Files: third-party/tomcat-transaction/*
 Copyright: 2026 CARLOS Contributors
 License: AGPL-3.0-or-later

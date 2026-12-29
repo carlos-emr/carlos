@@ -25,6 +25,7 @@ import io, json, os, sys, zipfile
 spec = json.loads(sys.argv[1])
 from pathlib import Path
 root = Path(sys.argv[2])
+provider = root.parents[1] / "local_repo/io/github/carlos_emr/carlos-jstl/1.0.0/carlos-jstl-1.0.0.jar"
 files = {entry: b"x" for entry in spec.get("classes", [])}
 for source in (root / "src/main/java/jakarta/transaction").glob("*.java"):
     files["jakarta/transaction/" + source.stem + ".class"] = bytes.fromhex("cafebabe")
@@ -33,12 +34,16 @@ for name in ("SHA256SUMS", "LICENSE", "NOTICE", "component.json"):
 for name in spec.get("missing", []):
     del files[name]
 def jar_bytes(entries):
+    if entries == "subset":
+        return provider.read_bytes()
     if entries is None:
         return b"not a zip archive"
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as jar:
-        for entry in entries:
-            if isinstance(entry, dict):
+        for index, entry in enumerate(entries):
+            if isinstance(entry, dict) and "uri" in entry:
+                jar.writestr(f"META-INF/other{index}.tld", "<taglib><uri>" + entry["uri"] + "</uri></taglib>")
+            elif isinstance(entry, dict):
                 jar.writestr("nested.jar", jar_bytes(entry["nested"]))
             else:
                 jar.writestr(entry, b"x")
@@ -69,12 +74,7 @@ else:
             war.writestr("WEB-INF/lib/" + name, jar_bytes(entries))
 `;
 
-const JSTL = {
-  'jakarta.servlet.jsp.jstl-api-3.0.2.jar': ['jakarta/servlet/jsp/jstl/core/Config.class',
-    'jakarta/servlet/jsp/jstl/fmt/LocaleSupport.class'],
-  'jakarta.servlet.jsp.jstl-3.0.1.jar': ['org/apache/taglibs/standard/tag/rt/core/ForEachTag.class',
-    'META-INF/c.tld'],
-};
+const JSTL = { 'carlos-jstl-1.0.0.jar': 'subset' };
 
 function withTempDir(body) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'carlos-war-apis-'));
@@ -105,7 +105,7 @@ test('a WAR that ships JSTL and only application classes passes', () => withTemp
       'el-helpers-1.0.jar': ['org/glassfish/expressly/util/Helper.class', 'jakarta/el/LocalStrings.properties'] } });
   const result = check(war);
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /^PASS .*carlos\.war: 5 jars, no container-supplied API bundled, JSTL present$/m);
+  assert.match(result.stdout, /^PASS .*carlos\.war: 4 jars, no container-supplied API bundled, JSTL present$/m);
 }));
 
 test('Saxon, XML Resolver and JAXP transformer providers are refused anywhere in the WAR', () => withTempDir(directory => {
@@ -177,7 +177,7 @@ test('a competing EL or WebSocket implementation is refused by its service file'
 
 test('a WAR without JSTL is refused, because Tomcat provides none', () => withTempDir(directory => {
   const war = build({ path: path.join(directory, 'carlos.war'),
-    jars: { 'jakarta.servlet.jsp.jstl-api-3.0.2.jar': JSTL['jakarta.servlet.jsp.jstl-api-3.0.2.jar'] } });
+    jars: { 'jakarta.servlet.jsp.jstl-api-3.0.2.jar': ['jakarta/servlet/jsp/jstl/core/Config.class'] } });
   const result = check(war);
   assert.equal(result.status, 1);
   assert.match(result.stderr,
@@ -189,7 +189,7 @@ test('an exploded web application is checked like the WAR it came from', () => w
   const clean = build({ exploded: true, path: path.join(directory, 'clean'), classes: ['io/github/A.class'], jars: JSTL });
   const result = check(clean);
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /^PASS .*clean: 2 jars/m);
+  assert.match(result.stdout, /^PASS .*clean: 1 jars/m);
 
   const bundled = build({ exploded: true, path: path.join(directory, 'bundled'),
     classes: ['jakarta/el/Shadow.class'], jars: { ...JSTL, 'jakarta.el-api-5.0.1.jar': ['jakarta/el/ELContext.class'] } });
@@ -321,11 +321,29 @@ test('unrelocated Xalan serializer classes are refused even in renamed jars', ()
   }
 }));
 
-test('the serializer check allows relocated JSTL classes and non-class resources', () => withTempDir(directory => {
-  const war = build({ path: path.join(directory, 'carlos.war'), jars: { ...JSTL, 'tags.jar': [
-    'org/eclipse/tags/shaded/org/apache/xml/serializer/dom3/LSSerializerImpl.class',
-    'org/apache/xml/serializer/output_xml.properties',
-  ] } });
-  const result = check(war);
-  assert.equal(result.status, 0, result.stderr);
+test('the subset must provide all six URIs without competing providers or shaded XML classes', () => withTempDir(directory => {
+  for (const exploded of [false, true]) {
+    const spec = { exploded, path: path.join(directory, exploded ? 'web' : 'web.war') };
+    const result = check(build({ ...spec, jars: { ...JSTL,
+      'extra.jar': [{ uri: 'jakarta.tags.functions' }, { uri: 'http://java.sun.com/jsp/jstl/core' },
+        'jakarta/servlet/jsp/jstl/core/Config.class'],
+      'renamed.jar': ['META-INF/versions/25/org/eclipse/tags/shaded/org/apache/xalan/Version.class'],
+      'tags.jar': ['org/eclipse/tags/shaded/org/apache/xml/serializer/dom3/LSSerializerImpl.class'],
+      'jakarta.servlet.jsp.jstl-3.0.1.jar': [],
+    }, outside: { 'tool.jar': [{ nested: ['other/org/apache/bcel/classfile/ConstantPool.class'] }] } }));
+    assert.equal(result.status, 1, result.stderr);
+    for (const message of ['jakarta.tags.functions', 'http://java.sun.com/jsp/jstl/core', 'competing JSTL class',
+      'xalan/Version.class', 'LSSerializerImpl.class', 'prohibited JSTL jar', 'ConstantPool.class']) {
+      assert.ok(result.stderr.includes(message), result.stderr);
+    }
+  }
+}));
+
+test('a partial provider under the expected name is refused', () => withTempDir(directory => {
+  const result = check(build({ path: path.join(directory, 'partial.war'), jars: {
+    'carlos-jstl-1.0.0.jar': [{ uri: 'jakarta.tags.core' }],
+  } }));
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /differs from the pinned JSTL subset/);
+  assert.match(result.stderr, /expected one provider for jakarta.tags.fmt/);
 }));
