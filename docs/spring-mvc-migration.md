@@ -196,6 +196,9 @@ WARN  … A form with files was refused in part or in whole: upload.refused.tooL
 | 58 | The CSRF token was also found in a multipart body that is no form, such as `multipart/mixed` | Only `multipart/form-data` has fields. Any other body needs the token in the header |
 | 66 | About 30 addresses looked at the values of a request before they asked for the right, so a user without the right could get 400 or 404 | 403. The right comes first |
 | 67 | `/BillingInvoice` with `method=sendListEmail` returned the PDF of one invoice and recorded it as printed. No page sends this value | It is refused, like `sendEmail` |
+| 76 | An empty archive in the import of eForms was answered with the import form, also for a user without a right to it | A general page says why the file was refused, with status 400 |
+| 77 | Outside Ontario, `/oscarReport/obec` with a number that cannot be read showed the form of that report | 404, as without the number |
+| 78 | After "Cancel", the page for MCEDT downloads got the name of a service that nothing asked for. The page for a new message wrote an empty patient number, or the word `null`, back into its form | Neither happens |
 | 40 | On a few refused requests and unknown addresses, `Vary`, `Content-Language` or `Cross-Origin-Embedder-Policy-Report-Only` was missing from the answer | On a few others. Nothing reads these headers there |
 
 ## Where things are now
