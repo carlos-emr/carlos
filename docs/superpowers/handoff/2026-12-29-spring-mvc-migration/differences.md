@@ -89,3 +89,4 @@ The answers that changed in `admin`, `bc-2`, `demographic` and `documents` stand
 ## Test fixtures
 
 - The Excelleris ownership test sets its temporary directory to 0750 explicitly. With a 0077 umask the fixture used to start at 0700, so the test could not tell whether the client had changed its permissions. The client and upload protocol are unchanged.
+- The test route table keeps the full dispatch target for each outcome. When assembling the test web application, outcomes such as `setTicklerPreferences.jsp?error` refer to the same file as the plain JSP. The server used to look for a second file with a question mark in its name.

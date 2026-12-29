@@ -33,6 +33,17 @@ class PageRoutesUnitTest {
     }
 
     @Test
+    void shouldListOneFile_whenTwoOutcomesShowItWithDifferentParameters() {
+        PageRoutes.Route route = PageRoutes.route("/x/save\tPOST\ta.Save#save\tsign-in"
+                + "\terror=view:/WEB-INF/jsp/x/form.jsp?error success=view:/WEB-INF/jsp/x/form.jsp?saved=true");
+
+        assertThat(route.targets()).containsExactlyInAnyOrder(
+                "view:/WEB-INF/jsp/x/form.jsp?error", "view:/WEB-INF/jsp/x/form.jsp?saved=true");
+        assertThat(route.page("error")).isEqualTo("/WEB-INF/jsp/x/form.jsp");
+        assertThat(route.pages()).containsExactly("/WEB-INF/jsp/x/form.jsp");
+    }
+
+    @Test
     void shouldGiveThePages_whenTheAnswersHaveNoNames() {
         PageRoutes.Route route = PageRoutes.route("/x/show\tGET\ta.Show#show\tright:_x,_y:w"
                 + "\tredirect:/x/list?a=* view:/WEB-INF/jsp/x/form.jsp view:/WEB-INF/jsp/x/other.jsp");

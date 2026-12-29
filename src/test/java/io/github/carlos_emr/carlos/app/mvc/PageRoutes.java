@@ -136,7 +136,7 @@ public final class PageRoutes {
             if (target == null || !target.startsWith(VIEW)) {
                 throw new AssertionError("The outcome " + outcome + " of " + address + " shows no page: " + outcomes);
             }
-            return target.substring(VIEW.length());
+            return viewFile(target);
         }
 
         /** The only file that this address shows. */
@@ -151,7 +151,12 @@ public final class PageRoutes {
         /** The files that this address shows. */
         public List<String> pages() {
             return targets().stream().filter(target -> target.startsWith(VIEW))
-                    .map(target -> target.substring(VIEW.length())).toList();
+                    .map(Route::viewFile).distinct().toList();
+        }
+
+        private static String viewFile(String target) {
+            int query = target.indexOf('?');
+            return target.substring(VIEW.length(), query < 0 ? target.length() : query);
         }
 
         /** Where this address leads, whether its controller declares outcomes or names its pages. */
