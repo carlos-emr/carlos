@@ -230,8 +230,10 @@ class FlowsheetPagesJspIntegrationTest {
                 .render(this::logIn).assertOk().document();
 
         assertThat(page.expectFirst("#trackerForm input[name=appointmentNo]").val()).isEqualTo("501");
-        assertThat(page.select("#tracker-bar a[href*=template], a[href*=htracker]").eachAttr("href"))
-                .isNotEmpty().allSatisfy(link -> assertThat(link).contains("appointmentNo=501"));
+        assertThat(page.select("#tracker-bar a[href*=ViewHealthTracker]").eachAttr("href"))
+                .isNotEmpty().allSatisfy(link -> assertThat(link).contains("&appointmentNo=501&"));
+        assertThat(page.expectFirst("a[href*=ViewTemplateFlowSheetPrint]").attr("href")).contains("&appointmentNo=501");
+        assertThat(page.expectFirst("a[href*=ViewEditFlowsheet]").attr("href")).contains("&appointmentNo=501");
     }
 
     @Test

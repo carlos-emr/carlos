@@ -658,7 +658,7 @@ class MasterRecordEditPageJspIntegrationTest {
                 }).assertOk().document();
 
         assertThat(html.expectFirst("a[data-popup=chart]").attr("href"))
-                .contains("/encounter/IncomingEncounter?", "appointmentNo=501&", "demographicNo=" + PATIENT);
+                .contains("/encounter/IncomingEncounter", "&appointmentNo=501&", "&demographicNo=" + PATIENT + "&");
     }
 
     @Test
