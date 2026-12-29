@@ -124,8 +124,7 @@ public class Admission extends AbstractModel<Long> implements Serializable {
     private String admissionStatus;
 
     @Column(name = "automatic_discharge")
-    @jakarta.persistence.Convert(converter = io.github.carlos_emr.carlos.commn.model.converter.LegacyFalseFlagConverter.class)
-    private boolean automaticDischarge;
+    private Boolean automaticDischarge = false;
 
     @Column(name = "client_id")
     private Integer clientId = null;
@@ -163,8 +162,7 @@ public class Admission extends AbstractModel<Long> implements Serializable {
     private String tempAdmitDischarge;
 
     @Column(name = "temporary_admission_flag")
-    @jakarta.persistence.Convert(converter = io.github.carlos_emr.carlos.commn.model.converter.LegacyFalseFlagConverter.class)
-    private boolean temporaryAdmissionFlag;
+    private Boolean temporaryAdmissionFlag = false;
 
     @Temporal(TemporalType.TIMESTAMP)
     private Date lastUpdateDate = null;
@@ -325,7 +323,7 @@ public class Admission extends AbstractModel<Long> implements Serializable {
      * Return the value associated with the column: temporary_admission_flag
      */
     public boolean isTemporaryAdmission() {
-        return temporaryAdmissionFlag;
+        return Boolean.TRUE.equals(temporaryAdmissionFlag);
     }
 
     /**
@@ -574,7 +572,7 @@ public class Admission extends AbstractModel<Long> implements Serializable {
     }
 
     public boolean getAutomaticDischarge() {
-        return automaticDischarge;
+        return Boolean.TRUE.equals(automaticDischarge);
     }
 
     public void setAutomaticDischarge(boolean automaticDischarge) {
@@ -618,7 +616,7 @@ public class Admission extends AbstractModel<Long> implements Serializable {
     }
 
     public boolean isTemporaryAdmissionFlag() {
-        return temporaryAdmissionFlag;
+        return Boolean.TRUE.equals(temporaryAdmissionFlag);
     }
 
     public void setTemporaryAdmissionFlag(boolean temporaryAdmissionFlag) {

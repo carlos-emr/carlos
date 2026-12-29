@@ -39,6 +39,7 @@ import jakarta.persistence.Temporal;
 import jakarta.persistence.TemporalType;
 
 @Entity
+@org.hibernate.annotations.DynamicUpdate // Keep legacy fallback values out of unrelated writes.
 public class ClientLink extends AbstractModel<Integer> {
 
     /**

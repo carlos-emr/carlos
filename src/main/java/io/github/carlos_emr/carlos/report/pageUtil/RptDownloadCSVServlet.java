@@ -29,6 +29,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.ContentDispositionHeader;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.RefusalNotice;
+import io.github.carlos_emr.carlos.utility.ReportRun;
 import io.github.carlos_emr.carlos.utility.SpreadsheetCsv;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
@@ -59,6 +60,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.report.data.ConfiguredReportQuery;
 import io.github.carlos_emr.carlos.report.data.ParameterizedSql;
+import io.github.carlos_emr.carlos.report.data.ReportBusyNotice;
 import io.github.carlos_emr.carlos.report.data.ReportLimitNotice;
 import io.github.carlos_emr.carlos.report.data.RptReportConfigData;
 import io.github.carlos_emr.carlos.report.data.RptReportCreator;
@@ -125,7 +127,8 @@ public class RptDownloadCSVServlet extends HttpServlet {
     private record ExtensionValueKey(String demographic, String key) { }
 
     /**
-     * Answers a download whose report could not be generated: status 500, nothing partial sent.
+     * Answers a download whose report could not be generated: status 500, or 503 when others were using
+     * every report session. Nothing partial is sent.
      *
      * <p>A configured_report.* limit refusal is the user's to fix (narrow the report, or ask for the limit
      * to be raised), not a defect: this servlet logs it once, as a warning naming the setting and its value
@@ -134,6 +137,9 @@ public class RptDownloadCSVServlet extends HttpServlet {
      */
     private static void reportFailed(HttpServletRequest request, HttpServletResponse response, String failureMessage,
                                      Exception failure) throws IOException {
+        if (ReportBusyNotice.send(request, response, failure)) {
+            return;
+        }
         var refusal = ReportLimitNotice.find(failure);
         if (refusal != null) {
             _logger.warn("Report download refused by its {} limit of {}", refusal.limit().setting(), refusal.value());
@@ -212,15 +218,13 @@ public class RptDownloadCSVServlet extends HttpServlet {
         String in = "";
         try {
             reportName = (new RptReportItem()).getReportName(reportId);
-            RptFormQuery formQuery = new RptFormQuery();
-            ParameterizedSql psql = formQuery.getQueryStr(reportId, request);
-
-            RptReportConfigData formConfig = new RptReportConfigData();
-            Vector[] vecField = formConfig.getAllFieldNameValue(SAVE_AS, reportId);
-            Vector vecFieldCaption = vecField[1];
-
-
-            Vector vecFieldValue = (new RptReportCreator()).query(psql.getSql(), vecFieldCaption, psql.getParamsArray());
+            Vector vecFieldCaption = new Vector();
+            // One database session for the report's column, record number and row queries.
+            Vector vecFieldValue = ReportRun.call(() -> {
+                ParameterizedSql psql = new RptFormQuery().getQueryStr(reportId, request);
+                vecFieldCaption.addAll(new RptReportConfigData().getAllFieldNameValue(SAVE_AS, reportId)[1]);
+                return new RptReportCreator().query(psql.getSql(), vecFieldCaption, psql.getParamsArray());
+            });
 
             StringWriter swr = new StringWriter();
             CSVFormat format = CSVFormat.Builder.create(CSVFormat.DEFAULT)
@@ -317,10 +321,14 @@ public class RptDownloadCSVServlet extends HttpServlet {
             String reportId = request.getParameter("id") != null ? request.getParameter("id") : "0";
             filters.addAll(new RptFormQuery().checkedFilters(reportId, request));
             readFilters();
-            queryDemographics();
-            queryDemographicExtensions();
-            queryAntenatal();
-            queryAllTables();
+            // One database session for all of the report's queries.
+            ReportRun.call(() -> {
+                queryDemographics();
+                queryDemographicExtensions();
+                queryAntenatal();
+                queryAllTables();
+                return null;
+            });
             return new GeneratedCsv("clientDatabaseReport", renderCsv());
         }
 

@@ -37,6 +37,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import io.github.carlos_emr.carlos.report.data.ConfiguredReportQuery;
+import io.github.carlos_emr.carlos.report.data.ReportBusyNotice;
 import io.github.carlos_emr.carlos.report.data.ReportLimitNotice;
 
 /**
@@ -109,8 +110,9 @@ public class SQLNumerator implements Numerator {
             MiscUtils.getLogger().debug("demo " + demographicNo + " eval: " + evalTrue);
         } catch (Exception e) {
             // A row, size or time refusal is the user's to fix: RunClinicalReport2Action logs it once as a
-            // warning and the error page names the limit. Only other failures are errors here.
-            if (ReportLimitNotice.find(e) == null) {
+            // warning and the error page names the limit. A busy refusal only needs another try, and is also
+            // logged once as a warning. Only other failures are errors here.
+            if (ReportLimitNotice.find(e) == null && !ReportBusyNotice.causedBy(e)) {
                 MiscUtils.getLogger().error("Clinical report numerator query failed", e);
             }
             throw new IllegalStateException("Clinical report could not be completed; narrow the filters or retry", e);
@@ -144,8 +146,9 @@ public class SQLNumerator implements Numerator {
             MiscUtils.getLogger().debug("demo " + demographicNo + " eval: " + evalTrue);
         } catch (Exception e) {
             // A row, size or time refusal is the user's to fix: RunClinicalReport2Action logs it once as a
-            // warning and the error page names the limit. Only other failures are errors here.
-            if (ReportLimitNotice.find(e) == null) {
+            // warning and the error page names the limit. A busy refusal only needs another try, and is also
+            // logged once as a warning. Only other failures are errors here.
+            if (ReportLimitNotice.find(e) == null && !ReportBusyNotice.causedBy(e)) {
                 MiscUtils.getLogger().error("Clinical report numerator query failed", e);
             }
             throw new IllegalStateException("Clinical report could not be completed; narrow the filters or retry", e);

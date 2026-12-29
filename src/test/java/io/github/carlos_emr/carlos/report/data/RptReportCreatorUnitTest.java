@@ -14,7 +14,17 @@ package io.github.carlos_emr.carlos.report.data;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.commn.dao.ReportConfigDao;
+import io.github.carlos_emr.carlos.commn.model.ReportConfig;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
+import io.github.carlos_emr.carlos.utility.ReportCapacityException;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
+import java.sql.SQLException;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -126,5 +136,35 @@ class RptReportCreatorUnitTest {
         RptReportCreator noDaoCreator = new RptReportCreator(null, sql -> java.util.List.of("pg1_age"));
         assertThatThrownBy(() -> noDaoCreator.getWhereJoinClause("formBCAR", true))
                 .isInstanceOf(SecurityException.class);
+    }
+
+    @Test
+    @DisplayName("should log an unreadable column list once, without its SQL detail")
+    void shouldLogOneError_whenColumnMetadataCannotBeRead() {
+        assertThat(columnCheckErrors(new SQLException("FAKE detail")))
+                .containsExactly("Unable to verify report column metadata (SQLException)");
+    }
+
+    @Test
+    @DisplayName("should not log an error when others were using every report session")
+    void shouldNotLogAnError_whenEveryReportSessionIsInUse() {
+        assertThat(columnCheckErrors(new ReportCapacityException())).isEmpty();
+    }
+
+    /** Fails the column check, the first query of a form report, and returns what was logged. */
+    private static List<String> columnCheckErrors(SQLException failure) {
+        var column = new ReportConfig();
+        column.setTableName("demographic");
+        column.setName("last_name");
+        var configuration = mock(ReportConfigDao.class);
+        when(configuration.findByReportId(7)).thenReturn(List.of(column));
+        var creator = new RptReportCreator(null, sql -> {
+            throw failure;
+        });
+        try (var spring = mockStatic(SpringUtils.class); var log = LogCapture.forLogger(RptReportCreator.class)) {
+            spring.when(() -> SpringUtils.getBean(ReportConfigDao.class)).thenReturn(configuration);
+            assertThatThrownBy(() -> creator.getSelectField("7")).isInstanceOf(SecurityException.class).hasCause(failure);
+            return log.messages();
+        }
     }
 }

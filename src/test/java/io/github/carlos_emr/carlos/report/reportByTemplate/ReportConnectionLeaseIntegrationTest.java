@@ -5,6 +5,8 @@
 package io.github.carlos_emr.carlos.report.reportByTemplate;
 
 import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
+import io.github.carlos_emr.carlos.db.ReportSession;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.demographic.cds.jdbc.CdsBinaryReads;
 import io.github.carlos_emr.carlos.test.base.IsolatedJpaTestDatabase;
 import io.github.carlos_emr.carlos.utility.CarlosDataSource;
@@ -22,6 +24,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.LockSupport;
 import javax.xml.parsers.DocumentBuilderFactory;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -136,6 +139,100 @@ class ReportConnectionLeaseIntegrationTest {
                     resolver.resolveRequiredPlaceholders(property.getAttribute("value")));
         }
         return pool;
+    }
+
+    @Test
+    void shouldInitializeEachReportLikeClinicalSessions_whenSetupIsConfigured() throws Exception {
+        try (var pool = pool(Map.of("db_report_max_active", "1"))) {
+            pool.setConnectionInitSqls(java.util.List.of("SET @carlos_report_marker = 41",
+                    "SET @carlos_report_marker = @carlos_report_marker + 1"));
+            pool.setDefaultTransactionIsolation(Connection.TRANSACTION_READ_COMMITTED);
+            for (int session = 0; session < 3; session++) {
+                try (var connection = session == 0 ? pool.getConnection()
+                            : pool.openReportConnection(System.nanoTime() + TimeUnit.SECONDS.toNanos(10));
+                     var statement = connection.createStatement();
+                     var rows = statement.executeQuery("SELECT @carlos_report_marker")) {
+                    assertTrue(rows.next());
+                    assertEquals(42, rows.getInt(1));
+                    assertEquals(Connection.TRANSACTION_READ_COMMITTED, connection.getTransactionIsolation());
+                    if (session != 0) {
+                        assertThrows(IllegalStateException.class, pool::enableCdsMetadataGuard);
+                        var state = new io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsJdbcAdmissionState("test");
+                        assertThrows(IllegalStateException.class, () -> pool.installCdsAdmissionState(state));
+                    }
+                }
+            }
+            pool.enableCdsMetadataGuard();
+            assertEquals(0, pool.getReportMetrics().active());
+        }
+    }
+
+    @Test
+    void shouldRejectClinicalLeaseBeforeAdmission_whenReportCapacityIsAvailable() throws Exception {
+        try (var pool = pool(Map.of("db_report_max_active", "1")); var chart = pool.getConnection()) {
+            chart.setAutoCommit(false);
+            executeLeaseProbe(chart);
+            var before = pool.getReportMetrics();
+            assertEquals(0, before.active());
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            var failure = assertThrows(SQLException.class, () -> pool.openReportConnection(deadline));
+            assertEquals("Clinical lease held during report", failure.getMessage());
+            assertEquals(before, pool.getReportMetrics());
+            chart.rollback();
+        }
+    }
+
+    @Test
+    void shouldCommitClinicalWorkAndRejectOverflow_whileReportSlotsAreFull() throws Exception {
+        try (var pool = pool(Map.of("db_max_active", "1", "db_report_max_active", "1"));
+             var workers = Executors.newVirtualThreadPerTaskExecutor();
+             var spring = org.mockito.Mockito.mockStatic(SpringUtils.class)) {
+            spring.when(() -> SpringUtils.getBean(javax.sql.DataSource.class)).thenReturn(pool);
+            try (var setup = direct.getConnection(); var statement = setup.createStatement()) {
+                statement.execute("CREATE TABLE report_progress (id INT PRIMARY KEY)");
+            }
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
+            Future<Boolean> waiter;
+            var sql = LegacyJdbcQuery.trustedReportSelectSql("SELECT 1");
+            try (var rows = LegacyJdbcQuery.getBoundedReportResultSet(sql, 2, deadline)) {
+                assertTrue(rows.next());
+                waiter = workers.submit(() -> {
+                    try (var queued = pool.openReportConnection(deadline)) {
+                        executeLeaseProbe(queued);
+                        return true;
+                    }
+                });
+                long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+                while (!waiter.isDone() && pool.getReportMetrics().waiting() == 0 && end - System.nanoTime() > 0) {
+                    LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(5));
+                }
+                assertEquals(1, pool.getReportMetrics().waiting());
+                assertEquals(1, pool.getReportMetrics().active());
+                assertThrows(SQLTransientConnectionException.class, () -> ReportSession.open(null, 10));
+                assertEquals(1, pool.getReportMetrics().rejected());
+                assertEquals(0, pool.getNumActive());
+                try (var chart = pool.getConnection(); var write = chart.createStatement()) {
+                    chart.setAutoCommit(false);
+                    executeLeaseProbe(chart);
+                    assertEquals(1, write.executeUpdate("INSERT INTO report_progress VALUES (1)"));
+                    assertThrows(SQLException.class, () -> pool.openReportConnection(deadline));
+                    chart.commit();
+                }
+                try (var observer = direct.getConnection(); var read = observer.createStatement();
+                     var result = read.executeQuery("SELECT COUNT(*) FROM report_progress")) {
+                    assertTrue(result.next());
+                    assertEquals(1, result.getInt(1));
+                }
+                assertFalse(waiter.isDone());
+                assertFalse(rows.next());
+            }
+            assertTrue(waiter.get(5, TimeUnit.SECONDS));
+            try (var recovered = ReportSession.open(null, 10)) {
+                executeLeaseProbe(recovered.connection());
+            }
+            assertEquals(0, pool.getReportMetrics().waiting());
+            assertEquals(0, pool.getReportMetrics().active());
+        }
     }
 
     private void awaitExecuting(ScheduledExecutorService executor, long session, Future<?> query) throws Exception {

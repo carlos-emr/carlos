@@ -104,6 +104,7 @@ public class FaxConfigDaoIntegrationTest extends CarlosTestBase {
     @DisplayName("should count all configs after persisting")
     void shouldCountAllConfigs_afterPersist() {
         // Given
+        int existing = faxConfigDao.getCountAll(); // Flyway includes a default account.
         persistFaxConfig("4165550101", true);
         persistFaxConfig("4165550102", false);
 
@@ -111,7 +112,7 @@ public class FaxConfigDaoIntegrationTest extends CarlosTestBase {
         int count = faxConfigDao.getCountAll();
 
         // Then
-        assertThat(count).isEqualTo(2);
+        assertThat(count).isEqualTo(existing + 2);
     }
 
     // -- helper methods --

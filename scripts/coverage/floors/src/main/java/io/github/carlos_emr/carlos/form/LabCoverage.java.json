@@ -3,11 +3,13 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/form/LabCoverage.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 69,
     "lines": 100.0,
-    "instructions": 99.2084432717678,
-    "branches": 98.07692307692308,
-    "sourceBlob": "40f3fbc3b4274d9e304d5cbf48192c204dba2a7a"
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 60,
+    "sourceBlob": "4d6a3061ea11e5d2d42b6046859c8c227dacf1e9"
   },
-  "evidenceSha256": "07046fd54bb3c91b794adbaf847dde05724738ef822c917734d56a42d1763bcc"
+  "evidenceSha256": "ffc6ef1174cb4c8531817df3d49cc859e088ad8fbb69819de7a950ea7305a194"
 }

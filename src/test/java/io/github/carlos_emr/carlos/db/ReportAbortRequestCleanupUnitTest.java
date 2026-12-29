@@ -89,17 +89,19 @@ class ReportAbortRequestCleanupUnitTest extends CarlosUnitTestBase {
                         CarlosDataSource.releaseThreadConnections();
                     }
                 });
-                await(() -> acquired.getCount() == 0 || pool.waiters() > 0 || next.isDone());
-                boolean borrowedBeforeAbortFinished = acquired.getCount() == 0;
+                // Hikari can briefly count a borrower as waiting even when a loan is available.
+                // Observe actual checkout while the old report abort is still held at the barrier.
+                boolean borrowedBeforeAbortFinished = acquired.await(3, TimeUnit.SECONDS);
+                assertThat(pool.getReportMetrics().active()).isOne();
                 pool.finishAbort.countDown();
                 assertThat(pool.aborted.await(5, TimeUnit.SECONDS)).isTrue();
                 read.countDown();
                 boolean healthy = next.get(5, TimeUnit.SECONDS);
-                await(() -> pool.getNumActive() == 0 && CarlosDataSource.trackedConnectionCount() == 0);
+                await(() -> pool.getReportMetrics().active() == 0 && pool.getNumActive() == 0 && CarlosDataSource.trackedConnectionCount() == 0);
                 System.out.println("FAKE report cleanup " + scenario + ": idleBeforeAbort=" + idleBeforeAbortFinished
                         + ", borrowedBeforeAbort=" + borrowedBeforeAbortFinished + ", nextLeaseHealthy=" + healthy);
-                assertThat(idleBeforeAbortFinished).isZero();
-                assertThat(borrowedBeforeAbortFinished).isFalse();
+                assertThat(idleBeforeAbortFinished).isOne();
+                assertThat(borrowedBeforeAbortFinished).isTrue();
                 assertThat(healthy).isTrue();
             } finally {
                 pool.finishAbort.countDown();
@@ -183,8 +185,6 @@ class ReportAbortRequestCleanupUnitTest extends CarlosUnitTestBase {
             setMaxWait(Duration.ofSeconds(10));
             setTestOnBorrow(true);
         }
-
-        int waiters() { return getNumWaiters(); }
 
         @Override protected CarlosConnectionFactory createConnectionFactory() { return this::physical; }
 

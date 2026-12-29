@@ -136,7 +136,7 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
     private final AtomicReference<PrintWriter> logWriter = new AtomicReference<>();
 
     private void requireUninitialized(String setting) {
-        if (frozenSettings != null || closed) {
+        if (frozenSettings != null || reports != null || closed) {
             throw new IllegalStateException(setting + " requires an uninitialized pool");
         }
     }
@@ -274,6 +274,80 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
     public synchronized void setDefaultTransactionIsolation(int defaultTransactionIsolation) {
         requireUninitialized("Default transaction isolation");
         this.defaultTransactionIsolation = defaultTransactionIsolation;
+    }
+
+    private int reportMaxActive = 2;
+    private ReportConnectionGate reports;
+
+    /**
+     * Sets the report slot limit, and with it how many new reports can wait, before first use.
+     *
+     * @param limit int number of report sessions per node, 1 to 64 inclusive
+     * @throws IllegalArgumentException if the limit is out of range
+     * @throws IllegalStateException if the source is already initialized or closed
+     */
+    public synchronized void setReportMaxActive(int limit) {
+        requireUninitialized("Report connection limit");
+        if (limit < 1 || limit > 64) throw new IllegalArgumentException("Invalid report capacity");
+        reportMaxActive = limit;
+    }
+
+    private synchronized ReportConnectionGate reports() throws SQLException {
+        if (closed) throw new SQLException(CLOSED_DATA_SOURCE_ERROR);
+        if (reports == null) reports = new ReportConnectionGate(reportMaxActive, this::newReportSession, this::initializeReportSession);
+        return reports;
+    }
+
+    /**
+     * Returns this node's report admission and cleanup statistics, initially all zero.
+     *
+     * @return ReportConnectionGate.Metrics current queue and slot counts plus cumulative events
+     */
+    public synchronized ReportConnectionGate.Metrics getReportMetrics() {
+        return reports == null ? new ReportConnectionGate.Metrics(0, 0, 0, 0, 0, 0) : reports.metrics();
+    }
+
+    /**
+     * Opens an isolated, abortable session. A thread holding a clinical loan cannot join the queue.
+     * Inside a {@link ReportRun}, this lends the session that the report keeps between its queries.
+     *
+     * @param deadlineNanos long absolute deadline on the {@link System#nanoTime()} clock
+     * @return Connection caller-owned session that must be closed, even after abort
+     * @throws ReportCapacityException if the slots and the waiting queue are full
+     * @throws SQLException on clinical lease conflict, shutdown, timeout or setup failure
+     */
+    public Connection openReportConnection(long deadlineNanos) throws SQLException {
+        return ReportRun.connect(this, deadlineNanos);
+    }
+
+    /** The report queue, for a thread that holds no clinical loan: one that does must not wait in it. */
+    ReportConnectionGate reportGate() throws SQLException {
+        var owner = currentOwner();
+        if (owner != null) {
+            synchronized (owner.monitor) {
+                if (!owner.ownedConnections.isEmpty()) throw new SQLException("Clinical lease held during report");
+            }
+        }
+        return reports();
+    }
+
+    private Connection newReportSession() throws SQLException {
+        var factory = createConnectionFactory();
+        return factory instanceof CarlosDriverConnectionFactory driverFactory
+                ? driverFactory.createConnection(5000) : factory.createConnection();
+    }
+
+    private Connection initializeReportSession(Connection raw, java.util.function.BooleanSupplier cancelled)
+            throws SQLException {
+        CarlosHikariPoolBridge.initializeSession(raw, getConnectionInitSqls(), cancelled);
+        if (cancelled.getAsBoolean()) throw new java.sql.SQLTimeoutException("Report setup cancelled");
+        if (!raw.getAutoCommit()) raw.setAutoCommit(true);
+        int isolation = getDefaultTransactionIsolation();
+        if (isolation >= 0 && raw.getTransactionIsolation() != isolation) raw.setTransactionIsolation(isolation);
+        var state = cdsAdmissionState.get();
+        return state != null || cdsMetadataGuardReady
+                ? io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsJdbcAdmissionGuard.wrap(raw, state)
+                : raw;
     }
 
     public synchronized int getMaxTotal() {
@@ -478,6 +552,7 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
 
     @Override
     public void close() throws SQLException {
+        CompletableFuture<Void> completion;
         synchronized (this) {
             if (!closed) {
                 closed = true;
@@ -489,11 +564,12 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
                     Thread.startVirtualThread(this::drainPool);
                 }
             }
+            completion = reports == null ? shutdown : CompletableFuture.allOf(shutdown, reports.shutdown());
         }
         try {
             // A stuck driver must not hold up destruction of other Spring beans.
             // The drain retains ownership after the caller's deadline.
-            shutdown.get(SHUTDOWN_WAIT_SECONDS, TimeUnit.SECONDS);
+            completion.get(SHUTDOWN_WAIT_SECONDS, TimeUnit.SECONDS);
         } catch (TimeoutException timeout) {
             throw new java.sql.SQLTimeoutException("JDBC shutdown incomplete, cleanup still running", timeout);
         } catch (InterruptedException interrupted) {
@@ -674,7 +750,7 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
         if (closed) {
             throw new IllegalStateException("DataSource is closed");
         }
-        if (getNumActive() != 0 || !outstanding.isEmpty()) {
+        if (getNumActive() != 0 || !outstanding.isEmpty() || getReportMetrics().active() != 0) {
             throw new IllegalStateException("CDS metadata guard initialization requires a drained connection pool");
         }
         cdsMetadataGuardReady = true;
@@ -689,7 +765,7 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
         if (cdsAdmissionState.get() != null) {
             throw new IllegalStateException("CDS admission is already initialized");
         }
-        if (getNumActive() != 0 || !outstanding.isEmpty()) {
+        if (getNumActive() != 0 || !outstanding.isEmpty() || getReportMetrics().active() != 0) {
             throw new IllegalStateException("CDS admission initialization requires a drained connection pool");
         }
         cdsAdmissionState.set(state);
@@ -1149,7 +1225,7 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
             justification = "JDBC connection pool wrapper delegates caller-supplied SQL and catalog values verbatim to the underlying Connection.")
     public static class TrackingJdbcConnection extends ForwardingConnection {
 
-        private static final Connection RETIRED = (Connection) Proxy.newProxyInstance(
+        static final Connection RETIRED = (Connection) Proxy.newProxyInstance(
                 Connection.class.getClassLoader(), new Class<?>[]{Connection.class}, (proxy, method, args) -> {
                     if (method.getDeclaringClass() == Object.class) {
                         return switch (method.getName()) {

@@ -1,0 +1,89 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "70f93223971421be6f07b093ac5bd9407f4af88e",
+  "comparisonSha256": "891cf2e718d8294adbc6735b21aa44c48c4ea00929003bab745d88704b91925e",
+  "baselineCommit": "e9d741f9f3b434aa63214792c07391315cab1a21",
+  "baselineSourceTree": "70f93223971421be6f07b093ac5bd9407f4af88e",
+  "baselineReportSha256": "e2296909f03773cabc389e814d74384ad4979d82e735a55c1953343fe9e9d0db",
+  "baselineLane": "JDK 25 focused persistence and report suites, H2 and MariaDB 11.8.8",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Appointment.java": {
+      "executableLines": 143,
+      "lines": 72.02797202797203,
+      "instructions": 65.92292089249493,
+      "branches": 35.294117647058826,
+      "sourceBlob": "8ec9032d44659afa8eda1cfb38424b72677df391"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/AppointmentArchive.java": {
+      "executableLines": 89,
+      "lines": 82.02247191011236,
+      "instructions": 78.48101265822785,
+      "branches": 75.0,
+      "sourceBlob": "d700cb8f5b7290a2bf03354081f820da15ea8611"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/DemographicExt.java": {
+      "executableLines": 86,
+      "lines": 52.325581395348834,
+      "instructions": 57.870370370370374,
+      "branches": 21.428571428571427,
+      "sourceBlob": "4f115bd567c75bafc9fe705dde6ef1bafd4b347a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Tickler.java": {
+      "executableLines": 239,
+      "lines": 52.71966527196653,
+      "instructions": 48.26498422712934,
+      "branches": 12.903225806451612,
+      "sourceBlob": "3a99971165b861ce3686710bc8e602925a6ebedd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/TicklerUpdate.java": {
+      "executableLines": 43,
+      "lines": 83.72093023255815,
+      "instructions": 77.16535433070867,
+      "branches": 25.0,
+      "sourceBlob": "8a3a340ca3406a1b07febf6e6d66e997b36908a9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/db/LegacyJdbcQuery.java": {
+      "executableLines": 360,
+      "lines": 74.16666666666667,
+      "instructions": 76.09447004608295,
+      "branches": 77.99227799227799,
+      "sourceBlob": "4c278d1674970a910ef1d152838f7d167c8d8077"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/db/ReportQueryDeadline.java": {
+      "executableLines": 92,
+      "lines": 97.82608695652173,
+      "instructions": 97.34042553191489,
+      "branches": 89.28571428571429,
+      "sourceBlob": "05f19a697e03890ae9ef4358b678ed918aec0673"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/db/ReportSession.java": {
+      "executableLines": 14,
+      "lines": 78.57142857142857,
+      "instructions": 71.21212121212122,
+      "branches": 50.0,
+      "sourceBlob": "2cd469bb0b112f57a775a4eee249e931c6e22b80"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/db/StatementClosingResultSet.java": {
+      "executableLines": 64,
+      "lines": 81.25,
+      "instructions": 82.91666666666667,
+      "branches": 73.52941176470588,
+      "sourceBlob": "f10806c23caf7098c2b64f188fafe2d80122db70"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/CarlosDataSource.java": {
+      "executableLines": 838,
+      "lines": 91.76610978520286,
+      "instructions": 89.1180461329715,
+      "branches": 81.1284046692607,
+      "sourceBlob": "641305b2bad8309e2267a09f804fb38fba576cf8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/ReportConnectionGate.java": {
+      "executableLines": 170,
+      "lines": 92.3529411764706,
+      "instructions": 89.91228070175438,
+      "branches": 76.3157894736842,
+      "sourceBlob": "1aa2474f9c2fb913739b96b493680768200bfbda"
+    }
+  }
+}

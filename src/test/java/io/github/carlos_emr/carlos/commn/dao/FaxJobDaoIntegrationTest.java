@@ -403,19 +403,25 @@ public class FaxJobDaoIntegrationTest extends CarlosTestBase {
     @Tag("query")
     @DisplayName("should omit formatted legacy blocked lines from status sweeps and allow local cancellation")
     void shouldBlockAndCancelFormattedLegacyLines_inStatusSweepAndLocalCancellation() {
+        // Flyway allows ten characters in fax_config and eleven on a job. Oversized legacy
+        // spellings are truncated on refresh there. Exercise those on the wider generated schema.
+        boolean releasedSchema = "flyway".equals(System.getenv("CARLOS_TEST_MARIADB_SCHEMA"));
         FaxConfig retired = new FaxConfig();
-        retired.setFaxNumber("(416) 555-0190");
+        retired.setFaxNumber(releasedSchema ? "4165550190" : "(416) 555-0190");
         retired.setActive(true);
         retired.setProviderType(FaxConfig.ProviderType.MIDDLEWARE);
         faxConfigDao.persist(retired);
 
-        FaxJob formattedInProgress = persistFaxJob(FaxJob.STATUS.SENT, "416-555-0190", 901L, FaxJob.Direction.OUT);
-        FaxJob waitingFormatted = persistFaxJob(FaxJob.STATUS.WAITING, "1-416-555-0190", null, FaxJob.Direction.OUT);
+        FaxJob formattedInProgress = persistFaxJob(FaxJob.STATUS.SENT,
+                releasedSchema ? "416555-0190" : "416-555-0190", 901L, FaxJob.Direction.OUT);
+        String waitingLine = releasedSchema ? "416-5550190" : "1-416-555-0190";
+        FaxJob waitingFormatted = persistFaxJob(FaxJob.STATUS.WAITING, waitingLine, null, FaxJob.Direction.OUT);
 
         assertThat(faxJobDao.getInprogressFaxesByJobId())
                 .extracting(FaxJob::getId)
                 .doesNotContain(formattedInProgress.getId());
         assertThat(faxJobDao.cancelBlockedWaitingJob(waitingFormatted.getId())).isTrue();
         assertThat(waitingFormatted.getStatus()).isEqualTo(FaxJob.STATUS.CANCELLED);
+        assertThat(waitingFormatted.getFax_line()).isEqualTo(waitingLine);
     }
 }
