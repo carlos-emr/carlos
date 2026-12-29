@@ -466,6 +466,18 @@ def compare_imported(current, target_patient):
     local = datetime.fromisoformat(day + "T" + clock).replace(tzinfo=ZoneInfo("America/Toronto"))
     if after.findtext("{cds}Appointments/{cds}AppointmentTime") != local.isoformat().split("T")[1]:
         raise RuntimeError("IMPORTED_APPOINTMENT_TIME")
+    # Import-unit keys determine the order of these two independent reports. Prove
+    # both complete ordered field lists first, then align the sibling ordinals for
+    # the chart comparison. Duplicate occurrences still count separately.
+    sent = before.findall("{cds}Reports")
+    received = after.findall("{cds}Reports")
+    expected = [tuple(fields(report).items()) for report in sent]
+    actual = [tuple(fields(report).items()) for report in received]
+    if len(sent) != 2 or Counter(expected) != Counter(actual):
+        raise RuntimeError("IMPORTED_REPORT_CONTENT")
+    print("Report order changed", actual != expected, flush=True)
+    if actual != expected:
+        after.insert(after.index(received[0]), received[1])
     changes = list(differential(before, after))
     if {path for path, kind in changes if kind == "changed"} != {
         "/{cds}Demographics[1]/{cds}UniqueVendorIdSequence[1]",

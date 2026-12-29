@@ -194,14 +194,17 @@ fields split into 51 equal, 33 changed, 14 legacy-only and 70 current-only.
 
 ### Imported structured records
 
-The Ontario test imported the complete 16-category synthetic source and then
+The Ontario and BC tests imported the complete 16-category synthetic source and then
 requested that chart through both channels. The old action refused with HTTP 409,
 `Cache-Control: no-store` and no ZIP. It cannot represent the retained structured
 record. We compared the decrypted CDS package directly to the original XML.
 
-The job reached READY with one processed chart and zero holds. Both XML documents
-passed the schema. The export retained all 27 history fields and all nine report
-fields exactly. Of 132 input fields, 130 matched verbatim. The sender assigned
+Each job reached READY with one processed chart and zero holds. The original
+and returned XML documents passed the schema. Each export retained all 27 history
+fields and all nine report fields exactly. The two reports can change places
+because they follow the ordering of the import unit keys. The comparison checks
+both complete reports, including occurrence counts and the order of their fields,
+before aligning them. Of 132 input fields, 130 matched verbatim. The sender assigned
 its own patient identity and expressed the same local appointment time with its
 date-specific offset. No field was missing. Six additional fields carry personal
 history context, three carry allergy context and ten supply two additional
