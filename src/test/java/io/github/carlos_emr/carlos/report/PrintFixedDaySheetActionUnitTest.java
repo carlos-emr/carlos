@@ -72,6 +72,44 @@ class PrintFixedDaySheetActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldPrintTheChosenSheet_whenThePageNamesAKnownStyle() throws Exception {
+        var security = mock(SecurityInfoManager.class);
+        var service = mock(FixedDaySheetReportService.class);
+        when(security.hasPrivilege(any(), eq("_report"), eq("r"), isNull())).thenReturn(true);
+        var request = new MockHttpServletRequest();
+        var response = new MockHttpServletResponse();
+        request.setParameter("xmlStyle", "billDaySheet.xml");
+        try (var servlet = mockStatic(ServletActionContext.class)) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            assertThat(new printLabDaySheet2Action(security, service).execute()).isEqualTo("none");
+        }
+        verify(service).writePdf(any(), eq(response), isNull(), eq(FixedDaySheetReportService.Style.BILLING));
+    }
+
+    @Test
+    void shouldLeaveTheDownloadAlone_whenItBreaksOffAfterBytesWereSent() throws Exception {
+        var security = mock(SecurityInfoManager.class);
+        var service = mock(FixedDaySheetReportService.class);
+        when(security.hasPrivilege(any(), eq("_report"), eq("r"), isNull())).thenReturn(true);
+        var response = new MockHttpServletResponse();
+        doAnswer(call -> {
+            response.getOutputStream().write("%PDF-1.7".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+            response.flushBuffer();
+            throw new java.io.IOException("synthetic lost connection");
+        }).when(service).writePdf(any(), any(), any(), any());
+        try (var servlet = mockStatic(ServletActionContext.class)) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(new MockHttpServletRequest());
+            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            assertThat(new printLabDaySheet2Action(security, service).execute()).isEqualTo("none");
+        }
+        // Too late for an error page: it would end up inside the PDF.
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getErrorMessage()).isNull();
+        assertThat(response.getContentAsString()).isEqualTo("%PDF-1.7");
+    }
+
+    @Test
     void shouldAnswerServerBusyWithoutLogging_whenNoReportSessionWasFree() throws Exception {
         var security = mock(SecurityInfoManager.class);
         var service = mock(FixedDaySheetReportService.class);

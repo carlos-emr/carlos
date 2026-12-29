@@ -130,6 +130,23 @@ class BcCsvDownloadUnitTest extends CarlosWebTestBase {
     }
 
     @Test
+    void shouldLeaveTheDownloadAlone_whenItBreaksOffAfterBytesWereSent() throws Exception {
+        var action = new CreateBillingReport2Action() {
+            @Override protected void writeCsv(OutputStream output) throws Exception {
+                getMockResponse().getWriter().write("synthetic first line");
+                getMockResponse().flushBuffer();
+                throw new java.io.IOException("synthetic lost connection");
+            }
+        };
+        action.setDocFormat("csv"); action.setRepType("REP_WO");
+        assertThat(executeAction(action)).isEqualTo("none");
+        // Too late for an error page: it would end up inside the file.
+        assertThat(getMockResponse().getStatus()).isEqualTo(200);
+        assertThat(getMockResponse().getErrorMessage()).isNull();
+        assertThat(getMockResponse().getContentAsString()).isEqualTo("synthetic first line");
+    }
+
+    @Test
     void shouldSendCompleteFile_whenGenerationSucceeds() throws Exception {
         var action = new CreateBillingReport2Action() {
             @Override protected void writeCsv(OutputStream output) throws Exception {

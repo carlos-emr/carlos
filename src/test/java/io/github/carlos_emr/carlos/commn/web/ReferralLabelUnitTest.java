@@ -182,6 +182,23 @@ class ReferralLabelUnitTest extends CarlosWebTestBase {
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         verify(action, never()).loadTemplate();
     }
+
+    @Test
+    void shouldPrintNothing_whenTheSavedSelectionHoldsAnUnknownEntry() throws Exception {
+        PrintReferralLabel2Action action = action();
+        ProfessionalSpecialist known = mock(ProfessionalSpecialist.class);
+        when(known.getId()).thenReturn(1);
+        List<Object> damaged = List.of(known, "not a specialist");
+        mockRequest.getSession().setAttribute("billingReferralAdminCheckList", damaged);
+        mockRequest.setParameter("useCheckList", "true");
+        mockRequest.setParameter("revision", "0");
+        action.execute();
+        // Printing only the known entry would look like a complete batch.
+        assertThat(mockResponse.getStatus()).isEqualTo(400);
+        verify(action, never()).loadTemplate();
+        assertThat(mockRequest.getSession().getAttribute("billingReferralAdminCheckList")).isSameAs(damaged);
+    }
+
     @Test
     void shouldRejectRequest_whenDemographicPrivilegeIsMissing() throws Exception {
         PrintReferralLabel2Action action = action();
