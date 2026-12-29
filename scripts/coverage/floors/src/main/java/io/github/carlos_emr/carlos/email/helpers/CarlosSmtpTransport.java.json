@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/email/helpers/CarlosSmtpTransport.java",
   "kind": "floor",
   "floor": {
-    "lines": 92.63157894736842,
-    "instructions": 92.07317073170732,
-    "branches": 75.36945812807882,
-    "executableLines": 190,
-    "sourceBlob": "23bda36e503624c93de23c54b17b3fbe6929bdcc"
+    "lines": 93.56435643564356,
+    "branches": 78.74396135265701,
+    "instructions": 92.99820466786356,
+    "executableLines": 202,
+    "sourceBlob": "8d98ac0efc89cca8fb5da3b8a600749903f41b81"
   },
-  "evidenceSha256": "36cddfc94efee4d183b9aa871a1ebb7275127afb2f1d33f9e9d318a9abeb5bdd"
+  "evidenceSha256": "faa267956e481fd5903100392c47d72b677d0a6769ac37aaf5b918c500bf49a4"
 }
