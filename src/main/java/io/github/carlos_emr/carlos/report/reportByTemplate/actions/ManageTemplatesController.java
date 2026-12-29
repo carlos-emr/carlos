@@ -37,12 +37,10 @@
 
 package io.github.carlos_emr.carlos.report.reportByTemplate.actions;
 
-import java.io.IOException;
 import java.util.Locale;
 import java.util.Set;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
@@ -85,9 +83,8 @@ public class ManageTemplatesController extends PageSupport {
     /**
      * Applies one template operation and returns to the editor or the configuration page.
      *
-     * @return {@code "done"}, {@code "deleted"}, {@link #SUCCESS}, or {@link #NONE} after a 405
-     * @throws IOException if the 405 response cannot be written
-     * @throws SecurityException if the user lacks {@code _report} read or the administrator privilege for a mutation
+     * @return {@code "done"}, {@code "deleted"} or {@link #SUCCESS}
+     * @throws SecurityException if the user cannot read the editor or perform the requested change
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @PostMapping("/oscarReport/reportByTemplate/addEditTemplatesAction")
@@ -96,22 +93,14 @@ public class ManageTemplatesController extends PageSupport {
     @Outcome(view = "/WEB-INF/jsp/oscarReport/reportByTemplate/addEditTemplate.jsp")
     @Outcome(name = "deleted", view = "/WEB-INF/jsp/oscarReport/reportByTemplate/homePage.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
+    public String execute(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String action = request.getParameter("action");
-        boolean mutation = action != null && MUTATING_ACTIONS.contains(action);
-        if (mutation) {
+        if (action != null && MUTATING_ACTIONS.contains(action)) {
             ReportTemplateAuthoring.require(securityInfoManager, loggedInInfo);
-        } else {
-            if (!securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.READ, null)
-                    && !ReportTemplateAuthoring.isAllowed(securityInfoManager, loggedInInfo)) {
-                throw new SecurityException("missing required sec object (_report)");
-            }
-            if (mutation) {
-                response.setHeader("Allow", "POST");
-                response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-                return NONE;
-            }
+        } else if (!securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.READ, null)
+                && !ReportTemplateAuthoring.isAllowed(securityInfoManager, loggedInInfo)) {
+            throw new SecurityException("missing required sec object (_report)");
         }
 
         String templateId = request.getParameter("templateid");

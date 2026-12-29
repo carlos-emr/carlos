@@ -90,7 +90,7 @@ public class DashboardManagerController extends PageSupport {
 
         String operation = request.getParameter("operation");
         if (!post && operation != null) {
-            response.setHeader("Allow", operation == null ? "GET, HEAD, POST" : "POST");
+            response.setHeader("Allow", "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
         }

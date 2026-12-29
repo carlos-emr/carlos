@@ -143,6 +143,7 @@ class DashboardManagerControllerUnitTest {
         request.setParameter("operation", "save");
         assertThat(execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
+        assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(manager);
     }
 

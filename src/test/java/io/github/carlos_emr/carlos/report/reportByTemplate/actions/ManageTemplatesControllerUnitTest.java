@@ -52,7 +52,7 @@ import static org.mockito.Mockito.when;
 
 /**
  * Pins the write gate of the Report by Template editor (carlos-emr/carlos#4133): add, edit
- * and delete are POST-only and need {@code _report} write, and a refused save hands the
+ * and delete require POST and administrator write access. A refused save hands the
  * submitted document back to the editor.
  */
 @DisplayName("ManageTemplatesController")
@@ -68,7 +68,6 @@ class ManageTemplatesControllerUnitTest extends CarlosUnitTestBase {
     private ReportManager reportManager;
     private LoggedInInfo loggedInInfo;
     private MockHttpServletRequest request;
-    private MockHttpServletResponse response;
 
     @BeforeEach
     void setUp() {
@@ -76,7 +75,6 @@ class ManageTemplatesControllerUnitTest extends CarlosUnitTestBase {
         reportManager = mock(ReportManager.class);
         loggedInInfo = mock(LoggedInInfo.class);
         request = new MockHttpServletRequest("POST", "/carlos/oscarReport/reportByTemplate/addEditTemplatesAction");
-        response = new MockHttpServletResponse();
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -107,6 +105,7 @@ class ManageTemplatesControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("templateid", "7");
         request.setParameter("xmltext", XML);
 
+        MockHttpServletResponse response = new MockHttpServletResponse();
         DeclaredMethods.refuse(newAction(), "execute", request, response);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
@@ -123,7 +122,7 @@ class ManageTemplatesControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("action", operation);
         request.setParameter("templateid", "7");
 
-        assertThatThrownBy(() -> newAction().execute(request, response))
+        assertThatThrownBy(() -> newAction().execute(request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin or _admin.reporting)");
         verifyNoInteractions(reportManager);
@@ -139,7 +138,7 @@ class ManageTemplatesControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("xmltext", XML);
         request.setParameter("done", "Done");
 
-        assertThat(newAction().execute(request, response)).isEqualTo("done");
+        assertThat(newAction().execute(request)).isEqualTo("done");
         verify(reportManager).updateTemplate("u-1", "7", XML, loggedInInfo);
         assertThat(request.getAttribute("submittedXml")).isNull();
     }
@@ -155,7 +154,7 @@ class ManageTemplatesControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("xmltext", refused);
         request.setParameter("done", "Done");
 
-        assertThat(newAction().execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newAction().execute(request)).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("message")).asString().startsWith("Error: The <query> was refused");
         assertThat(request.getAttribute("submittedXml")).isEqualTo(refused);
     }
@@ -167,7 +166,7 @@ class ManageTemplatesControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("action", "add");
         request.setParameter("xmltext", XML);
 
-        assertThat(newAction().execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newAction().execute(request)).isEqualTo(PageSupport.SUCCESS);
         verify(reportManager).addTemplate(null, XML, loggedInInfo);
         assertThat(request.getAttribute("message")).isEqualTo("Saved Successfully");
         assertThat(request.getAttribute("submittedXml")).isNull();
@@ -180,7 +179,7 @@ class ManageTemplatesControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("action", "delete");
         request.setParameter("templateid", "7");
 
-        assertThat(newAction().execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newAction().execute(request)).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("message")).isEqualTo("Error: Template not found");
     }
 
@@ -191,7 +190,7 @@ class ManageTemplatesControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("action", "delete");
         request.setParameter("templateid", "7");
 
-        assertThat(newAction().execute(request, response)).isEqualTo("deleted");
+        assertThat(newAction().execute(request)).isEqualTo("deleted");
         verify(reportManager).deleteTemplate("7", loggedInInfo);
     }
 
@@ -203,16 +202,42 @@ class ManageTemplatesControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("action", "delete");
         request.setParameter("templateid", "7");
 
-        assertThat(newAction().execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newAction().execute(request)).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("message")).isEqualTo("Deleted Successfully");
+    }
+
+    @Test
+    void shouldRefuseEditor_whenUserCanNeitherReadReportsNorAuthorTemplates() {
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.READ, null))
+                .thenReturn(false);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.reporting", SecurityInfoManager.WRITE, null))
+                .thenReturn(false);
+
+        assertThatThrownBy(() -> newAction().execute(request))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_report)");
+        verifyNoInteractions(reportManager);
+    }
+
+    @Test
+    void shouldAllowEditor_whenAuthorCannotReadReports() {
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.READ, null))
+                .thenReturn(false);
+        when(securityInfoManager.hasPrivilegeReadOnly(loggedInInfo, "_admin.reporting", SecurityInfoManager.WRITE, null))
+                .thenReturn(true);
+
+        assertThat(newAction().execute(request)).isEqualTo(PageSupport.SUCCESS);
+        verifyNoInteractions(reportManager);
     }
 
     @Test
     @DisplayName("should still let a _report reader open the editor without an operation")
     void shouldAllowReadOnlyVisit_whenNoOperation() throws Exception {
         request.setMethod("GET");
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.reporting", SecurityInfoManager.WRITE, null))
+                .thenReturn(false);
 
-        assertThat(newAction().execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newAction().execute(request)).isEqualTo(PageSupport.SUCCESS);
         verifyNoInteractions(reportManager);
     }
 }
