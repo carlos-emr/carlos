@@ -2,8 +2,8 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Issue #3609: one failed pagination fetch used to stop loading older notes for the rest of the
- * chart session. ChartNotesAjax.jsp reports the rendered count only when its response scripts run;
- * a response that never ran them (a 500, a CSRF rejection, a login redirect, a dropped connection)
+ * chart session. ChartNotesAjax.jsp reports the rendered count in a trailing batch marker;
+ * a response missing that marker (a 500, a CSRF rejection, a login redirect, a dropped connection)
  * left notesLastBatchSize at -1, which notesLoader() read as "the chart is fully loaded": the scroll
  * poll was cleared for good, the throbber hid, and nothing told the clinician.
  *
@@ -28,7 +28,10 @@
  *   5. a failed Load All Notes can simply be clicked again;
  *   6. a note save (the one fragment reload an operator reaches; filter and Full/Quick chart reloads
  *      share the path) starts paging over from the first page, so after paging to 40 notes and
- *      saving, scrolling to the top still reaches all 45 once each.
+ *      saving, scrolling to the top still reaches all 45 once each;
+ *   7. Load All during a pending page waits for it (#7697). A 500 on that page or a partial
+ *      200 on Load All recovers with Retry, preserving order and scroll position. A filter
+ *      reset supersedes both the pending request and the queued click.
  *
  * Fixtures: the owned FAKE-PW patient with 45 SQL-seeded notes (token FAKE-PW<hex> NOTEnn); every note,
  * eChart and note-support row of the patient is deleted in cleanup and asserted gone.
@@ -132,6 +135,11 @@ async function workflow(s) {
   }
   sql.execute(`INSERT INTO casemgmt_note (update_date,observation_date,demographic_no,provider_no,note,signed,signing_provider_no,
     encounter_type,program_no,reporter_caisi_role,history,uuid,locked,archived) VALUES ${values.join(',')}`);
+  // The labels, including those on tied dates, give an independent expected ID sequence.
+  // Exclude the older revision of NOTE03.
+  const noteIds = sql.rows(`SELECT note_id FROM casemgmt_note WHERE demographic_no=${patient}
+    AND note <> ${q(`${marker} NOTE99`)} ORDER BY note DESC`).map(([id]) => `n${id}`);
+  h.assert(noteIds.length === TOTAL, 'Unexpected number of seeded notes');
 
   /** The owned notes the pane shows, in display order, as numbers (NOTE07 -> 7). */
   const shown = chart => chart.evaluate(m => {
@@ -151,7 +159,7 @@ async function workflow(s) {
     throbber: (() => { const el = document.getElementById('notesLoading'); return el && el.offsetParent !== null; })(),
     paneText: document.getElementById('encMainDiv').innerText,
   }));
-  // All five windows edit the same patient's note. Closing a window sends its release
+  // All windows edit the same patient's note. Closing a window sends its release
   // asynchronously. Wait for that release before opening the next editor, or the old
   // window can release the new editor's lock while the test is paging through notes.
   const editorLocks = `SELECT COUNT(*) FROM casemgmt_note_lock
@@ -407,6 +415,95 @@ async function workflow(s) {
     consumeProvokedErrors(500, 1);
     await chart.unroute(NOTES_ROUTE);
   });
+
+  async function checkTimeline(count) {
+    const ids = await chart.locator('#encMainDiv .note-contents').evaluateAll(notes => notes.map(note => note.id));
+    h.assert(JSON.stringify(ids) === JSON.stringify(noteIds.slice(-count)), `Unexpected note IDs or order: ${JSON.stringify(ids)}`);
+    h.assert(JSON.stringify(await shown(chart)) === JSON.stringify(descending(count, 1)), 'Unexpected visible notes or order');
+    h.assert(await chart.locator('#encMainDiv [data-note-batch]').count() === 0, 'A stale batch marker remains');
+  }
+
+  async function checkQueuedLoadAll(scenario) {
+    chart = await reopenChart(chart);
+    await firstPage(chart);
+    const requests = [];
+    let release;
+    const pending = new Promise(resolve => { release = resolve; });
+    await chart.route(NOTES_ROUTE, async route => {
+      const page = paginationParams(route.request());
+      if (!page) return route.continue();
+      requests.push([page.offset, page.numToReturn]);
+      if (requests.length === 1) {
+        const response = scenario === 'failed page' ? null : await route.fetch();
+        await pending;
+        if (!response) return route.fulfill({status: 500, contentType: 'text/html', body: ERROR_PAGE});
+        return route.fulfill({response});
+      } else if (requests.length === 2 && scenario === 'partial Load All') {
+        // The server sent two older notes but the fragment ended before its batch marker.
+        const body = noteIds.slice(0, 2).map((id, i) =>
+          `<div class="note"><div class="note-contents" id="${id}">${marker} NOTE${TOTAL - i}</div></div>`).join('');
+        return route.fulfill({status: 200, contentType: 'text/html', body});
+      }
+      return route.continue();
+    });
+    const settled = () => chart.waitForFunction(() => window.notesLoadsInFlight === 0);
+    const pane = await chart.locator('#encMainDiv').elementHandle();
+    const anchor = await chart.locator('#encMainDiv .note').first().elementHandle();
+    const top = () => anchor.evaluate(note => note.getBoundingClientRect().top
+      - document.getElementById('encMainDivWrapper').getBoundingClientRect().top);
+    let position;
+    try {
+      await Promise.all([
+        chart.waitForRequest(r => NOTES_ROUTE(new URL(r.url())) && paginationParams(r)?.offset === PAGE),
+        chart.locator('#encMainDivWrapper').evaluate(wrapper => { wrapper.scrollTop = 0; }),
+      ]);
+      // Move slightly off the top so the poll cannot race the manual Retry.
+      await chart.locator('#encMainDivWrapper').evaluate(wrapper => { wrapper.scrollTop = 12; });
+      position = await top();
+      const loadAll = chart.locator('#note-control-panel button', {hasText: /load all/i});
+      await loadAll.click();
+      await loadAll.click();
+      h.assert(await chart.evaluate(() => window.notesLoadsInFlight === 1),
+        'Load All started a competing request before the middle page settled');
+      if (scenario === 'filter reset') {
+        await chart.locator('#notesFilterToggle').click();
+        await chart.locator('#filter input[data-note-action="filter"]').click();
+        await chart.waitForFunction(oldPane => !oldPane.isConnected, pane);
+        await firstPage(chart);
+      }
+    } finally {
+      release();
+    }
+    await settled();
+    const expected = [[PAGE, PAGE]];
+    if (scenario === 'filter reset') {
+      expected.push([0, PAGE]);
+      h.assert(await pane.evaluate(el => !el.querySelector('[data-note-batch]') && el.querySelectorAll('.note-contents').length === 20),
+        'A late page was inserted into the detached pane');
+      await checkTimeline(PAGE);
+    } else {
+      if (scenario !== 'failed page') expected.push([2 * PAGE, 1000000]);
+      if (scenario === 'failed page' || scenario === 'partial Load All') {
+        const confirmed = scenario === 'failed page' ? PAGE : 2 * PAGE;
+        await checkTimeline(confirmed);
+        h.assert((await paneState(chart)).indicator, 'The failed batch was not reported');
+        await chart.locator('#notesLoadFailed button', {hasText: /retry/i}).click();
+        expected.push([confirmed, 1000000]);
+        await settled();
+        if (scenario === 'failed page') consumeProvokedErrors(500, 1);
+      }
+      await checkTimeline(TOTAL);
+      h.assert(Math.abs(await top() - position) <= 2, 'The reader lost their position during Load All or Retry');
+    }
+    h.assert(JSON.stringify(requests) === JSON.stringify(expected),
+      `Expected requests ${JSON.stringify(expected)}, got ${JSON.stringify(requests)}`);
+    const state = await paneState(chart);
+    h.assert(!state.indicator && !state.throbber && state.failed === 0, 'The pane did not settle after loading notes');
+    await chart.unroute(NOTES_ROUTE);
+  }
+  for (const scenario of ['success', 'failed page', 'partial Load All', 'filter reset']) {
+    await s.step(`Load All waits for a pending page (${scenario})`, () => checkQueuedLoadAll(scenario));
+  }
 
   await s.step('a note save re-renders the fragment and paging starts over, so no batch is skipped', async () => {
     chart = await reopenChart(chart);
