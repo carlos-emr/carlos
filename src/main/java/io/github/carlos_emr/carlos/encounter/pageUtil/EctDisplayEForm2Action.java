@@ -79,7 +79,7 @@ public class EctDisplayEForm2Action extends EctDisplayAction {
                 String BGCOLOUR = request.getParameter("hC");
                 String roleName = hasProvider ? null : getRoleNames(request);
                 Object sessionProvider = request.getSession().getAttribute("user");
-                if (!hasProvider && sessionProvider instanceof String id && securityInfoManager.isRoleGroup(id)) {
+                if (!hasProvider && (!(sessionProvider instanceof String id) || securityInfoManager.isRoleGroup(id))) {
                     // The fallback CSV includes the session provider. Keep only actual role names.
                     roleName = (String) request.getSession().getAttribute("userrole");
                     sessionProvider = null;

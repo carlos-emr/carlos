@@ -93,16 +93,33 @@ abstract class ProviderRecordPhoneFormTestSupport extends CarlosUnitTestBase {
         }
     }
 
-    @Test
-    void shouldRejectAChangeToTheCheckedNumber_beforeSaving() {
+    /** Even a caller that ignores the refusal must not be able to save the form. */
+    void assertSaveRefused() {
         var form = ProviderRecordPhoneForm.check(request, creating());
-        form.provider().setProviderNo("108");
-
         org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class, form::save);
 
         verifyNoInteractions(history, originals);
         verify(providers, never()).saveProvider(any());
         verify(providers, never()).updateProvider(any());
+    }
+
+    @Test
+    void shouldRejectAChangeToTheCheckedNumber_beforeSaving() {
+        var form = ProviderRecordPhoneForm.check(request, creating());
+        form.provider().setProviderNo("108");
+
+        assertSaveRefused();
+    }
+
+    @Test
+    void shouldRefuseTheWrite_whenTheProviderNumberIsMissing() throws Exception {
+        request.removeParameter("provider_no");
+
+        assertThat(submit()).isEqualTo("phoneError");
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertSaveRefused();
+        verifyNoInteractions(providers);
     }
 
     @ParameterizedTest
@@ -126,9 +143,7 @@ abstract class ProviderRecordPhoneFormTestSupport extends CarlosUnitTestBase {
         assertThat(submit()).isEqualTo("phoneError");
         assertThat(request.getParameter("xml_p_fax")).isEqualTo("604-555-0123 (mom)");
         assertThat(request.getAttribute("phoneFormErrors")).isEqualTo(Map.of("xml_p_fax", "phone.error.noteNoNotesBox"));
-        verifyNoInteractions(history, originals);
-        verify(providers, never()).saveProvider(any());
-        verify(providers, never()).updateProvider(any());
+        assertSaveRefused();
     }
 
     @Test

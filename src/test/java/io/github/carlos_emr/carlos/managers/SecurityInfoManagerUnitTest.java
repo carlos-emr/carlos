@@ -312,6 +312,22 @@ public class SecurityInfoManagerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldExcludePseudoRolesAndMalformedGroups_fromProviderMatching() {
+        for (String id : List.of("_principal", "_ALL", "12,34", " ")) {
+            assertThat(OscarRoleObjectPrivilege.providerGroup(securityInfoManager, id)).isEmpty();
+        }
+        verifyNoInteractions(roleCatalogue);
+    }
+
+    @Test
+    void shouldIgnoreBlankPatientGroup_whenProviderGroupIsReserved() {
+        when(roleCatalogue.findAllNames()).thenReturn(List.of(TEST_PROVIDER_NO));
+        stubRows(createPrivilege(" ", "_lab$42", "w", 0), createPrivilege(ROLE_DOCTOR, "_lab", "r", 0));
+        assertThat(securityInfoManager.hasPrivilege(mockLoggedInInfo, "_lab", "r", "42")).isTrue();
+        assertThat(securityInfoManager.hasPrivilege(mockLoggedInInfo, "_lab", "w", "42")).isFalse();
+    }
+
+    @Test
     void shouldRequireAssignment_whenProviderNumberNamesAConfiguredRole() {
         when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("Doctor");
         when(roleCatalogue.findAllNames()).thenReturn(List.of(" DOCTOR "));

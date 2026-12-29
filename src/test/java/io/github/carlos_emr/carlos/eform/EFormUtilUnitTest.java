@@ -53,6 +53,8 @@ class EFormUtilUnitTest extends CarlosUnitTestBase {
         when(login.getLoggedInProviderNo()).thenReturn("intake");
         var security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.isRoleGroup("intake")).thenReturn(true);
+        assertThat(EFormUtil.listEFormsForLogin(null, EFormUtil.DATE, EFormUtil.CURRENT, null)).isEmpty();
+        assertThat(EFormUtil.listEFormsForLogin(new LoggedInInfo(), EFormUtil.DATE, EFormUtil.CURRENT, null)).isEmpty();
         var library = createAndRegisterMock(EFormDao.class);
         var form = mock(io.github.carlos_emr.carlos.commn.model.EForm.class);
         when(form.getId()).thenReturn(23);
@@ -70,11 +72,16 @@ class EFormUtilUnitTest extends CarlosUnitTestBase {
 
         assertThat(EFormUtil.listEFormsForLogin(login, EFormUtil.DATE, EFormUtil.CURRENT, null)).isEmpty();
         assertThat(EFormUtil.listEFormsForLogin(login, EFormUtil.DATE, EFormUtil.CURRENT, "group")).isEmpty();
+        assertThat(EFormUtil.listEForms(EFormUtil.DATE, EFormUtil.CURRENT, "intake")).hasSize(1);
+        assertThat(EFormUtil.listEForms(EFormUtil.DATE, EFormUtil.CURRENT, "group", "intake")).hasSize(1);
         var role = new Secuserrole();
         role.setRoleName("intake");
         when(security.getRoles(login)).thenReturn(List.of(role));
         assertThat(EFormUtil.listEFormsForLogin(login, EFormUtil.DATE, EFormUtil.CURRENT, null)).hasSize(1);
         assertThat(EFormUtil.listEFormsForLogin(login, EFormUtil.DATE, EFormUtil.CURRENT, "group")).hasSize(1);
+        when(form.getRoleType()).thenReturn("", (String) null);
+        assertThat(EFormUtil.listEForms(EFormUtil.DATE, EFormUtil.CURRENT, "")).hasSize(1);
+        assertThat(EFormUtil.listEForms(EFormUtil.DATE, EFormUtil.CURRENT, "")).hasSize(1);
     }
 
     @ParameterizedTest

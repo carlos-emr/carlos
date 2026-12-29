@@ -37,19 +37,36 @@ class ProviderAddARecord2ActionUnitTest extends ProviderRecordPhoneFormTestSuppo
     @Override ActionSupport action() { return new ProviderAddARecord2Action(); }
     @Override boolean creating() { return true; }
 
-    @Test
-    void shouldRetryGeneratedNumbers_whenReservedOrAlreadyInUse() throws Exception {
+    private String submitWithAutomaticNumbering() throws Exception {
         var automatic = spy(CarlosProperties.getInstance());
         doReturn(true).when(automatic).isProviderNoAuto();
+        request.setParameter("provider_no", "-new-");
+        try (var settings = mockStatic(CarlosProperties.class, CALLS_REAL_METHODS)) {
+            settings.when(CarlosProperties::getInstance).thenReturn(automatic);
+            return submit();
+        }
+    }
+
+    @Test
+    void shouldRefuseTheAdd_whenAllGeneratedNumbersAreOccupied() throws Exception {
+        var numbers = createAndRegisterMock(ProviderNumberValidator.class);
+        when(numbers.isValid(anyString())).thenReturn(true);
+        when(providers.providerExists(anyString())).thenReturn(true);
+
+        assertThat(submitWithAutomaticNumbering()).isEqualTo("phoneError");
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        verify(providers, times(20)).providerExists(anyString());
+        assertSaveRefused();
+    }
+
+    @Test
+    void shouldRetryGeneratedNumbers_whenReservedOrAlreadyInUse() throws Exception {
         var numbers = createAndRegisterMock(ProviderNumberValidator.class);
         when(numbers.isValid(anyString())).thenReturn(false, true);
         when(providers.providerExists(anyString())).thenReturn(true, false);
-        request.setParameter("provider_no", "-new-");
 
-        try (var settings = mockStatic(CarlosProperties.class, CALLS_REAL_METHODS)) {
-            settings.when(CarlosProperties::getInstance).thenReturn(automatic);
-            assertThat(submit()).isEqualTo(ActionSupport.SUCCESS);
-        }
+        assertThat(submitWithAutomaticNumbering()).isEqualTo(ActionSupport.SUCCESS);
 
         var candidates = ArgumentCaptor.forClass(String.class);
         verify(numbers, times(3)).isValid(candidates.capture());
