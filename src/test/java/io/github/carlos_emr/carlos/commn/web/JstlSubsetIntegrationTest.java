@@ -12,6 +12,12 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+/**
+ * Exercises the packaged core, formatting and functions tags through Jasper on Tomcat 11.
+ * Both URI families must render the same output and reject invalid tag nesting.
+ *
+ * @since 2026-12-29
+ */
 @Tag("integration")
 @Tag("web")
 @DisplayName("JSTL subset on Tomcat 11")
