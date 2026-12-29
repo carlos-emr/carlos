@@ -480,6 +480,7 @@ is drawn:
 | The controller or a `@ControllerAdvice` has an `@ExceptionHandler` for the exception | What that method answers |
 | A value or a form could not be read | 400 |
 | `SecurityException`, `AccessDeniedException` | 403 with the refusal page |
+| `ResponseStatusException`, for example with `HttpStatus.NOT_FOUND` for a record that does not exist | Its status |
 | Anything else | 500 with the error page |
 
 The refusal page and the error page show an incident number. The log has the same number with the type of the exception,

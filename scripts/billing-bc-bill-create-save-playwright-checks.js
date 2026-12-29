@@ -88,7 +88,7 @@ async function workflow(s) {
   });
 
   // Fee code first, then the diagnosis, as the form is used: picking a fee code writes that code's
-  // associated diagnoses into Dx 1-3 (billingCodeNewSearch.jsp CodeAttach), blanks when it has none.
+  // associated diagnoses into Dx 1-3 (ViewBillingCodeNewSearch), blanks when it has none.
   await s.step('the fee-code search finds the owned code by its description and fills it in', async () => {
     const input = form.locator('form[action$="/billing/CA/BC/CreateBilling"] input[name="xml_other1"]');
     await input.fill(`${marker} fee`);
@@ -104,11 +104,11 @@ async function workflow(s) {
       await Promise.race([search.waitForEvent('close', { timeout: TIMEOUT }), search.waitForLoadState('load', { timeout: TIMEOUT })]);
     }
     if (search && !search.isClosed()) {
-      const pick = search.locator(`input[name="code_${codes.fee}"]`);
+      const pick = search.locator(`input[name="selected"][value="${codes.fee}"]`);
       if (await pick.count() === 1) {
         await pick.check();
         await Promise.all([search.waitForEvent('close', { timeout: TIMEOUT }),
-          search.locator('input[type="button"][value="Confirm"], input[type="submit"][value="Confirm"]').first().click({ noWaitAfter: true })]);
+          search.locator('input[type="submit"][value="Confirm"]').click({ noWaitAfter: true })]);
       } else {
         await search.waitForEvent('close', { timeout: TIMEOUT });
       }

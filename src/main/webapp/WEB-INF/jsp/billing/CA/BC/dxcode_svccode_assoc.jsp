@@ -69,7 +69,7 @@
                 t0 = escape(document.forms[0].xml_diagnostic_detail1.value);
                 t1 = escape(document.forms[0].xml_diagnostic_detail2.value);
                 t2 = escape(document.forms[0].xml_diagnostic_detail3.value);
-                awnd = rs('att', '<%= request.getContextPath() %>/billing/CA/BC/ViewBillingDigNewSearch?name=' + t0 + '&name1=' + t1 + '&name2=' + t2 + '&search=', 600, 600, 1);
+                awnd = rs('att', '<%= request.getContextPath() %>/billing/CA/BC/ViewBillingDigNewSearch?name=' + t0 + '&name1=' + t1 + '&name2=' + t2 + '&formName=bcCodeAssociationForm', 600, 600, 1);
                 awnd.focus();
 
 
@@ -78,7 +78,7 @@
 
             function OtherScriptAttach() {
                 var t0 = encodeURIComponent(document.forms[0].xml_other1.value);
-                awnd = rs('att', '<rewrite:reWrite jspPage="/billing/CA/BC/ViewBillingCodeNewSearch" context="javaScriptBlock"/>?name=' + t0 + '&name1=&name2=&search=', 820, 660, 1);
+                awnd = rs('att', '<rewrite:reWrite jspPage="/billing/CA/BC/ViewBillingCodeNewSearch" context="javaScriptBlock"/>?name=' + t0 + '&formName=bcCodeAssociationForm&formElement=xml_other1', 820, 660, 1);
                 awnd.focus();
             }
 

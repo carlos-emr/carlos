@@ -162,14 +162,14 @@ async function workflow(s) {
     const search = await s.popup(adjust, open, 'bc-dx-search');
     await search.waitForLoadState('domcontentloaded');
     await h.assertNotErrorPage(search, 'BC diagnosis search');
-    const box = search.locator(`form#servicecode input[type="checkbox"][name="code_${dx.code}"]`);
+    const box = search.locator(`input[type="checkbox"][name="selected"][value="${dx.code}"]`);
     h.assert(await box.count() === 1, `The diagnosis search for "${dx.word}" does not list ${dx.code}`);
-    h.assert(await search.locator('form#servicecode input[type="checkbox"]:checked').count() === 0,
+    h.assert(await search.locator('input[type="checkbox"]:checked').count() === 0,
       'The diagnosis search ticked a code before any choice');
     await box.check();
     await Promise.all([
       search.waitForEvent('close', { timeout: TIMEOUT }),
-      search.locator('form#servicecode input[type="submit"][name="update"][value="Confirm"]').click(),
+      search.locator('input[type="submit"][value="Confirm"]').click(),
     ]);
     h.excuseAbandonedScriptLoads(s.recorder, since, 'bc-dx-search');
     h.assert(await form(adjust).locator('input[name="dx1"]').inputValue() === dx.code,

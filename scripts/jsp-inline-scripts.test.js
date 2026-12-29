@@ -27,10 +27,6 @@ const WEBAPP = path.join(ROOT, 'src/main/webapp');
 // Files whose inline scripts the neutraliser cannot turn into valid JavaScript. These are not
 // known defects; each needs a human (or a smarter model of its scriptlets) to judge.
 const UNMODELLED = new Set([
-  'WEB-INF/jsp/billing/CA/BC/billingCodeNewUpdate.jsp',
-  'WEB-INF/jsp/billing/CA/BC/billingDigNewUpdate.jsp',
-  'WEB-INF/jsp/billing/CA/BC/billingDigUpdate.jsp',
-  'WEB-INF/jsp/billing/CA/BC/billingReferCodeUpdate.jsp',
   'WEB-INF/jsp/billing/CA/ON/billingON.jsp',
   'WEB-INF/jsp/billing/CA/ON/billingONCorrection.jsp',
   'WEB-INF/jsp/billing/CA/ON/billingONNewReport.jsp',

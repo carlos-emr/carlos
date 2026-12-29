@@ -8,7 +8,7 @@
  * User path: Schedule (today's day sheet) ▸ B on the owned appointment (the BC bill form, in its own window) ▸
  * billing physician ▸ the dx reference list (billing/CA/BC/ViewDxReference, loaded into the form) ▸ Referral 1 and 2
  * searches (billing/CA/BC/ViewBillingReferCodeSearch popup; with several matches, tick one and Confirm, posting to
- * ViewBillingReferCodeUpdate) ▸ fee code ▸ Continue ▸ Save Bill. Master record ▸ Invoice List (Bill Status) ▸ Bill
+ * BillingReferCodeConfirm) ▸ fee code ▸ Continue ▸ Save Bill. Master record ▸ Invoice List (Bill Status) ▸ Bill
  * Patient ▸ the private invoice (receipt) ▸ bill-to Search (billing/CA/BC/ViewOnSearch3rdBillAddr popup) ▸ an
  * address; and in the same popup Add/Edit Address (billing/CA/BC/OnAddEdit3rdAddr) ▸ a new name ▸ Search ▸ Save.
  * Asserted:
@@ -176,12 +176,12 @@ async function workflow(s) {
     const since = recorder.requestFailures.length;
     const popup = await referralSearch(form, 'xml_refer2', marker);
     await settle(popup, 'the referral search');
-    const listed = await popup.locator('input[type="checkbox"][name^="code_"]').evaluateAll(boxes => boxes.map(b => b.name.slice(5)));
+    const listed = await popup.locator('input[type="checkbox"][name="selected"]').evaluateAll(boxes => boxes.map(b => b.value));
     h.assert(listed.length === 2 && listed.includes(owned.alpha) && listed.includes(owned.beta),
       `The two-match referral search listed ${JSON.stringify(listed)}, not ${owned.alpha} and ${owned.beta}`);
-    await popup.locator(`input[name="code_${owned.beta}"]`).check();
+    await popup.locator(`input[name="selected"][value="${owned.beta}"]`).check();
     const closed = popup.waitForEvent('close', { timeout: TIMEOUT });
-    await popup.locator('input[type="submit"][name="update"][value="Confirm"]').click();
+    await popup.locator('input[type="submit"][value="Confirm"]').click();
     await closed;
     h.excuseAbandonedScriptLoads(recorder, since, REFERRAL_SEARCH);
     const value = await form.locator('input[name="xml_refer2"]').inputValue();

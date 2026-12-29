@@ -9,8 +9,7 @@ const vm = require('node:vm');
 const { decodeHTML } = require('entities');
 
 const jsp = file => fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp', file), 'utf8');
-const fixture = { Dcode: '250.1', DcodeDesc: 'Diabetes', Dcode2: '401', DcodeDesc2: 'Hypertension',
-  ctx: '/carlos', popupPatientSex: 'F', popupPatientAge: '55', curYear: '2026', curMonth: '10' };
+const fixture = { ctx: '/carlos', popupPatientSex: 'F', popupPatientAge: '55', curYear: '2026', curMonth: '10' };
 
 // Render just the controls under test with synthetic values. Their event handlers
 // remain the repository code, so the tests check the destination and callback contracts.
@@ -43,22 +42,18 @@ function click(control, context, element) {
   return vm.runInNewContext('(function () {' + attribute(control, 'onclick') + '})', context).call(element);
 }
 
-test('diagnostic result buttons transfer each selected code without submitting the update form', () => {
+test('a diagnosis picked in the BC list goes into the bill under correction, and the list closes', () => {
   const source = jsp('billing/CA/BC/billingDigSearch.jsp');
-  const controls = source.match(/<button\b[\s\S]*?<\/button>/g) || [];
-  assert.equal(controls.length, 3);
-  const transfer = source.match(/function CodeAttach\(File2\)\s*\{[\s\S]*?\}/)[0];
-  for (const [index, raw] of controls.entries()) {
-    const control = render(raw);
-    assert.equal(attribute(control, 'type'), 'button');
-    const detail = {value: ''};
-    let closed = 0;
-    const context = vm.createContext({self: {close() { closed++; }, opener: {document: {serviceform: {xml_diagnostic_detail: detail}}}}});
-    vm.runInContext(transfer, context);
-    assert.equal(click(control, context), false);
-    assert.equal(detail.value, index === 2 ? '401|Hypertension' : '250.1|Diabetes');
-    assert.equal(closed, 1);
-  }
+  const [button] = source.match(/<button\b[\s\S]*?<\/button>/);
+  assert.equal(attribute(button, 'type'), 'button');
+  const detail = {value: ''};
+  let closed = 0;
+  const context = vm.createContext({window: {close() { closed++; },
+    opener: {document: {forms: {serviceform: {elements: {xml_diagnostic_detail: detail}}}}}}});
+  vm.runInContext(source.match(/function takeDiagnosis\(diagnosis\)\s*\{[\s\S]*?\}/)[0], context);
+  click(button, context, {value: "0021|PARATYPHOID FEVER 'A'"});
+  assert.equal(detail.value, "0021|PARATYPHOID FEVER 'A'");
+  assert.equal(closed, 1);
 });
 
 test('tickler date buttons retain separate begin and end popups without submitting the report', () => {

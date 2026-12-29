@@ -734,10 +734,10 @@ test('injectIntoForms skips GET, javascript: and cross-origin forms', async () =
   assert.equal(actionless.querySelector('input[name="CSRF-TOKEN"]').value, 'PAGE-TOKEN');
 });
 
-test('a form whose controls have numeric names gets the token (dx code search)', async () => {
+test('a form whose controls have numeric names gets the token', async () => {
   const helper = loadHelper({ pageToken: 'PAGE-TOKEN' });
   const form = buildForm(helper.dom, {
-    action: '/carlos/billing/CA/BC/ViewBillingDigUpdate',
+    action: '/carlos/x',
     inputs: [['250', 'Diabetes mellitus'], ['401', 'Hypertension']],
   });
 
@@ -785,10 +785,8 @@ test('forms the parser inserts are left to CSRFGuard: nothing is fetched while t
 
 test('a form CSRFGuard missed at load is tokenised by the deferred initial pass', async () => {
   const helper = loadHelper({ readyState: 'loading', pageToken: 'PAGE-TOKEN' });
-  // e.g. the BC dx search: CSRFGuard threw on the first form and stopped.
-  const missed = buildForm(helper.dom, {
-    action: '/carlos/billing/CA/BC/ViewBillingDigUpdate', inputs: [['250', 'Diabetes']],
-  });
+  // CSRFGuard threw on the first form and stopped.
+  const missed = buildForm(helper.dom, { action: '/carlos/x', inputs: [['250', 'Diabetes']] });
   helper.dom.document.body.appendChild(missed);
   helper.dom.document.fire('DOMContentLoaded');
   await settle();

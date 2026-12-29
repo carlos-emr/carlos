@@ -1,0 +1,110 @@
+/*
+ * SPDX-FileCopyrightText: 2026 CARLOS Contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+package io.github.carlos_emr.carlos.billings.ca.bc.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
+import static org.mockito.Mockito.when;
+
+import java.util.List;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.CtlServiceCodesDxCodesDao;
+import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
+import io.github.carlos_emr.carlos.commn.dao.BillingreferralDao;
+import io.github.carlos_emr.carlos.commn.dao.DiagnosticCodeDao;
+import io.github.carlos_emr.carlos.commn.model.DiagnosticCode;
+
+/**
+ * What the lists of codes beside a BC bill look for, and what a new description changes.
+ *
+ * @since 2026-12-29
+ */
+@DisplayName("Codes of a BC bill")
+@Tag("unit")
+@Tag("billing")
+class BcBillingCodeServiceUnitTest {
+
+    private final DiagnosticCodeDao diagnoses = mock(DiagnosticCodeDao.class);
+    private final BillingreferralDao referralDoctors = mock(BillingreferralDao.class);
+    private final BcBillingCodeService codes = new BcBillingCodeService(diagnoses, mock(BillingServiceDao.class),
+            mock(CtlServiceCodesDxCodesDao.class), referralDoctors);
+
+    @Test
+    @DisplayName("should look for digits among the codes and for words among the descriptions")
+    void shouldLookForDigitsAndWords_whenTextHasBoth() {
+        when(diagnoses.searchText("|DIABETES")).thenReturn(List.of(diagnosis("DIABETES")));
+        when(diagnoses.searchCode("250%")).thenReturn(List.of(diagnosis("DIABETES MELLITUS")));
+
+        assertThat(codes.findDiagnoses("250|DIABETES")).extracting(DiagnosticCode::getDescription)
+                .containsExactly("DIABETES", "DIABETES MELLITUS");
+    }
+
+    @Test
+    @DisplayName("should not look among the codes for a text without digits")
+    void shouldLookAmongDescriptionsOnly_forWords() {
+        codes.findDiagnoses("asthma");
+
+        verify(diagnoses).searchText("asthma");
+        verifyNoMoreInteractions(diagnoses);
+    }
+
+    @Test
+    @DisplayName("should list all diagnoses for an empty text")
+    void shouldListAllDiagnoses_forEmptyText() {
+        codes.findDiagnoses("");
+
+        verify(diagnoses).searchCode("%");
+        verifyNoMoreInteractions(diagnoses);
+    }
+
+    @Test
+    @DisplayName("should find nothing for an empty field, not everything")
+    void shouldFindNothing_forEmptyField() {
+        codes.findDiagnoses("250", "", "asthma");
+
+        verify(diagnoses).newSearch("250%", " ", "asthma%", "%250%", " ", "%asthma%");
+    }
+
+    @Test
+    @DisplayName("should take what follows a comma for the first name of a referral doctor")
+    void shouldLookForFirstName_afterComma() {
+        codes.findReferralDoctors("Fake, Do", "Fake", "");
+
+        verify(referralDoctors).searchReferralCode("Fake, Do%", "Fake%", " ", "Fake%", "Do%", "Fake%", "%", " ", "%");
+    }
+
+    @Test
+    @DisplayName("should change the description in every row of a code")
+    void shouldChangeEveryRow_ofCode() {
+        List<DiagnosticCode> rows = List.of(diagnosis("FAKE old text"), diagnosis("FAKE other old text"));
+        when(diagnoses.findByDiagnosticCode("V03")).thenReturn(rows);
+
+        assertThat(codes.describeDiagnosis("V03", "FAKE new text")).isTrue();
+
+        assertThat(rows).extracting(DiagnosticCode::getDescription).containsOnly("FAKE new text");
+        rows.forEach(row -> verify(diagnoses).merge(row));
+    }
+
+    @Test
+    @DisplayName("should say when there is no such code")
+    void shouldSaySo_forUnknownCode() {
+        when(diagnoses.findByDiagnosticCode(any())).thenReturn(List.of());
+
+        assertThat(codes.describeDiagnosis("000", "FAKE new text")).isFalse();
+    }
+
+    private static DiagnosticCode diagnosis(String description) {
+        DiagnosticCode row = new DiagnosticCode();
+        row.setDescription(description);
+        return row;
+    }
+}
