@@ -628,9 +628,12 @@ class MultiReadHttpServletRequestUnitTest {
         @MethodSource("refusedForms")
         @DisplayName("should give an upload servlet no part of it either")
         void shouldGiveNoParts_ofRefusedForm(String why, MockHttpServletRequest request) {
+            request.addParameter("id", "7");
             MultiReadHttpServletRequest form = new MultiReadHttpServletRequest(request);
 
+            // Not even what stands in the address: without its fields it would ask for something else.
             assertThat(form.getParameterMap()).isEmpty();
+            assertThat(form.getParameter("id")).isNull();
             assertThatThrownBy(form::getParts).isInstanceOf(ServletException.class)
                     .hasRootCauseInstanceOf(UploadRefusedException.class);
             assertThatThrownBy(() -> form.getPart("file")).isInstanceOf(ServletException.class);

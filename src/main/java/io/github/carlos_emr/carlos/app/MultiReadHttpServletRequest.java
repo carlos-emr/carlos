@@ -30,6 +30,7 @@ package io.github.carlos_emr.carlos.app;
 
 import org.apache.commons.fileupload2.core.FileUploadSizeException;
 import org.apache.commons.io.IOUtils;
+import org.apache.commons.lang3.ArrayUtils;
 import org.apache.tomcat.util.http.fileupload.FileItem;
 import org.apache.tomcat.util.http.fileupload.FileUpload;
 import org.apache.tomcat.util.http.fileupload.FileUploadException;
@@ -60,17 +61,16 @@ import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.Charset;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Enumeration;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 
 /**
  * HttpServletRequestWrapper that allows for multiple reads of multipart/form-data.
@@ -102,6 +102,9 @@ public class MultiReadHttpServletRequest extends HttpServletRequestWrapper {
 
     /** The text fields of the form; {@code null} means not yet read. */
     private FormTexts texts;
+
+    /** The parameters of the address, before a forward or an include adds to them; {@code null} until somebody asks. */
+    private Map<String, String[]> address;
 
     /** Why the body could not be received; {@code null} if it was, or if nobody has asked for it. */
     private IOException receiveFailure;
@@ -194,51 +197,51 @@ public class MultiReadHttpServletRequest extends HttpServletRequestWrapper {
     }
 
     /**
-     * Returns the value of a request parameter. For multipart/form-data requests, this
-     * takes the text form fields from the cached body since Tomcat 11 does not make them
-     * available via {@code getParameter()} at the filter level. A field of the form replaces a
-     * parameter of the same name in the address; every other name is asked from the wrapped
-     * request each time, because a forward can add parameters later.
-     *
-     * @param name the parameter name
-     * @return the first value, or {@code null} if not found
+     * The parameters of the request, with the text fields of a form with files, which the container does
+     * not read for a filter. A field replaces a parameter of the same name in the address. What a forward
+     * or an include has added since comes first: that is how the server tells the next page what to do.
+     * It is also all that is left of a refused form, because the address without the fields that belong to
+     * it would ask for something else.
      */
     @Override
-    public String getParameter(String name) {
-        // Check multipart-parsed params first (these are invisible to the wrapped request)
-        List<String> values = texts().values().get(name);
-        return values != null ? values.get(0) : super.getParameter(name);
+    public Map<String, String[]> getParameterMap() {
+        if (!isForm()) {
+            return super.getParameterMap();
+        }
+        // First, because the container reads the body for a servlet that declares files.
+        FormTexts form = texts();
+        Map<String, String[]> known = super.getParameterMap();
+        if (address == null) {
+            address = known;
+        }
+        Map<String, String[]> all = new LinkedHashMap<>();
+        form.values().forEach((name, values) -> all.put(name, values.toArray(String[]::new)));
+        if (form.refusal().isEmpty()) {
+            address.forEach(all::putIfAbsent);
+        }
+        known.forEach((name, values) -> {
+            int added = values.length - ArrayUtils.getLength(address.get(name));
+            if (added > 0) {
+                all.merge(name, Arrays.copyOf(values, added), (sent, first) -> ArrayUtils.addAll(first, sent));
+            }
+        });
+        return Collections.unmodifiableMap(all);
     }
 
     @Override
-    public Map<String, String[]> getParameterMap() {
-        Map<String, List<String>> parsed = texts().values();
-        if (parsed.isEmpty()) {
-            return super.getParameterMap();
-        }
-        // Multipart params first (consistent with getParameter() priority), then wrapped request
-        Map<String, String[]> merged = new LinkedHashMap<>();
-        for (Map.Entry<String, List<String>> entry : parsed.entrySet()) {
-            merged.put(entry.getKey(), entry.getValue().toArray(new String[0]));
-        }
-        for (Map.Entry<String, String[]> entry : super.getParameterMap().entrySet()) {
-            merged.putIfAbsent(entry.getKey(), entry.getValue());
-        }
-        return Collections.unmodifiableMap(merged);
+    public String getParameter(String name) {
+        String[] values = getParameterValues(name);
+        return ArrayUtils.isEmpty(values) ? null : values[0];
     }
 
     @Override
     public Enumeration<String> getParameterNames() {
-        // The same order as in getParameterMap(): the form first.
-        Set<String> names = new LinkedHashSet<>(texts().values().keySet());
-        names.addAll(Collections.list(super.getParameterNames()));
-        return Collections.enumeration(names);
+        return Collections.enumeration(getParameterMap().keySet());
     }
 
     @Override
     public String[] getParameterValues(String name) {
-        List<String> values = texts().values().get(name);
-        return values != null ? values.toArray(new String[0]) : super.getParameterValues(name);
+        return getParameterMap().get(name);
     }
 
     // ------------------------------------------------------------------

@@ -9,6 +9,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.carlos_emr.carlos.app.CsrfGuardFixture;
 import io.github.carlos_emr.carlos.app.CsrfGuardScriptInjectionFilter;
+import io.github.carlos_emr.carlos.app.mvc.upload.PostedForm;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
@@ -247,7 +248,7 @@ class NestedForwardIntegrationTest {
     }
 
     private static Set<String> forwards(PageRoutes.Route route) {
-        return route.outcomes().values().stream().filter(target -> target.startsWith("forward:"))
+        return route.targets().stream().filter(target -> target.startsWith("forward:"))
                 .map(target -> target.substring("forward:".length()).split("\\?", 2)[0]).collect(Collectors.toSet());
     }
 
@@ -270,5 +271,21 @@ class NestedForwardIntegrationTest {
     void shouldPreferTheValueOfTheAddress_overTheOneSent() throws Exception {
         assertThat(server.get("/carlos/chainWithValue?lines=1&part=true").body()).isEqualTo(text(2, true));
         assertThat(server.get("/carlos/chain1?lines=1&part=true").body()).isEqualTo(text(1, true));
+    }
+
+    @Test
+    @DisplayName("should prefer it to the field of a form with files as well")
+    void shouldPreferTheValueOfTheAddress_overTheFieldOfAFormWithFiles() throws Exception {
+        byte[] form = PostedForm.body(PostedForm.text("lines", "1"), PostedForm.text("part", "true"));
+
+        assertThat(send("/carlos/chainWithValue", form)).isEqualTo(text(2, true));
+        assertThat(send("/carlos/chain1", form)).isEqualTo(text(1, true));
+        // Without a forward that says otherwise, the form still comes before the address it was sent to.
+        assertThat(send("/carlos/chain1?lines=2", form)).isEqualTo(text(1, true));
+    }
+
+    private static String send(String address, byte[] form) throws Exception {
+        return server.send(server.request(address).header("Content-Type", PostedForm.TYPE)
+                .POST(HttpRequest.BodyPublishers.ofByteArray(form))).body();
     }
 }
