@@ -18,7 +18,11 @@ package io.github.carlos_emr.carlos.lab.ca.all;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 
@@ -72,10 +76,28 @@ public class LabMeasurementFilingServiceIntegrationTest extends LabMeasurementFi
     }
 
     private LabMeasurementFilingService service(String chain) {
-        return new LabMeasurementFilingService(transactions, locks, routingLocks, patientRoutings, measurementDao, measurementsExtDao,
+        return service(chain, measurementsExtDao);
+    }
+
+    private LabMeasurementFilingService service(String chain, MeasurementsExtDao extensions) {
+        return new LabMeasurementFilingService(transactions, locks, routingLocks, patientRoutings, measurementDao, extensions,
                 measurementsDeletedDao, filingQueue, (lab, include) -> Hl7textResultsData.filterMatchingLabs(chain, include));
     }
 
+    // A 70,000-character value fits the migrated MEDIUMTEXT column and permissive MariaDB can
+    // truncate it on the generated schema. Fail once after the real batch has reached the database.
+    private LabMeasurementFilingService failFirstExtensionBatch(int lab) {
+        var extensions = mock(MeasurementsExtDao.class, delegatesTo(measurementsExtDao));
+        var first = new java.util.concurrent.atomic.AtomicBoolean(true);
+        doAnswer(call -> {
+            measurementsExtDao.batchPersistAtomically(call.getArgument(0), call.getArgument(1));
+            if (first.getAndSet(false)) {
+                throw new jakarta.persistence.PersistenceException("Synthetic extension write failure");
+            }
+            return null;
+        }).when(extensions).batchPersistAtomically(anyList(), anyInt());
+        return service(String.valueOf(lab), extensions);
+    }
 
     private static FiledMeasurementDto result(int lab, String value, String extensionValue) {
         return result(lab, PATIENT, value, extensionValue);
@@ -189,11 +211,11 @@ public class LabMeasurementFilingServiceIntegrationTest extends LabMeasurementFi
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void shouldLetTheUploadCommitAndFileNothing_whenTheFilingAfterCommitFails() {
         int lab = storedReport("ACC-INT-BROKEN");
-        var service = service(String.valueOf(lab));
+        var service = failFirstExtensionBatch(lab);
 
         // The upload reports success (no exception reaches it) though its filing failed.
         new TransactionTemplate(transactions).executeWithoutResult(status -> service.fileAfterCommit(
-                filing(lab, "ACC-INT-BROKEN", result(lab, "5.1", "3767"), result(lab, "5.2", "x".repeat(70_000)))));
+                filing(lab, "ACC-INT-BROKEN", result(lab, "5.1", "3767"), result(lab, "5.2", "3767"))));
 
         assertThat(filedElsewhere(lab)).isEmpty();
         assertThat(filingQueue.find(lab)).isNotNull();
@@ -276,15 +298,14 @@ public class LabMeasurementFilingServiceIntegrationTest extends LabMeasurementFi
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void shouldKeepNothingOfTheFiling_whenOneResultsExtensionFails() {
         int lab = storedReport("ACC-INT-ROLLBACK");
-        var tooLong = "x".repeat(70_000);
-        var filingService = service(String.valueOf(lab));
+        var filingService = failFirstExtensionBatch(lab);
         var dto = filing(lab, "ACC-INT-ROLLBACK",
-                result(lab, "5.1", "3767"), result(lab, "5.2", tooLong), result(lab, "5.3", "3767"));
+                result(lab, "5.1", "3767"), result(lab, "5.2", "3767"), result(lab, "5.3", "3767"));
 
         assertThatThrownBy(() -> filingService.file(dto))
-                .isInstanceOf(RuntimeException.class);
+                .isInstanceOf(jakarta.persistence.PersistenceException.class).hasMessage("Synthetic extension write failure");
 
-        // Not one of the three results, though the first was fully written before the second failed.
+        // The extension batch was flushed, but no reading should survive the rollback.
         assertThat(filed(lab)).isEmpty();
     }
 
@@ -292,13 +313,12 @@ public class LabMeasurementFilingServiceIntegrationTest extends LabMeasurementFi
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void shouldLeaveOneCompleteSet_whenAFailedFilingIsRetried() {
         int lab = storedReport("ACC-INT-RETRY");
-        var service = service(String.valueOf(lab));
-        var badDto = filing(lab, "ACC-INT-RETRY",
-                result(lab, "5.1", "3767"), result(lab, "5.2", "x".repeat(70_000)));
-        assertThatThrownBy(() -> service.file(badDto))
-                .isInstanceOf(RuntimeException.class);
+        var service = failFirstExtensionBatch(lab);
+        var dto = filing(lab, "ACC-INT-RETRY", result(lab, "5.1", "3767"), result(lab, "5.2", "3767"));
+        assertThatThrownBy(() -> service.file(dto))
+                .isInstanceOf(jakarta.persistence.PersistenceException.class).hasMessage("Synthetic extension write failure");
 
-        service.file(filing(lab, "ACC-INT-RETRY", result(lab, "5.1", "3767"), result(lab, "5.2", "3767")));
+        service.file(dto);
 
         assertThat(filed(lab)).extracting(Measurement::getDataField).containsExactlyInAnyOrder("5.1", "5.2");
     }
