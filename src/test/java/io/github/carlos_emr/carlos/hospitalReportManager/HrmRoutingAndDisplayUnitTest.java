@@ -27,7 +27,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.only;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.CarlosProperties;
@@ -45,11 +48,13 @@ import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMCategoryDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HrmFacilitySubClassRuleRepository;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HrmReportSubClassAssignmentRepository;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentSubClass;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProvider;
+import io.github.carlos_emr.carlos.hospitalReportManager.model.HrmFacilitySubClassRule;
 import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmRoutingService;
 import io.github.carlos_emr.carlos.lab.ca.on.HRMResultsData;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
@@ -69,6 +74,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
@@ -205,8 +211,9 @@ class HrmRoutingAndDisplayUnitTest {
         }
     }
 
-    @Test
-    void shouldPreferActiveSubClassAndPrefixCancelledReports_whenResolvingDisplayName() {
+    @ParameterizedTest
+    @CsvSource({"FAC-1,CTHEAD", "FAC-1,", "FAC-1,''", "FAC-1,'   '", ",CTHEAD", "' ',CTHEAD"})
+    void shouldUseActiveSubClassAfterOneLookup_whenNoRuleMatches(String facility, String mnemonic) {
         HRMDocumentSubClass inactiveLowerId = new HRMDocumentSubClass();
         inactiveLowerId.setId(1);
         inactiveLowerId.setSubClass("XR");
@@ -216,6 +223,8 @@ class HrmRoutingAndDisplayUnitTest {
         HRMDocumentSubClass activeHigherId = new HRMDocumentSubClass();
         activeHigherId.setId(2);
         activeHigherId.setSubClass("CT");
+        activeHigherId.setSendingFacilityId(facility);
+        activeHigherId.setSubClassMnemonic(mnemonic);
         activeHigherId.setSubClassDescription("Clinician Selected CT");
         activeHigherId.setActive(true);
 
@@ -224,10 +233,42 @@ class HrmRoutingAndDisplayUnitTest {
         doc.setReportStatus("C");
         doc.setAccompanyingSubClasses(Set.of(inactiveLowerId, activeHigherId));
 
-        HrmDisplayNameResolver.ResolvedLabels resolved = HrmDisplayNameResolver.resolve(doc, null);
-        assertThat(resolved.displaySubClass()).isEqualTo("Clinician Selected CT");
-        assertThat(resolved.displayName()).isEqualTo("(Cancelled) Clinician Selected CT");
+        HrmFacilitySubClassRuleRepository rules = mock(HrmFacilitySubClassRuleRepository.class);
+        try (MockedStatic<SpringUtils> spring = Mockito.mockStatic(SpringUtils.class)) {
+            spring.when(() -> SpringUtils.getBean(HrmFacilitySubClassRuleRepository.class)).thenReturn(rules);
 
+            HrmDisplayNameResolver.ResolvedLabels resolved = HrmDisplayNameResolver.resolve(doc, null);
+            assertThat(resolved.displaySubClass()).isEqualTo("Clinician Selected CT");
+            assertThat(resolved.displayName()).isEqualTo("(Cancelled) Clinician Selected CT");
+            verify(rules, only()).findApplicable("Diagnostic Imaging Report", "CT", facility, mnemonic);
+        }
+    }
+
+    @Test
+    void shouldUseObservationThenEditedRule_whenMatchingDescriptionWasBlank() {
+        HRMReport report = mock(HRMReport.class);
+        when(report.getFirstReportClass()).thenReturn("Cardio Respiratory Report");
+        when(report.getAccompanyingObservations()).thenReturn(List.of(
+                new HRMReport.AccompanyingObservation("ECG", "REST", "Resting ECG", null)));
+        HrmFacilitySubClassRule blank = new HrmFacilitySubClassRule();
+        blank.setSubClassDescription("   ");
+        HrmFacilitySubClassRule edited = new HrmFacilitySubClassRule();
+        edited.setSubClassDescription(" Updated ECG ");
+        HrmFacilitySubClassRuleRepository rules = mock(HrmFacilitySubClassRuleRepository.class);
+        when(rules.findApplicable("Cardio Respiratory Report", "ECG", null, "REST")).thenReturn(blank, edited);
+
+        try (MockedStatic<SpringUtils> spring = Mockito.mockStatic(SpringUtils.class)) {
+            spring.when(() -> SpringUtils.getBean(HrmFacilitySubClassRuleRepository.class)).thenReturn(rules);
+
+            assertThat(HrmDisplayNameResolver.resolve(null, report).displayName()).isEqualTo("Resting ECG");
+            assertThat(HrmDisplayNameResolver.resolve(null, report).displayName()).isEqualTo("Updated ECG");
+            verify(rules, times(2)).findApplicable("Cardio Respiratory Report", "ECG", null, "REST");
+            verifyNoMoreInteractions(rules);
+        }
+    }
+
+    @Test
+    void shouldPreservePlainSubClass_whenParsingCaretDelimitedNames() {
         assertThat(HrmDisplayNameResolver.parseCaretOrPlainSubClass("DS^Discharge Summary"))
                 .isEqualTo("Discharge Summary");
         assertThat(HrmDisplayNameResolver.parseCaretOrPlainSubClass("Discharge Summary"))
