@@ -40,6 +40,8 @@ const { revealAuditLink } = require('./lib/playwright-link-audit');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
 const { fixturePdf } = require('./incoming-pdf-extraction-playwright-checks');
 const { masterRecordLink } = require('./lib/master-record-link');
+const { pdfText } = require('./lib/stored-pdf-documents');
+const { watchChartPrintDownload } = require('./lib/chart-print-download');
 
 const TIMEOUT = 20000;
 const PREFERENCE = 'edoc_browser_in_document_report';
@@ -360,14 +362,21 @@ async function workflow(s) {
       if (request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/casemgmt/ViewNoteBrowser')) posted = true;
     };
     s.context.on('request', listener);
+    // Chromium may deliver the download to the opener before the print popup appears.
+    const downloaded = watchChartPrintDownload(s.context, h.appUrl(s.config.baseUrl, '/CaseManagementEntry'), { timeout: TIMEOUT });
     let popup;
     try {
-      [popup] = await Promise.all([s.context.waitForEvent('page', { timeout: TIMEOUT }), notes.locator('#imgPrintEncounter').click()]);
-      const download = await popup.waitForEvent('download', { timeout: TIMEOUT });
-      h.assert(!(await download.failure()), 'The note print download failed');
+      [popup] = await Promise.all([notes.waitForEvent('popup', { timeout: TIMEOUT }), notes.locator('#imgPrintEncounter').click()]);
+      const download = await downloaded.promise;
+      h.assert(download && await download.failure() === null, 'The note print download failed');
+      const params = new URL(download.url()).searchParams;
+      h.assert(params.get('method') === 'print' && params.get('demographicNo') === patient && params.get('notes2print') === noteId,
+        'The downloaded print was not for the selected patient and note');
       const file = await download.path();
       h.assert(fs.readFileSync(file).subarray(0, 5).toString('latin1') === '%PDF-', 'The note print is not a PDF');
+      h.assert(pdfText(file).replace(/\s+/g, ' ').includes(noteText), 'The PDF did not contain the selected note');
     } finally {
+      downloaded.cancel();
       s.context.off('request', listener);
       if (popup && !popup.isClosed()) await popup.close().catch(() => {});
     }

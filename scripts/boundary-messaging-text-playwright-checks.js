@@ -3,7 +3,7 @@
 /*
  * Special characters and field lengths in tickler text and Messenger subject/body (wave 6, boundary values).
  * User path: Master Record > Tickler > Add Tickler > text > Save, then Schedule > Msg > Compose > recipient >
- * subject + body > Send Message > the message in the inbox.
+ * subject + body > Send Message > the message in the inbox > Reply > read the reply.
  * Asserts: a tickler text with an apostrophe, accents, CJK, an emoji, "&amp;", quotes, backslash, "%41", "+"
  * and ";" is stored byte for byte and listed unchanged; a message subject that fills the 128-character column
  * and a body with the same characters are stored whole and shown unchanged by the message view. Last (the
@@ -17,6 +17,7 @@ const h = require('./lib/playwright-harness');
 const ui = require('./lib/playwright-ui');
 const b = require('./lib/boundary-values');
 const { runWorkflow } = require('./lib/workflow-session');
+const { clickAndLoad } = require('./messenger-demographic-link-playwright-checks');
 const { masterRecordLink } = require('./lib/master-record-link');
 
 
@@ -89,7 +90,9 @@ async function workflow(s) {
   const T = b.TOKENS;
   const parts = [T.apostrophe, T.latin, T.cjk, T.emoji, T.entity, T.quotes, T.backslash, T.percent, T.plus, T.semicolon];
   const ownedTicklers = `demographic_no=${patient} AND message LIKE ${h.sqlString(`${marker}%`)}`;
-  const messageIds = () => sql.rows(`SELECT messageid FROM messagetbl WHERE thesubject LIKE ${h.sqlString(`${marker}%`)}`).map(row => row[0]);
+  const replySubject = h.sqlString(`Re:${marker}%`);
+  const messageIds = () => sql.rows(`SELECT messageid FROM messagetbl
+    WHERE thesubject LIKE ${h.sqlString(`${marker}%`)} OR thesubject LIKE ${replySubject}`).map(row => row[0]);
   s.cleanup(() => {
     const ids = sql.rows(`SELECT tickler_no FROM tickler WHERE ${ownedTicklers}`).map(row => row[0]);
     h.assert(ids.every(id => /^[1-9]\d*$/.test(id)), 'Owned tickler id is invalid');
@@ -182,7 +185,6 @@ async function workflow(s) {
     await page.waitForLoadState('domcontentloaded', { timeout: 20000 });
     return page;
   }
-  let viewBodyProblem = null;
   // The message view prints #print_helper and hides the on-screen viewer; read it as print media lays it out.
   async function printedBody(page) {
     await page.emulateMedia({ media: 'print' });
@@ -202,6 +204,9 @@ async function workflow(s) {
     await inbox.waitForLoadState('domcontentloaded', { timeout: 30000 }).catch(() => {});
   }
 
+  const shown = body.replace(/\s+/g, ' ');
+  const markdownParts = parts.map(part => part === T.entity ? '\\' + part : part.replace(/\\/g, '\\\\'));
+  let box;
   await s.step('a message subject of exactly the column length and a body of special characters are stored and shown unchanged', async () => {
     const inbox = await compose();
     await send(inbox, subject, body);
@@ -210,31 +215,49 @@ async function workflow(s) {
     b.assertStored(sql, 'messagetbl', 'thesubject', `messageid=${id}`, subject, 'Message subject at the column length');
     const stored = b.readStored(sql, 'messagetbl', 'themessage', `messageid=${id}`);
     const storedBody = Buffer.from(stored.hex, 'hex').toString('utf8');
-    // Every token, in the order typed: a subset would let quotes, backslash, "+" or ";" be corrupted unnoticed.
     // The body is stored as the editor's markdown, which writes one backslash as two, and the compose page escapes a typed
     // entity with one more (#7425): expect those, and nothing else, to differ.
-    const markdownParts = parts.map(part => part.replace(/\\/g, '\\\\'));
-    h.assert(inOrder(storedBody.split(`${marker} body`).slice(1).join(''), markdownParts), `The stored message body lost, altered or re-ordered a typed token (stored body: ${storedBody.slice(0, 200)})`);
+    h.assert(inOrder(storedBody, [`${marker} body`, ...markdownParts]),
+      'The stored message body lost, altered or re-ordered a typed token');
     // The inbox row, then the message view the recipient reads.
     await leave(inbox);
-    const box = await openInbox('messenger-inbox-2');
+    box = await openInbox('messenger-inbox-2');
     const link = box.locator(`a[href*="/messenger/ViewMessage?messageID=${id}&"]`).first();
     await link.waitFor({ state: 'attached', timeout: 20000 });
     h.assert((await link.innerText()).replace(/\s+/g, ' ').trim() === subject, 'The inbox does not list the subject exactly as stored');
     await ui.clickAndAwaitReload(box, link, { required: false });
-    const view = (await box.locator('body').innerText()).replace(/\s+/g, ' ');
-    // The subject above also carries every token, so judge the body region only. The literal entity text is judged last (the
-    // defects step): the rendered body drops it, and every other token must already be shown as typed.
-    const bodyAt = view.indexOf(`${marker} body`);
-    const shownBody = bodyAt < 0 ? '' : view.slice(bodyAt);
-    h.assert(bodyAt >= 0 && inOrder(shownBody, parts.filter(part => part !== T.entity)), 'The message view does not show the body tokens as typed');
-    if (!shownBody.includes(body.replace(/\s+/g, ' '))) {
-      viewBodyProblem = `body: the message view shows the typed text "${T.entity}" differently (typed: ${body}; shown: ${shownBody.slice(0, body.length + 20)}); the stored markdown body is rendered, so a literal entity is decoded`;
-    }
+    // The subject carries the same tokens. Only the visible message body counts.
+    h.assert((await box.locator('#viewer').innerText()).replace(/\s+/g, ' ').includes(shown),
+      'The message viewer changed the typed body');
     // The printed copy must say what the screen says: not the stored Markdown, with its escapes (#7455 review).
     const printed = await printedBody(box);
-    h.assert(printed.includes(body.replace(/\s+/g, ' ')), `The printed message does not show the body as typed (printed: ${printed.slice(0, body.length + 40)})`);
+    h.assert(printed.includes(shown), 'The printed message changed the typed body');
+  });
+
+  await s.step('Reply preserves literal entity text in the draft, stored reply and received quote', async () => {
+    // Send the actual quote back to the same provider. A second Markdown round trip
+    // must neither decode the five literal characters nor add a visible backslash.
+    await clickAndLoad(box, box.locator('button[name="reply"]'), '/messenger/HandleMessages');
+    const editor = box.locator('.toastui-editor-ww-container .ProseMirror').first();
+    await editor.waitFor({ state: 'visible' });
+    h.assert((await editor.innerText()).replace(/\s+/g, ' ').includes(shown), 'Reply changed the quoted body');
+    const line = `${marker} reply ${T.entity}`;
+    await editor.click();
+    await box.keyboard.press('Control+Home');
+    await box.keyboard.type(line);
+    await box.keyboard.press('Enter');
+    await clickAndLoad(box, box.locator('button[type="submit"]', { hasText: /Send Message/i }), '/messenger/CreateMessage');
     await leave(box);
+    const replies = sql.rows(`SELECT messageid, HEX(themessage) FROM messagetbl WHERE thesubject LIKE ${replySubject}`);
+    h.assert(replies.length === 1 && /^\d+$/.test(replies[0][0]), 'Expected one stored reply');
+    const [[replyId, hex]] = replies;
+    h.assert(inOrder(Buffer.from(hex, 'hex').toString('utf8'), [`${marker} reply \\${T.entity}`, `${marker} body`, ...markdownParts]),
+      'The stored reply lost or changed the typed line or quote');
+    const received = await openInbox('messenger-reply');
+    await clickAndLoad(received, received.locator(`a[href*="/messenger/ViewMessage?messageID=${replyId}&"]`).first(), '/messenger/ViewMessage');
+    h.assert(inOrder(await received.locator('#viewer').innerText(), [line, shown]),
+      'The received reply changed the typed line or quote');
+    await leave(received);
   });
 
   // In the editor's Markdown tab the provider writes Markdown, and its preview decodes an entity
@@ -299,7 +322,7 @@ async function workflow(s) {
   });
 
   await s.step('a subject past the column and a tickler text past the TEXT column are refused or stored whole', async () => {
-    const problems = viewBodyProblem ? [viewBodyProblem] : [];
+    const problems = [];
     const column = b.columnLength(sql, 'messagetbl', 'thesubject');
     const longSubject = `${marker} ${b.exactly(column + 1 - b.cpLength(marker) - 1, 'S')}`;
     const inbox = await compose();

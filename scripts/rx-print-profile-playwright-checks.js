@@ -73,6 +73,24 @@ const { checkNoteBrowserProgramContext, requireNoteBrowserDocuments } = require(
 const isEncounterWrite = response => response.request().method() === 'POST'
   && /\/rx\/WriteToEncounter(?:\?|$)/.test(h.pathOnly(response.url()));
 
+// The synthetic renewal has no ATC code. If its initial checks are still pending when
+// Save runs, the newly displayed unchecked medication pauses the save for review.
+async function saveRenewalForPrint(page, drugId) {
+  const card = page.locator(`#rxText fieldset[data-drug-ref-id="${drugId}"]`);
+  await card.locator('[id^="quantity_"]').waitFor({ state: 'attached' });
+  await card.locator('[data-rx-allergy][data-check-status]:not([data-check-status="pending"])').waitFor({ state: 'attached' });
+  await page.locator('#interactingDrugErrorMsg:is([data-check-status="checked"], [data-check-status="off"])[data-has-warnings="false"]')
+    .waitFor({ state: 'attached' });
+  const [saved] = await Promise.all([
+    page.waitForResponse(response => response.request().method() === 'POST'
+      && h.pathOnly(response.url()).endsWith('/rx/WriteScript')
+      && new URL(response.url()).searchParams.get('parameterValue') === 'updateSaveAllDrugs'),
+    page.locator('#saveButton').click(),
+  ]);
+  h.assert(saved.status() === 200 && /^[1-9]\d*$/.test(String((await saved.json()).scriptId)),
+    'Save And Print did not return a saved prescription');
+}
+
 // PrintPaste closes its Rx page after accepting the write headers. Wait for that
 // exact response to settle before the recorder checks for its known close abort.
 async function finishAcknowledgedWrite(response, page) {
@@ -379,8 +397,7 @@ async function workflow(s) {
     const stage = rx.locator('#reRxConfirmBox input[name="stage"]');
     await stage.waitFor({ state: 'visible' });
     await stage.click();
-    await rx.locator('[id^="quantity_"]').first().waitFor({ state: 'attached' });
-    await rx.locator('#saveButton').click();
+    await saveRenewalForPrint(rx, activeDrug);
     const modal = rx.frameLocator('#carlosModalBody iframe');
     await modal.locator('#printPasteButton').waitFor({ state: 'visible', timeout: 30000 });
     await modal.frameLocator('#preview').locator('#preview2Form').waitFor({ state: 'attached', timeout: 30000 });
@@ -583,8 +600,7 @@ async function workflow(s) {
     h.assert(/^[1-9]\d*$/.test(currentDrug), 'The program isolation workflow has no owned active medication');
     await isolatedRx.locator(`#reRxCheckBox_${currentDrug}`).check();
     await isolatedRx.locator('#reRxConfirmBox input[name="stage"]').click();
-    await isolatedRx.locator('[id^="quantity_"]').first().waitFor({ state: 'attached' });
-    await isolatedRx.locator('#saveButton').click();
+    await saveRenewalForPrint(isolatedRx, currentDrug);
     const modal = isolatedRx.frameLocator('#carlosModalBody iframe');
     await modal.locator('#printPasteButton').waitFor({ state: 'visible' });
     await modal.frameLocator('#preview').locator('#preview2Form').waitFor({ state: 'attached' });
@@ -694,8 +710,7 @@ async function workflow(s) {
       h.assert(/^[1-9]\d*$/.test(nextDrug), 'The no-draft paste has no active owned medication');
       await nextRx.locator(`#reRxCheckBox_${nextDrug}`).check();
       await nextRx.locator('#reRxConfirmBox input[name="stage"]').click();
-      await nextRx.locator('[id^="quantity_"]').first().waitFor({ state: 'attached' });
-      await nextRx.locator('#saveButton').click();
+      await saveRenewalForPrint(nextRx, nextDrug);
       const preview = nextRx.frameLocator('#carlosModalBody iframe');
       await preview.locator('#printPasteButton').waitFor({ state: 'visible' });
       await preview.frameLocator('#preview').locator('#preview2Form').waitFor({ state: 'attached' });

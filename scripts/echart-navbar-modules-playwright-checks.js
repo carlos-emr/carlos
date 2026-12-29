@@ -33,9 +33,10 @@
  * ENTERED THE WAY A CLINICIAN ENTERS IT: login, Search, the patient, the record's
  * E-Chart link. Not an encounter URL.
  *
- * READ-ONLY: it opens each module's destination and closes it, and submits no
+ * It opens each module's destination and closes it, and submits no
  * form. The "+" add controls are deliberately NOT clicked -- those open entry
  * forms that write, and each belongs to a workflow check of its own.
+ * Simply opening the registry can record the provider’s last quick list.
  *
  * Defaults are for the local devcontainer:
  *   npm run test:echart-navbar-modules-playwright
@@ -55,11 +56,12 @@
  */
 
 const {
-  assert, assertStrictPage, createRecorder, launchBrowser, login, newContext, readConfig, runCheck,
+  assert, assertStrictPage, createRecorder, createSqlRunner, launchBrowser, login, newContext, readConfig, runCheck,
 } = require('./lib/playwright-harness');
 const { closeBrowserWithChartCleanup, releaseChartLocks } = require('./lib/chart-lock-cleanup');
 const { clickOpensPopupOrNavigates } = require('./lib/playwright-ui');
 const { assertAuditClean, auditCatalogue, catalogueLinks, dedupe } = require('./lib/playwright-link-audit');
+const { providerQuickListFixture } = require('./lib/provider-quick-list-fixture');
 const { openMasterRecord } = require('./master-record-tabs-playwright-checks');
 
 /** The navbar containers newEncounterLayout.jsp renders and navBarLoader() fills. */
@@ -273,6 +275,44 @@ async function watchPopupModuleRefresh(chart, popup, timeout) {
   return {settled};
 }
 
+// The registry can create a quickListUser row even when the user makes no edits.
+// Restore only the signed-in provider's preference, after all popups have closed.
+async function withNavbarCleanup(config, browser, audit) {
+  let sql;
+  let preference;
+  try {
+    sql = createSqlRunner(config.mysql);
+    const provider = sql.value('SELECT provider_no FROM security WHERE user_name=?', [config.testUser]);
+    preference = providerQuickListFixture(sql, provider);
+    return await audit();
+  } finally {
+    try {
+      await closeBrowserWithChartCleanup(browser, config.baseUrl);
+    } finally {
+      try { preference?.cleanup(); } finally { sql?.dispose(); }
+    }
+  }
+}
+
+// Register before closing a popup. Both crawlers resolve the next link from
+// the live DOM, so wait for the module replacement before looking it up.
+function navbarRefreshHooks(context, baseUrl, chartPage, timeout) {
+  let pendingRefresh = null;
+  return {
+    async beforeItem() {
+      const pending = pendingRefresh;
+      pendingRefresh = null;
+      if (pending) await pending;
+      await waitForNavbars(chartPage, timeout);
+    },
+    async beforePopupClose(page) {
+      await releaseChartLocks(context, baseUrl, [page]);
+      const watcher = await watchPopupModuleRefresh(chartPage, page, timeout);
+      pendingRefresh = watcher?.settled || null;
+    },
+  };
+}
+
 async function main() {
   const config = readConfig();
   const searchTerm = process.env.ECHART_NAV_SEARCH || 'FAKE-';
@@ -283,7 +323,7 @@ async function main() {
 
   const recorder = createRecorder();
   const browser = await launchBrowser(config);
-  try {
+  return withNavbarCleanup(config, browser, async () => {
     const context = await newContext(browser, config);
     const schedulePage = await login(context, config, recorder);
     const { masterPage } = await openMasterRecord(context, schedulePage, recorder, {
@@ -311,13 +351,7 @@ async function main() {
     assert(items.length > 0,
       'The eChart navigation loaded but offered no navigable links');
 
-    let pendingRefresh = null;
-    const finishRefresh = async () => {
-      const pending = pendingRefresh;
-      pendingRefresh = null;
-      if (pending) await pending;
-      await waitForNavbars(chartPage, timeout);
-    };
+    const refresh = navbarRefreshHooks(context, config.baseUrl, chartPage, timeout);
     const result = await auditCatalogue({
       context,
       hostPage: chartPage,
@@ -328,25 +362,18 @@ async function main() {
       limit,
       timeout,
       screenshotDir,
-      beforeItem: finishRefresh,
-      beforePopupClose: async page => {
-        await releaseChartLocks(context, config.baseUrl, [page]);
-        const watcher = await watchPopupModuleRefresh(chartPage, page, timeout);
-        pendingRefresh = watcher?.settled || null;
-      },
+      ...refresh,
     });
-    await finishRefresh();
+    await refresh.beforeItem();
 
     console.log(`  opened ${result.opened.length} eChart module link(s), skipped ${result.skipped} by policy`);
     assertAuditClean(result, { surface: 'eChart navigation', minimumOpened: limit ? 1 : 5 });
     return { opened: result.opened.length, skipped: result.skipped };
-  } finally {
-    await closeBrowserWithChartCleanup(browser, config.baseUrl);
-  }
+  });
 }
 
 if (require.main === module) {
   runCheck({ name: 'echart-navbar-modules', run: main });
 }
 
-module.exports = { NAVBAR_SELECTOR, SKIP_ITEMS, main, openChart, waitForNavbars, watchNavbarRecovery, watchPopupModuleRefresh };
+module.exports = { NAVBAR_SELECTOR, SKIP_ITEMS, main, navbarRefreshHooks, withNavbarCleanup, openChart, waitForNavbars, watchNavbarRecovery, watchPopupModuleRefresh };
