@@ -31,7 +31,7 @@ Auto-injects `<script src="contextPath/csrfguard"></script>` into HTML JSP respo
 happens at the JSP render layer without wrapping the top-level `REQUEST` response of the page servlet.
 Do not re-add `REQUEST` dispatch unless the interaction of the wrappers with the page servlet and
 JSP has been retested; double-wrapping has previously produced blank schedule pages even when the
-page class itself completed successfully.
+controller itself completed successfully.
 
 **How it works:**
 - Wraps the `HttpServletResponse` with a `CaptureResponseWrapper` that captures `PrintWriter`

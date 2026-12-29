@@ -125,7 +125,7 @@ public class OpenEFormByNameController extends PageSupport {
                 + "/eform/efmformadd_data?fid=" + SafeEncode.forUriComponent(eform.getId().toString())
                 + "&demographic_no=" + SafeEncode.forUriComponent(demoNo));
         // The redirect is the whole response: a null or named result here could let Struts write a
-        // page after it (see "Direct Response Actions" in CLAUDE.md).
+        // page after it (see "Direct Responses" in CLAUDE.md).
         return NONE;
     }
 

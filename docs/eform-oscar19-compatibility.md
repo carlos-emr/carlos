@@ -67,8 +67,8 @@ line out; the heading and message still say what was not done. The page's
 `lang` and its text come from one locale, `LocaleUtils.resolveBundleLocale`, so a
 browser whose first language has no wording (German, then French) gets French text
 under `lang="fr"`, not `lang="de"`. Add a case by calling
-`EFormNotice.describe` (when a page class shows the notice page) or `EFormNotice.forward`
-(servlet, or an action that returns `NONE`), with resource keys present in all five
+`EFormNotice.describe` (when a controller shows the notice page) or `EFormNotice.forward`
+(servlet, or a handler that then returns `null`), with resource keys present in all five
 `oscarResources_*.properties` files. Set the status with `setStatus`; `sendError`
 hands the response to the container's error page and the explanation is lost.
 
@@ -250,7 +250,7 @@ OSCAR 19 `.jsp` pages to the CARLOS route, keeping the query string. `.jsp` path
 never reach the page servlet, so without it the links are a 404. To add a page, add one entry
 to `LEGACY_PAGES`; `LegacyPageRedirectFilterUnitTest` fails unless the target is a
 page address. Never turn the list into a pattern: a rule that maps any
-`x.jsp` to a route would expose views that have no gate action.
+`x.jsp` to a route would expose views that have no controller to check the rights.
 
 The consultation request page reads `service` (a service name) or `serviceId`, and
 `specialist`, from a new-request link, as OSCAR 19 did, and preselects them

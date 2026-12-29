@@ -81,10 +81,10 @@ adds it; a `viewall` the request names is kept.
 
 ## Routes
 
-Each route is declared on its page class in
-`io.github.carlos_emr.carlos.schedule.workspace`; every request gets its own object.
+Each route is declared on its controller in
+`io.github.carlos_emr.carlos.schedule.workspace`.
 
-| Route | Method | Privilege | Action | Answer |
+| Route | Method | Privilege | Controller | Answer |
 | --- | --- | --- | --- | --- |
 | `/schedule/workspace` | GET, HEAD | `_appointment r`, then the view's object | `ViewScheduleWorkspaceController` | `WEB-INF/jsp/schedule/workspace.jsp` |
 | `/schedule/workspace/events` | GET, HEAD | as above | `ScheduleWorkspaceEventsController` | `ScheduleRangeDto` JSON |
@@ -100,10 +100,10 @@ schedule address, and refused on the other routes, whatever else the role may re
 `SecurityException("missing required sec object (_x)")`. A right that could not be read is neither
 granted nor refused: the workspace asks with `hasPrivilegeOrThrow`, and the request fails. That
 matters most for `_team_schedule_only`, `_site_access_privacy` and `_team_access_privacy`, which take
-something away: "no" would show more. The write actions refuse anything but
+something away: "no" would show more. The addresses that write refuse anything but
 POST with 405 and `Allow: POST`, and are registered in
 `MutatorActionGetRejectionContractUnitTest`. Every JSON answer is `no-store` and `nosniff`, and
-each action returns `NONE` after writing it.
+its handler writes it to the response itself.
 
 ### Status codes the page relies on
 

@@ -170,7 +170,7 @@ $SQL carlos < /database/mysql/updates/update-2026-03-22-rtl-2026.3.0-modernize.s
 $SQL carlos < /database/mysql/updates/update-2026-03-12-rtl-enable-direct.sql
 # Must run AFTER the modernize update above: it string-replaces the dead
 # public-JSP attachment paths (attachEform.jsp / displayAttachedFiles.jsp)
-# that 2026.3.0 still carries with the gated Struts routes, and switches
+# that 2026.3.0 still carries with the gated page routes, and switches
 # fid/demographic_no lookup to the hidden inputs the saved-instance render
 # provides. Without it the seeded RTL's Attach flow 404s on every install -
 # the eform-rtl-attachment-* Playwright checks pin this.

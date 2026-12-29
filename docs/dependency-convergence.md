@@ -76,7 +76,6 @@ before regenerating the lock.
 | Artifact | Resolved | Asked for | Why it stays |
 |----------|----------|-----------|--------------|
 | `com.github.javaparser:javaparser-core` | 3.25.10 | 3.27.0 (Drools) | release-line maintenance pin holding the version this line resolved |
-| `org.apache.logging.log4j:log4j-api` | `${log4j2.version}` | 2.26.1 (Struts) | Log4j moves as one family |
 | `org.ehcache:ehcache` | 3.10.8 (CXF) | 3.12.0 (WSS4J) | not yet reviewed for a move |
 | `org.jboss.logging:jboss-logging` | 3.6.1.Final (Hibernate) | 3.6.3.Final (`hibernate-models`) | not yet reviewed for a move |
 

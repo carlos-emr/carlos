@@ -160,7 +160,7 @@ on:
     paths:
       - 'src/main/webapp/**'
       - 'src/main/resources/**'
-      - 'src/main/java/**/*2Action.java'
+      - 'src/main/java/**/*Controller.java'
       - 'src/main/java/**/*Filter*.java'
       - 'src/main/java/**/web/**'
       - 'src/main/java/**'

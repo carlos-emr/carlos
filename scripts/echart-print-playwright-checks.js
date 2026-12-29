@@ -787,7 +787,7 @@ require('./lib/legacy-check').runLegacyCheck('echart-print',async({cancellation}
 
     // A 200 alone is not a print. CaseManagementEntry.print() is a direct-response
     // action, so a failure inside it can still answer 200 with an HTML error page
-    // (see the Direct Response Actions rules in CLAUDE.md). Require the PDF.
+    // (see the rules for direct responses in CLAUDE.md). Require the PDF.
     const notPdf = printResults.filter((result) => !/application\/pdf/i.test(result.contentType));
     assert(notPdf.length === 0,
       `chart print returned HTTP 200 but not a PDF — the action answered with something else, `

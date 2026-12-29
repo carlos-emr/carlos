@@ -11,12 +11,12 @@ Content-Security-Policy: frame-ancestors 'self'; base-uri 'self'; object-src 'no
 ```
 
 This baseline covers:
-- Pages, and downloads and PDFs written by page classes (`@BarePage` ones included)
+- Pages, and downloads and PDFs written by controllers (`@BarePage` handlers included)
 - Other servlets (`/ws/*`, `/loginResource/*`, `/form/createpdf`, `/eform/*`, `/patientlistbyappt`, etc.)
 - Static resources and Tomcat error dispatches
 - Both standalone Tomcat deployments and packaged Nginx deployments
 
-`ResponseDefaultsFilterResponseWrapper` ensures downstream `setHeader("Content-Security-Policy", ...)` calls cannot blank out or weaken the baseline (retaining the invariant baseline alongside stricter view policies even when a streaming action commits the response) and restores headers if a downstream handler calls `response.reset()`.
+`ResponseDefaultsFilterResponseWrapper` ensures downstream `setHeader("Content-Security-Policy", ...)` calls cannot blank out or weaken the baseline (retaining the invariant baseline alongside stricter view policies even when a streaming handler commits the response) and restores headers if a downstream handler calls `response.reset()`.
 
 ### Exact-Origin `form-action` Exceptions
 
@@ -47,7 +47,7 @@ Views that render untrusted attachments, clinic-authored documents, or modernize
 
 ## 3. Staged Transition to Enforcing Nonce-Based `script-src`
 
-New and migrated MVC views follow the [linked script and integrity requirements](../architecture/mvc.md#linked-scripts-and-content-security-policy). The nonce pattern below supports legacy bootstrap code during migration.
+New and migrated MVC views follow the [linked script and integrity requirements](../architecture/mvc.md#browser-scripts-and-content-security-policy). The nonce pattern below supports legacy bootstrap code during migration.
 
 Enabling an enforcing nonce-based `script-src` globally today would break legacy OSCAR-lineage JSP views that still contain inline `<script>` blocks and inline `on*` event attributes. The transition is therefore staged per view:
 

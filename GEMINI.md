@@ -42,7 +42,7 @@
 ## Core Context
 
 **Domain**: Canadian healthcare EMR system with multi-jurisdictional compliance (BC, ON, generic)
-**Stack**: Java 25, Spring 7.0.11, Struts 7.5.1, Hibernate 7.2.7, Maven 3, Tomcat 11.0, MariaDB/MySQL
+**Stack**: Java 25, Spring 7.0.11 with Spring MVC, Hibernate 7.2.7, Maven 3, Tomcat 11.0, MariaDB/MySQL
 **Regulatory**: HIPAA/PIPEDA compliance REQUIRED - PHI protection is CRITICAL
 
 
@@ -81,7 +81,8 @@ gh pr create                 # GitHub pull request creation
 **MANDATORY for all code changes:**
 - OWASP Encoder for ALL user inputs (see [OWASP Encoding](#owasp-encoding--xss-prevention) below)
 - Parameterized queries ONLY - never string concatenation
-- ALL actions MUST include `SecurityInfoManager.hasPrivilege()` checks
+- EVERY page handler MUST declare who may use it, and check rights that depend on the patient or the request
+  with `SecurityInfoManager.hasPrivilege()` (see [Web Pages](#web-pages-spring-mvc))
 - PHI (Patient Health Information) must NEVER be logged or exposed
 - **Use `PathValidationUtils` for ALL file path operations** (see below)
 
@@ -135,7 +136,7 @@ File safeFile = PathValidationUtils.validatePath(userFilename, allowedDir);
 // For validating existing file paths
 PathValidationUtils.validateExistingPath(file, allowedDir);
 
-// For validating uploaded files from Struts2/Tomcat
+// For validating uploaded files
 PathValidationUtils.validateUpload(uploadedFile);
 
 // For complete upload validation (source + destination)
@@ -169,54 +170,62 @@ PathValidationUtils.validateExistingPath(file, baseDir);
 - **Exception**: `ProviderDao` at `io.github.carlos_emr.carlos.dao.ProviderDao`
 - **Test Utilities**: Remain at `org.oscarehr.common.dao.*` for backward compatibility
 
-## Struts2 Migration Pattern ("2Action")
+## Web Pages (Spring MVC)
 
-**CRITICAL PATTERN**: All new Struts2 actions use `*2Action.java` naming convention
+**Read [`docs/web-pages.md`](docs/web-pages.md) before you add or change a page.** It has a complete example, every
+argument and answer of a handler, and the tests. Spring MVC replaced Struts; what became of each part is in
+[`docs/spring-mvc-migration.md`](docs/spring-mvc-migration.md).
 
-### 2Action Structure Template:
 ```java
-public class Example2Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+@Controller
+public class ExampleController {
+    private final ExampleService examples;                    // collaborators only, all of them final
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    public ExampleController(ExampleService examples) {
+        this.examples = examples;
+    }
 
-    public String execute() {
-        // MANDATORY security check
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_object", "r", null)) {
-            throw new SecurityException("missing required sec object");
-        }
-        // Business logic
-        return "success";
+    @GetMapping("/example/Examples")
+    @RequiresPrivilege("_object")                             // MANDATORY: who may use it
+    public String show(Model model) {
+        model.addAttribute("examples", examples.all());
+        return "example/examples";                            // /WEB-INF/jsp/example/examples.jsp
+    }
+
+    @PostMapping("/example/ExamplesSave")                     // a write never answers GET
+    @RequiresPrivilege(value = "_object", level = SecurityInfoManager.WRITE)
+    public String save(@ModelAttribute ExampleForm form, LoggedInInfo user) {
+        examples.save(user, form);
+        return "redirect:/example/Examples";
     }
 }
 ```
 
-### 2Action Categories:
-1. **Simple Execute**: Single `execute()` method (e.g., `AddTicklerController`)
-2. **Method-Based**: Route via `method` parameter (e.g., `SystemMessage2Action`)
-3. **Inheritance-Based**: Extend `EctDisplayController` for encounter components
-
-### Struts 7.5.1 Notes
-
-All 458 *2Action files use `org.apache.struts2.ActionSupport` (the Struts 7 package location).
-The deprecated `com.opensymphony.xwork2.*` packages from Struts 6.x were migrated to
-`org.apache.struts2.*` as part of the Jakarta EE migration.
-
-**Migration History**:
-- Struts 2.5.33 → 6.8.0 (January 2026, PR #88) — security fix for CVE-2025-64775
-- Struts 6.8.0 → 7.1.1 (March 2026) — Jakarta EE namespace migration, `com.opensymphony.xwork2.*` → `org.apache.struts2.*`
-- Struts 7.4.0 → 7.5.1 (December 2026) — CVE-2026-133642 (S2-086) and CVE-2026-133637.
-  Struts picks the action from the container-decoded `servletPath + pathInfo`, not the raw request URI. That was
-  already true of 7.4, so `/tickler/%61ddTickler` runs `addTickler` on both. Struts 7.5 routes on that decoded path
-  alone, so `/tickler/addTickler;.ico` now runs `addTickler` too; 7.4 answered it with 404.
-  A filter that decides by path must therefore use `ContainerRequestPath.of(request)`. `HttpMethodGuardFilter`,
-  `LoginFilter`, `RateLimitFilter`, `UserActivityFilter`, `ResponseDefaultsFilter` and the CSRF validation in
-  `CarlosCsrfGuardFilter` do.
-  The CARLOS stacks carry the new `actionExtension` interceptor after `httpMethod`. Fetch Metadata refuses cross-site
-  POST navigations by returning the result `"403"`, which `carlos-default` maps to an HTTP 403. A blank field binds
-  `null` to a boxed type. 7.5.0 is skipped (String-trim regression WW-5871).
-- Caffeine 3.3.1 cache dependency required by Struts for internal caching
+- **Rights**: every handler has exactly one mark, its own or that of its class: `@RequiresPrivilege`,
+  `@RequiresSignIn("why that is enough, or which right the handler checks")` or `@PublicPage`, which must also be on the
+  list of `LoginFilter`.
+- **Rights the handler checks itself**: a right for ONE patient, a right that depends on the request, and a second right
+  that is needed as well. Ask `SecurityInfoManager.hasPrivilege(user, "_object", "r", demographicNo)` and throw
+  `new SecurityException("missing required sec object (_object)")`. Never declare `@RequiresPrivilege` for a right that is
+  only checked for a patient.
+- **State**: one object serves all requests. No field for anything that belongs to a request, no `@Autowired` field, no
+  new `SpringUtils.getBean(...)`.
+- **Addresses**: each operation has its own address without extension. No parameter such as `method` or `action` chooses
+  an operation. Addresses that installed eForms or outside systems use stay as they are.
+- **Writes** never run for `GET` or `HEAD`. `@PostMapping` is enough. A handler that still chooses a write from a parameter
+  must refuse both itself before any side effect, see "GET/HEAD Rejection Contract" in `CLAUDE.md`.
+- **Input**: `@RequestParam`, or a class `XxxForm` with exactly the fields of the form, never an entity.
+- **Answer**: the name of a page, `redirect:/...` (parameters through `LocalAddress`), `forward:/...`, or `null` if the
+  handler has written the answer. Never build a page name or a target from a value of the request.
+- **Downloads and JSON** have an address of their own. Build and check the content first, then set the headers, then write,
+  then `return null`.
+- **Work**: business rules and transactions belong in a service. Access to patient data is audited.
+- **Errors**: let an exception go. Its text never goes on a page or into the log.
+- **JSPs** are below `src/main/webapp/WEB-INF/jsp/**`, and links lead to addresses, never to JSP files.
+- **Filters** that decide by address use `ContainerRequestPath.of(request)`, never the raw URI.
+- **Lists**: after a change of an address, an HTTP method or a handler, update the route table with
+  `mvn test -Dtest=PageRouteTableUnitTest -Dcarlos.updateRouteSnapshot=true`, and go through "Other lists that name
+  addresses" in the guide.
 
 ## Healthcare Domain Context
 
@@ -400,8 +409,13 @@ DAO method names can be misleading. For example, `getProviders(boolean active)` 
 
 **Spring Integration Pattern**:
 ```java
-private SomeManager someManager = SpringUtils.getBean(SomeManager.class);
+private final SomeManager someManager;
+
+public ExampleController(SomeManager someManager) {
+    this.someManager = someManager;
+}
 ```
+Do not add new `field = SpringUtils.getBean(...)` shims.
 
 **Documentation Standards**:
 - **JavaDoc Required**: All public classes and methods MUST have comprehensive JavaDoc
@@ -466,18 +480,14 @@ private SomeManager someManager = SpringUtils.getBean(SomeManager.class);
 ### Core Technologies
 - **Java 25** with modern language features and Jakarta XML Binding
 - **Spring Framework 7.0.11**: IoC container, MVC, AOP, Security, transaction management (Jakarta EE 11)
-- **Spring Security 7.1.3**: Crypto module for password hashing
+- **Spring Security 7.1.3**: Password hashing, and the evaluation of the rights that page handlers declare
 - **Hibernate 7.2.7**: ORM framework with custom MySQL dialect (`OscarMySQL5Dialect`)
 - **Maven 3**: Build management with 200+ healthcare-specific dependencies
 - **Apache Tomcat 11.0**: Web application server with debugging enabled (Jakarta EE 11)
 - **MariaDB/MySQL**: Database with custom connection tracking (`CarlosDataSource`)
 
 ### Web Technologies
-- **Struts 7.5.1**: Modern actions (2Action pattern) using `org.apache.struts2.ActionSupport`
-  - Upgraded from 7.4.0 (December 2026) for CVE-2026-133642 (S2-086) and CVE-2026-133637; see the Struts 7.5.1 notes
-  - Jakarta EE namespace migration came with the 6.8.0 → 7.1.1 upgrade (March 2026)
-  - All 458 *2Action files migrated from `com.opensymphony.xwork2.*` to `org.apache.struts2.*`
-  - Requires Caffeine 3.3.1 cache dependency for internal caching
+- **Spring MVC** (part of Spring 7.0.11): Pages; see [Web Pages](#web-pages-spring-mvc)
 - **Apache CXF 4.1.8**: Web services framework for healthcare integrations (Jakarta EE 10, upgrade to 4.2.x pending Jackson 3 migration)
 - **JSP/JSTL**: View layer with extensive medical form templates
 - **Bootstrap 5.3.0**: Modern UI framework loaded from CDN for responsive design
@@ -547,7 +557,7 @@ Located in `/scripts` directory within the container (copied from `.devcontainer
 ## Architecture Patterns
 
 ### Layered Architecture
-- **Web Layer**: Controllers (Actions) handle HTTP requests
+- **Web Layer**: Controllers handle HTTP requests; see [Web Pages](#web-pages-spring-mvc)
 - **Service Layer**: Business logic and workflow orchestration
 - **DAO Layer**: Data access objects for database operations
 - **Model Layer**: Domain entities and value objects
@@ -558,133 +568,11 @@ Located in `/scripts` directory within the container (copied from `.devcontainer
 - Security configuration with Spring Security
 - Multiple application contexts for different modules
 
-### Legacy Integration & Struts2 Migration Pattern ("2Action") - CRITICAL PATTERN
-
-#### **Migration Strategy Overview**
-CARLOS EMR uses a unique incremental migration approach from Struts 1.x to Struts 2.x using a "2Action" naming convention that allows both frameworks to coexist during the transition period.
-
-#### **2Action Naming Convention & Structure**
-- **Naming Pattern**: All migrated Struts2 actions follow `*2Action.java` naming (e.g., `AddTicklerController`, `DisplayDashboardController`, `Login2Action`)
-- **Class Structure**:
-  ```java
-  public class Example2Action extends ActionSupport {
-      HttpServletRequest request = ServletActionContext.getRequest();
-      HttpServletResponse response = ServletActionContext.getResponse();
-
-      private SomeManager someManager = SpringUtils.getBean(SomeManager.class);
-
-      public String execute() {
-          // Security check pattern
-          if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_object", "r", null)) {
-              throw new SecurityException("missing required sec object");
-          }
-          // Business logic
-          return "success";
-      }
-  }
-  ```
-
-#### **Struts2 Action Categories**
-
-**1. Simple Execute Actions**
-- Single `execute()` method handling all logic
-- Examples: `AddTicklerController`, `EditTicklerController`
-- Return simple result strings like "success", "close", "error"
-
-**2. Method-Based Actions**
-- Use `method` parameter to route to different methods within the action
-- Pattern: `String mtd = request.getParameter("method");`
-- Examples: `SystemMessage2Action` (view/edit methods)
-- Allows multiple related operations in one action class
-
-**3. Inheritance-Based Actions**
-- Extend specialized base classes like `EctDisplayController`
-- Examples: `EctDisplayMeasurementsController`, `EctDisplayRxController`
-- Inherit common functionality while implementing specific `getInfo()` methods
-- Used for encounter display components in left navbar
-
-#### **Integration Patterns**
-
-**Request/Response Access**
-```java
-HttpServletRequest request = ServletActionContext.getRequest();
-HttpServletResponse response = ServletActionContext.getResponse();
-```
-- Direct servlet API access maintained for compatibility
-- No dependency on Struts2 action properties
-
-**Spring Integration**
-```java
-private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-private TicklerManager ticklerManager = SpringUtils.getBean(TicklerManager.class);
-```
-- Spring dependency injection via `SpringUtils.getBean()`
-- Maintains loose coupling with Spring container
-- No need for Struts2-Spring plugin complexity
-
-**Security Pattern (Required)**
-```java
-if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_objectname", "r", null)) {
-    throw new SecurityException("missing required sec object");
-}
-```
-- Every 2Action MUST include security validation
-- Uses healthcare-specific role-based access control
-- Throws SecurityException for unauthorized access
-
-#### **Configuration Approach**
-
-**Struts.xml Mapping**
-```xml
-<action name="login" class="io.github.carlos_emr.carlos.login.Login2Action">
-    <result name="provider" type="redirect">/provider/providercontrol.jsp</result>
-    <result name="failure">/logout.jsp</result>
-</action>
-```
-- Maintains `.do` extension for backward compatibility
-- Spring object factory integration: `<constant name="struts.objectFactory" value="spring"/>`
-- Mixed namespace support for gradual migration
-
-**URL Compatibility**
-- Legacy URLs ending in `.do` continue to work
-- No changes required to existing JSP forms and links
-- Seamless user experience during migration
-
-#### **Best Practices for 2Action Development**
-**1. Security First**
-- Always include security privilege checks
-- Use appropriate security objects for healthcare data
-- Log security violations appropriately
-
-**2. Error Handling**
-- Use context-appropriate OWASP encoding when outputting user data:
-  - `SafeEncode.forHtmlContent()` / `${carlos:forHtmlContent()}` - HTML body content
-  - `SafeEncode.forHtmlAttribute()` / `${carlos:forHtmlAttribute()}` - HTML attribute values
-  - `SafeEncode.forJavaScript()` / `${carlos:forJavaScript()}` - JavaScript string contexts
-  - `SafeEncode.forJavaScriptAttribute()` / `${carlos:forJavaScriptAttribute()}` - JS in HTML attributes
-  - `SafeEncode.forCssString()` / `${carlos:forCssString()}` - CSS string values
-  - `SafeEncode.forUri()` / `${carlos:forUri()}` and `SafeEncode.forUriComponent()` / `${carlos:forUriComponent()}` - URL paths/parameters
-- In JSP views, prefer `<carlos:encode>` or the `${carlos:...}` EL functions over scriptlet calls (see [OWASP Encoding](#owasp-encoding--xss-prevention))
-- Implement proper exception handling
-- Return appropriate result strings
-
-**3. Spring Integration**
-- Use `SpringUtils.getBean()` for dependency injection
-- Leverage existing Spring-managed services
-- Maintain transactional boundaries
-
-**4. Healthcare Context**
-- Include audit logging for patient data access
-- Follow PHI protection patterns
-- Use healthcare-specific validation
-
-This migration pattern allows CARLOS EMR to modernize incrementally while maintaining system stability and regulatory compliance throughout the transition process.
-
 ## File Patterns
 
 ### Key File Types
 - `**/*DAO.java` - Database access objects
-- `**/*Action.java` - Struts/Spring MVC controllers
+- `**/*Controller.java` - Controllers of the pages
 - `**/web/**` - Web layer components
 - `**/model/**` - Entity/domain models
 - `**/service/**` - Business logic services
@@ -692,11 +580,9 @@ This migration pattern allows CARLOS EMR to modernize incrementally while mainta
 - `src/main/webapp/**` - Web resources (JSP, CSS, JS)
 
 ### Configuration Files
-- **Struts Configuration** (modular split):
-  - `struts.xml` - Parent config with global constants and `<include>` directives for 17 module files
-  - `struts-{admin,billing,clinical,demographic,document,eform,encounter,form,integration,lab,login,messenger,pmmodule,prescription,provider,report,scheduling}.xml` - Domain-specific action mappings
-  - Each module file declares its own uniquely-named package (e.g., `name="billing"`) with `namespace="/"` and `extends="struts-default"`
-  - New actions should be added to the appropriate domain-specific module file, not to `struts.xml`
+- **Page Configuration**: No mapping file. Address, HTTP methods and right stand on the handler method
+  - `web.xml` divides the addresses between the page servlet, the file servlet and the others
+  - `src/test/resources/mvc/page-routes.tsv` lists every address (written by a test)
 - **Database Configuration**:
   - Custom MySQL dialect: `OscarMySQL5Dialect`
   - Connection tracking: `CarlosDataSource`
@@ -859,8 +745,8 @@ Labels are reserved for cross-cutting attributes that can apply alongside any is
 
 **Critical Patterns**:
 - **Project Name**: "CARLOS EMR" or "CARLOS" in all user-facing content
-- **Security**: `SecurityInfoManager.hasPrivilege()` + OWASP encoding required
-- **Actions**: `*2Action.java` pattern for Struts2 migration
+- **Security**: A declared right on every page handler, `SecurityInfoManager.hasPrivilege()` for checks per patient, OWASP encoding
+- **Pages**: `*Controller.java`, see `docs/web-pages.md`
 - **Packages**: `io.github.carlos_emr.carlos.*` (new) vs `org.oscarehr.*` (legacy)
 - **Database**: Flyway V1 baseline + sequential V1.0.N forward migrations, audit trails (`lastUpdateUser`, `lastUpdateDate`)
 
@@ -885,7 +771,7 @@ Labels are reserved for cross-cutting attributes that can apply alongside any is
 ### Security Checklist (Every Code Change)
 - [ ] Context-appropriate OWASP encoding for user inputs (see [OWASP Encoding](#owasp-encoding--xss-prevention))
 - [ ] Parameterized SQL queries (never concatenation)
-- [ ] `SecurityInfoManager.hasPrivilege()` checks in all actions
+- [ ] A declared right on every page handler, `SecurityInfoManager.hasPrivilege()` where the patient or the request decides
 - [ ] `PathValidationUtils` for file operations
 - [ ] No PHI in logs or error messages
 
@@ -1010,10 +896,9 @@ src/main/resources/applicationContext.xml           # Core Spring setup patterns
 src/main/resources/applicationContextREST.xml      # OAuth 1.0a implementation examples
 src/main/webapp/WEB-INF/web.xml                   # Security filter chain configuration
 
-# Struts Configuration (modular — 17 domain-specific files included from parent)
-src/main/webapp/WEB-INF/classes/struts.xml        # Parent config: constants + <include> directives
-src/main/webapp/WEB-INF/classes/struts-*.xml      # Domain-specific action mappings (admin, billing, etc.)
-src/main/java/io/github/carlos_emr/carlos/*/web/*2Action.java # 2Action implementation patterns
+# Pages: address, HTTP methods and right stand on the handler methods of the *Controller classes
+src/main/java/io/github/carlos_emr/carlos/app/mvc/ # Page servlet: forms, uploads, messages, errors
+src/test/resources/mvc/page-routes.tsv             # Every address with its methods and its handler
 
 # Database Configuration
 src/main/resources/OscarDatabaseBase.xml           # Hibernate configuration
@@ -1025,12 +910,12 @@ database/mysql/migration/<common|on|bc>/V1.0.N__*.sql # Forward schema migration
 ```bash
 # Security Patterns (READ THESE FIRST)
 src/main/java/io/github/carlos_emr/carlos/managers/SecurityInfoManager.java    # Authorization patterns
+src/main/java/io/github/carlos_emr/carlos/app/mvc/access/                     # Who may use a page
 src/main/java/io/github/carlos_emr/carlos/utility/LoggedInInfo.java           # Session management
 src/main/webapp/WEB-INF/classes/oscar/oscarSecurity/                # Security filter examples
 
 # OWASP Integration Examples
 src/main/webapp/*/*.jsp                            # Look for Encode.forHtml() usage patterns
-src/main/java/io/github/carlos_emr/carlos/*/web/*2Action.java # Security check implementations
 
 # CSRF Protection (CSRFGuard 4.5) — see docs/csrf-protection-architecture.md
 src/main/webapp/WEB-INF/Owasp.CsrfGuard.properties # CSRFGuard configuration
@@ -1057,14 +942,11 @@ src/main/java/io/github/carlos_emr/carlos/hl7/                                # 
 src/main/java/io/github/carlos_emr/carlos/fhir/                               # FHIR implementation patterns
 ```
 
-### 2Action Migration Examples
+### Page Controller Examples
 ```bash
-# Study These 2Action Implementations
-src/main/java/io/github/carlos_emr/carlos/tickler/pageUtil/AddTicklerController.java      # Simple execute pattern
-src/main/java/io/github/carlos_emr/carlos/admin/SystemMessage2Action.java              # Method-based routing
-src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplay*2Action.java
-# Base Classes for 2Actions
-src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayController.java
+src/main/java/io/github/carlos_emr/carlos/tickler/pageUtil/AddTicklerController.java      # Saves a form
+src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayController.java    # Base class of the chart panels (`EctDisplay*Controller`)
+src/test/java/io/github/carlos_emr/carlos/app/mvc/PageControllerExampleTest.java          # How to test a page
 ```
 
 ### Spring Integration Patterns
@@ -1189,15 +1071,16 @@ make install --run-unit-tests     # Only unit tests (fast, no database)
 ```bash
 # Project Documentation
 docs/Password_System.md                           # Security architecture details
-docs/struts-actions-detailed.md                   # Action mapping documentation
+docs/web-pages.md                                 # How to add or change a page
+docs/spring-mvc-migration.md                      # What changed when Spring MVC replaced Struts
 pom.xml                                            # Complete dependency list with versions
 README.md                                          # Project setup and overview
 ```
 
 ### When You Need Help Understanding:
-- **Security Patterns**: Check `SecurityInfoManager.java` and existing 2Action implementations
+- **Security Patterns**: Check `SecurityInfoManager.java` and the package `app/mvc/access`
 - **Database Access**: Look at DAO implementations in `commn.dao` package
 - **Healthcare Standards**: Examine `hl7/` and `fhir/` packages for integration patterns
 - **Provincial Variations**: Study `billing/CA/BC/` vs `billing/CA/ON/` implementations
 - **Spring Configuration**: Reference the multiple `applicationContext*.xml` files
-- **2Action Migration**: Compare legacy Action classes with their 2Action equivalents
+- **Pages**: Follow `docs/web-pages.md`

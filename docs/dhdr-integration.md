@@ -152,7 +152,7 @@ The code follows CARLOS's MVC layering (plan section 4.1), as the Ontario billin
 
 | Package (`io.github.carlos_emr.carlos.integration...`) | Holds |
 |---|---|
-| `dhdr.web` | `*2Action` classes: privilege check first, then the method (405 with `Allow`), then availability (404), then a validator, a service and a view model |
+| `dhdr.web` | `*Controller` classes: rights and HTTP method (405 with `Allow`) first, then availability (404), then a validator, a service and a view model |
 | `dhdr.validator`, `dhdr.command` | Request parsing into typed commands; nothing is read from the request after this |
 | `dhdr.service` | Loaders (`@Transactional(readOnly = true)`), persisters (`@Transactional`), the search and consent services, the FHIR readers |
 | `dhdr.assembler`, `dhdr.viewmodel` | Presentation only: immutable records whose text is already formatted and translated |
@@ -161,11 +161,13 @@ The code follows CARLOS's MVC layering (plan section 4.1), as the Ontario billin
 
 Rules that are easy to break:
 
-- **Order in every action.** The privilege check comes before anything else, because
+- **Order in every handler.** The rights come before anything else, because
   `MutatorActionGetRejectionContractUnitTest` allows nothing but `SecurityInfoManager` to be
-  touched before a GET is refused. Clinical routes check `_rx` for the named patient through
-  `RxRequestedPatientAccess.require`. Read gates that accept POST (the consent report) are
-  listed in that test's `NON_MUTATOR_GATES`.
+  touched before a GET is refused. Administration routes declare their right. Clinical routes
+  check `_rx` for the named patient through `RxRequestedPatientAccess.require` as their first
+  step and declare `@RequiresSignIn` with this reason: a right that is only checked for a
+  patient must not be declared (see [Who may use a page](web-pages.md#who-may-use-a-page)).
+  Read gates that accept POST (the consent report) are listed in that test's `NON_MUTATOR_GATES`.
 - **Availability.** The clinical routes need DHDR switched on; the administration routes and
   `dhdr/rxLinks` need only Ontario. Keep `DhdrAvailabilityResolver` the only place that decides.
 - **Text from the province is data.** It reaches the page through JSON and `textContent`, or

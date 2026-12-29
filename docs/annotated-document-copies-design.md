@@ -81,13 +81,13 @@ Names follow `docs/architecture/layer-names.md`. Package: `io.github.carlos_emr.
 | `FaxController.queue` (existing) | Generalize claim consumption: `DOCUMENT` must consume a matching claim or be rejected with 403 and the staged copy deleted. `EFORM` behaviour unchanged. | POST | existing |
 | `FaxDocumentController` (PR, reduced) | Becomes a thin entry that checks fax accounts and redirects to `prepareFax` for `DOCUMENT`. The `annotate` and `preview` results go away. | GET | existing |
 
-Removed from the PR: `ServeDocument2Action`, `FaxAnnotateViewer.jsp`, the `org.webjars.npm:pdfjs-dist` dependency and its lock entry, the `.mjs` and `^/webjars/.*` additions to `struts.action.excludePattern`, and the hardcoded PDF.js version string.
+Removed from the PR: `ServeDocument2Action`, `FaxAnnotateViewer.jsp`, the `org.webjars.npm:pdfjs-dist` dependency and its lock entry, the `.mjs` and `^/webjars/.*` additions to the list of static files, and the hardcoded PDF.js version string.
 
 Kept from the PR: the Fax button and tooltip on `showDocument.jsp`, `FaxRecipientSearchController` and `faxRecipientAutocomplete.js`, `faxNotAvailable.jsp`, the `ProviderSignatureStampController` JSON 403, the `CoverPage.jsp` i18n work, and all `faxAnnotateViewer.*`, `coverPage.*`, and `faxNotAvailable.*` resource keys. The viewer keys are reused by the new page.
 
 ## 5. The new document row
 
-Created through `EDoc` + `EDocUtil.addDocumentSQL(EDoc)`, the same path `SplitDocument2Action` uses. That call also writes the `ctl_document` link.
+Created through `EDoc` + `EDocUtil.addDocumentSQL(EDoc)`, the same path `StoredDocumentMutationPersistenceService` uses for a split document. That call also writes the `ctl_document` link.
 
 | Field | Value | Note |
 |---|---|---|
@@ -144,7 +144,7 @@ Anything outside these limits is rejected with 400 and a message that names the 
 
 1. Load the source with `Loader.loadPDF` from a read-only copy in app temp.
 2. For each page with annotations, open `PDPageContentStream(doc, page, AppendMode.APPEND, compress = true, resetContext = true)`.
-3. Convert normalized coordinates to user space using the page **CropBox**. Compensate for `/Rotate` 90, 180, 270 with a transform matrix so a box drawn on the displayed image lands on the same ink. `SplitDocument2Action` already reads `getRotation()`.
+3. Convert normalized coordinates to user space using the page **CropBox**. Compensate for `/Rotate` 90, 180, 270 with a transform matrix so a box drawn on the displayed image lands on the same ink. `StoredDocumentPdfStagingService` already reads `getRotation()`.
 4. **Highlight**: filled rectangle with `PDExtendedGraphicsState` blend mode `MULTIPLY` so underlying text stays legible. Colours map to fixed RGB values.
 5. **Ink**: polyline with round caps and joins, width in points.
 6. **Text** and **date**: `PDType0Font.load(doc, DejaVuSans.ttf, embedSubset = true)` from `src/main/webapp/library/eforms/dejavufonts/ttf/`, resolved through the servlet context. DejaVu covers the French, Polish, and Portuguese glyphs the locales need.
@@ -155,7 +155,7 @@ Fax output is rasterized by the gateway, so the annotated copy on screen and the
 
 ## 8. Security
 
-- Every action checks `SecurityInfoManager.hasPrivilege` first and `isAllowedAccessToPatientRecord` against the patient derived from `ctl_document`, never from a request parameter.
+- Every controller checks `SecurityInfoManager.hasPrivilege` first and `isAllowedAccessToPatientRecord` against the patient derived from `ctl_document`, never from a request parameter.
 - The browser never supplies PDF bytes, file names, or paths. Only `docId`, page numbers, a DPI from an allowlist, and the JSON model.
 - All file paths go through `PathValidationUtils`. The composer reads from app temp and the service writes only into `DOCUMENT_DIR`.
 - `SaveAnnotatedDocumentController` reads the CSRF token from the `CSRF-TOKEN` header. The viewer page includes `/WEB-INF/jspf/csrf-token.jspf`.
@@ -221,8 +221,6 @@ Plain HTML, CSS, and one static JavaScript file. No framework, no library.
 - `src/main/java/io/github/carlos_emr/carlos/documentManager/actions/FaxDocumentController.java` (reduce to redirect)
 - `src/main/java/io/github/carlos_emr/carlos/fax/action/FaxController.java` (`DOCUMENT` branch, claim consumption)
 - `src/main/webapp/WEB-INF/jsp/documentManager/showDocument.jsp` (Annotate button)
-- `src/main/webapp/WEB-INF/classes/struts-document.xml` (routes)
-- `src/main/webapp/WEB-INF/classes/struts.xml` (remove `.mjs` and `/webjars/`)
 - `src/main/resources/oscarResources_{en,es,fr,pl,pt_BR}.properties` (new keys: Annotate button, annotated suffix, stamp-missing message)
 - `src/main/resources/applicationContext*.xml` (bean for `AnnotatedDocumentService`, `AnnotatedDocumentComposer`, `DocumentAnnotationParser`)
 - `src/test/java/io/github/carlos_emr/carlos/app/contract/MutatorActionGetRejectionContractUnitTest.java` (manifest)

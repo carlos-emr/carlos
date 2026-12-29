@@ -303,7 +303,7 @@ How an apostrophe is written depends on the code that shows the message, not on 
 | Shown by | Write | Because |
 |----------|-------|---------|
 | `fmt:message` without `fmt:param`, `ResourceBundle.getString`, `LocaleUtils.getMessage` | `l'application` | the text is shown as typed |
-| `fmt:message` with `fmt:param`, `getText` in a page class (also without arguments), `MessageFormat` | `l''application` | the formatter drops a single apostrophe and shows every value after it as `{0}` |
+| `fmt:message` with `fmt:param`, `PageMessages` in a controller (also without arguments), `MessageFormat` | `l''application` | the formatter drops a single apostrophe and shows every value after it as `{0}` |
 
 A message that is shown both ways must do without an apostrophe. `MessageApostropheUnitTest` reads the
 callers and checks all five bundles.

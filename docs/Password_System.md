@@ -197,7 +197,7 @@ done
 3. **A provider's own password change**:
    - Both Preferences entry points apply the same `PasswordPolicy` on the server before anything
      is stored: the Change Password popup (`provider/ViewProviderUpdatePassword`, enforced by its
-     gate action before the update page runs) and the general preferences save
+     controller before the update page runs) and the general preferences save
      (`provider/UserPreference`). The forms' JavaScript check is feedback only.
    - A refused request stores nothing and returns the form's own message for the broken rule.
      The popup also refuses a new PIN shorter than `password_pin_min_length`.

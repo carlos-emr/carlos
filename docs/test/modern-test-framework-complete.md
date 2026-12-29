@@ -85,8 +85,10 @@ workspace/
         │       │   ├── mocks/       # Mock implementations
         │       │   │   └── MockSecurityInfoManager.java
         │       │   ├── support/     # Shared test support
+        │       │   ├── web/         # JspRenderServer, which draws a JSP for a test
         │       │   ├── examples/    # Example tests
         │       │   └── simple/      # Framework validation tests
+        │       ├── app/mvc/         # Page servlet and its tools: PageServletFixture, PageRoutes, PageTomcat
         │       ├── managers/        # Manager layer unit tests
         │       │   ├── DemographicUnitTestBase.java    # Base with test data builders
         │       │   └── DemographicManagerUnitTest.java # 117 tests, 18 @Nested classes

@@ -204,9 +204,9 @@ When the converted file is a `.jsp` (not a static `.html`):
    `src/main/webapp/share/javascript/oscarMDSIndex.js` and is the recommended pattern for
    fetch/XHR CSRF inclusion.
 
-4. **Preserve all `name` attributes** on form fields exactly — back-end Actions read these by name.
+4. **Preserve all `name` attributes** on form fields exactly — the controllers read these by name.
 
-5. **Preserve form `action` URLs** — do not change `.do` action paths.
+5. **Preserve form `action` URLs** — do not change the addresses.
 
 ---
 
@@ -269,7 +269,7 @@ to all rules in `CLAUDE.md`**:
    - Danger / delete buttons: `class="btn btn-danger btn-sm"`
 
 7. **Never change form field `name` attributes or form `action` URLs.**
-   The page classes and managers behind them depend on these exact values.
+   The controllers and managers behind them depend on these exact values.
 
 8. **Preserve the CSRF token behaviour.** Do not manually add hidden CSRF token `<input>`
    elements in JSP markup — they are auto-injected by `CsrfGuardScriptInjectionFilter` for
@@ -284,8 +284,8 @@ to all rules in `CLAUDE.md`**:
     Use `${carlos:forHtmlContent(value)}` (EL) or `SafeEncode.forHtmlContent(value)` (scriptlet) for HTML text.
     See the OWASP Encoding section in `CLAUDE.md` for the full context-specific reference.
 
-11. **Security checks must be preserved.** Do not remove or weaken `SecurityInfoManager
-    .hasPrivilege()` checks in backing Action classes when refactoring the accompanying JSP.
+11. **Security checks must be preserved.** When refactoring a JSP, do not remove or weaken the right
+    that its controller declares, or a `SecurityInfoManager.hasPrivilege()` check in the controller.
 
 12. **Test after conversion.** Run `make install` and verify the page renders correctly.
     Check for JavaScript console errors, broken form submissions, and missing data.
@@ -317,4 +317,4 @@ When converting a complete page (not just editing a small section):
 - `docs/CARLOS_bootstrap_layout_Example.html` — reference Bootstrap 5 equivalent
 - `docs/JSP-REFACTORING-GUIDE.md` — detailed JSP refactoring process (scriptlets, JSTL migration, phased approach)
 - `CLAUDE.md` → _OWASP Encoding — XSS Prevention_ section — encoding rules for all output contexts
-- [Web pages](web-pages.md) — conventions of the page class behind a JSP
+- [Web pages](web-pages.md) — conventions of the controller behind a JSP

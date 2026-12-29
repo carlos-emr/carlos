@@ -46,9 +46,9 @@ in place. There is no relay setting or opt-in.
 
 ## Admin UX Entry Points
 - Navigation: **Administration > Faxes > Configure Fax** and **Administration > Faxes > Manage Faxes**
-- Pages (internal, behind gate actions): `src/main/webapp/WEB-INF/jsp/admin/configureFax.jsp`,
+- Pages (internal, reached only through their controllers): `src/main/webapp/WEB-INF/jsp/admin/configureFax.jsp`,
   `src/main/webapp/WEB-INF/jsp/admin/manageFaxes.jsp`
-- Gate actions (extensionless routes): `/admin/ViewConfigureFax`, `/admin/ViewManageFaxes`
+- Addresses of the pages: `/admin/ViewConfigureFax`, `/admin/ViewManageFaxes`
 - AJAX endpoints: `/admin/ManageFax?method=configure|testConnection|getFaxSchedularStatus|restartFaxScheduler|getPendingIncomingFaxes`
   and `/admin/ManageFaxes?method=fetchFaxStatus|viewFax|CancelFax|ResendFax|SetCompleted`
 - All mutating methods (`configure`, `restartFaxScheduler`, `CancelFax`, `ResendFax`,
@@ -193,8 +193,8 @@ shows the number of the last attempt. When the fax arrives, the same row becomes
 - SRFax implementation: `src/main/java/io/github/carlos_emr/carlos/fax/provider/SRFaxProviderClient.java`
 - Account eligibility: `src/main/java/io/github/carlos_emr/carlos/fax/provider/FaxRouting.java`
 - Core pipeline: `src/main/java/io/github/carlos_emr/carlos/fax/core/{FaxSchedulerJob,FaxImporter,FaxSender,FaxStatusUpdater}.java`
-- Admin actions: `src/main/java/io/github/carlos_emr/carlos/fax/admin/{ConfigureFaxController,ManageFaxesController}.java`
-- Clinician action: `src/main/java/io/github/carlos_emr/carlos/fax/action/FaxController.java`
+- Admin controllers: `src/main/java/io/github/carlos_emr/carlos/fax/admin/{ConfigureFaxController,ManageFaxesController}.java`
+- Clinician controller: `src/main/java/io/github/carlos_emr/carlos/fax/action/FaxController.java`
 - Admin UI: `src/main/webapp/WEB-INF/jsp/admin/{configureFax.jsp,manageFaxes.jsp,faxStatusResults.jspf}`
 - Send dialog: `src/main/webapp/WEB-INF/jsp/fax/CoverPage.jsp`
 

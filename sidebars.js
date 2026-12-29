@@ -54,8 +54,8 @@ const sidebars = {
       label: 'Architecture',
       items: [
         'Password_System',
-        'struts-actions-detailed',
-        'struts-actions-summary',
+        'web-pages',
+        'spring-mvc-migration',
         'integrator-system-architecture',
       ],
     },

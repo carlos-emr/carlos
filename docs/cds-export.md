@@ -1306,7 +1306,7 @@ context and schema are now built once):
   message's own value.
 - Class falls back to `className`, then `reportType`, then Medical Records Report; SubClass to the
   active accompanying subclass, then the first OBR description.
-- A sign-off (`HRMDocumentToProvider.signedOff` 1, `HRMModifyDocument2Action.signOff`) by a
+- A sign-off (`HRMDocumentToProvider.signedOff` 1, `HrmReportMutationService.signOff`) by a
   provider the public lookup names (the lookup now also serves the signers and comment authors
   of the patient's HRM reports), with a sign-off time, is a ReportReviewed (Name, OHIP number of
   six digits, the date of `signedOffTimestamp` in the clinic zone); one per provider and date.
@@ -1314,7 +1314,7 @@ context and schema are now built once):
   sign-off, an unclaimed one or one by a provider the lookup cannot name stays in Notes only.
   Unsigned routes (0 or NULL) are `UNSIGNED_HRM_INBOX_ROUTING_WORKFLOW`; any other `signedOff`
   value holds the patient (`CDS_EXPORT_HRM_SIGN_OFF_STATUS_REQUIRES_REVIEW`). No path writes one:
-  `HRMModifyDocument2Action.signOff` refuses any value but 0 or 1 before it writes, and the HRM
+  `HrmReportMutationService.signOff` refuses any value but 0 or 1 before it writes, and the HRM
   parser's routing (`HRMReportParser`) and `HrmProviderRoutingService` write 0; OSCAR 19's
   sign-off screen sent 1 or 0, and the migration copies its rows unchanged.
 - Notes is `[CARLOS HRM report source context]` with the report row (`hrmReport`: description,
@@ -1349,7 +1349,7 @@ patient or report number is not spelled as its canonical decimal number (a legac
 other than 0 or 1. Neither is reachable. The link columns are `varchar(20)`, but every CARLOS
 writer stores them through the `HRMDocumentToDemographic` entity's `Integer` fields, which bind
 the canonical decimal, and only two create a link: `HRMReportParser.routeReportToDemographic`
-and `HRMModifyDocument2Action` (assigning a chart, which parses the number first); OSCAR 19's
+and `HrmReportMutationService` (assigning a chart, which parses the number first); OSCAR 19's
 writers stored the
 chart and report numbers its search screen and HRM parser produced, which are canonical too. Only
 a row written outside CARLOS holds. A wall-clock time with no single offset in the clinic zone is written with no
@@ -2742,7 +2742,7 @@ clinical text:
 | `CDS_EXPORT_NATIVE_LAB_MESSAGE_REQUIRES_REVIEW` / `CDS_EXPORT_NATIVE_LAB_FIELDS_REQUIRES_REVIEW` | A stored message HAPI cannot parse/read, not an unsupported OBX value or missing optional metadata. The normal upload handlers parse messages before storage; generic structures and normalized segment separators are supported. The original message travels with the results. A multipatient message contributes only this patient's part. |
 | `CDS_EXPORT_NATIVE_LAB_COLLECTION_REQUIRED` | Neither a usable report/collection time nor the stored message's creation date exists. `hl7TextMessage.created` is non-null and assigned on every store; the fallback is documented in the laboratory section. Invalid out-of-band rows cannot claim an invented collection date. |
 | `CDS_EXPORT_HRM_REPORT_LINK_REQUIRES_REVIEW` | An ambiguous or noncanonical patient/report identity, or a child row not attributable to its report. `HRMReportParser.routeReportToDemographic` writes canonical integer identities. Missing-report links are listed; assigning another patient's report would be unsafe. |
-| `CDS_EXPORT_HRM_SIGN_OFF_STATUS_REQUIRES_REVIEW` | A value outside the 0/1 states written by the HRM parser, `HRMModifyDocument2Action` and `HrmProviderRoutingService`; it is not reached by an ordinary sign-off. |
+| `CDS_EXPORT_HRM_SIGN_OFF_STATUS_REQUIRES_REVIEW` | A value outside the 0/1 states written by the HRM parser, `HrmReportMutationService` and `HrmProviderRoutingService`; it is not reached by an ordinary sign-off. |
 | `CDS_EXPORT_PRINTED_FORM_PRINTER_AMBIGUOUS` | Two installed adapters claim the same form family: a wiring error. Printer failures and a summary that PDF cannot represent use the complete HTML summary and preserve its record carrier. |
 | Capture/schema/receipt/ownership, source-format contradictions and authenticated-content checks | These guard attribution and integrity. A changed schema, damaged import ledger, contradictory sender Format, or missing authenticated payload cannot silently produce a successful incomplete export. A live source change is retried or explicitly stops the attempt under the existing resumable job rules. |
 
@@ -3411,12 +3411,12 @@ startup. Sanitization stays enabled. A proper disposable CA/server chain, strict
 certificate validation and the real desktop login form are used. Successful CLI
 clinical checkpoints are printed separately from the complete browser result.
 
-The action-instantiation contract distinguishes named Spring prototype beans
-from legacy class-mapped actions. It follows the included Struts mappings and
-exercises the real Struts 7.4 factory, checks independent instances and retains
-the legacy no-argument constructor requirement. Global autowiring is unchanged.
-Both contracts run early and in the strict coordinated inventory; the current
-304-suite revision still requires its passing reports.
+The action-instantiation contract of that time followed the Struts mappings and
+exercised the real Struts factory. Since Spring MVC replaced Struts,
+`CdsTransferConstructorInjectionUnitTest` checks that Spring can build every CDS
+controller with its constructor, and `PageControllerWiringUnitTest` checks all
+controllers of the application. The 304-suite revision still required its passing
+reports.
 
 A proposed independent importer admin grant requires explicit approval after
 automatic approval review rejected that persistent permission change. The
@@ -4581,7 +4581,7 @@ the historical component narratives below do not reset completed work.
 | Export mapping | Source-to-wire mappings, cardinality/choice rules, precision, codes, restrictions, authorship, provenance and supported exclusions. No truncation, invented defaults or generic Notes fallback. |
 | Identity and replay | Stable sender namespace and patient IDs within wire limits; defined merge/restore/copy behavior; separate identical-artifact replay, regenerated equivalent delivery and changed delivery tests. Automatic same-instance update synchronization is not assumed. |
 | Rendering | Version-bound inputs, completeness-aware rendering, historical-form scope and explicit review for incomplete results; preserve approval scope and expiry. |
-| Job persistence and MVC | Independent run/event entities, DAOs, live authorization, cohort selection and short audited ledger transactions are implemented. Finish patient/source/artifact inventories, the application/worker services, prototype Struts actions, per-JSP assembler/immutable view model, safe responses and browser stale-response fencing. |
+| Job persistence and MVC | Independent run/event entities, DAOs, live authorization, cohort selection and short audited ledger transactions are implemented. Finish patient/source/artifact inventories, the application/worker services, page controllers, per-JSP assembler/immutable view model, safe responses and browser stale-response fencing. |
 | Joint lifecycle | Explicit import-admission/maintenance/holds/startup/disable/recovery matrix. No wildcard route exemption or importer-ownership bypass. Released charts remain exportable when import admission is disabled. |
 | Packaging and publication | Finished ZIP/ZIP64 byte validation is implemented. Complete actual XML/supporting-file validation, attachment closure, source/output identities and multiplicities, metadata and logs before atomic publication. Diagnostic delivery is separate from clinical package availability. |
 | Secure delivery | Recipient-bound CMS encryption, independent decryption and live authorization primitives are implemented. Complete application-enforced disclosure authorization at creation and retrieval, owned artifact retention/active-download protection, recipient-bound encryption without plaintext fallback, approved decryption and real importer acceptance. Respect receiver archive limits or create independently importable volumes. |

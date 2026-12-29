@@ -1,0 +1,254 @@
+<!-- SPDX-FileCopyrightText: 2026 CARLOS Contributors -->
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!--
+Where the numbered differences come from. Left the number on this page, right the entry in the register of the change:
+
+ 1 = D22, D47    2 = D9     3 = D6, D52    4 = D7, D45    5 = D12, D46    6 = D11    7 = D37, D44, D55
+ 8 = D34         9 = D40   10 = D31       11 = D23       12 = D1         13 = D36   14 = D48
+15 = D31        16 = D3    17 = D4, D46   18 = D57       19 = D33        20 = D35   21 = D32
+22 = D50        23 = D43   24 = D56       25 = D39
+26 = D41, D59   27 = D15   28 = D13       29 = D38       30 = D29, D42   31 = D49   32 = D51
+33 = D53        34 = D58   35 = D60       36 = D63
+37 = D65        38 = D66   39 = D64       40 = D67
+41 = D70        42 = D61   43 = D62       44 = D68        45 = D69        46 = D71
+47 = D72
+The table of addresses: D35, D54
+
+To add a difference, take the next free number, whatever table it goes into, and add its source here. A number is never
+given to something else.
+-->
+
+# From Struts to Spring MVC
+
+The pages of CARLOS used to run on Apache Struts, last on version 7.5.1. Now they run on Spring MVC, and Struts is gone.
+Spring already did everything behind the pages, so there is one framework less to keep secure. This page records what
+changed, for those who run CARLOS and those who maintain it. How to write a page is in [Web pages](web-pages.md).
+
+- **Users** find the same pages in the same places. The [differences](#clinic-users) are corrections.
+- **Administrators** update as usual. A clinic with settings or programs of its own reads
+  [what to check](#what-an-administrator-has-to-check).
+- **Developers** find the address, the rights and the code of a page together in one Java class.
+  [Where things are now](#where-things-are-now) leads from the old parts to the new ones.
+
+## What an administrator has to check
+
+Nothing, if the clinic uses the packages as they are. Otherwise:
+
+- **Your own logging configuration.** A file named by the Java property `log4j.override.configuration` replaces the one of
+  CARLOS completely. Copy into it the five lines that keep Spring at the level `warn`. They are in
+  `WEB-INF/classes/log4j2.xml` of the application. Without them, a finer level writes the address of every request to the
+  log, patient numbers and names included.
+- **Programs that read the log.** The lines of Struts no longer exist. [The new lines](#administrators-and-packagers) have
+  one form for all pages.
+- **Links and programs that open a page with a parameter such as `method=`.** Compare them with
+  [the table of new addresses](#operations-with-an-address-of-their-own).
+- **Your own firewall or proxy rules.** The same table shows which addresses to look for. The rules in the packages are
+  adapted already.
+- **Your own JSPs or Java classes.** What uses the tags or classes of Struts no longer works. The
+  [guide for local customizations](upgrade-2026.08-java-api.md#subsequent-removals-and-dependency-changes) says what to
+  change.
+
+## What did not change
+
+- **The pages.** They are still JSPs and look the same. Installed eForms and form packages need no change.
+- **Signing in, sessions and the protection against forged requests (CSRF).** This is CARLOS's own code, as before. Spring
+  Security evaluates [the right a page asks for](web-pages.md#who-may-use-a-page), but it does not sign anybody in.
+- **The services below `/ws`,** REST and SOAP.
+- **The database, `carlos.properties` and `carlos-ctl`.** There is no migration and no new setting.
+- **The way CARLOS is built and started.** It is one WAR on Tomcat 11, and services and data access objects are still
+  defined in the XML files of the root context. Only the controllers have a context of their own, written in Java.
+
+Each of these would be a change with its own risks, and none was needed to replace Struts.
+
+## Addresses
+
+All 1,284 addresses are still there. Two things are different in the list:
+
+| Address | Before | Now |
+|---|---|---|
+| `/administration/` | 404 | The administration page, as at `/administration` |
+| `/Download`, `/report/reportDownload` | Listed in `web.xml`, but answered 404 because Struts came first | No longer listed, still 404. Without a session the login page comes, no longer a 401. `/servlet/OscarDownload` and `/servlet/BackupDownload` work as before |
+
+### Operations with an address of their own
+
+Many addresses stood for several operations, and a parameter chose one: `/admin/ManageClinic?method=update`. The right, the
+HTTP method and the firewall rule then had to fit all of them. Now an operation has its own address, in the same directory:
+the old one with the name of the operation added.
+
+- Without the parameter the old address does what it did. With the parameter it answers 400, so that a forgotten link is
+  noticed, and a line in the log names the address.
+- An address that installed eForms, other systems or settings of a clinic use still takes the parameter as well. The last
+  column says so.
+- A page that was open during the update still sends to the old address. Load it again.
+
+| Old address | New address | Does the old one still work? |
+|---|---|---|
+<!-- One row for each operation, sorted by old address. Example:
+| `/admin/ManageClinic?method=update` | `/admin/ManageClinicUpdate` | No |
+-->
+
+## Differences
+
+The same request gets the same answer as before, except for the operations with a new address and for what these tables
+say. Almost every entry corrects a fault that the work brought to light. Numbers of addresses refer to the 1,284 of the
+old version.
+
+### Clinic users
+
+| No. | Before | Now |
+|---|---|---|
+| 1 | On 43 addresses, a number that CARLOS could not read, or two different numbers for the same field, led to "page not found" or to the error page. On an English page `12,5` was taken as 125 | The page names the field, or the request is refused with 400. `12,5` is not a number in English. In French, any kind of space may separate the thousands |
+| 2 | An eForm that sends its data as `multipart/form-data` stored every value twice | Every value is stored once |
+| 3 | When a file was refused while an MCEDT upload was being changed, the user saw "page not found" | The page comes back with the reason |
+| 4 | Some reasons for a refused upload were only in English, and one showed the characters `{0}` | CARLOS has its own texts for them in all five languages |
+| 5 | On a server without a UTF-8 locale, a file with an accent in its name led to the error page | The file is accepted |
+| 6 | A patient photo or signature image that came without an image type led to the error page | The file is refused with the reason |
+| 7 | When a download failed, the browser saved a file with the error page in it or at its end | The error page is shown. If a part of the file has left already, the connection is cut and the browser reports a failed download |
+| 8 | A page that refused the user only while it was drawn showed the error page, with status 500 | The refusal page, with status 403 |
+| 9 | When a session ended during a request, for example because the user signed out in another tab, the error page came on 578 addresses | The login page, as on the others. A script gets 401 |
+| 10 | On 706 addresses the error page had no incident number | It always has one, and the log has the same number |
+| 11 | After signing in with ONE ID, a user with the role "Patient Intake" came to a page that does not exist | The user comes to the start page, like everybody else |
+| 12 | When several users opened a chart just after a start, a panel of the chart could stay missing until the next start | The panels are always complete |
+| 13 | The PDF import of the eForm editor could not load its fonts and its files for text recognition. It always said "Text recognition unavailable. Review the fields manually." | It can load them |
+| 14 | In the classic note editor, the search for an issue showed the results of the search before it, and nothing the first time | It shows its own results |
+| 37 | When an operation of the schedule failed, such as a change of a group or of the preferences, a page of Tomcat with technical details came. A refusal had status 200 | The error page of CARLOS comes. A refusal has status 403 |
+| 38 | The address of a dashboard that does not exist led to the error page, with status 500 | "Page not found", with status 404 |
+| 41 | After somebody had opened a health tracker or printed certain flowsheets, the page "Add Decision Support" could offer fewer choices for a while | It always offers all of them |
+
+### Administrators and packagers
+
+| No. | Before | Now |
+|---|---|---|
+| 15 | On 706 addresses the text of an exception went to the log. Such a text can contain anything, a patient's name included | The log has only the lines shown below |
+| 16 | The log named the files that were refused as patient photo or signature | It has only the reason |
+| 17 | An upload that broke off left its temporary files behind, with the default permissions of the system | The files are deleted when the request ends, and only the account of CARLOS can read them |
+| 18 | A download that the user cancelled left an error in the log | It leaves none |
+| 19 | An address with a space, an accent or another character that no address of CARLOS has showed the login page with status 200 | 404 |
+| 20 | `/administration/` was a 404 | It shows the administration page |
+| 21 | On about half of the addresses the HTTP method `OPTIONS` ran the page | The answer is the list of allowed methods. Nothing runs |
+| 22 | On some addresses `PUT`, `DELETE` and `PATCH` ran the page too | 405 on every page, with the general error page, also where JSON came before. The header `Allow` names the methods that the address accepts |
+| 23 | 31 addresses that accept GET refused HEAD with 405 | HEAD is accepted wherever GET is |
+| 24 | On the pages that need no session, a parameter that cannot be decoded, such as `x=%zz`, led to the error page with status 500 | 400, as on all other pages |
+| 25 | Every answer had the header `Content-Language` | It is missing where a filter answers instead of a page, such as the consent page of a mobile device |
+| 42 | An administrator who may only read could store a flowsheet definition, by adding an empty file to the upload | Nothing of a refused upload is stored |
+| 43 | A form with files of more than 50 MB that did not announce its length was handled as if it had no values | The answer is 413, as for one that announces its length |
+| 44 | When another web site sent a request to one of eight prescription addresses, the log had a line about missing instructions before the refusal | The request is refused before its values are looked at |
+| 46 | When one page passed a request on to another, the lines of the second one named the address that was asked for | They name the address that answered |
+| 47 | An unknown address below `/mfa/` answered 404 without a session | The sign-in page comes, as for every other unknown address |
+
+Every failure of a page has one line in the log, followed by the stack trace if it is a fault. The text of the exception is
+left out everywhere. The number after `incident` is also on the page that the user sees:
+
+```text
+ERROR … Unhandled java.lang.NullPointerException [incident 1b9d6bcd-…] in action io.github.carlos_emr.carlos.commn.web.ClinicManageController (POST) provider=999998 …
+WARN  … Authorization refused [incident 9b2f0c1e-…] java.lang.SecurityException in action … (GET) provider=999998: missing required sec object (_admin)
+WARN  … Handled … [incident 7c4a8d09-…] in action … (GET) provider=999998
+WARN  … A form with files was refused in part or in whole: upload.refused.tooLarge
+```
+
+`Handled` stands for a failure that a module shows on a page of its own. A refused upload has no number.
+
+### Developers
+
+| No. | Before | Now |
+|---|---|---|
+| 26 | From the names in a request Struts also filled in list positions, nested names, beans, dates and files. 290 such names existed, and no page sends them | Only the fields of [the form object](web-pages.md#form-objects) can be filled in |
+| 27 | On three addresses a value of the request was used as the name of the answer: `ajaxview` in the chart, `quickListName` in the disease registry report and `transactionType` when a fax is cancelled | A constant of the program names the answer. An unknown part of the chart and an unknown type of fax get 400 |
+| 28 | `/ClientImage` took the file and its name also from the text fields `clientImage` and `clientImageFileName`. The first of them discarded the uploaded file | These text fields have no effect |
+| 29 | The 303 redirect after a selection of group notes had a body | It has none |
+| 30 | The name of an answer that the configuration did not know gave 404 on 706 addresses, and 28 answers in the configuration led nowhere | There is no such configuration. A handler that ends without an answer gives 500 |
+| 31 | Struts tags drew the lists of messages in a page | `<carlos:messages>` draws them. The texts are the same. The white space around them is different, and quotes and accents stand in the page as they are, not as entities |
+| 32 | `request_locale` took any text for a language | A language that Java does not know is ignored |
+| 33 | `/form/` without the name of a form always gave 404 | If the request names a patient, a user without the right `_form` gets 403 |
+| 34 | When a handler failed after it had opened the stream for a file, the error page failed too, and the log showed only the second failure | The container sends the error page, with the status of the first failure, and the log shows that one |
+| 35 | An exception for which Ontario billing or MCEDT has an answer of its own led to the general error page if another exception wrapped it | The causes of an exception count as well |
+| 36 | Some addresses that take only POST answered a GET with 403 if the user did not have the right | 405. The HTTP method comes before the right |
+| 39 | If an upload of a report template had two files under different names, a hash table decided which one was used | The file that was sent first is used |
+| 45 | The values of a sign-in form sent as `multipart/form-data` during a session were lost. No page sends that | They are read |
+| 40 | On a few refused requests and unknown addresses, `Vary`, `Content-Language` or `Cross-Origin-Embedder-Policy-Report-Only` was missing from the answer | On a few others. Nothing reads these headers there |
+
+## Where things are now
+
+| With Struts | With Spring |
+|---|---|
+| `struts.xml` and 18 files `struts-….xml` | The address stands on the handler method. [The route table](web-pages.md#the-route-table) lists them all |
+| `…2Action extends ActionSupport`, a new object for each request | `…Controller` with `@Controller`, one object for all requests |
+| `SpringUtils.getBean` in the action | The constructor |
+| `ServletActionContext.getRequest()` and `getResponse()` | [Arguments of the handler](web-pages.md#what-a-handler-can-take) |
+| `execute()` that reads the parameter `method` | One handler for each operation |
+| `"success"` and its `<result>` | [The name of the page](web-pages.md#what-a-handler-answers), `redirect:` or `forward:` |
+| `return NONE` | `return null`, or a `void` handler |
+| Setters with `@StrutsParameter`, filled in by OGNL | [A form object](web-pages.md#form-objects) or `@RequestParam` |
+| Getters of the action that the JSP reads | Values in the `Model` |
+| `addActionError`, `addFieldError`, `getText` | [`PageMessages`](web-pages.md#messages) |
+| Struts tags such as `<s:actionerror/>` and `<s:if>` | `<carlos:messages>` and JSTL |
+| `UploadedFilesAware` | [`MultipartFile`](web-pages.md#uploads) |
+| `hasPrivilege` as the first thing in `execute()` | [`@RequiresPrivilege`](web-pages.md#who-may-use-a-page), checked before the handler runs |
+| A hand-written check for POST | [`@PostMapping`](web-pages.md#http-methods-and-operations) |
+| `<exception-mapping>` and `CarlosExceptionMappingInterceptor` | [`@ExceptionHandler`](web-pages.md#errors) and `PageExceptionResolver` |
+| The interceptor stack `carlosDefaultStack` | The interceptors in `PageServletConfiguration` |
+| The filters `struts2-prepare` and `struts2-execute` | The servlet `pages`, see [How an address reaches a controller](web-pages.md#how-an-address-reaches-a-controller) |
+| `SectionRootCompatibilityFilter` | An address like any other |
+| `scripts/validate_struts_actions.sh` | `scripts/validate_page_routes.py`, which checks the route table |
+| `scripts/lint/check-struts-dtd.sh` | `scripts/lint/check-no-struts.sh`, which refuses Struts anywhere in the application |
+
+The libraries `struts2-core`, `struts2-spring-plugin`, `ognl`, `freemarker`, `javassist` and `webjars-locator-lite` have
+left the WAR. The enforcer execution `ban-struts` in `pom.xml` fails the build if a dependency brings Struts or OGNL back.
+Commons FileUpload, which came with Struts, is a dependency of its own now.
+
+### Class names
+
+`Xyz2Action` is now `XyzController`. Page classes that ended in `Action` without the 2 follow the same rule, for example
+those of ChartSpace, and the first letter is always a capital: `dxResearch2Action` is `DxResearchController`. Tests were
+renamed with their class. These classes have a name that the rule does not give:
+
+| Before | Now |
+|---|---|
+| `DemographicExportAction42Action` | `DemographicExportController` |
+| `dxCodeSearchJSON2Action` | `DxCodeSearchJsonController` |
+| `EctDisplayLabAction22Action` | `EctDisplayLabController` |
+| `JSONAction` | `JsonController` |
+| `MeasurementGraphAction22Action` | `MeasurementGraphController` |
+| `MfaActions2Action` | `MfaController` |
+| `OneIdActionSupport` | `OneIdControllerSupport` |
+| `TeleplanCorrectionActionWCB2Action` | `TeleplanCorrectionWcbController` |
+| `ViewPreferenceAction2Action` | `ViewPreferenceController` |
+| `WCBAction22Action` | `WcbFormController` |
+
+Some old names stay, because something outside the code knows them:
+
+| Name | Who knows it |
+|---|---|
+| `Login2Action` and its test | The tests of `carlos-ctl` open the file by its name |
+| Names in stored records, such as `TicklerList2Action` in the audit log and `InsideLabUpload2Action` in imported laboratory results | Older records have the same text, so a search finds both |
+| The address `/encounter/ConsultationLookup2Action` | It is an address, not a class |
+| Names in the comments of Flyway migrations | A published migration is never edited |
+
+Seven classes that no address reached were removed: `EctDisplayDxAction`, `LookupCodeEdit2Action`, `LookupCodeList2Action`,
+`LookupList2Action`, `LookupTableList2Action`, `RptShowConsult2Action` and `ViewAuthenticatedPage2Action`.
+
+### Changes from a branch with Struts
+
+A fix for an older version still names the old classes. Git follows the renames when it merges, and
+`git log --follow` shows the history of a class across them. What a merge cannot do:
+
+- An entry in a `struts-….xml` file has no counterpart. Write its address, HTTP methods and page onto the handler.
+- A new action has to become a controller. [Web pages](web-pages.md) describes one; the table above says where each part
+  goes.
+- A new address goes into [the route table](web-pages.md#the-route-table) and
+  [the other lists that name addresses](web-pages.md#other-lists-that-name-addresses).
+
+## How it was checked
+
+- **Recordings.** A fixed list of more than 100,000 requests went to the last version with Struts and to the new one, for
+  Ontario and British Columbia: without a session, as administrator, with the rights of a front desk, with no right and
+  with all rights. They included wrong methods, missing and unreadable values, broken uploads and whole sequences of work.
+  Status, headers, body, log, changed database rows and stored files had to be equal. Every difference had to be on a list
+  of intended ones, and an entry on that list that was not needed was an error too. All data was made up.
+- **The route table.** `src/test/resources/mvc/page-routes.tsv` has every address with its methods and its handler.
+  `PageRouteTableUnitTest` compares it with the controllers.
+- **Tests.** The tests of the old version, more than 83,000 cases, were kept and moved to the new classes. New ones run the
+  page servlet with and without a container.
+
+The recordings do not cover what a script does in the browser. Outside systems, such as DrugRef, OLIS and MCEDT, were not
+there: only refusals and failures could be compared.

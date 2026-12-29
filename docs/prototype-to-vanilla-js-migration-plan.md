@@ -813,11 +813,11 @@ This ensures consistent behavior across all browser versions and configurations.
 
 ### Server-Side AJAX Detection Methods
 
-Beyond the three HTTP header-based filters above, several server-side 2Actions use **query/form parameters** to detect AJAX requests:
+Beyond the three HTTP header-based filters above, several controllers use **query/form parameters** to detect AJAX requests:
 - `EctMeasurementsController` — checks `request.getParameter("ajax")` to return different JSP results
 - `EctSaveEncounterController` — checks `submitMethod=ajax` parameter
 - `CaseManagementEntryController` — checks `ajax` parameter, returns `"issueList_ajax"` result
-- `CreateLabLabel2Action` — checks `ajaxcall` parameter
+- `CreateHl7LabLabelController` — checks `ajaxcall` parameter, besides the header
 
 These parameter-based detections are independent of HTTP headers and will continue working after migration without any changes. However, they are important context: the server-side code was designed for AJAX from the start, and the header-based detection is the critical contract to preserve.
 
@@ -853,22 +853,9 @@ fetch(url, {
 
 ### Server-Side Response Format Dependencies
 
-**All AJAX-targeted actions read parameters via `request.getParameter()`** — none parse the request body directly (no `getInputStream()` or `getReader()` usage). This means the `Content-Type: application/x-www-form-urlencoded` requirement is absolute. Switching to `application/json` bodies would silently break ALL parameter reads.
+**The handlers that Prototype calls reach read request parameters** — none of them parses the request body directly (no `getInputStream()` or `getReader()` usage). This means the `Content-Type: application/x-www-form-urlencoded` requirement is absolute. Switching to `application/json` bodies would silently break ALL parameter reads.
 
-**4 actions return `text/javascript` content type** (legacy pattern — actual content is JSON):
-- `DocumentPreviewController.generateResponse()`
-- `ConsultationAttachDocs2Action.generateResponse()`
-- `ConsultationClinicalDataController` (4 response paths)
-- `EctConsultationFormRequestController.generateResponse()`
-
-These work today because Prototype treats the response as text regardless. With `fetch()`, callers using `response.json()` will still work, but `Content-Type` sniffing would be wrong. Not a breaking issue, but worth noting for future cleanup.
-
-**4 actions write JSON without setting Content-Type** (defaults to container default):
-- `CaseManagementEntryController.isNoteEdited()`, `.ajaxsave()`
-- `CaseManagementViewController.listNotes()`
-- `DmsInboxManageController.isDocumentLinkedToDemographic()`, `.isLabLinkedToDemographic()`
-
-Callers must parse via `JSON.parse(responseText)` (not `response.json()` which may fail on wrong content-type).
+**Handlers that answer JSON set the content type `application/json`**, so callers can use `response.json()`: `DocumentPreviewController`, `ConsultationClinicalDataController`, `EctConsultationFormRequestController`, `DmsInboxManageController`, `isNoteEdited()` of `CaseManagementEntryController` and `listNotes()` of `CaseManagementViewController`.
 
 ### JSP Fragments with Inline Scripts (`evalScripts: true` Critical)
 
@@ -882,7 +869,7 @@ This script executes today because `evalScripts: true` is set on the `Ajax.Updat
 
 **Prototype behavior**: Default `contentType` is `'application/x-www-form-urlencoded'` (prototype.js line 1005). Parameters are encoded as `key=value&key2=value2`.
 
-**Why it matters**: Page classes and servlets expect `application/x-www-form-urlencoded` for POST body parsing via `request.getParameter()`. If Content-Type changes, parameters will be invisible to the server.
+**Why it matters**: Controllers and servlets expect `application/x-www-form-urlencoded` for POST body parsing via `request.getParameter()`. If Content-Type changes, parameters will be invisible to the server.
 
 **Migration rule**: When sending POST data with `fetch()`, use:
 ```javascript

@@ -168,10 +168,9 @@ src/main/java/io/github/carlos_emr/carlos/billings/
 │       ├── support/                         dependency-free support utilities
 │       ├── validator/                       input-validator classes + typed exception
 │       ├── viewmodel/                       immutable presentation records
-│       └── web/                             *2Action Struts gates
+│       └── web/                             *Controller classes: address, HTTP method and right of each page
 
 src/main/webapp/WEB-INF/jsp/billing/CA/ON/    ← JSP views (incl. shared jspf fragments)
-src/main/webapp/WEB-INF/classes/struts-billing.xml  ← Struts mappings (one entry per public route)
 ```
 
 ### 2.1 Java identifier abbreviations
@@ -183,7 +182,7 @@ Class and member names use Java-style acronym casing:
 | Ontario / ON | `On` | `ViewBillingOnController` |
 | OHIP | `Ohip` | `OhipClaimFileService` |
 | RA / remittance advice | `Ra` | `BillingOnRaService` |
-| MOH | `Moh` | `MoveMohFiles2Action` |
+| MOH | `Moh` | `OnMohFilesController` |
 | INR | `Inr` | `InrBillingUpdateController` |
 | GST | `Gst` | `GstSettingsService` (shared CA service) |
 | MRI | `Mri` | `BillingOnMriViewModel` |
@@ -202,9 +201,9 @@ The module is organised in three layers, top to bottom:
 
 ```
 ┌──────────────────────────────────────────────────────────────────────┐
-│ HTTP boundary (Struts 7.1.1)                                         │
-│   *2Action gates  ───────────►  authn/authz, request validation,     │
-│   (web/)                       single-method per HTTP verb           │
+│ HTTP boundary (Spring MVC)                                           │
+│   *Controller     ───────────►  declared right and HTTP method,      │
+│   (web/)                        request validation, no business logic│
 └──────────────────────────────────────┬───────────────────────────────┘
                                        │
 ┌──────────────────────────────────────▼───────────────────────────────┐
@@ -233,7 +232,7 @@ only when nothing more specific applies.
 
 | Role | Suffix | Examples in this module |
 |---|---|---|
-| HTTP entry point | `*2Action` | `BillingOnSaveController`, `ViewBillingOnReviewController` |
+| HTTP entry point | `*Controller` | `BillingOnSaveController`, `ViewBillingOnReviewController` |
 | View-model builder | `*ViewModelAssembler` | `BillingOnFormViewModelAssembler`, `BillingOnCorrectionViewModelAssembler` |
 | Immutable presentation DTO | `*ViewModel` | `BillingOnFormViewModel`, `BillingOnStatusViewModel` |
 | Typed write/validation input | `*Command` | `BillingCorrectionSubmitCommand`, `BillingSpecialistClaimCommand` |
@@ -259,18 +258,17 @@ Forbidden in new code (and currently absent from this module): `*Prep`,
 ### 3.2 Spring wiring
 
 - All non-DAO components are registered with `@org.springframework.stereotype.Service`.
-- Constructor injection is used in the `service/` and `assembler/` layers.
-  The `web/` (Struts2 action) layer still has legacy
-  `SpringUtils.getBean(...)` compatibility shims. New 2Actions should prefer
-  constructor injection where the Struts2 wiring permits; treat new field-init
-  `getBean` calls as a regression.
+- Constructor injection is used in all layers. Treat a new
+  `SpringUtils.getBean(...)` as a regression.
+- One controller object serves all requests. It has no field for anything that
+  belongs to a request.
 - `@Lazy` is **not** used anywhere in `billings/ca/on`. It was carried
   forward from a long-since-resolved circular-dependency workaround and was
   stripped in 2026-04-27. If you reintroduce a real cycle, Spring will fail
   at boot — fix the cycle, don't paper over it with `@Lazy`.
 - `@Transactional` (or `@Transactional(readOnly = true)`) is applied at the
-  service layer, not on assemblers or actions. Assemblers and actions stay
-  outside the transaction boundary and delegate to services for read/write
+  service layer, not on assemblers or controllers. Assemblers and controllers
+  stay outside the transaction boundary and delegate to services for read/write
   units of work.
 
 ### 3.3 DTO compatibility policy
@@ -312,9 +310,8 @@ Three constraints drove the layered shape:
 
 ## 4 — Cross-province routing
 
-The struts mapping `name="billing"` is the public entry point for both BC
-and ON billing flows. It dispatches via a **router → chain → setup**
-pattern:
+The address `/billing` is the public entry point for both BC and ON billing
+flows. It dispatches via a **router → forward → setup** pattern:
 
 ```
 GET/POST /carlos/billing?billRegion=ON&demographic_no=…
@@ -322,22 +319,22 @@ GET/POST /carlos/billing?billRegion=ON&demographic_no=…
   ├─► BillingController (ca.pageUtil) ◄── tiny router, no province imports
   │     ├── _billing r privilege check
   │     ├── reads request param billRegion (falls back to billregion property)
-  │     └── returns "ON" or "BC"
+  │     └── forwards inside the server, with all parameters
   │
-  ├─► result name="ON"  type="chain"  →  billing/CA/ON/billingView
+  ├─► ON  →  forward:/billing/CA/ON/billingView
   │     └── ViewBillingOnController  →  /WEB-INF/jsp/billing/CA/ON/billingON.jsp
   │
-  └─► result name="BC"  type="chain"  →  billing/CA/BC/billingSetup
+  └─► BC  →  forward:/billing/CA/BC/billingSetup
         └── BillingBCSetupController   →  /WEB-INF/jsp/billing/CA/BC/billingBC.jsp
 ```
 
 Why the router lives at `ca.pageUtil` and not `ca.bc.pageUtil`: the cross-
 province decision must not have BC-specific imports. The dedicated BC
-setup action carries the BC-only coupling (`BillingSessionBean`,
-`BillingGuidelines`, `BillingCreateBilling2Form`), and the ON path chains
-through its own `ViewBillingOnController`.
+setup controller carries the BC-only coupling (`BillingSessionBean`,
+`BillingGuidelines`, `BillingCreateBilling2Form`), and the ON path is forwarded
+to its own `ViewBillingOnController`.
 
-Region resolution rules (`BillingController.execute`):
+Region resolution rules (`BillingController`):
 
 1. If `billRegion` request parameter is present and non-empty, use it.
 2. Otherwise, fall back to the `billregion` value stored in
@@ -363,7 +360,7 @@ means an omitted region routes to BC, and on an Ontario install `billingBC.jsp`
 queries BC-only tables (`billingvisit`, …) that the Ontario schema does not
 have — the operator sees "CARLOS Error: 500" with a `Table … doesn't exist`
 trace. The fall-back to the `billregion` property is the safety net, not the
-contract: it was dead for one release because the action read a same-named
+contract: it was dead for one release because the class read a same-named
 properties holder in `carlos.util.plugin` whose static field nothing ever
 populated, and the only surfaces that broke were the ones that had also dropped
 the parameter — the bill-type dropdown on `billingON.jsp` (3rd Party / Bonus
@@ -882,131 +879,94 @@ known operation.
 Avoid creating a new `*Service` whenever a more specific suffix fits. The
 goal is for the suffix to advertise the role.
 
-## 8 — Web layer (Struts 7.1.1)
+## 8 — Web layer (Spring MVC)
 
-Every billing entry point is a `*2Action` extending `org.apache.struts2
-.ActionSupport`. The ON actions in `web/` follow a
-consistent shape:
+Every billing entry point is a `*Controller` class with Spring's `@Controller`.
+The general rules are in [Web pages](web-pages.md); this section has what is
+special for Ontario billing.
 
-`ViewBillingOnReviewController` is the canonical shape — the example below is the
-real source, lightly trimmed (see `web/ViewBillingOnReviewController.java`):
+`ViewBillingOnReviewController` is the canonical shape, without the comments
+and the imports:
 
 ```java
-public class ViewBillingOnReviewController extends ActionSupport {
+@Controller
+public class ViewBillingOnReviewController {
 
-    private final SecurityInfoManager securityInfoManager;
     private final BillingOnReviewDiagPersister dxPersister;
     private final BillingOnReviewViewModelAssembler assembler;
 
-    public ViewBillingOnReviewController(SecurityInfoManager securityInfoManager,
-                                       BillingOnReviewDiagPersister dxPersister,
-                                       BillingOnReviewViewModelAssembler assembler) {
-        this.securityInfoManager = securityInfoManager;
+    public ViewBillingOnReviewController(BillingOnReviewDiagPersister dxPersister,
+                                         BillingOnReviewViewModelAssembler assembler) {
         this.dxPersister = dxPersister;
         this.assembler = assembler;
     }
 
-    @Override
-    public String execute() throws Exception {
-        HttpServletRequest request = ServletActionContext.getRequest();
-        HttpServletResponse response = ServletActionContext.getResponse();
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null) {
-            throw new SecurityException("missing session");
-        }
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
-        if (!"POST".equalsIgnoreCase(request.getMethod())) {
-            // RFC 7231 §6.5.5: 405 responses MUST include the Allow header.
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-        String userNo = loggedInInfo.getLoggedInProviderNo();
+    @PostMapping("/billing/CA/ON/ViewBillingONReview")
+    @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
+    public String show(HttpServletRequest request, LoggedInInfo user, Model model) {
+        String userNo = user.getLoggedInProviderNo();
         if (userNo == null || userNo.isEmpty()) {
             throw new SecurityException("missing provider in session");
         }
         dxPersister.persistIfRequested(request, userNo);
-        BillingOnReviewViewModel model = assembler.assemble(request, loggedInInfo);
-        request.setAttribute("reviewModel", model);
-        return SUCCESS;
+        model.addAttribute("reviewModel", assembler.assemble(request, user));
+        model.addAttribute("formSubmissionToken", FormSubmissionGuard.issue(request.getSession(),
+                FormSubmissionGuard.Scope.BILLING_ON_SAVE, request.getParameter("demographic_no")));
+        return "billing/CA/ON/billingONReview";
     }
-
-    public BillingOnReviewViewModel getReviewModel() { /* ... */ }
 }
 ```
 
 Notes on this template:
 
-- Review2Action is **POST-only** because it triggers a clinical-write side
-  effect (`BillingOnReviewDiagPersister`). Read-only actions
-  (e.g., `ViewBillingOnController`) accept GET/HEAD/POST instead and emit
-  `Allow: "GET, HEAD, POST"`.
-- The null-session guard runs **before** `hasPrivilege` because
-  `SecurityInfoManagerImpl.hasPrivilege` dereferences `loggedInInfo` and
-  emits a noisy "Error checking privileges" stack-trace before returning
-  false on null. Failing fast keeps the log signal clean.
-- The 405 path uses `response.sendError(...)` (which commits the response)
-  rather than `setStatus(...)` so framework dispatch stops cleanly.
+- The review page is **POST-only** because it triggers a clinical-write side
+  effect (`BillingOnReviewDiagPersister`). Read-only pages
+  (e.g., `ViewBillingOnController`) accept GET, HEAD and POST. The servlet
+  answers every other method with 405 and an `Allow` header.
+- The right is declared. It is checked before the handler runs, so the handler
+  does not check it again, and `LoggedInInfo` is never null there.
+- The write runs **before** the view model is built. A failed write then ends in
+  the error page and not in a review page that looks successful.
 
-### 8.1 Action conventions
+### 8.1 Controller conventions
 
-- **One method per action.** Most multi-method "router" actions
-  (`?method=...`) have been split into single-purpose actions over the
-  course of this refactor. Don't add new method-dispatch actions; see the
-  [remaining method-dispatch cleanup](#remaining-method-dispatch-cleanup)
-  follow-up, tracked by
-  [carlos-emr/carlos#1751](https://github.com/carlos-emr/carlos/issues/1751),
-  for the known remainders.
+- **One handler per operation**, each with an address of its own. No parameter
+  such as `method` chooses what a handler does.
 - **Constructor injection.** No `field = SpringUtils.getBean(...)` shims.
-  Legacy Struts-created routers that still need a no-arg constructor may keep
-  the `SpringUtils.getBean(...)` lookup inside that constructor and expose a
-  package-private test constructor.
-- **Privilege check first.** `_billing r` for read, `_billing w` for write.
-  Throw `SecurityException` (the global Struts exception mapping renders
-  the access-denied page).
-- **HTTP method gate.** Mutation actions reject non-POST with
-  `405 Method Not Allowed` and an `Allow` response header. Read actions
-  accept GET/HEAD/POST (the billing form self-posts on titlesearch).
-  View actions that only forward to a render JSP (no side effect) accept
-  any method; gating them with POST-only breaks the navigation link.
-- **Throw or `return NONE`.** Never silently swallow validation failures.
+- **Declared right.** `_billing` at level `r` for read, at `SecurityInfoManager.WRITE`
+  for write. A right that depends on the patient or on the request is checked
+  in the handler: throw a `SecurityException`, and the user gets the 403 page.
+- **HTTP method.** Mutations use `@PostMapping`. Read pages accept GET, HEAD and
+  POST (the billing form self-posts on titlesearch). Do not make a page that
+  only shows something POST-only; that breaks the navigation link.
+- **Never swallow a validation failure.** Throw, show the message on the page,
+  or answer with an error status.
 
-### 8.2 Struts mapping
+### 8.2 Addresses, pages and downloads
 
-All Ontario billing action mappings live in
-`src/main/webapp/WEB-INF/classes/struts-billing.xml`. Conventions:
-
-- All routes are extensionless (`struts.action.extension=""`).
+- All addresses are extensionless and stand on the handler method. There is no
+  mapping file.
 - All views live under `/WEB-INF/jsp/billing/CA/ON/` — never expose JSPs
   directly.
-- Read actions return `SUCCESS` to a JSP forward. Mutation actions either
-  forward to a confirmation JSP or chain to a sibling read action's result
-  (e.g., `<result name="closeReload" type="chain">...</result>`).
-- Cross-province dispatch uses `type="chain"` (preserves request, session,
+- Read handlers return the name of the page. Mutation handlers return the name
+  of a confirmation page or forward to a sibling read address.
+- Cross-province dispatch uses `forward:` (preserves request, session,
   and original query params; no extra HTTP hop).
-- Direct-response billing actions that write PDF/CSV/XLS/JSON bytes to
-  `response.getOutputStream()` or `response.getWriter()` must return
-  `ActionSupport.NONE` after writing. Returning a named result after the
-  response is written lets Struts forward a JSP into the same response and can
-  corrupt downloads; in CARLOS' Struts 7 direct-response paths, use explicit
-  `NONE` rather than a bare `null`. Prefer separate page and download action
-  routes when touching legacy mixed actions; broader cleanup is tracked in
-  GitHub issue #2064.
+- A handler that writes PDF/CSV/XLS/JSON bytes itself returns `null` after
+  writing. See [Downloads and JSON](web-pages.md#downloads-and-json). Prefer
+  separate page and download addresses when touching legacy mixed handlers;
+  broader cleanup is tracked in GitHub issue #2064.
 - Single and list invoice printing require POST. GET and HEAD return HTTP 405
   with `Allow: POST`. The status page accepts up to 100 selected invoices;
   the server refuses a larger list with HTTP 400 before generating PDFs.
-- Invoice PDF actions should generate and validate PDF bytes before setting
+- Invoice PDF handlers should generate and validate PDF bytes before setting
   response headers. Post-download bookkeeping, such as writing the "printed"
   billing comment, is non-critical to the browser response; run it before the
-  response is committed or catch/log failures after writing so Struts cannot
-  render an HTML error page into the PDF download.
+  response is committed or catch/log failures after writing. A failure after the
+  first byte cuts the connection, and the browser shows a failed download.
 - If invoice PDF generation fails before any bytes are streamed, send an
-  explicit HTTP error and return `ActionSupport.NONE`. Returning an unmapped
-  `failure` result from a direct-response route lets Struts render the generic
-  error JSP; PR #2043 showed this appears as `CARLOS Error: 0` when no actual
-  HTTP status is set.
+  explicit HTTP error with `response.sendError(...)` and return `null`, or let
+  the exception go to the error page.
 
 ### 8.3 CSRF & encoding
 
@@ -1049,9 +1009,9 @@ ViewBillingOnReviewController          ← gate
   (or a more specific signature if the assembler needs domain inputs).
 - No HTTP semantics — never returns an HTTP status code. If the request
   is malformed, the assembler fails fast with a typed exception or
-  populates a per-field error flag on the view model. The action layer
+  populates a per-field error flag on the view model. The controller
   decides what HTTP code to send.
-- No DAO writes. If the page submission triggers a write, the action
+- No DAO writes. If the page submission triggers a write, the controller
   delegates to a service (e.g., `BillingCorrectionService.updateInvoice`)
   before calling the assembler to render the post-write view.
 
@@ -1140,23 +1100,24 @@ Suppose you're adding a new "void claim" page. Follow this checklist:
    builder. Field names match the JSP's render needs.
 5. **ViewModelAssembler** under `assembler/` — `@Service`, constructor-injected,
    single `assemble(...)` method.
-6. **Action** under `web/` — `*2Action` extending `ActionSupport`. Privilege
-   check, HTTP method gate, delegate to assembler/service, set
-   `request.setAttribute("model", vm)`, return result string.
-7. **Struts mapping** in `struts-billing.xml`. Choose the convention that
-   matches similar actions; prefer extensionless routes.
-8. **JSP** under `/WEB-INF/jsp/billing/CA/ON/`. Render from `${model.*}`
+6. **Controller** under `web/` — `*Controller` with `@Controller`. Declare the
+   extensionless address, the HTTP method and the right on the handler, delegate
+   to assembler/service, put the view model into the `Model`, return the page name.
+7. **JSP** under `/WEB-INF/jsp/billing/CA/ON/`. Render from the view model
    only. Encode all output via `<carlos:encode>`.
-9. **Tests:**
+8. **Tests:**
    - DAO method → `*DaoIntegrationTest` (extends `CarlosTestBase`,
      tagged `@Tag("integration") @Tag("dao") @Tag("billing")`).
    - Service method → unit test extending `CarlosUnitTestBase`, mock the
      DAO. Or integration test if real persistence behaviour matters.
    - ViewModelAssembler → unit test mocking the loaders/services it consumes.
-   - Action → unit test asserting the privilege check, the method gate,
-     and the success delegation pattern.
+   - Controller → unit test of the handler, and a test through the page servlet
+     for the declared right and the HTTP method. See
+     [Testing a page](web-pages.md#testing-a-page).
+9. **Lists.** Update the route table and go through the
+   [other lists that name addresses](web-pages.md#other-lists-that-name-addresses).
 10. **Wire to navigation.** Add the link in the appropriate JSP nav
-    fragment. Don't link to the JSP — link to the action route.
+    fragment. Don't link to the JSP — link to the address.
 
 ### 10.1 Naming the class
 
@@ -1182,42 +1143,29 @@ mvn test -Dgroups="billing,integration"  # billing integration tests
 - `CarlosTestBase` — for tests that need a Spring context + H2 database.
   Provides `entityManager`, `hibernateTemplate`, transactional rollback.
 
-For an `*Action` test that needs `ServletActionContext`, the pattern is:
+A controller is a plain object. A test makes it with mocks and calls the handler:
 
 ```java
-private MockedStatic<ServletActionContext> servletActionContextMock;
-private MockedStatic<LoggedInInfo> loggedInInfoMock;
+@Test
+void shouldShowReview_whenDiagnosisWasSaved() {
+    LoggedInInfo user = mock(LoggedInInfo.class);
+    when(user.getLoggedInProviderNo()).thenReturn("999998");
+    BillingOnReviewDiagPersister dxPersister = mock(BillingOnReviewDiagPersister.class);
+    BillingOnReviewViewModelAssembler assembler = mock(BillingOnReviewViewModelAssembler.class);
+    MockHttpServletRequest request = new MockHttpServletRequest();
 
-@BeforeEach
-void setUp() {
-    mockitoCloseable = MockitoAnnotations.openMocks(this);
-    mockRequest = new MockHttpServletRequest();
-    mockResponse = new MockHttpServletResponse();
-    mockRequest.setMethod("POST");
+    String page = new ViewBillingOnReviewController(dxPersister, assembler)
+            .show(request, user, new ExtendedModelMap());
 
-    servletActionContextMock = mockStatic(ServletActionContext.class);
-    servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(mockRequest);
-    servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(mockResponse);
-
-    loggedInInfoMock = mockStatic(LoggedInInfo.class);
-    loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
-            .thenReturn(mockLoggedInInfo);
-
-    when(mockSecurityInfoManager.hasPrivilege(any(), eq("_billing"), eq("r"), isNull()))
-            .thenReturn(true);
-}
-
-@AfterEach
-void tearDown() throws Exception {
-    if (loggedInInfoMock != null) loggedInInfoMock.close();
-    if (servletActionContextMock != null) servletActionContextMock.close();
-    if (mockitoCloseable != null) mockitoCloseable.close();
+    assertThat(page).isEqualTo("billing/CA/ON/billingONReview");
+    verify(dxPersister).persistIfRequested(request, "999998");
 }
 ```
 
-`BillingControllerUnitTest` is a good template — it exercises the privilege
-gate, the region-resolution matrix, and the null-safe `CarlosProperties`
-fallback.
+The declared right and the HTTP method are not part of such a test, because the
+servlet checks them. [Testing a page](web-pages.md#testing-a-page) shows how to
+test them. `BillingControllerUnitTest` exercises the region-resolution matrix
+and the null-safe `CarlosProperties` fallback.
 
 ### 11.2 BDD naming
 
@@ -1226,7 +1174,7 @@ underscore separator. Examples in this module:
 
 ```java
 void shouldReturnON_whenBillRegionParamIsON()
-void shouldReturnSuccess_whenAuthorizedGetWithoutMutationIntent()
+void shouldShowForm_whenAuthorizedGetWithoutMutationIntent()
 void shouldThrowSecurityException_whenMissingBillingReadPrivilege()
 void shouldReturn405WithAllowHeader_onUpload_whenGet()
 ```
@@ -1257,7 +1205,7 @@ Things this module would benefit from but which are not yet done:
   JSPs that are already done.
 - **BC parity.** This module structure has not been mirrored into
   `billings/ca/bc`. The BC analogue still has the legacy patterns
-  (multi-method actions, scriptlet JSPs, mixed-role services). Out of
+  (several operations behind one address, scriptlet JSPs, mixed-role services). Out of
   scope for the ON refactor branch; tracked separately.
 - **Uppercase ON package migration.** Some legacy `billing/CA/ON` DAO/model
   classes are still shared by the lowercase `billings/ca/on` module
@@ -1286,14 +1234,9 @@ Things this module would benefit from but which are not yet done:
   rendering behaviour.
 - **Layer test tags.** The current test suite is mostly tagged `unit` and
   `billing`; module-specific tags such as `service`, `assembler`, `loader`,
-  `persister`, `calculator`, and `action` should be added in a mechanical pass
+  `persister`, `calculator`, and `controller` should be added in a mechanical pass
   so filtered Maven runs match the documented architecture vocabulary.
 
-<a id="remaining-method-dispatch-cleanup"></a>
-- **Remaining method-dispatch cleanup.** Active method-param dispatch remains
-  in `BatchBillController`, `ManageCssController`, and `BillingOnPaymentsController`;
-  keep new routes single-purpose and track any explicit exceptions in code
-  review.
 - **JSP guardrail.** `scripts/lint/check-jsp-size.sh` fails CI on any JSP
   under `WEB-INF/jsp/billing/**` that exceeds the byte/scriptlet/getBean
   thresholds. Cheap insurance against the page-buffer workaround returning.
@@ -1322,7 +1265,7 @@ Things this module would benefit from but which are not yet done:
   filters "all providers" by `_team_billing_only`, `_team_access_privacy` and
   `_site_access_privacy`; Generate OHIP File filters only its dropdown and
   bills every billable provider when `all` is submitted. OSCAR 19 parity; the
-  fix is to pass the resolved provider set from the action into
+  fix is to pass the resolved provider set from the controller into
   `BillingOnDiskService`.
 
 - **RA settlement by accounting number (issue #7027).** RA import settles a
@@ -1335,8 +1278,7 @@ Things this module would benefit from but which are not yet done:
 
 - Layer-naming policy: [`docs/architecture/layer-names.md`](architecture/layer-names.md)
 - JSP refactoring recipe: [`docs/JSP-REFACTORING-GUIDE.md`](JSP-REFACTORING-GUIDE.md)
-- Struts action inventory: [`docs/struts-actions-detailed.md`](struts-actions-detailed.md)
-- Struts URL conventions: [`docs/struts-web-endpoints.md`](struts-web-endpoints.md)
+- Pages, addresses and their tests: [`docs/web-pages.md`](web-pages.md)
 - CSRF protection: [`docs/csrf-protection-architecture.md`](csrf-protection-architecture.md)
 - File path validation: [`docs/path-validation-utils.md`](path-validation-utils.md)
 - Test framework: [`docs/test/modern-test-framework-complete.md`](test/modern-test-framework-complete.md)
@@ -1354,8 +1296,8 @@ Keep this document focused on current module rules. Historical commit
 references belong in Git history and PR descriptions, not in architecture
 docs that future maintainers read as the source of truth.
 
-- Prefer thin Struts actions that enforce HTTP method, privilege, and request
-  binding before delegating to services.
+- Prefer thin controllers that declare HTTP method and privilege and bind the
+  request before delegating to services.
 - Keep write workflows inside explicit `*Service` or `*Persister`
   transactional boundaries.
 - Keep JSPs rendering from view models, with all user-controlled values

@@ -442,8 +442,9 @@ Every code change must follow these security practices:
   for all user-provided data
 - **Parameterized queries only**: Never use string concatenation for SQL. Always use
   parameterized queries or Hibernate criteria
-- **Authorization checks**: All actions must include `SecurityInfoManager.hasPrivilege()`
-  checks
+- **Authorization checks**: Every page handler must declare who may use it. Checks that
+  depend on the patient or on the request use `SecurityInfoManager.hasPrivilege()`
+  (see [Web pages](docs/web-pages.md#who-may-use-a-page))
 - **File path validation**: Use `PathValidationUtils` for all file operations involving
   user input
 - **No PHI in logs**: Patient Health Information must never appear in log output or error
@@ -451,9 +452,10 @@ Every code change must follow these security practices:
 
 ### Code Patterns
 
-- **Struts2 Actions**: New actions follow the `*2Action.java` naming convention
-  (e.g., `AddTicklerController.java`). See existing actions for examples.
-- **Spring Integration**: Use `SpringUtils.getBean()` for dependency injection
+- **Web pages**: Spring MVC controllers named `*Controller.java`.
+  [Web pages](docs/web-pages.md) explains how to add or change one
+- **Spring Integration**: Use constructor injection. Do not add new
+  `SpringUtils.getBean()` calls
 - **Package namespace**: All new code uses `io.github.carlos_emr.carlos.*`
 - **Copyright headers**: New files use the CARLOS project header
   (see `docs/copyright-header-carlos.md`). Never remove existing copyright notices from

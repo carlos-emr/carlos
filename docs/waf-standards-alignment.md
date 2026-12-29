@@ -41,7 +41,7 @@ than 50 MB before upload handlers execute.
 
 | Risk | Name | CARLOS Implementation |
 |------|------|-----------------------|
-| **A01** | Broken Access Control | `SecurityInfoManager.hasPrivilege()` required on every action; `PathValidationUtils` for file path operations. |
+| **A01** | Broken Access Control | Every page [declares who may use it](web-pages.md#who-may-use-a-page), and `SecurityInfoManager` decides; `PathValidationUtils` for file path operations. |
 | **A02** | Cryptographic Failures | Bouncy Castle / Spring Security Crypto for password hashing; PHI encryption. |
 | **A03** | Injection | Parameterized queries throughout; `WafFilter` SQLi rule group 942xxx. *(WafFilter not yet implemented)* |
 | **A05** | Security Misconfiguration | Rate limiting enforced by default; the other WAF components are opt-in via `carlos.properties`. |

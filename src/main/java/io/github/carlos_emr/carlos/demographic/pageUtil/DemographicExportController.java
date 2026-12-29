@@ -3035,7 +3035,7 @@ public class DemographicExportController extends PageSupport {
         }
         // When a file was streamed, the archive is the whole response. NONE ends Struts processing
         // explicitly; a bare null is not reliable enough here and can let a JSP result or an error
-        // page be written into the download (CLAUDE.md, "Direct Response Actions").
+        // page be written into the download (CLAUDE.md, "Direct Responses").
         return fileStreamed ? NONE : ffwd;
     }
 

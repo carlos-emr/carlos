@@ -106,7 +106,7 @@ data-migration gaps in that PR closed rather than copied.
   (`DocumentPreviewController`), gated by `_tickler` read on the patient, per-type read gates for
   each section, selection enabled by `_tickler` write; a non-positive or non-numeric
   `demographicNo` is a 400.
-- Actions: `DbTicklerAddController` folds the legacy forward-from-document `docType`/`docId` pair
+- Controllers: `DbTicklerAddController` folds the legacy forward-from-document `docType`/`docId` pair
   into the picker selection and records the session provider as creator; `EditTicklerController`
   is POST-only (405 otherwise, registered in `MutatorActionGetRejectionContractUnitTest`) and
   syncs attachments only with the marker; `ReportMacroController` attaches the lab through the

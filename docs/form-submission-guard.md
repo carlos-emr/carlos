@@ -15,7 +15,7 @@ Each of these used to create a second appointment, Ontario bill, patient or cons
 With the guard, the first request to present a token claims it. A repeat of the same rendering
 gets one of these outcomes:
 
-| Verdict | Meaning | What the action does |
+| Verdict | Meaning | What the handler does |
 |---|---|---|
 | `PROCEED` | The token was free and is now claimed | Saves, then closes the claim |
 | `ALREADY_SAVED` | The first submission saved `result()` | Writes nothing; renders the first save's own result page from `result()` |
@@ -29,7 +29,7 @@ The browser keeps whichever response arrived last, often the repeat's. That is w
 day sheet refreshes, and the receipt or invoice prints. Repeats that cannot reproduce that page
 use `FormSubmissionGuard.refuse()`. It sets HTTP 409 and `Cache-Control: no-store` and selects a
 `global.formSubmission.*` message for `/WEB-INF/jsp/common/formSubmissionRefused.jsp`. Each
-guarded action maps the `submissionRefused` result to that page.
+guarded handler then answers with that page, `common/formSubmissionRefused`.
 
 A later, intentional create renders the form again and gets a new token. Each confirmation page
 that also offers the form issues a new token, as Add Service does, so adding another record still
@@ -236,7 +236,7 @@ The claim frees the token only when the attempt provably wrote nothing:
   commits the appointment and its MC number together. The Ontario bill save marks a "nothing
   saved" result rollback-only. Add Demographic wraps only the patient row, because its later
   writes run in their own transactions. Add Service wraps its single insert.
-- After the commit, the action calls `claim.saved(id)` so a repeat can render the first result. If
+- After the commit, the handler calls `claim.saved(id)` so a repeat can render the first result. If
   a later step fails, the token stays spent and a repeat shows the first result instead of
   creating a second record. A repeat's page shows what was saved (the service name, the patient's
   name), never the repeat's own fields: those were not saved.
@@ -249,12 +249,12 @@ otherwise refuse the repeat as a duplicate of the patient it just created.
 1. Add a `Scope` constant.
 2. Render the token into the form as `FormSubmissionGuard.PARAMETER`. In a scriptlet page, encode
    the token for the HTML attribute: `<carlos:encode ... context="htmlAttribute"/>` or
-   `SafeEncode.forHtmlAttribute(...)`. A page assembled by an action can set a request attribute
+   `SafeEncode.forHtmlAttribute(...)`. A page with a view model can get it as a model attribute
    instead (see `ViewBillingOnReviewController`). A page that echoes every request parameter back
    (the Ontario bill review) must skip `carlosFormSubmission`.
-3. In the action, call `attempt()` after the method and privilege checks. Handle the verdicts as
-   in the table above, wrap the save in `try (Claim claim = attempt.claim())`, and show
-   `/WEB-INF/jsp/common/formSubmissionRefused.jsp` for `submissionRefused`.
+3. In the `@PostMapping` handler, call `attempt()` first, after any right it checks itself. Handle
+   the verdicts as in the table above, wrap the save in `try (Claim claim = attempt.claim())`, and
+   answer the refusals with the page `common/formSubmissionRefused`.
 
 `PreventionSubmissionGuard` (#4410) and `EFormSubmissionGuard` predate this class. They keep
 form-specific state (the DHIR review, opener-session effects) and stay separate.

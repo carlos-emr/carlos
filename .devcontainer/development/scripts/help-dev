@@ -90,10 +90,10 @@ CONTAINER PORTS:
 HEALTHCARE EMR CONTEXT:
   • Project: OpenO EMR (NOT OSCAR EMR)
   • Follow PIPEDA/HIPAA compliance
-  • Use 2Action pattern for Struts2 migration
+  • Web pages: Spring MVC controllers, see docs/web-pages.md
   • Package namespace: io.github.carlos_emr.carlos.*
   • Security: OWASP encoding required
-  • Always check SecurityInfoManager.hasPrivilege()
+  • Declare who may use a page; check patient access with SecurityInfoManager.hasPrivilege()
 
 PROJECT FILES:
   CLAUDE.md               AI context and project guidelines

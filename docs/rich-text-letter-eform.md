@@ -120,7 +120,7 @@ stands and only then saves (see the Print row below for when it asks first).
 |---------|------|
 | Toolbar **Print** (`remotePrint()` in `eform_floating_toolbar.js`) | Clicks the form's hidden `PrintButton`, which calls `print()` on the **editor iframe** (so only the letter prints, not the sidebar), then decides the chart save (`printSaveDecision()`, issue #3901): a dirty letter (`needToConfirm` true), or any eForm that declares no `needToConfirm` at all, is saved through `remoteSave()` without asking; a letter the dirty flag reports as unedited asks once, after printing, whether to save a copy anyway (text: `eform.floatingToolbar.printSaveUneditedConfirm`, published as `data-print-save-unedited-confirm` on the toolbar fragment). OK saves; Cancel keeps the printout and skips the save. Before #3901 that case skipped the save silently. The eForm manager preview (demographic `-1`) has no chart, so Print there prints only and never offers or attempts a save. |
 | Toolbar **Download** (`remoteDownload()`) | Posts `saveAndDownloadEForm=true`; `AddEFormController` saves, renders the PDF, and hands it back base64-encoded on `efmshowform_data.jsp`, which triggers the browser download. |
-| Form **PDF** / **Submit & PDF** buttons (injected by `library/eforms/printControl.js`) | Post `print=true`. `AddEFormController` treats that flag as the legacy alias of `saveAndDownloadEForm=true`. Before 2026.09 these buttons were a plain Save with no PDF: `printControl.js` guarded its hidden inputs on a jQuery object's truthiness (never false), so the flag was never posted — and had it been, the action returned a `print` result that `struts-eform.xml` never mapped. `skipSave` is advisory only, but it still tells the two buttons apart: **Submit & PDF** is a submission, so the result page starts the download, shows the saved alert and then closes the window (the action sets `isSuccess_Autoclose`, exactly as a plain Submit does; if the completeness gate refuses the render first, the approval page carries the intent as a hidden `autoClose` input so the approved download still closes), while **PDF** leaves the window open. The eForm Generator and Visual Editor emit `printControl.js` into generated clinic eForms too, so the alias covers them as well. |
+| Form **PDF** / **Submit & PDF** buttons (injected by `library/eforms/printControl.js`) | Post `print=true`. `AddEFormController` treats that flag as the legacy alias of `saveAndDownloadEForm=true`. Before 2026.09 these buttons were a plain Save with no PDF: `printControl.js` guarded its hidden inputs on a jQuery object's truthiness (never false), so the flag was never posted — and had it been, no page belonged to the answer. `skipSave` is advisory only, but it still tells the two buttons apart: **Submit & PDF** is a submission, so the result page starts the download, shows the saved alert and then closes the window (the action sets `isSuccess_Autoclose`, exactly as a plain Submit does; if the completeness gate refuses the render first, the approval page carries the intent as a hidden `autoClose` input so the approved download still closes), while **PDF** leaves the window open. The eForm Generator and Visual Editor emit `printControl.js` into generated clinic eForms too, so the alias covers them as well. |
 
 ### Page margins in the generated PDF
 
@@ -156,7 +156,7 @@ Two invariants keep these working:
 Three related invariants were fixed at the same time:
 
 - `eform/rtlPreventions.do` is a compatibility alias of `eform/rtlPreventions` on
-  the same page class, because the shipped form_html calls the `.do` spelling from the
+  the same handler, because the shipped form_html calls the `.do` spelling from the
   Preventions sidebar button (it rendered "Error loading preventions." without it).
 - `DisplayImageController` serves clinic-disk `*.rtl` templates and the editor help page with a
   no-script Content Security Policy. The editor retains same-origin access to its frame for
@@ -482,7 +482,6 @@ src/main/webapp/eform/displayAttachedFiles.jsp
 ### Configuration
 ```
 src/main/resources/applicationContext.xml          (bean: eFormAssetDeployer)
-src/main/webapp/WEB-INF/classes/struts-eform.xml    (actions: eform/rtlPreventions, eform/addEForm)
 ```
 
 ### Database

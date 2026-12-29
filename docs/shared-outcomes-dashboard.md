@@ -15,7 +15,7 @@ page address) and the defects that repairing it exposed.
    "submitQuery", request: {username, queryList: [...]}, onSuccess}}, ...)`.
 3. The launcher posts `data=<base64 of {"username","queryList"}>` to
    **`POST /web/dashboard/OutcomesDashboard`** (`OutcomesDashboardController`).
-4. The action resolves each shared metric-set name to an indicator template, computes the provider's
+4. The controller resolves each shared metric-set name to an indicator template, computes the provider's
    indicator panel and publishes one metric set per match to `shared_outcomes_dashboard_send_url`
    (`OutcomesDashboardUtils.sendProviderIndicatorData`, form fields `version=1.1` and `data`).
 5. On success the launcher relays the dashboard's `onSuccess` message back to it; on failure it does
@@ -41,7 +41,7 @@ the CARLOS JVM. Each provider must opt in through the `dashboard_share` preferen
 * **POST only.** Each metric set is an outbound HTTP POST, so any other method answers 405 (`Allow:
   POST`) before any work. The `method` query parameter is ignored: there is no method dispatch.
 * CSRF: the launcher posts with jQuery, so CSRFGuard's XHR hook adds the token header.
-* Responses are JSON and the action returns `NONE`:
+* Responses are JSON:
 
 | Status | Body | Meaning |
 |---|---|---|
@@ -57,7 +57,7 @@ any number of rows). It was hand-built, single-quoted and comma-less between row
 made through the repaired route would have failed to parse. A destination that redirects is treated as a
 failure (the HTTP client does not follow redirects, so a login page answering 200 is never mistaken for
 acceptance). The launcher sends `data` as UTF-8 JSON in Base64, form-encoded by jQuery (a `+` in Base64 and
-non-ASCII metric names both survive). The action requires a single `data` parameter with one JSON object, unique keys and text metric names. The publisher uses UTF-8 form encoding, makes one delivery attempt per match and logs the HTTP status.
+non-ASCII metric names both survive). The controller requires a single `data` parameter with one JSON object, unique keys and text metric names. The publisher uses UTF-8 form encoding, makes one delivery attempt per match and logs the HTTP status.
 
 ## Cross-Origin-Opener-Policy exception
 

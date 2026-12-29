@@ -13,7 +13,7 @@ This page is the agreement between the parts of the engine. Java lives in `io.gi
 | `operation` | Facts, reads, lookups, writes, links |
 | `report` | PDF overlay, document sheets, plots |
 | `history`, `availability` | One history service for every caller, handler states, administration report |
-| `web` | Page classes, page assembler, commands |
+| `web` | Controllers, page assembler, commands |
 
 No class, resource, test fixture name in production code, or setting may contain a form identity. `FormEngineArchitectureUnitTest` checks this against the installed qualification packages.
 

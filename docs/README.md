@@ -36,12 +36,12 @@ This directory contains technical documentation for CARLOS EMR (Clinical Assisti
 
 | Category | Documents | Description |
 |----------|-----------|-------------|
-| **Web architecture** | [CARLOS MVC standard](architecture/mvc.md) and [layer names](architecture/layer-names.md) | Struts, Spring, DTOs, JSPs and compatibility checks |
+| **Web architecture** | [Web pages](web-pages.md)<br>[CARLOS MVC standard](architecture/mvc.md) and [layer names](architecture/layer-names.md)<br>[From Struts to Spring MVC](spring-mvc-migration.md) | How to add or change a page: address, controller, form, rights and tests. Which class does what. What changed when Struts was replaced |
 | **Installation & Deployment** | [Installing CARLOS (.deb packages)](install-deb.md)<br>[carlos-ctl administration reference](https://github.com/carlos-emr/carlos-ctl/blob/main/docs/carlos-ctl.md) (its own repository and package)<br>[Importing an OSCAR 19 clinic (.deb)](o19-import-deb.md)<br>[Stored times of day](stored-times-of-day.md) | Single-server production install on Ubuntu 26.04: packages, an illustrated installer walkthrough, quickstart, day-two administration, troubleshooting, backups, TLS — plus the post-install configuration and `carlos-ctl` verb reference. Development environments use the [devcontainer](../.devcontainer/README.md); a container-based deployment is under development at [carlos-podman](https://github.com/carlos-emr/carlos-podman) |
 | **Migration** | [OSCAR 19 → CARLOS Migration Plan](oscar19-to-carlos-migration-plan.md)<br>[Importing an OSCAR 19 clinic (.deb)](o19-import-deb.md)<br>[OSCAR 19 importer — review ledger](o19-review-ledger.md)<br>[OSCAR 19 capacity and package recovery](oscar19-capacity-recovery.md)<br>[Jasypt → Spring Crypto](migration/jasypt-to-spring-crypto.md) | Design and operational spec plus the operator runbook for the experimental OSCAR 19 clinic import, the per-finding audit record of the review behind it, and the credential-encryption migration |
 | **CDS Import** | [CDS documentation index](cds-import.md)<br>[Architecture and framework integration](cds-import-architecture.md)<br>[Operator guide](cds-import-operator-guide.md)<br>[Recovery runbook](cds-import-recovery-runbook.md)<br>[JDK XML providers and schema metadata](cds-xml-providers.md) | Shared web/CLI import, clinical normalization, CARLOS DAO composition, durable jobs, reporting, recovery, bounded-resource design and verification gates |
 | **Testing** | [Release verification guide (testing/)](testing/release-2026.08-verification.md)<br> [📂 test/](test/)<br>[📂 ui-tests/](ui-tests/)<br>[eForm PDF Render Smoke Test](ui-tests/eform-pdf-render-smoke-test.md) | Modern test framework docs, browser-backed UI testing, and the eForm PDF smoke runbook |
-| **Architecture** | [Struts Actions Summary](struts-actions-summary.md)<br>[Struts Actions Detailed](struts-actions-detailed.md)<br>[Struts Web Endpoints](struts-web-endpoints.md)<br>[Integrator System Architecture](integrator-system-architecture.md)<br>[Raw JDBC Accessor Retirement](architecture/raw-jdbc-retirement.md)<br>[Report Persistence Boundaries](report-query-boundaries.md) | System architecture, action mappings, and current endpoint/JSP routing rules |
+| **Architecture** | [Integrator System Architecture](integrator-system-architecture.md)<br>[Raw JDBC Accessor Retirement](architecture/raw-jdbc-retirement.md)<br>[Report Persistence Boundaries](report-query-boundaries.md) | System architecture and persistence rules |
 | **Security** | [Password System](Password_System.md)<br>[Safe object diagnostics](security-object-diagnostics.md)<br>[CARLOS XML tree](xml-tree.md)<br>[JDOM2 removal](jdom2-maintenance.md) | Authentication, safe diagnostic strings, secure XML parsing and the XML tree, and dependency maintenance safeguards |
 | **APIs** | [API Collections Index](api-collections-index.md) | REST API documentation and collections |
 | **Development** | [Release Process](release-process.md)<br>[DS Guideline](dsGuideline.md)<br>[Copyright Header (Magenta)](copyright-header-magenta.md) | Branching, releases, and development standards |
@@ -109,10 +109,9 @@ records the staged persistence migration and module follow-ups.
 
 1. **Branches and Releases**: Follow the [Release Process](release-process.md)
 2. **Writing Tests**: Start with [test/README.md](test/README.md)
-3. **Struts Migration**: Review [Struts Actions Summary](struts-actions-summary.md)
-4. **New Pages and JSP Routing**: Review [Struts Web Endpoints](struts-web-endpoints.md)
-5. **APIs**: Check [API Collections Index](api-collections-index.md)
-6. **Security**: Understand [Password System](Password_System.md)
+3. **Adding or Changing a Page**: Follow [Web pages](web-pages.md)
+4. **APIs**: Check [API Collections Index](api-collections-index.md)
+5. **Security**: Understand [Password System](Password_System.md)
 
 ### For New Team Members
 
@@ -123,14 +122,14 @@ records the staged persistence migration and module follow-ups.
    [startup encryption key guide](startup-encryption-key.md) before deploying.
 3. Review development guidelines: [DS Guideline](dsGuideline.md)
 4. Understand the test framework: [test/](test/)
-5. Study the architecture: [Struts Actions](struts-actions-summary.md)
-6. Read the endpoint conventions: [Struts Web Endpoints](struts-web-endpoints.md)
+5. Study the architecture: [CARLOS MVC standard](architecture/mvc.md)
+6. Read how pages work: [Web pages](web-pages.md)
 
 ## Project Context
 
 **CARLOS EMR** is a Canadian healthcare EMR system with:
 - Multi-jurisdictional compliance (BC, ON, generic)
-- Java 25, Spring 7.0.11, Struts 7.5.1, Hibernate 7.2.7, Maven 3, Tomcat 11.0, MariaDB/MySQL
+- Java 25, Spring 7.0.11 with Spring MVC, Hibernate 7.2.7, Maven 3, Tomcat 11.0, MariaDB/MySQL
 - HIPAA/PIPEDA compliance for PHI protection
 - Comprehensive medical modules (billing, prescriptions, labs, etc.)
 

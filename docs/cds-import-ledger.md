@@ -1,6 +1,6 @@
 # CDS import ledger and recovery contract
 
-The shared import engine targets `release/2026.08`. Its HTTP actions and verified CLI use
+The shared import engine targets `release/2026.08`. Its HTTP controllers and verified CLI use
 `CdsImportService`; neither adapter performs clinical writes. Class responsibilities follow
 [the Ontario billing module](billing-ontario-module.md) and the repository layer names:
 

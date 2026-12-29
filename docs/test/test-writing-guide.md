@@ -26,7 +26,7 @@
 
 # CARLOS EMR Test Writing Guide
 
-This guide contains detailed patterns and configurations for writing tests in the CARLOS EMR codebase. For a quick reference, see the summary in [CLAUDE.md](/CLAUDE.md#modern-test-framework-junit-5).
+This guide contains detailed patterns and configurations for writing tests in the CARLOS EMR codebase. For a quick reference, see the summary in [CLAUDE.md](/CLAUDE.md#test-framework-junit-5).
 
 ## Critical Dependency Resolution Patterns
 
@@ -598,4 +598,4 @@ was removed; every path below is under the single `src/test/` tree.
 ## Related Documentation
 
 - [Modern Test Framework Complete Guide](modern-test-framework-complete.md)
-- [CLAUDE.md Test Section](/CLAUDE.md#modern-test-framework-junit-5)
+- [CLAUDE.md Test Section](/CLAUDE.md#test-framework-junit-5)

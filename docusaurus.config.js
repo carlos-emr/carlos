@@ -155,8 +155,8 @@ const config = {
                 to: '/Password_System',
               },
               {
-                label: 'Struts Actions',
-                to: '/struts-actions-detailed',
+                label: 'Web Pages',
+                to: '/web-pages',
               },
             ],
           },

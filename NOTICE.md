@@ -144,7 +144,7 @@ and the licence text in `WEB-INF/licenses/`.
 
 The [CARLOS WAR](docs/soap-wsdl-provider.md) includes
 [Spring Web MVC 7.0.11](https://repo.maven.apache.org/maven2/org/springframework/spring-webmvc/7.0.11/spring-webmvc-7.0.11.pom)
-for SOAP, REST and OAuth dispatch under the [Apache License 2.0](LICENSES/Apache-2.0.txt).
+for web pages, SOAP, REST and OAuth dispatch under the [Apache License 2.0](LICENSES/Apache-2.0.txt).
 The Spring Web MVC JAR retains its original `META-INF/license.txt` and
 `META-INF/notice.txt` files.
 

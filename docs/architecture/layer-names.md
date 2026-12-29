@@ -1,6 +1,6 @@
 # Layer Names — naming policy for new classes
 
-See the [CARLOS MVC standard](mvc.md) for how these roles fit together in a Struts request.
+See the [CARLOS MVC standard](mvc.md) for how these roles fit together when a page is requested.
 
 **Goal:** when you reach for a new class name, the suffix tells the next reader its lifecycle and role at a glance. Mixed suffixes (`*ServiceManager`, `*LoaderService`) are forbidden — pick one.
 
@@ -36,7 +36,8 @@ Do not revive legacy compressed names such as `3rd`, `Dig`, `Db`, `Obj`,
 
 | Suffix | Lifecycle | What it does | Example |
 |---|---|---|---|
-| `*Action` | per-request (Struts2) | Privilege check + parse params + delegate + return result string. **No business logic.** | `ViewBillingOnController` |
+| `*Controller` | `@Controller`, one object for all requests | Declares the address, verb and permission of a page, takes the params, delegates, returns the page. **No business logic, no state.** | `ViewBillingOnController` |
+| `*Form` | record or bean, one per request | The values that one HTML form may fill in. Never an entity. | See [Web pages](../web-pages.md#form-objects) |
 | `*ViewModelAssembler` | `@Service` | Builds the `*ViewModel` for **exactly one** JSP. Read-only orchestration. | `BillingOnFormViewModelAssembler` |
 | `*ViewModel` | DTO/record | Immutable view-state for one JSP. No behavior beyond accessors. | `BillingOnFormViewModel` |
 | `*Command` | DTO/record | Typed input for a write or validation use case. No persistence behavior. | `BillingCorrectionSubmitCommand` |
@@ -45,7 +46,7 @@ Do not revive legacy compressed names such as `3rd`, `Dig`, `Db`, `Obj`,
 | `*Resolver` | `@Service` | Picks **one value** through a priority chain or rule. | `BillingOnFormBillFormResolver` |
 | `*Composer` | `@Service` | Assembles a **complex sub-structure** onto a builder. Bigger than a Loader. | `BillingOnFormServiceGridComposer` |
 | `*Validator` | `@Service` / `@Component` | Pure validation → typed `Result(messages, codeValid)`. No side effects. | `BillingOnReviewValidator` |
-| `*Parser` | plain class or `@Service` | Parses fixed-format/file input into DTO records. No Struts request handling. | `BillingClaimsErrorReportParser` |
+| `*Parser` | plain class or `@Service` | Parses fixed-format/file input into DTO records. No request handling. | `BillingClaimsErrorReportParser` |
 | `*ImportService` | `@Service` | Validates, parses, and persists externally supplied files. | `OnRaImportService` |
 | `*Persister` | `@Service @Transactional` | **Side-effect-only writer** split out from a sibling reader. | `BillingOnReviewDiagPersister` |
 | `*Calculator` | static or dependency-free `@Service` | Pure math/derivation. Typed in, typed out. No DAO ownership. | `BillingOnHistoryBalanceCalculator` |
@@ -82,7 +83,7 @@ Plus utility classes — static-only, no Spring annotation. Use a domain noun (p
 
 ## Decision rules — first match wins
 
-1. **Does it expose a Struts2 URL?** → `*Action`
+1. **Does it answer the address of a page?** → `*Controller`, and `*Form` for the values of its form
 2. **Does it have zero deps + only static methods?** → utility class (no suffix; domain noun)
 3. **Does it return a `*ViewModel` for one specific JSP?** → `*ViewModelAssembler`
 4. **Does it write / mutate state / call across DAOs?**

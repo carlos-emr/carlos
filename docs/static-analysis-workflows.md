@@ -86,7 +86,7 @@ this file. Do not exclude the entire test module or turn off these queries.
 
 | Alert | Disposition | Evidence and scope |
 | --- | --- | --- |
-| [27453](https://github.com/carlos-emr/carlos/security/code-scanning/27453) | False positive | `UploadTemplatesController` gets the file from `UploadedFilesAware`; its setter is unannotated and Struts 7.1.1 requires parameter annotations. The read uses the canonical `validateUpload` result. This does not justify treating the one-argument helper as a general sanitizer for client-selected paths. |
+| [27453](https://github.com/carlos-emr/carlos/security/code-scanning/27453) | False positive | Reviewed when Struts passed the file to the class that is now `UploadTemplatesController`: a request could not fill in the setter, and the read used the canonical `validateUpload` result. The file is a `MultipartFile` argument of the handler now. This does not justify treating the one-argument helper as a general sanitizer for client-selected paths. |
 | [27430](https://github.com/carlos-emr/carlos/security/code-scanning/27430) | False positive | `TempEnv.write_conf` writes placeholder credentials and generated test keys in a temporary fixture tree, not live secrets. |
 | [27431](https://github.com/carlos-emr/carlos/security/code-scanning/27431) | False positive | The sessionless OSCAR regression removes those placeholder credentials from its temporary configuration. |
 | [27421](https://github.com/carlos-emr/carlos/security/code-scanning/27421) | Used in tests | The envelope regression intentionally reproduces the legacy receiver's ECB decryption using generated keys and synthetic messages. |
@@ -182,8 +182,8 @@ Suppresses known false positives:
 | Exclusion | Reason |
 |-----------|--------|
 | Test classes | Not production code |
-| `SE_BAD_FIELD` / `SE_NO_SERIALVERSIONID` on `*Action` classes | Page classes are not serialized |
-| `ST_WRITE_TO_STATIC_FROM_INSTANCE_METHOD` on `*2Action` | Intentional `SpringUtils.getBean()` pattern |
+| `SE_BAD_FIELD` / `SE_NO_SERIALVERSIONID` on `*Controller` and `*Action` classes | Controllers are not serialized |
+| `ST_WRITE_TO_STATIC_FROM_INSTANCE_METHOD` on `*Controller` | Intentional `SpringUtils.getBean()` pattern in older classes |
 | `URF_UNREAD_FIELD` on model classes | Fields set by Hibernate reflection |
 | HL7 / WS-Security vendor packages | Third-party code, not actionable |
 | `RV_RETURN_VALUE_OF_PUTIFABSENT_IGNORED` | Common in cache patterns, not a bug |
@@ -408,8 +408,8 @@ count. **Do not** reuse this rationale for Apache Commons `BeanUtils.populate(be
 those are genuine mass-assignment sinks.
 For generated-JSP sinks the suppression lives in `.github/spotbugs/spotbugs-exclude.xml` keyed to
 the generated `_jspService` class name — note that such entries silently stop matching if the JSP is
-renamed or migrated to a `2Action`, so prefer an in-source `@SuppressFBWarnings` once the sink moves
-to Java.
+renamed or its code moves to a controller, so prefer an in-source `@SuppressFBWarnings` once the sink
+moves to Java.
 
 ---
 

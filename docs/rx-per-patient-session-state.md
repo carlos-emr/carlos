@@ -74,13 +74,13 @@ tagged, so the patient id cannot leak to another host. The wrappers are installe
 but read the patient at call time from a per-window holder that each page's `install()` updates, so
 wrapped globals that outlive a page never keep tagging with the previous page's patient.
 A CarlosAjax or jQuery call whose body already names the patient is not tagged again on the URL.
-The resolver accepts a repeated, equal `demographicNo`, but Struts binds a repeated parameter into a
-typed action property as an array: that is a conversion error, and the action answers with its
-unmapped `input` result (HTTP 404). So Rx actions resolve the patient through the resolver and must
-not declare `demographicNo` as a typed `@StrutsParameter` property
-(`RxWriteScriptControllerStrutsBindingIntegrationTest` drives the real interceptor stack with the
-repeated shape). A form submitted programmatically
-(`form.submit()`) fires no submit event, so such forms carry their own hidden `demographicNo`. `RxPatientContext.withPatient(url)` tags URLs built by hand (the print-preview
+The resolver accepts a repeated, equal `demographicNo`. The page servlet does not know this rule: a
+handler argument or form field of type `String` gets the values joined ("1001, 1001"), and one of a
+number type cannot be read, which is answered with HTTP 400. So Rx handlers resolve the patient
+through the resolver and must not take `demographicNo` as an argument or as a field of a form
+(`RxRepeatedPatientBindingIntegrationTest` sends the repeated shape through the page servlet). A form
+submitted programmatically (`form.submit()`) fires no submit event, so such forms carry their own
+hidden `demographicNo`. `RxPatientContext.withPatient(url)` tags URLs built by hand (the print-preview
 POST). Pages that post with `fetch` (for example `ViewScript2.jsp`) put `demographicNo` in the body.
 
 ## Why not the alternatives

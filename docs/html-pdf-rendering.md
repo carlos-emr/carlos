@@ -58,8 +58,8 @@ allows `ImageIO` decoding only in `ImageDecoding` (every decoder is vetted there
 
 ## 3 — Architecture
 
-The module is a **view renderer**. The controllers (the page classes and the managers behind them)
-are unchanged; the model is a typed request and result; the renderer never sees an HTTP request.
+The module is a **view renderer**. The controllers and the managers behind them are unchanged; the
+model is a typed request and result; the renderer never sees an HTTP request.
 
 ```
 Controllers: FormsManagerImpl, FaxDocumentManagerImpl, HRMUtil, EmailManager, MsgAttachPDFController ...

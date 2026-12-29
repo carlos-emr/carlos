@@ -48,7 +48,7 @@ Paths below start in the [Java package](../../src/main/java/io/github/carlos_emr
 
 ## HTTP contracts
 
-All paths are relative to the application's `encounter/chartspace` route. Each page class names its own address and is created anew for every request (see [Web pages](../web-pages.md)). ChartSpace uses descriptive `*Action` names. The Struts version and layout schema version do not form part of the filename.
+All paths are relative to the application's `encounter/chartspace` route. Each `*Controller` class names its own address, and one object of it serves all requests (see [Web pages](../web-pages.md)). The class names are descriptive. The layout schema version does not form part of the filename.
 
 | Suffix | HTTP | Inputs and result |
 | --- | --- | --- |

@@ -114,7 +114,7 @@ Rules shared by every path:
 | Route an HRM report to a provider (row, forwarding rules, unclaimed cleanup) and record a provider's sign-off; shared by the HRM viewer and the Inbox's bulk Forward and File | `hospitalReportManager.service.HrmProviderRoutingService` |
 | HL7 upload hook | `MessageUploader.routeToProviders` |
 | Lab Patient Match hook (now POST only) | `mds.pageUtil.PatientMatchController` |
-| HRM assign-patient hook and provider-list update | `HRMModifyDocument2Action.assignDemographic`, `hospitalReportManager/hrmActions.js` |
+| HRM assign-patient hook and provider-list update | `HrmReportMutationService.assignDemographic`, `hospitalReportManager/hrmActions.js` |
 | Admin page | `admin.web.ProviderLinkingRulesController`, `admin.web.SaveProviderLinkingRulesController`, `WEB-INF/jsp/admin/providerLinkingRules.jsp` |
 
 **Related HRM fix.** HRM changes run under a report lock (`HRMDocumentDao.findForUpdate`). That
@@ -155,7 +155,7 @@ would widen access without an administrator choosing it.
 - Unit: `ProviderLinkingRulesServiceUnitTest`, `MrpRoutingServiceUnitTest`,
   `HrmProviderRoutingServiceUnitTest`, `MessageUploaderProviderRoutingUnitTest`,
   `ProviderLinkingRulesControllerUnitTest`, `PatientMatchControllerUnitTest`, the MRP cases in
-  `HRMModifyDocument2ActionUnitTest`, and the two registrations in
+  `HrmBatch7ModifyCleanRoomUnitTest`, and the two registrations in
   `MutatorActionGetRejectionContractUnitTest`.
 - Browser: `scripts/provider-linking-rules-playwright-checks.js` (`npm run
   test:provider-linking-rules-playwright`, manifest entry `provider-linking-rules`, Ontario, core

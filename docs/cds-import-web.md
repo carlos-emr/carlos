@@ -72,7 +72,7 @@ Date-only, partial and missing source note timestamps remain unknown in native e
 
 ## MVC and memory boundaries
 
-- Prototype actions enforce HTTP methods, reauthorize, bind a bounded command and delegate. No action chooses an arbitrary server input or report path.
+- Controllers enforce HTTP methods, reauthorize, bind a bounded command and delegate. No controller chooses an arbitrary server input or report path.
 - `CdsImportViewModelAssembler` and `CdsSourceFieldsViewModelAssembler` build immutable bounded presentation models. JSPs render encoded model values and perform no DAO work.
 - `CdsUploadService` owns durable byte checkpoints, reservation bookkeeping and payload retirement. No upload size, total or count is refused: each chunk is checked against the upload store's free-disk reserve before it is written (`UPLOAD_DISK_RESERVE_REFUSED`, HTTP 507), and any number of uploads may wait for their runs' snapshots. Body transfer occurs outside database transactions; short row-locked transactions seal completed chunks.
 - `CdsImportService` owns durable job operations. Focused native demographic/history/appointment writers load bounded hash-bound DTOs prepared outside the clinical transaction. Unbounded source metadata scans do not run under a clinical unit's database locks.

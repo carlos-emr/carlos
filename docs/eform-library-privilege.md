@@ -81,4 +81,4 @@ find . -maxdepth 1 -type f \( -iname '*.js' -o -iname '*.mjs' -o -iname '*.html'
 
 ## 7. Adding a library endpoint
 
-Use `EFormLibraryAccess.requireWrite` in a page class and `EFormLibraryAccess.canWrite` in REST. Add coverage to the library authorization unit and browser checks.
+Use `EFormLibraryAccess.requireWrite` in a controller and `EFormLibraryAccess.canWrite` in REST. Add coverage to the library authorization unit and browser checks.
