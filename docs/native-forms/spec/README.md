@@ -463,6 +463,11 @@ one or more such gaps once in `incompleteCharts`. The separate `record-N-omitted
 identifies saved answers that could not be represented. A rejected answer may appear there
 while its destination appears in the missing list. These checks do not validate an XSD.
 
+The approved reader for each saved record supplies its XML rules. The selected and saved
+formats must match in title, root element, namespace, record selection and ordered field
+rules. A difference in `allFieldsRequired` alone is compatible. If either release requires
+all elements, the ZIP reports missing names. This flag never changes the XML values.
+
 An `answer` copies a scalar response. ISO dates require a date question and rounding to a whole
 number (nearest, ties away from zero) requires a decimal. For older measurements stored as
 a short string, declare `"number":"wholeText"`. The saved text must parse as a decimal.
@@ -497,7 +502,9 @@ Validate synthetic output against that schema before releasing a package for cli
 
 The only patient facts are `name`, `birthDate`, `birthMonth` (YYYY-MM),
 `healthNumber`, `sex` and `postalPrefix` (first three characters). The standalone export reads
-these from the authorized chart at export time. A patient field may declare a `codes` object
+these from the authorized chart at export time. An absent name or incomplete date supplies
+no value for that element. A known year and month can supply `birthMonth` without a day.
+An invalid calendar date refuses the record. A patient field may declare a `codes` object
 mapping exact source strings to output codes. Unrecognized values refuse the record. No scripting, templates or external references
 are supported. The compiler rejects unknown questions, repeating answers, duplicate destinations
 and incompatible conversions. The reconciliation list identifies recorded answers with no

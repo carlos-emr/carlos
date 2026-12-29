@@ -67,6 +67,13 @@ are missing. Review both files with the source record before delivery. A zero co
 not establish schema validity. This selection uses authorized saved records and does not
 submit a chart job.
 
+When reviewing history, keep the package that saved each record installed. A change
+to the missing-element check alone leaves the XML rules compatible. The stricter
+check applies. If a release lacks the selected format or uses different mapping
+rules, the ZIP skips that record, counts the chart as incomplete and checks the
+remaining eligible records individually. A change to the installed generation
+during the export stops further reads for that chart.
+
 A generated XML file can still be incomplete for its recipient. An unclear measurement, a
 contradictory choice or an ambiguous list can leave required elements absent. Check the
 omissions and compare them with the complete record. Use only packages released for your

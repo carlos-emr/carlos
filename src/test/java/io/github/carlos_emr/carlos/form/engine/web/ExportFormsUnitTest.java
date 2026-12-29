@@ -25,7 +25,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicSetsDao;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DemographicSets;
 import io.github.carlos_emr.carlos.demographic.cdsexport.web.ExportPatientSets;
 import io.github.carlos_emr.carlos.documentManager.htmlpdf.service.HtmlPdfTestServices;
@@ -37,7 +39,10 @@ import io.github.carlos_emr.carlos.form.engine.history.HistoryEntry;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.CapturedReportService;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.ExportedForm;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycle;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.MessageComposer;
+import io.github.carlos_emr.carlos.form.engine.plan.ExportFormat;
+import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.report.PdfReportRenderer;
 import io.github.carlos_emr.carlos.form.engine.store.Answer;
 import io.github.carlos_emr.carlos.form.engine.store.Answers;
@@ -116,11 +121,7 @@ class ExportFormsUnitTest {
         var response = new MockHttpServletResponse();
         action.write(user, plan, format, List.of(9, 7), response);
         verify(forms).export(user, plan.id(), 7, 1, ref.source());
-        var files = new HashMap<String, String>();
-        try (var in = new ZipInputStream(new ByteArrayInputStream(response.getContentAsByteArray()))) {
-            for (var entry = in.getNextEntry(); entry != null; entry = in.getNextEntry())
-                files.put(entry.getName(), new String(in.readAllBytes(), StandardCharsets.UTF_8));
-        }
+        var files = unpack(response);
         assertThat(files.get("record-1" + suffix)).contains(expected);
         if (format.startsWith("xml-")) assertThat(files.get("record-1-omitted.txt")).isEqualTo("remarks");
         if (format.equals("xml-required")) {
@@ -131,5 +132,147 @@ class ExportFormsUnitTest {
             assertThat(files.get("result.txt")).isEqualTo("records=1\nincompleteCharts=1\n");
             assertThat(files).doesNotContainKey("record-1-missing.txt");
         }
+    }
+
+    private static Map<String, String> unpack(MockHttpServletResponse response) throws Exception {
+        var files = new HashMap<String, String>();
+        try (var in = new ZipInputStream(new ByteArrayInputStream(response.getContentAsByteArray()))) {
+            for (var entry = in.getNextEntry(); entry != null; entry = in.getNextEntry())
+                files.put(entry.getName(), new String(in.readAllBytes(), StandardCharsets.UTF_8));
+        }
+        return files;
+    }
+
+    private static FormPlan trail(Path folder, boolean required, String element) throws Exception {
+        SamplePackage.of("first-form").attachment(SamplePackage.QUESTIONNAIRE, file ->
+                ((com.fasterxml.jackson.databind.node.ObjectNode) file.get("companions")).putObject("exports")
+                        .put("path", "assets/exports.json").put("sha256", "0".repeat(64)))
+                .file("assets/exports.json", """
+                        {"format":1,"exports":{"trip":{"title":"Trail","type":"xml","element":"trip",
+                        "records":"all","allFieldsRequired":%s,"fields":[{"name":"%s","answer":"remarks"},
+                        {"name":"who","patient":"name"},{"name":"month","patient":"birthMonth"},
+                        {"name":"day","patient":"birthDate"}]}}}
+                        """.formatted(required, element).getBytes(StandardCharsets.UTF_8)).write(folder);
+        return SamplePackage.compiler().compile(folder);
+    }
+
+    private static final class History {
+        final FormCatalog catalog = mock(FormCatalog.class);
+        final FormHistory history = mock(FormHistory.class);
+        final FormLifecycle forms = mock(FormLifecycle.class);
+        final FormAudit audit = mock(FormAudit.class);
+        final Demographic person = new Demographic();
+        final FormPlan active;
+        final ExportForms2Action action;
+        final List<HistoryEntry> entries = new java.util.ArrayList<>();
+
+        History(FormPlan active) {
+            this.active = active;
+            var patients = mock(DemographicDao.class);
+            when(patients.getDemographicById(7)).thenReturn(person);
+            when(catalog.active()).thenReturn(Map.of(active.id(), active));
+            action = new ExportForms2Action(null, null, null, catalog, history, forms, null, patients, audit);
+        }
+
+        void add(FormPlan saved, String value) throws Exception {
+            var ref = new RecordRef(active.numbering(), entries.size() + 1);
+            entries.add(new HistoryEntry(ref, 7, active.id(), "", null, null, "5", false, true, null, ""));
+            var record = new StoredRecord(ref, 7, "5", null, null, saved.manifest(), "unknown",
+                    new Answers(Map.of("remarks", Answer.of(value)), Map.of()), List.of(), "fake", true, false, true);
+            when(forms.export(WebFixture.USER, active.id(), 7, ref.id(), ref.source()))
+                    .thenReturn(new ExportedForm(saved, record, WebFixture.ZONE));
+        }
+
+        Map<String, String> download() throws Exception {
+            when(history.form(WebFixture.USER, 7, active.id()))
+                    .thenReturn(new ChartForms(List.of(), entries, List.of()));
+            var response = new MockHttpServletResponse();
+            action.write(WebFixture.USER, active, "xml-trip", List.of(7), response);
+            return unpack(response);
+        }
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void shouldKeepTheStricterMissingList_whenOnlyReconciliationChanged(boolean required, @TempDir Path folder) throws Exception {
+        var active = trail(folder.resolve("active"), required, "note");
+        var saved = trail(folder.resolve("saved"), !required, "note");
+        assertThat(saved.manifest()).isNotEqualTo(active.manifest());
+        var run = new History(active);
+        run.person.setFirstName("  ");
+        run.person.setMonthOfBirth(" ");
+        run.person.setYearOfBirth("2024");
+        run.add(saved, "Synthetic trail");
+        var files = run.download();
+        assertThat(files.get("record-1.xml")).contains("<note>Synthetic trail</note>").doesNotContain("<who>", "<month>", "<day>");
+        assertThat(files.get("record-1-missing.txt")).isEqualTo("who\nmonth\nday");
+        assertThat(files.get("result.txt")).isEqualTo("records=1\nincompleteCharts=1\n");
+    }
+
+    @Test
+    void shouldSkipOnlyIneligibleRevisions_whenOtherRecordsCanBeRead(@TempDir Path folder) throws Exception {
+        var active = trail(folder.resolve("active"), true, "note");
+        var changed = trail(folder.resolve("changed"), true, "different");
+        var run = new History(active);
+        run.person.setFirstName("Example");
+        run.person.setLastName("Synthetic");
+        run.person.setYearOfBirth("2024");
+        run.person.setMonthOfBirth("2");
+        run.person.setDateOfBirth("29");
+        run.add(changed, "incompatible");
+        run.add(active, "refused");
+        when(run.forms.export(WebFixture.USER, active.id(), 7, 2, active.numbering()))
+                .thenThrow(new FormRefusal(FormRefusal.Code.REPORT, "withheld"));
+        run.add(active, "permitted");
+        var files = run.download();
+        assertThat(files).containsOnlyKeys("record-1.xml", "result.txt");
+        assertThat(files.get("record-1.xml")).contains("<note>permitted</note>", "<who>Synthetic, Example</who>",
+                "<month>2024-02</month>", "<day>2024-02-29</day>").doesNotContain("incompatible", "withheld", "refused");
+        assertThat(files.get("result.txt")).isEqualTo("records=1\nincompleteCharts=1\n");
+        for (int id : List.of(1, 2))
+            verify(run.audit).write(WebFixture.USER, FormAudit.Event.REFUSED,
+                    new FormAddress(active.id(), active.numbering(), 7, Integer.toString(id)), FormAudit.detail(
+                            new FormRefusal(FormRefusal.Code.REPORT, "unavailable")));
+    }
+
+    @Test
+    void shouldPreserveMonthPrecision_andRefuseAnInvalidDay(@TempDir Path folder) throws Exception {
+        var active = trail(folder, true, "note");
+        var run = new History(active);
+        run.add(active, "fictional");
+        run.person.setLastName("Synthetic");
+        run.person.setYearOfBirth("2025");
+        run.person.setMonthOfBirth("2");
+        var files = run.download();
+        assertThat(files.get("record-1.xml")).contains("<who>Synthetic</who>", "<month>2025-02</month>").doesNotContain("<day>");
+        assertThat(files.get("record-1-missing.txt")).isEqualTo("day");
+        run.person.setDateOfBirth("29");
+        files = run.download();
+        assertThat(files).containsOnlyKeys("result.txt");
+        assertThat(files.get("result.txt")).isEqualTo("records=0\nincompleteCharts=1\n");
+    }
+
+    @Test
+    void shouldStopReadingThisChart_whenTheGenerationChanges(@TempDir Path folder) throws Exception {
+        var active = trail(folder, true, "note");
+        var run = new History(active);
+        run.add(active, "first");
+        run.add(active, "later");
+        when(run.catalog.generation()).thenReturn("a", "a", "a", "b");
+        var files = run.download();
+        assertThat(files).containsOnlyKeys("result.txt");
+        assertThat(files.get("result.txt")).isEqualTo("records=0\nincompleteCharts=1\n");
+        verify(run.forms, org.mockito.Mockito.never()).export(WebFixture.USER, active.id(), 7, 2, active.numbering());
+    }
+
+    @Test
+    void shouldRequireTheSameFormatAndSelection_whenReadingOlderReleases(@TempDir Path folder) throws Exception {
+        var format = trail(folder, true, "note").exports().get("trip");
+        var fields = format.fields();
+        assertThat(format.sameMapping(null)).isFalse();
+        assertThat(format.sameMapping(new ExportFormat("Trail", "trip", null, true, true, fields))).isFalse();
+        assertThat(format.sameMapping(new ExportFormat("Other", "trip", null, false, true, fields))).isFalse();
+        assertThat(format.sameMapping(new ExportFormat("Trail", "visit", null, false, true, fields))).isFalse();
+        assertThat(format.sameMapping(new ExportFormat("Trail", "trip", "urn:other", false, true, fields))).isFalse();
     }
 }

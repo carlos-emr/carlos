@@ -20,6 +20,7 @@
 package io.github.carlos_emr.carlos.form.engine.web;
 
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.demographic.cdsexport.web.CdsExportWebService;
 import io.github.carlos_emr.carlos.demographic.cdsexport.web.ExportPatientSets;
 import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
@@ -165,47 +166,24 @@ public class ExportForms2Action extends ActionSupport {
                             continue;
                         }
                         var ref = entry.ref();
-                        var saved = forms.export(user, plan.id(), patient, ref.id(), ref.source());
-                        if (saved.record().demographicNo() != patient || !saved.record().ref().equals(ref)
-                                || latest && !saved.record().latest() || !Objects.equals(generation, catalog.generation()))
-                            throw new SecurityException();
                         var address = new FormAddress(plan.id(), ref.source(), patient, Integer.toString(ref.id()));
-                        String path = "record-" + (written + 1);
-                        byte[] data;
-                        String extension;
-                        List<String> omitted = List.of();
-                        List<String> missing = List.of();
-                        switch (format) {
-                            case "pdf" -> {
-                                data = reports.paper(user, saved);
-                                extension = ".pdf";
-                            }
-                            case "fhir" -> {
-                                data = QuestionnaireResponseComposer.captured(saved);
-                                extension = ".fhir.json";
-                            }
-                            default -> {
-                                String key = format.substring(4);
-                                if (!plan.exports().get(key).equals(saved.plan().exports().get(key))) throw new SecurityException();
-                                var xml = OutsideFormExport.write(saved, key, facts(saved, key));
-                                data = xml.content();
-                                omitted = xml.omitted();
-                                missing = xml.missing();
-                                extension = ".xml";
-                            }
-                        }
-                        if (!Objects.equals(generation, catalog.generation())) throw new SecurityException();
-                        audit.write(user, FormAudit.Event.EXPORTED, address, format);
-                        add(zip, path + extension, data);
-                        if (!omitted.isEmpty()) add(zip, path + "-omitted.txt", bytes(String.join("\n", omitted)));
-                        if (!missing.isEmpty()) {
-                            add(zip, path + "-missing.txt", bytes(String.join("\n", missing)));
+                        try {
+                            if (!Objects.equals(generation, catalog.generation())) throw new SecurityException();
+                            var saved = forms.export(user, plan.id(), patient, ref.id(), ref.source());
+                            if (saved.record().demographicNo() != patient || !saved.record().ref().equals(ref)
+                                    || latest && !saved.record().latest() || !Objects.equals(generation, catalog.generation()))
+                                throw new SecurityException();
+                            if (writeRecord(zip, "record-" + (written + 1), user, address, saved, plan, format, generation))
+                                gap = true;
+                            written++;
+                        } catch (FormRefusal refused) {
+                            // A release can lack this format while a later record is still eligible.
+                            audit.write(user, FormAudit.Event.of(refused), address, FormAudit.detail(refused));
                             gap = true;
                         }
-                        written++;
                     }
                     if (gap) incomplete++;
-                } catch (FormRefusal | RuntimeException refused) {
+                } catch (RuntimeException refused) {
                     audit.write(user, FormAudit.Event.REFUSED, new FormAddress(plan.id(), null, patient, null), "export");
                     incomplete++;
                 }
@@ -214,20 +192,55 @@ public class ExportForms2Action extends ActionSupport {
         }
     }
 
-    private Map<String, String> facts(ExportedForm saved, String key) {
+    /** Write one authorized record. A missing required element makes its chart incomplete. */
+    private boolean writeRecord(ZipOutputStream zip, String path, LoggedInInfo user, FormAddress address,
+                                ExportedForm saved, FormPlan selected, String format, String generation)
+            throws FormRefusal, IOException {
+        byte[] data;
+        String extension;
+        List<String> omitted = List.of();
+        List<String> missing = List.of();
+        switch (format) {
+            case "pdf" -> {
+                data = reports.paper(user, saved);
+                extension = ".pdf";
+            }
+            case "fhir" -> {
+                data = QuestionnaireResponseComposer.captured(saved);
+                extension = ".fhir.json";
+            }
+            default -> {
+                String key = format.substring(4);
+                var requested = selected.exports().get(key);
+                if (!requested.sameMapping(saved.plan().exports().get(key)))
+                    throw new FormRefusal(FormRefusal.Code.REPORT, "The saved release does not provide the selected format.");
+                var xml = OutsideFormExport.write(saved, key, facts(saved, key), requested.allFieldsRequired());
+                data = xml.content();
+                omitted = xml.omitted();
+                missing = xml.missing();
+                extension = ".xml";
+            }
+        }
+        if (!Objects.equals(generation, catalog.generation())) throw new SecurityException();
+        audit.write(user, FormAudit.Event.EXPORTED, address, format);
+        add(zip, path + extension, data);
+        if (!omitted.isEmpty()) add(zip, path + "-omitted.txt", bytes(String.join("\n", omitted)));
+        if (!missing.isEmpty()) add(zip, path + "-missing.txt", bytes(String.join("\n", missing)));
+        return !missing.isEmpty();
+    }
+
+    private Map<String, String> facts(ExportedForm saved, String key) throws FormRefusal {
         var result = new HashMap<String, String>();
         var requested = saved.plan().exports().get(key).fields().stream().map(field -> field.patient())
                 .filter(Objects::nonNull).distinct().toList();
         if (requested.isEmpty()) return result;
         var person = patients.getDemographicById(saved.record().demographicNo());
+        if (person == null) throw new SecurityException();
         for (String fact : requested) {
             String value = switch (fact) {
-                case "name" -> person.getFormattedName();
+                case "name" -> name(person);
                 case "healthNumber" -> person.getHin();
-                case "birthDate" -> java.time.LocalDate.of(Integer.parseInt(person.getYearOfBirth()),
-                        Integer.parseInt(person.getMonthOfBirth()), Integer.parseInt(person.getDateOfBirth())).toString();
-                case "birthMonth" -> java.time.YearMonth.of(Integer.parseInt(person.getYearOfBirth()),
-                        Integer.parseInt(person.getMonthOfBirth())).toString();
+                case "birthDate", "birthMonth" -> birth(person, fact.equals("birthDate"));
                 case "sex" -> person.getSex();
                 case "postalPrefix" -> person.getPostal() == null || person.getPostal().length() < 3
                         ? null : person.getPostal().substring(0, 3);
@@ -236,6 +249,25 @@ public class ExportForms2Action extends ActionSupport {
             if (value != null && !value.isBlank()) result.put(fact, value);
         }
         return result;
+    }
+
+    private static String name(Demographic person) {
+        if (Objects.toString(person.getLastName(), "").isBlank()) return person.getFirstName();
+        if (Objects.toString(person.getFirstName(), "").isBlank()) return person.getLastName();
+        return person.getFormattedName();
+    }
+
+    private static String birth(Demographic person, boolean includeDay) throws FormRefusal {
+        String year = person.getYearOfBirth();
+        String month = person.getMonthOfBirth();
+        String day = includeDay ? person.getDateOfBirth() : null;
+        if (year == null || month == null || includeDay && day == null) return null;
+        try {
+            var date = java.time.YearMonth.of(Integer.parseInt(year), Integer.parseInt(month));
+            return includeDay ? date.atDay(Integer.parseInt(day)).toString() : date.toString();
+        } catch (NumberFormatException | java.time.DateTimeException invalid) {
+            throw new FormRefusal(FormRefusal.Code.REPORT, "The birth date cannot be represented.");
+        }
     }
 
     private static byte[] bytes(String text) {

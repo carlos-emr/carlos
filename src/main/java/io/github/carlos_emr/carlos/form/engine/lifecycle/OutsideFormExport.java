@@ -73,9 +73,26 @@ public final class OutsideFormExport {
      * @throws FormRefusal for an unavailable format, excluded revision or unrepresentable value
      */
     public static Document write(ExportedForm form, String name, Map<String, String> patient) throws FormRefusal {
+        return write(form, name, patient, false);
+    }
+
+    /**
+     * Render with the saving edition's rules. A compatible current format may additionally
+     * request absent element names without changing the document or relaxing the saved policy.
+     *
+     * @param form authorized record with the edition that may read it
+     * @param name key of the declared XML format
+     * @param patient authorized facts requested by the format
+     * @param requireAll whether the current format also requires every element
+     * @return XML and reconciliation lists
+     * @throws FormRefusal if this record cannot be written in the selected format
+     */
+    public static Document write(ExportedForm form, String name, Map<String, String> patient,
+                                 boolean requireAll) throws FormRefusal {
         var spec = form.plan().exports().get(name);
         var record = form.record();
         if (spec == null || spec.latestOnly() && !record.latest()) throw refused();
+        boolean reportMissing = requireAll || spec.allFieldsRequired();
         var bytes = new ByteArrayOutputStream();
         var answers = record.answers();
         var used = new HashSet<String>();
@@ -90,13 +107,13 @@ public final class OutsideFormExport {
                 if (field.integerList() != null) {
                     int written = writeList(xml, field, answers.values(), used);
                     var names = field.integerList().names();
-                    if (spec.allFieldsRequired()) missing.addAll(names.subList(written, names.size()));
+                    if (reportMissing) missing.addAll(names.subList(written, names.size()));
                 } else {
                     String text = field.ticks().isEmpty()
                             ? value(field, answers.values(), patient, used)
                             : tickValue(field, answers.values(), used, conflicts);
                     if (text != null) writeElement(xml, field.name(), text);
-                    else if (spec.allFieldsRequired()) missing.add(field.name());
+                    else if (reportMissing) missing.add(field.name());
                 }
             }
             xml.writeEndElement();
