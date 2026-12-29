@@ -100,3 +100,7 @@ D136. A bulk message update warns about invalid selections without copying the s
 
 - The Excelleris ownership test sets its temporary directory to 0750 explicitly. With a 0077 umask the fixture used to start at 0700, so the test could not tell whether the client had changed its permissions. The client and upload protocol are unchanged.
 - The test route table keeps the full dispatch target for each outcome. When assembling the test web application, outcomes such as `setTicklerPreferences.jsp?error` refer to the same file as the plain JSP. The server used to look for a second file with a question mark in its name.
+
+## Coverage
+
+- JaCoCo 0.8.16 could not instrument `DemographicExportController` because the export method exceeded the bytecode writer's operation limit. Extracting the appointment section restores coverage. The export format is unchanged. `DemographicExportControllerPatientOutcomeUnitTest` checks that two synthetic charts retain their own appointments, including the duration, notes, reason and provider.

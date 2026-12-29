@@ -35,6 +35,8 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.Date;
+import java.sql.Time;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -48,11 +50,16 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.MockedStatic;
 
+import cds.OmdCdsDocument;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.Forms;
+import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
+import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.OscarLog;
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.utility.LegacyXmlBeans;
 
 /**
  * What the legacy export does with each chart of the requested set: every chart is exported, or
@@ -66,6 +73,38 @@ import io.github.carlos_emr.carlos.log.LogAction;
 class DemographicExportControllerPatientOutcomeUnitTest extends DemographicExportExecuteUnitTestBase {
 
     private static final Path EXPORT_JSP = Path.of("src/main/webapp/WEB-INF/jsp/demographic/demographicExport.jsp");
+
+    @Test
+    void shouldKeepAppointmentsOnTheirOwnChart_whenExportingSeveralPatients() throws Exception {
+        chart(101, "FAKE-Ann");
+        chart(102, "FAKE-Bea");
+        when(request.getParameter("exAppointments")).thenReturn("on");
+        Appointment appointment = new Appointment();
+        appointment.setAppointmentDate(Date.valueOf("2026-05-06"));
+        appointment.setStartTime(Time.valueOf("09:00:00"));
+        appointment.setEndTime(Time.valueOf("09:14:00"));
+        appointment.setReason("FAKE follow-up");
+        appointment.setNotes("FAKE note");
+        Provider provider = providerDao.getProvider("999");
+        OscarAppointmentDao appointments = createAndRegisterMock(OscarAppointmentDao.class);
+        when(appointments.export_appt(101)).thenReturn(List.<Object[]>of(new Object[]{appointment, provider}));
+
+        assertThat(action.execute(request, response, Forms.of(DemographicExportForm.class, form), PageRequests.messages()))
+                .isEqualTo(PageSupport.NONE);
+
+        Map<String, byte[]> archive = streamedArchive();
+        OmdCdsDocument first = LegacyXmlBeans.parse(OmdCdsDocument.class, OmdCdsDocument.type,
+                text(archive, patientXml(101, "FAKE-Ann")));
+        assertThat(first.getOmdCds().getPatientRecord().getAppointmentsArray()).singleElement().satisfies(exported -> {
+            assertThat(exported.getDuration()).isEqualTo(15);
+            assertThat(exported.getAppointmentPurpose()).isEqualTo("FAKE follow-up");
+            assertThat(exported.getAppointmentNotes()).isEqualTo("FAKE note");
+            assertThat(exported.getProvider().getOHIPPhysicianId()).isEqualTo("123456");
+        });
+        OmdCdsDocument second = LegacyXmlBeans.parse(OmdCdsDocument.class, OmdCdsDocument.type,
+                text(archive, patientXml(102, "FAKE-Bea")));
+        assertThat(second.getOmdCds().getPatientRecord().getAppointmentsArray()).isEmpty();
+    }
 
     @Test
     @DisplayName("should export a chart that has no most responsible provider and list it in the ReadMe")

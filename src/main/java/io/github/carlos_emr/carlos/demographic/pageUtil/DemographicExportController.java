@@ -2014,62 +2014,7 @@ public class DemographicExportController extends PageSupport {
                         }
 
                         if (exAppointments) {
-                            // APPOINTMENTS
-                            List<Object[]> results = appointmentDao.export_appt(Integer.parseInt(demoNo));
-                            Appointment ap = null;
-                            for (int j = 0; j < results.size(); j++) {
-                                ap = (Appointment) results.get(j)[0];
-                                Provider p = (Provider) results.get(j)[1];
-
-                                Appointments aptm = patientRec.addNewAppointments();
-                                cdsDt.DateFullOrPartial apDate = aptm.addNewAppointmentDate();
-                                apDate.setFullDate(Util.calDate(ap.getAppointmentDate()));
-                                if (ap.getAppointmentDate() == null) {
-                                    exportError.add("Error! No Appointment Date (" + j + ") for Patient " + demoNo);
-                                }
-
-                                String startTime = ConversionUtils.toTimeString(ap.getStartTime());
-                                aptm.setAppointmentTime(Util.calDateTZD(ap.getStartTime()));
-                                addOneEntry(APPOINTMENT);
-                                if (UtilDateUtilities.StringToDate(startTime, "HH:mm:ss") == null) {
-                                    exportError.add("Error! No Appointment Time (" + (j + 1) + ") for Patient " + demoNo);
-                                }
-
-                                long dLong = (ap.getEndTime().getTime() - ap.getStartTime().getTime()) / 60000 + 1;
-                                BigInteger duration = BigInteger.valueOf(dLong); //duration in minutes
-                                if (duration.doubleValue() > 0) {
-                                    aptm.setDuration(duration);
-                                }
-
-                                if (StringUtils.filled(ap.getStatus())) {
-                                    ApptStatusData asd = new ApptStatusData();
-                                    asd.setApptStatus(ap.getStatus());
-                                    String msg = null;
-                                    if (statusEditable)
-                                        msg = asd.getTitle();
-                                    else
-                                        msg = messages.text(asd.getTitle());
-
-                                    if (StringUtils.filled(msg)) {
-                                        aptm.setAppointmentStatus(msg);
-                                    } else {
-                                        exportError.add("Error! No matching message for appointment status code: " + ap.getStatus());
-                                    }
-                                }
-                                if (StringUtils.filled(ap.getReason())) {
-                                    aptm.setAppointmentPurpose(ap.getReason());
-                                }
-                                if (StringUtils.filled(p.getFirstName()) || StringUtils.filled(p.getLastName())) {
-                                    Appointments.Provider prov = aptm.addNewProvider();
-
-                                    if (StringUtils.filled(p.getOhipNo()) && p.getOhipNo().length() <= 6)
-                                        prov.setOHIPPhysicianId(p.getOhipNo());
-                                    Util.writeNameSimple(prov.addNewName(), p.getFirstName(), p.getLastName());
-                                }
-                                if (StringUtils.filled(ap.getNotes())) {
-                                    aptm.setAppointmentNotes(ap.getNotes());
-                                }
-                            }
+                            exportAppointments(patientRec, demoNo, statusEditable, messages);
                         }
 
                         if (exReportsReceived) {
@@ -4202,6 +4147,57 @@ public class DemographicExportController extends PageSupport {
 		exportLabResult(labMeaValues, labResults, demoNo);
 	}
 	*/
+
+    private void exportAppointments(PatientRecord patientRec, String demoNo, boolean statusEditable, PageMessages messages) {
+        List<Object[]> results = appointmentDao.export_appt(Integer.parseInt(demoNo));
+        for (int index = 0; index < results.size(); index++) {
+            Object[] row = results.get(index);
+            Appointment appointment = (Appointment) row[0];
+            Provider provider = (Provider) row[1];
+            Appointments exported = patientRec.addNewAppointments();
+            exported.addNewAppointmentDate().setFullDate(Util.calDate(appointment.getAppointmentDate()));
+            if (appointment.getAppointmentDate() == null) {
+                exportError.add("Error! No Appointment Date (" + index + ") for Patient " + demoNo);
+            }
+
+            String startTime = ConversionUtils.toTimeString(appointment.getStartTime());
+            exported.setAppointmentTime(Util.calDateTZD(appointment.getStartTime()));
+            addOneEntry(APPOINTMENT);
+            if (UtilDateUtilities.StringToDate(startTime, "HH:mm:ss") == null) {
+                exportError.add("Error! No Appointment Time (" + (index + 1) + ") for Patient " + demoNo);
+            }
+
+            // The last scheduled minute is part of the appointment.
+            long duration = (appointment.getEndTime().getTime() - appointment.getStartTime().getTime()) / 60000 + 1;
+            if (duration > 0) {
+                exported.setDuration(BigInteger.valueOf(duration));
+            }
+
+            if (StringUtils.filled(appointment.getStatus())) {
+                ApptStatusData status = new ApptStatusData();
+                status.setApptStatus(appointment.getStatus());
+                String title = statusEditable ? status.getTitle() : messages.text(status.getTitle());
+                if (StringUtils.filled(title)) {
+                    exported.setAppointmentStatus(title);
+                } else {
+                    exportError.add("Error! No matching message for appointment status code: " + appointment.getStatus());
+                }
+            }
+            if (StringUtils.filled(appointment.getReason())) {
+                exported.setAppointmentPurpose(appointment.getReason());
+            }
+            if (StringUtils.filled(provider.getFirstName()) || StringUtils.filled(provider.getLastName())) {
+                Appointments.Provider clinician = exported.addNewProvider();
+                if (StringUtils.filled(provider.getOhipNo()) && provider.getOhipNo().length() <= 6) {
+                    clinician.setOHIPPhysicianId(provider.getOhipNo());
+                }
+                Util.writeNameSimple(clinician.addNewName(), provider.getFirstName(), provider.getLastName());
+            }
+            if (StringUtils.filled(appointment.getNotes())) {
+                exported.setAppointmentNotes(appointment.getNotes());
+            }
+        }
+    }
 
     /**
      * Exports every HL7 lab filed to the patient. Each OBX becomes a {@code LaboratoryResults}
