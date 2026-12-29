@@ -184,7 +184,8 @@
                     pharmacySaving = false;
                     submit.disabled = false;
                 }
-                $.post("<%= request.getContextPath() %>/carlosrx/" + (editingPharmacy ? "savePharmacy" : "addPharmacy"),
+                const path = editingPharmacy ? "/carlosrx/savePharmacy" : "/carlosrx/addPharmacy";
+                $.post("<%= request.getContextPath() %>" + path,
                     data, function (result) {
                         if (result?.id) {
                             window.top.location.reload();

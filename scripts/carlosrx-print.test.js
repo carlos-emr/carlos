@@ -859,7 +859,9 @@ test('an unfinished signature needs explicit discard even when the notes are con
 
 test('pharmacy editor waits for the requested record and serializes submissions through reload', () => {
     const page = read('WEB-INF/jsp/carlosrx/ManagePharmacy2.jsp');
-    const source = page.slice(page.indexOf('let pharmacySaving'), page.indexOf('</script>', page.indexOf('let pharmacySaving')));
+    const start = page.indexOf('let pharmacySaving');
+    const source = page.slice(start, page.indexOf('</script>', start))
+        .replace(/<%=\s*request\.getContextPath\(\)\s*%>/g, '/clinic');
     for (const editingPharmacy of [true, false]) {
         const requests = [];
         const submit = {disabled: false};
@@ -878,7 +880,7 @@ test('pharmacy editor waits for the requested record and serializes submissions 
         state.savePharmacy();
         state.savePharmacy();
         assert.equal(requests.length, 1);
-        assert.ok(requests[0].url.endsWith(editingPharmacy ? 'method=save' : 'method=add'));
+        assert.equal(requests[0].url, editingPharmacy ? '/clinic/carlosrx/savePharmacy' : '/clinic/carlosrx/addPharmacy');
         requests[0].fail({status: 400, responseJSON: {errors: {pharmacyFax: 'invalid'}}});
         state.savePharmacy();
         assert.equal(requests.length, 2, 'validation failed before the write');
