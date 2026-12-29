@@ -1043,7 +1043,8 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"current", "unversioned", "duplicateCode", "storedUnits", "storedAmount", "missingEdit", "invalidUnits"})
+    @ValueSource(strings = {"current", "unversioned", "duplicateCode", "storedUnits", "storedAmount",
+            "missingEdit", "missingAmount", "changedCode", "mismatchedCode", "invalidUnits"})
     void shouldAcceptThinOriginalsOnlyForAnIdentifiableNullLine_whenTheFormOmitsBothOriginalAmounts(String shape) {
         String oldUnit = shape.equals("storedUnits") ? "1" : null;
         String oldFee = shape.equals("storedAmount") ? "20.00" : null;
@@ -1063,6 +1064,12 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
         }
         if (shape.equals("missingEdit")) {
             request.removeParameter("billingunit0");
+        } else if (shape.equals("missingAmount")) {
+            request.removeParameter("billingamount0");
+        } else if (shape.equals("changedCode")) {
+            request.setParameter("servicecode0", "K005A");
+        } else if (shape.equals("mismatchedCode")) {
+            request.setParameter("xml_service_code1", "K005A");
         } else if (shape.equals("invalidUnits")) {
             request.setParameter("billingunit0", "abc");
         }
@@ -1125,7 +1132,8 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = {"xml_service_code2", "xml_billing_unit2", "xml_billing_amount2",
-            "servicecode1", "billingunit1", "billingamount1", "absent", "outOfRange", "malformedIndex", "leadingZero", "partialSpare", "duplicate"})
+            "servicecode1", "billingunit1", "billingamount1", "absent", "outOfRange", "malformedIndex", "leadingZero", "zeroOriginalIndex",
+            "partialSpare", "spareAmount", "missingSpareUnits", "missingSpareAmount", "duplicate"})
     void shouldRefuseBeforeChangingAnyRecord_whenThePostedServiceRowsAreIncompleteOrUnsupported(String shape) {
         persistedHeader.setTotal(new BigDecimal("60.00"));
         BillingONItem first = persistItem("A007A", "1", "30.00", "O");
@@ -1143,6 +1151,16 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
                 request.setParameter("servicecode99999999999", "K005A");
             } else if (shape.equals("leadingZero")) {
                 request.setParameter("servicecode01", "K005A");
+            } else if (shape.equals("zeroOriginalIndex")) {
+                request.setParameter("xml_service_code0", "A007A");
+            } else if (shape.equals("spareAmount")) {
+                request.setParameter("xml_billing_amount3", "30.00");
+            } else if (shape.equals("missingSpareUnits")) {
+                request.setParameter("xml_service_code3", "");
+                request.setParameter("xml_billing_amount3", "");
+            } else if (shape.equals("missingSpareAmount")) {
+                request.setParameter("xml_service_code3", "");
+                request.setParameter("xml_billing_unit3", "");
             } else if (shape.equals("partialSpare")) {
                 request.setParameter("xml_billing_unit3", "");
             } else if (shape.equals("duplicate")) {

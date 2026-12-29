@@ -259,7 +259,7 @@ public class DocumentUploadServlet extends HttpServlet {
         }
         // Validate and sanitize the filename to prevent path traversal
         String sanitizedFilename = FilenameUtils.getName(providedFilename);
-        if (sanitizedFilename == null || sanitizedFilename.isEmpty()) {
+        if (sanitizedFilename.isEmpty()) {
             MiscUtils.getLogger().error("Invalid filename provided: {}", LogSafe.sanitize(providedFilename)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
             return "";
         }
