@@ -52,7 +52,7 @@
 
 // get form parameters
     RptReportConfigData confObj = new RptReportConfigData();
-    RptTableFieldNameCaption tableObj = new RptTableFieldNameCaption();
+    RptTableFieldNameCaption tableObj = RptTableFieldNameCaption.forRequest(request);
     Vector vecTableName = new Vector();
     if (confObj.getReportTableNameList(reportId) != null) vecTableName = confObj.getReportTableNameList(reportId);
     String tableName = request.getParameter("tableName");

@@ -90,7 +90,7 @@ public final class ReportFormCaption2Action extends ActionSupport {
                 String name = request.getParameter("name") != null ? request.getParameter("name") : "";
                 String caption = request.getParameter("caption") != null ? request.getParameter("caption") : "";
 
-                RptTableFieldNameCaption tableObj = new RptTableFieldNameCaption();
+                RptTableFieldNameCaption tableObj = RptTableFieldNameCaption.forRequest(request);
                 if (!tableObj.isAllowedTable(tableName) || !tableObj.isAllowedColumn(tableName, name)) {
                     response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid report table or column");
                     return NONE;

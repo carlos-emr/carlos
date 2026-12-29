@@ -42,6 +42,7 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.Vector;
 
+import jakarta.servlet.ServletRequest;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.commn.dao.ReportTableFieldCaptionDao;
@@ -56,6 +57,7 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  * @author yilee18
  */
 public class RptTableFieldNameCaption {
+    private static final String REQUEST_ATTRIBUTE = RptTableFieldNameCaption.class.getName();
     private static final Logger logger = MiscUtils.getLogger();
     private static EncounterFormDao encounterFormDao;
     private ReportTableFieldCaptionDao dao;
@@ -65,6 +67,21 @@ public class RptTableFieldNameCaption {
     String table_name;
     String name;
     String caption;
+
+    /**
+     * Returns the one instance that a settings action and its page share. The action checks the chosen columns
+     * before it saves, and the page lists them again. A second read could be refused on a busy server, and the
+     * user would be asked to repeat a change that is already saved.
+     *
+     * @param request ServletRequest the current request, which keeps the instance
+     * @return RptTableFieldNameCaption the request's instance, created on first use
+     */
+    public static RptTableFieldNameCaption forRequest(ServletRequest request) {
+        if (request.getAttribute(REQUEST_ATTRIBUTE) instanceof RptTableFieldNameCaption shared) return shared;
+        var created = new RptTableFieldNameCaption();
+        request.setAttribute(REQUEST_ATTRIBUTE, created);
+        return created;
+    }
 
     public boolean insertOrUpdateRecord() {
         io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
