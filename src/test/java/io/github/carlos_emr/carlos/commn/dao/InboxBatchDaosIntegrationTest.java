@@ -156,9 +156,9 @@ class InboxBatchDaosIntegrationTest extends CarlosTestBase {
     void shouldUseBoundedQueriesAndPreserveRoutedChains_whenChartGrowsTenfold() {
         String date = "2026-12-01 09:00:00";
         List<LabResultData> visible = new java.util.ArrayList<>();
-        for (int i = 0; i < 100; i++) {
+        for (int i = 0; i < 1_200; i++) {
             String type = i % 2 == 0 ? "GDML" : "ExcellerisON";
-            int id = persistReport(type, "FAKE-GROUP-" + (i / 10), date, i);
+            int id = persistReport(type, "FAKE-GROUP-" + (i / 10), date, i % 10);
             var info = hl7TextInfoDao.findLabId(id);
             info.setSendingFacility(i % 10 == 6 ? "OTHER" : "FAKE");
             info.setHealthNumber(i % 10 == 4 ? "9999999998" : "9999999999");
@@ -176,9 +176,9 @@ class InboxBatchDaosIntegrationTest extends CarlosTestBase {
         stats.setStatisticsEnabled(true);
         try {
             var messageIds = visible.stream().map(lab -> Integer.valueOf(lab.getSegmentID())).toList();
-            assertThat(hl7TextMessageDao.findEncodedLengths(messageIds).values()).hasSize(100)
+            assertThat(hl7TextMessageDao.findEncodedLengths(messageIds).values()).hasSize(visible.size())
                     .containsOnly("RkFLRS1ITDc=".length());
-            for (int size : List.of(10, 100)) {
+            for (int size : List.of(120, 1_200)) {
                 long before = stats.getPrepareStatementCount();
                 var latest = CommonLabResultData.latestVisibleVersions(visible.subList(0, size));
                 assertThat(stats.getPrepareStatementCount() - before).isEqualTo(3);

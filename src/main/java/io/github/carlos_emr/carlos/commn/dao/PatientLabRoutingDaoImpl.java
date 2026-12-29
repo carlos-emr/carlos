@@ -385,7 +385,8 @@ public class PatientLabRoutingDaoImpl extends AbstractDaoImpl<PatientLabRouting>
             return Collections.emptyMap();
         }
         Map<Integer, Set<Integer>> owners = new HashMap<>();
-        final int batchSize = 500;
+        // Only two integers per distinct route, no message bodies or report entities.
+        final int batchSize = 2_000;
         for (int start = 0; start < distinctIds.size(); start += batchSize) {
             List<Integer> batch = distinctIds.subList(start, Math.min(start + batchSize, distinctIds.size()));
             List<Object[]> rows = entityManager.createQuery(

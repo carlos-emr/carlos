@@ -134,8 +134,8 @@ public class PatientLabRoutingDaoIntegrationTest extends CarlosTestBase {
                 var visible = LabPatientAccess.visibleResults(page, security, patientLabRoutingDao, login);
                 assertThat(visible).containsExactlyElementsOf(page.subList(1, size));
                 assertThat(visible).allMatch(LabResultData::isMatchedToPatient);
-                // One role and one policy read, plus one or three batches of up to 500 routes.
-                assertThat(stats.getPrepareStatementCount() - before).isLessThanOrEqualTo(size == 118 ? 3L : 5L);
+                // One role read, one policy read and one routing query at either chart size.
+                assertThat(stats.getPrepareStatementCount() - before).isLessThanOrEqualTo(3L);
             }
         } finally {
             stats.setStatisticsEnabled(enabled);

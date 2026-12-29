@@ -739,6 +739,8 @@ public class Hl7textResultsData {
                 OlisPatientScope.ROUTING, storedType, null);
     }
 
+    // A type is a single short value per ID. An accession lookup can fan out to many siblings.
+    private static final int TYPE_BATCH_SIZE = 2_000;
     private static final int LISTING_BATCH_SIZE = 500;
 
     // These feeds have additional matching rules in getMatchingLabs, beyond accession and date.
@@ -877,7 +879,7 @@ public class Hl7textResultsData {
     private static ListingVersions loadListingVersions(Set<Integer> labNos) {
         Set<Integer> ordinary = new java.util.LinkedHashSet<>();
         Map<Integer, String> specializedTypes = new HashMap<>();
-        for (var batch : com.google.common.collect.Lists.partition(List.copyOf(labNos), LISTING_BATCH_SIZE)) {
+        for (var batch : com.google.common.collect.Lists.partition(List.copyOf(labNos), TYPE_BATCH_SIZE)) {
             var types = currentMessageDao().findTypesByIds(Set.copyOf(batch));
             for (Integer id : batch) {
                 String type = types.get(id);
