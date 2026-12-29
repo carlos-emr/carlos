@@ -98,8 +98,24 @@ class CdsExportEncounterFormComposerUnitTest extends CarlosUnitTestBase {
         assertThat(json.readValue(encoded, CdsExportCapturedTableDto.class)).isEqualTo(table);
         var legacy = new CdsExportCapturedTableDto(columns, 1, sha);
         String original = json.writeValueAsString(legacy);
-        assertThat(original).doesNotContain("reportRevision");
+        assertThat(original).doesNotContain("reportRevision", "engineRevisions");
         assertThat(json.readValue(original, CdsExportCapturedTableDto.class)).isEqualTo(legacy);
+    }
+
+    @Test
+    void shouldRoundTripOnePinPerEngineHistory_andRefuseDuplicateOrUnboundPins() throws Exception {
+        var json = new ObjectMapper();
+        var columns = Set.of("revision_id", "demographic_no", "snapshot", "snapshot_sha256");
+        String sha = "e".repeat(64);
+        String table = CdsExportDataSummaryRegistry.ENGINE_REVISIONS;
+        var first = new ReportRevision(27, table, 1, "route", "spring", sha);
+        var second = new ReportRevision(27, table, 3, "diary", "winter", sha);
+        var scope = new CdsExportCapturedTableDto(columns, 3, sha, List.of(), List.of(), null, List.of(first, second));
+        assertThat(json.readValue(json.writeValueAsBytes(scope), CdsExportCapturedTableDto.class)).isEqualTo(scope);
+        for (var invalid : List.of(List.of(first, first), List.of(new ReportRevision(27, table, 2, null, null, null)))) {
+            assertThatThrownBy(() -> new CdsExportCapturedTableDto(columns, 3, sha, List.of(), List.of(), null, invalid))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessage("CDS_EXPORT_CAPTURE_REPORT_REVISION_INVALID");
+        }
     }
 
     @Test
@@ -248,7 +264,7 @@ class CdsExportEncounterFormComposerUnitTest extends CarlosUnitTestBase {
                 root.resolve("commn/dao/CdsExportDataSummaryReadDao.java"))) {
             String code = Files.readString(file);
             if (file.endsWith("CdsExportDataSummaryReadDao.java"))
-                code = code.substring(code.indexOf("public ReportRevision reportRevision("), code.indexOf("public boolean continuesAnotherChart("));
+                code = code.substring(code.indexOf("public List<ReportRevision> engineRevisions("), code.indexOf("public boolean continuesAnotherChart("));
             assertThat(code).as(file.toString()).doesNotContainIgnoringCase("rourke")
                     .doesNotContainPattern("(?i)(?<!@since )\\b(?:19|20)[0-9]{2}\\b(?! CARLOS Contributors)|page[0-9]+");
             for (String table : CdsExportDataSummaryRegistry.FORMS) {

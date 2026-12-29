@@ -102,11 +102,8 @@ final class AnswerTables {
         return SIGNS.splitAsStream(text.toLowerCase(Locale.ROOT)).filter(word -> !word.isEmpty()).sorted().toList();
     }
 
-    /** Every question of the form in order, answered or not, but no box that nobody ticked: its name alone could be read as an answer. */
-    private boolean complete;
-
+    /** The automatic chart list includes hidden and unticked questions, with an explicit answer when recorded. */
     void questions(boolean complete) {
-        this.complete = complete;
         FormPlan plan = values.plan();
         var groups = new HashSet<String>();
         String page = null;
@@ -121,21 +118,21 @@ final class AnswerTables {
             if (question.group() != null) {
                 if (!groups.add(question.group())) continue;
                 list = close(list);
-                group(question.group());
+                group(question.group(), complete);
                 continue;
             }
             List<Place> places = printed.places(question, null);
             // A hidden answer is listed behind the report, with the others that have no question on the form.
             if (!complete && question.isHidden()) continue;
             if (list == null) list = list();
-            entry(list, question, null);
+            entry(list, question, null, complete);
             places.forEach(printed::add);
         }
         close(list);
         if (openBoxes) section(values.word("unticked"));
     }
 
-    private void group(String id) {
+    private void group(String id, boolean complete) {
         FormPlan plan = values.plan();
         List<Question> members = plan.questions().values().stream().filter(question -> id.equals(question.group())).toList();
         FormPlan.Group group = plan.groups().get(id);
@@ -145,32 +142,32 @@ final class AnswerTables {
             PdfPTable none = list();
             List<Question> remarked = printed.remarked(id);
             if (values.isUnread(id) || remarked.isEmpty()) entry(none, values.word(values.isUnread(id) ? "unread" : "noRows"), "");
-            remarked.forEach(member -> entry(none, values.label(member), printed.remark(member, null).strip()));
+            (complete ? members : remarked).forEach(member -> entry(none, values.label(member), printed.remark(member, null).strip()));
             close(none);
         } else if (members.size() > MAX_COLUMNS) {
             for (Row row : rows) {
                 section(values.word("row", row.number()));
                 PdfPTable list = list();
-                members.forEach(member -> entry(list, member, row));
+                members.forEach(member -> entry(list, member, row, complete));
                 close(list);
             }
         } else {
             var table = table(members.size());
             table.setHeaderRows(1);
             members.forEach(member -> table.addCell(cell(values.label(member), LABEL, Rectangle.BOX)));
-            for (Row row : rows) members.forEach(member -> table.addCell(cell(shown(member, row), TEXT, Rectangle.BOX)));
+            for (Row row : rows) members.forEach(member -> table.addCell(cell(shown(member, row, complete), TEXT, Rectangle.BOX)));
             close(table);
         }
         members.forEach(member -> printed.places(member, null).forEach(printed::add));
     }
 
-    private void entry(PdfPTable list, Question question, Row row) {
-        String text = shown(question, row);
+    private void entry(PdfPTable list, Question question, Row row, boolean complete) {
+        String text = shown(question, row, complete);
         if (!complete && question.isTick() && text.isEmpty()) openBoxes = true;
         else entry(list, values.label(question), text);
     }
 
-    private String shown(Question member, Row row) {
+    private String shown(Question member, Row row, boolean complete) {
         String value = printed.places(member, row).stream().map(place -> complete ? values.shown(member, place.answer()) : values.listed(member, place.answer())).findFirst().orElse("");
         return (value + printed.remark(member, row)).strip();
     }

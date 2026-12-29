@@ -3090,7 +3090,8 @@ stays the lossless accounting. Two printers are registered (web context by compo
   source. Any recorded edition must match. Capture pins the rendering manifest, form, edition,
   source, report and selection or a fixed refusal, independently of the writing release.
   The optional `engineRevisions` list carries pins for independent histories sharing the engine
-  table. Older manifests retain their JSON shape. A missing pin never grants a new print.
+  table. Older manifests retain their JSON shape. A prior named selection can replay only with
+  the same approved package, report and selection. A missing pin never grants a new print.
 - Both web and CLI call `CapturedReportService`, which checks the current grant, package and
   patient permissions for each reader. It decodes captured mapped rows or checks the saved
   engine snapshot against its digest. No defaults, chart refresh, live operations or ledger writes

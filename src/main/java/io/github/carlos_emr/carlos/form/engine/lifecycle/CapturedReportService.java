@@ -80,7 +80,7 @@ public class CapturedReportService {
                 || !command.record().matches("[1-9][0-9]{0,9}") || Long.parseLong(command.record()) > Integer.MAX_VALUE) throw invalid();
         requireInstalled(plan, command.source(), generation);
         FormPlan shown = plan.readerFor(command.source());
-        var paper = shown.chartExport().orElseThrow(CapturedReportService::invalid);
+        var paper = shown.chartExport(command.selection()).orElseThrow(CapturedReportService::invalid);
         if (!Objects.equals(command.report(), paper.report()) || !Objects.equals(command.selection(), paper.selection())) throw invalid();
         boolean generic = shown.storage().backend() == Storage.Backend.GENERIC;
         if (generic && (!capture.engineSnapshot() || !shown.numbering().equals(command.source()))) throw invalid();
@@ -88,7 +88,10 @@ public class CapturedReportService {
         var readers = readers(user, patient);
         String authorColumn = capture.engineSnapshot() ? "provider_no" : source.relations().get("record").author();
         String author = authorColumn == null ? null : capture.record().get(authorColumn);
-        requireAccess(readers, plan, source, author);
+        // A site-approved replacement cannot relax the original release's stored restrictions.
+        var savedAccess = capture.manifest() == null || capture.manifest().equals(plan.manifest()) ? null
+                : directory.releaseAccess(plan.id(), capture.manifest()).orElse(null);
+        requireAccess(readers, plan, source, savedAccess, author);
         StoredRecord record;
         try {
             record = records.read(shown, source, patient, Integer.parseInt(command.record()), mappedRows(source, capture));
@@ -96,8 +99,8 @@ public class CapturedReportService {
             throw new FormRefusal(mismatch.reason() == StorageMismatch.Reason.UNAVAILABLE ? Code.UNAVAILABLE : Code.INVALID, mismatch.getMessage());
         }
         // The package can name an author column different from the site's history index.
-        requireAccess(readers, plan, source, record.author());
-        if (shown != plan) requireAccess(readers, shown, source, record.author());
+        requireAccess(readers, plan, source, savedAccess, record.author());
+        if (shown != plan) requireAccess(readers, shown, source, savedAccess, record.author());
         String language = messages.language(shown, user.getLocale());
         var known = new FormContext.Known(shown, record.answers(), Map.of(), Map.of(), Map.of(),
                 FormContext.fields(record, true, record.page()), null, ZoneId.systemDefault(), language, Set.of(), new WorkLimit());
@@ -127,8 +130,9 @@ public class CapturedReportService {
     /** The plan itself owns the verified artwork. A reload must not replace either it or the source grant during the print. */
     private void requireInstalled(FormPlan plan, String source, String generation) throws FormRefusal {
         // A failed reload retains the previous generation and the same plan objects.
-        if (catalog.release(plan.manifest()).orElse(null) != plan || plan.readerFor(source).storage().backend() != Storage.Backend.GENERIC
-                && !catalog.grantedSources(plan.manifest()).contains(source)
+        boolean mapped = plan.readerFor(source).storage().backend() != Storage.Backend.GENERIC;
+        if (catalog.release(plan.manifest()).orElse(null) != plan
+                || mapped && !catalog.grantedSources(plan.manifest()).contains(source)
                 || catalog.problems().stream().anyMatch(problem -> problem.formId() == null
                         && (problem.label() == null || source.equals(problem.label())))
                 || !Objects.equals(generation, catalog.generation())) {
@@ -152,13 +156,17 @@ public class CapturedReportService {
         return List.of(effective, access.chart(operator, patient));
     }
 
-    private void requireAccess(List<FormAccess.Chart> readers, FormPlan plan, HistorySource source, String author) throws FormRefusal {
+    private void requireAccess(List<FormAccess.Chart> readers, FormPlan plan, HistorySource source,
+                               HistorySource.Access saved, String author) throws FormRefusal {
         var current = catalog.current(plan.id());
         String right = current.map(FormPlan::right).orElse(Registration.FORM);
+        var site = source == null ? null : source.access();
         for (var reader : readers) {
             if (!reader.readable(Registration.FORM) || !reader.readable(right) || !reader.mayRead(plan, author)
                     || current.isPresent() && !reader.mayRead(current.get(), author)
-                    || source != null && !reader.mayRead(source.access(), plan.right(), author)) throw denied();
+                    || saved != null && !reader.mayRead(saved, Objects.requireNonNullElse(saved.right(), Registration.FORM), author)
+                    || site != null && !reader.mayRead(site, Objects.requireNonNullElse(site.right(), plan.right()), author))
+                throw denied();
         }
     }
 

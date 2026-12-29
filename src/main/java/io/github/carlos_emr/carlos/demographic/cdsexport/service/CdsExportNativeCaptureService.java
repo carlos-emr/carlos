@@ -956,11 +956,21 @@ public class CdsExportNativeCaptureService {
         // Pin the approved rendering for each encounter form independently of the
         // ledger in this capture's manifest. Replaying the manifest never resolves a new reader.
         var revision = count == 0 ? null : reader.reportRevision(patient);
-        if (revision != null && engine != null) revision = revision.withRendering(engine.resolve(revision));
+        if (revision != null) revision = pinRendering(revision);
         return new CdsExportCapturedTableDto(
                 columns, count, schema, receiptColumns, reader.noteAccess(), revision,
                 count == 0 ? List.of() : reader.engineRevisions(patient).stream()
-                        .map(pin -> engine == null ? pin : pin.withRendering(engine.resolve(pin))).toList());
+                        .map(this::pinRendering).toList());
+    }
+
+    private CdsExportCapturedTableDto.ReportRevision pinRendering(CdsExportCapturedTableDto.ReportRevision revision) {
+        if (engine == null) return revision;
+        try {
+            return revision.withRendering(engine.resolve(revision));
+        } catch (SecurityException denied) {
+            return revision.withRendering(CdsExportCapturedTableDto.ReportRendering.refused(
+                    CdsExportDataSummaryOccurrenceService.NOT_AUTHORIZED));
+        }
     }
 
     /**

@@ -71,6 +71,30 @@ class ReportCompilerUnitTest {
         else assertThat(refused(form)).hasMessageContaining(message).extracting(SpecException::pointer).isEqualTo("/plots/chart/notices" + part.replace("'", ""));
     }
 
+    @ParameterizedTest
+    @CsvSource({"report, missing", "selection, missing"})
+    void shouldRefuseUnknownChartReferences_inRegistration(String field, String value) {
+        var form = SamplePackage.of("first-form").set("registration", "/chartExport", "{'report':'diary'}")
+                .set("registration", "/chartExport/" + field, "'" + value + "'");
+        assertThat(refused(form)).extracting(SpecException::pointer).isEqualTo("/chartExport/" + field);
+    }
+
+    @Test
+    void shouldRequireAChartChoice_onlyWhenThePackageHasMultipleReports() throws Exception {
+        var sample = SamplePackage.of("first-form").edit("assets/reports.json", file -> {
+            var definitions = (com.fasterxml.jackson.databind.node.ObjectNode) file.get("reports");
+            var other = definitions.get("diary").deepCopy();
+            ((com.fasterxml.jackson.databind.node.ObjectNode) other).put("file", "record");
+            definitions.set("record", other);
+        });
+        sample.write(folder);
+        assertThat(SamplePackage.compiler().compile(folder).chartExport()).isEmpty();
+        sample.set("registration", "/chartExport", "{'report':'record'}").write(folder);
+        var paper = SamplePackage.compiler().compile(folder).chartExport().orElseThrow();
+        assertThat(paper.report()).isEqualTo("record");
+        assertThat(paper.selection()).isNull();
+    }
+
     @Test
     void shouldAcceptListedAnswer_withSheetsOfTheReport() {
         assertThatNoException().isThrownBy(() -> compile(SamplePackage.of("shape-map").set("reports", "/reports/map/unplaced/0/sheets", "['front']")));

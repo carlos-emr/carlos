@@ -314,8 +314,10 @@ public class CdsExportDataSummaryReadDao {
                 """;
         var result = new ArrayList<ReportRevision>();
         for (var row : rows(CdsExportPatientTableReadSupport.query(entityManager, statement).setParameter(PATIENT_PARAMETER, patient))) {
+            long id = number(row[0]);
+            if (id <= 0 || id > Integer.MAX_VALUE) continue;
             try {
-                result.add(new ReportRevision(patient, CdsExportDataSummaryRegistry.ENGINE_REVISIONS, Math.toIntExact(number(row[0])),
+                result.add(new ReportRevision(patient, CdsExportDataSummaryRegistry.ENGINE_REVISIONS, (int) id,
                         (String) row[1], (String) row[2], java.util.HexFormat.of().formatHex((byte[]) row[3])));
             } catch (IllegalArgumentException malformed) {
                 // No approved pin for this revision. Its summary will report a mapping mismatch.

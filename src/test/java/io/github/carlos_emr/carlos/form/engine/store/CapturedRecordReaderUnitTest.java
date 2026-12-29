@@ -109,8 +109,8 @@ class CapturedRecordReaderUnitTest {
             var columns = new HashMap<String, LiveTable.Column>();
             for (String key : row.keySet()) {
                 String type = switch (key) {
-                    case "ID", "demographic_no", "form_id", "value" -> "int";
-                    case "formCreated", "c_birthDate" -> "date";
+                    case "ID", "demographic_no", "form_id", "value", "position", "walk_id", "hasPain" -> "int";
+                    case "formCreated", "c_birthDate", "day", "visitDate", "reviewedOn" -> "date";
                     case "formEdited", "lastUpdateDate" -> "datetime";
                     default -> "text";
                 };
@@ -236,6 +236,36 @@ class CapturedRecordReaderUnitTest {
                 return type.cast(mode);
             }
         };
+    }
+
+    @Test
+    void shouldRestoreRepeatedChildAnswers_inTheMappedNumericOrder() throws Exception {
+        SamplePackage.of("first-form").file("assets/storage.json", """
+                {"format":1,"backend":"mapped","source":"routes",
+                 "record":{"id":"ID","patient":"demographic_no","author":{"column":"provider_no"},
+                 "created":{"column":"formCreated"},"edited":{"column":"formEdited"}},
+                 "children":{"days":{"kind":"rows","owner":"walk_id","order":"position","group":"walks"}},
+                 "fields":{"visitDate":{"column":"visitDate"},"weight":{"column":"weight"},"hasPain":{"column":"hasPain"},
+                   "painWhere":{"column":"painWhere"},"remarks":{"column":"remarks"},"totalMinutes":{"column":"totalMinutes"},
+                   "reviewedOn":{"column":"reviewedOn"},"walkDay":{"child":"days","key":["day"]},
+                   "walkMinutes":{"child":"days","key":["minutes"]}}}""".getBytes(java.nio.charset.StandardCharsets.UTF_8)).write(directory);
+        var plan = SamplePackage.compiler().compile(directory);
+        var root = new HashMap<String, String>();
+        root.putAll(Map.of("ID", "42", "demographic_no", "7", "provider_no", "5", "formCreated", "2026-01-01", "formEdited", "2026-01-01 11:00:00"));
+        for (String name : List.of("visitDate", "weight", "hasPain", "painWhere", "remarks", "totalMinutes", "reviewedOn")) root.put(name, null);
+        var days = List.of(Map.of("ID", "3", "walk_id", "42", "position", "10", "day", "2026-01-10", "minutes", "21"),
+                Map.of("ID", "4", "walk_id", "42", "position", "2", "day", "2026-01-02", "minutes", "12"));
+        var source = new HistorySource("routes", "Fake", Set.of(), "carlos", Map.of(
+                "record", new Relation("routes", "ID", "demographic_no", null, "formCreated", "formEdited", "provider_no", Map.of()),
+                "days", new Relation("days", null, null, "walk_id", null, null, null, Map.of())),
+                true, null, HistorySource.Listing.LISTED, HistorySource.Write.NONE, 0);
+        var tables = new LiveTableLoader(mock(FormPersistence.class)) {
+            @Override void load(Collection<String> names) { }
+            @Override Optional<LiveTable> find(String name) { return Optional.of(Visit.table(name, name.equals("days") ? days.getFirst() : root)); }
+        };
+        var capture = new CapturedRecord("routes", null, root, Map.of("days", days));
+        var saved = new CapturedRecordReader(tables).read(plan, source, 7, 42, capture);
+        assertThat(saved.answers().rows().get("walks")).extracting(Answers.Row::key).containsExactly("4", "3");
     }
 
     @Test

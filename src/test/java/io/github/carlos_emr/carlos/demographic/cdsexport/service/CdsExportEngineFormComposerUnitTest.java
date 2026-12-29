@@ -112,6 +112,40 @@ class CdsExportEngineFormComposerUnitTest {
     }
 
     @Test
+    void shouldPrintAnEngineSnapshot_usingTheOnlyReportOfALegacyPackage() throws Exception {
+        var diary = SamplePackage.plan("first-form");
+        when(catalog.release(diary.manifest())).thenReturn(Optional.of(diary));
+        var revision = capture(new ReportRevision(27, CdsExportDataSummaryRegistry.ENGINE_REVISIONS, 12,
+                diary.id(), diary.edition(), diary.manifest()));
+        var snapshot = new CapturedRecord(revision.table(), revision.digest(), Map.of(), Map.of(), true);
+        assertThat(composer.print(() -> reader, revision, snapshot).pdf()).isEqualTo(PAPER);
+        verify(reports).render(reader, diary, new ReportCommand(diary.id(), 27, "12", diary.numbering(),
+                null, null, "diary", null), snapshot);
+    }
+
+    @Test
+    void shouldKeepAnOlderCapturesNamedSelection_whenTheSamePackageRemainsApproved(@TempDir Path temp) throws Exception {
+        SampleRourke.of("2017").edit("assets/registration.json", file -> file.remove("chartExport")).write(temp);
+        var original = SamplePackage.compiler().compile(temp);
+        when(catalog.reader(TABLE)).thenReturn(Optional.of(original));
+        var old = legacy().withRendering(new io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportCapturedTableDto.ReportRendering(
+                original.id(), original.edition(), original.manifest(), TABLE, "print", "all", null));
+        assertThat(composer.print(() -> reader, old, rows(old)).pdf()).isEqualTo(PAPER);
+        verify(reports).render(reader, original, new ReportCommand(original.id(), 27, "12", TABLE, null, null, "print", "all"), rows(old));
+        assertThat(original.chartExport("unknown")).isEmpty();
+    }
+
+    @Test
+    void shouldDistinguishAPackageDenial_fromAnExpiredExportAuthorization() throws Exception {
+        var visit = capture(saved(plan.manifest()));
+        when(reports.render(any(), any(), any(), any())).thenThrow(new SecurityException());
+        assertThatThrownBy(() -> composer.print(() -> reader, visit, rows(visit)))
+                .isInstanceOf(PrintRefusal.class).hasMessage("NOT_AUTHORIZED");
+        assertThatThrownBy(() -> composer.print(() -> { throw new SecurityException(); }, visit, rows(visit)))
+                .isInstanceOf(SecurityException.class);
+    }
+
+    @Test
     void shouldPrintSavedRecord_withTheReleaseThatWroteIt() throws Exception {
         var visit = capture(saved(plan.manifest()));
         assertThat(composer.print(() -> reader, visit, rows(visit)).pdf()).isEqualTo(PAPER);
@@ -300,6 +334,8 @@ class CdsExportEngineFormComposerUnitTest {
         assertThat(composer.resolve(legacy()).refusal()).isEqualTo("FORM_RELEASE_UNAVAILABLE");
         when(catalog.installed()).thenReturn(List.of(new FormCatalog.Installed(plan.id(), "1", EARLIER, "active", false, Set.of(), unavailable)));
         assertThat(composer.resolve(legacy()).refusal()).isEqualTo("FORM_RELEASE_UNAVAILABLE");
+        assertThat(composer.resolve(new ReportRevision(27, "otherTable", 12, null, null, null)).refusal())
+                .isEqualTo("FORM_PACKAGE_NOT_INSTALLED");
         when(catalog.reader(TABLE)).thenReturn(Optional.of(plan));
         when(catalog.sourceProblem(TABLE)).thenReturn(Optional.of(HandlerProblem.of(HandlerState.REVOKED, plan.id(), null, "old")));
         assertThat(composer.resolve(legacy()).digest()).isEqualTo(plan.manifest());

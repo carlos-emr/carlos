@@ -23,6 +23,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -98,6 +99,35 @@ class CapturedReportServiceUnitTest {
     private void refused(FormRefusal.Code code) {
         assertThatThrownBy(() -> service.render(user, plan, command, capture))
                 .isInstanceOf(FormRefusal.class).extracting("code").isEqualTo(code);
+    }
+
+    @Test
+    void shouldExcludeUnrelatedPlannerRows_beforeHandingTheCaptureToTheReader() throws Exception {
+        var original = capture;
+        capture = new CapturedRecord(original.table(), null, original.record(), Map.of("planner", List.of(Map.of("owner", "42"))));
+        service.render(user, plan, command, capture);
+        verify(reader).read(plan, directory.source(plan.numbering()).orElseThrow(), 7, 42, original);
+    }
+
+    @Test
+    void shouldKeepTheSavingReleasesRestrictions_whenASiteApprovesAReplacement() {
+        String original = "b".repeat(64);
+        capture = new CapturedRecord(capture.table(), original, capture.record(), capture.children());
+        var access = new HistorySource.Access(List.of(), Set.of(), false, "_billing");
+        when(directory.releaseAccess(plan.id(), original)).thenReturn(Optional.of(access));
+        when(rights.hasPrivilege("_billing", "r", "7")).thenReturn(false);
+        refused(FormRefusal.Code.DENIED);
+        verifyNoInteractions(reader, renderer);
+    }
+
+    @Test
+    void shouldCheckTheNarrowerRight_ofTheCurrentPackage() {
+        var current = mock(FormPlan.class);
+        when(current.right()).thenReturn("_billing");
+        when(catalog.current(plan.id())).thenReturn(Optional.of(current));
+        when(rights.hasPrivilege("_billing", "r", "7")).thenReturn(false);
+        refused(FormRefusal.Code.DENIED);
+        verifyNoInteractions(reader, renderer);
     }
 
     @Test

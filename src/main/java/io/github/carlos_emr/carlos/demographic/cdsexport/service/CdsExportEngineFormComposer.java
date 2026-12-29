@@ -43,9 +43,8 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 
 /**
- * Resolve the paper independently of the release that wrote a visit. Never reload the visit to print it.
- * The guides are licensed work, so their only source is an approved installed package. Without one there
- * is no PDF, and the visit's data summary says why.
+ * Resolve the approved package from the captured ledger or the sole reader of a legacy
+ * table. Only the package supplies the paper. The data summary records any refusal.
  */
 @Service
 public class CdsExportEngineFormComposer {
@@ -104,13 +103,20 @@ public class CdsExportEngineFormComposer {
     Paper print(Supplier<LoggedInInfo> reader, ReportRevision revision, CapturedRecord rows) throws PrintRefusal {
         ReportRendering pin = revision.rendering();
         if (pin != null && pin.refusal() != null) throw new PrintRefusal(pin.refusal());
-        Presenter presenter = presenter(revision);
+        Presenter presenter;
+        try {
+            presenter = presenter(revision);
+        } catch (SecurityException denied) {
+            throw new PrintRefusal(CdsExportDataSummaryOccurrenceService.NOT_AUTHORIZED);
+        }
         if (!presenter.rendering().equals(pin)) throw new PrintRefusal(RELEASE_UNAVAILABLE);
         var command = new ReportCommand(pin.form(), revision.patient(), Integer.toString(revision.record()), pin.source(),
                 null, null, ReportRendering.ANSWERS.equals(pin.report()) ? null : pin.report(),
                 ReportRendering.DEFAULT.equals(pin.selection()) ? null : pin.selection());
+        // Run authorization belongs to the whole job. A denial by the package applies only to this print.
+        LoggedInInfo user = reader.get();
         try {
-            byte[] pdf = requireReports().render(reader.get(), presenter.plan(), command, rows);
+            byte[] pdf = requireReports().render(user, presenter.plan(), command, rows);
             if (pdf == null || pdf.length == 0) throw new PrintRefusal(REPORT_REFUSED);
             FormPlan shown = presenter.plan().readerFor(pin.source());
             String title = shown.title().strip();
@@ -118,6 +124,8 @@ public class CdsExportEngineFormComposer {
             // Reports/SubClass has room for 60 characters. Never cut a surrogate pair.
             if (title.length() > 60) title = title.substring(0, Character.isHighSurrogate(title.charAt(59)) ? 59 : 60);
             return new Paper(pdf, title);
+        } catch (SecurityException denied) {
+            throw new PrintRefusal(CdsExportDataSummaryOccurrenceService.NOT_AUTHORIZED);
         } catch (FormRefusal refused) {
             throw new PrintRefusal(switch (refused.code()) {
                 case UNAVAILABLE -> RELEASE_UNAVAILABLE;
@@ -192,8 +200,11 @@ public class CdsExportEngineFormComposer {
         if (readers.size() > 1) throw new PrintRefusal(MAPPING_MISMATCH);
         if (readers.isEmpty()) {
             if (catalog.sourceProblem(table).isPresent() || catalog.installed().stream().anyMatch(entry -> entry.sources().contains(table)
-                    || entry.sources().stream().anyMatch(sources::contains) || directory.savedReleases().values().stream()
-                            .anyMatch(saved -> saved.formKey().equals(entry.formId()) && entry.sources().isEmpty())))
+                    || entry.sources().stream().anyMatch(sources::contains)
+                    || entry.sources().isEmpty() && directory.savedReleases().entrySet().stream()
+                            .filter(saved -> saved.getValue().formKey().equals(entry.formId()))
+                            .flatMap(saved -> catalog.release(saved.getKey()).stream())
+                            .anyMatch(plan -> sources.contains(plan.numbering()))))
                 throw new PrintRefusal(RELEASE_UNAVAILABLE);
             throw new PrintRefusal(revision.digest() == null ? PACKAGE_NOT_INSTALLED : RELEASE_MISSING);
         }
@@ -210,7 +221,9 @@ public class CdsExportEngineFormComposer {
         FormPlan shown = plan.readerFor(source);
         if (!source.equals(shown.numbering()) || revision.edition() != null && !revision.edition().equals(shown.edition()))
             throw new PrintRefusal(MAPPING_MISMATCH);
-        var choice = shown.chartExport().orElseThrow(() -> new PrintRefusal(REPORT_REFUSED));
+        var pin = revision.rendering();
+        String selection = pin == null || ReportRendering.DEFAULT.equals(pin.selection()) ? null : pin.selection();
+        var choice = shown.chartExport(selection).orElseThrow(() -> new PrintRefusal(REPORT_REFUSED));
         return new Presenter(plan, new ReportRendering(plan.id(), shown.edition(), plan.manifest(), source,
                 Objects.requireNonNullElse(choice.report(), ReportRendering.ANSWERS),
                 Objects.requireNonNullElse(choice.selection(), ReportRendering.DEFAULT), null));

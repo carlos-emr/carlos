@@ -32,6 +32,7 @@ import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -90,13 +91,22 @@ public record FormPlan(String id, String edition, String release, String specifi
      * The paper an authenticated chart capture may request. An absent report means an ordered
      * answer list. Multiple layouts need an explicit choice, never map iteration order.
      */
-    public java.util.Optional<Registration.ChartExport> chartExport() {
+    public Optional<Registration.ChartExport> chartExport() {
+        return chartExport(null);
+    }
+
+    /** Old captures pinned a named selection before registration could do so. Honor it only
+     * on the same single report of a package without an explicit chart declaration.
+     * The exporter separately verifies the pinned package digest and report name. */
+    public Optional<Registration.ChartExport> chartExport(String pinnedSelection) {
         if (registration != null && registration.chartExport() != null)
-            return java.util.Optional.of(registration.chartExport());
+            return Optional.of(registration.chartExport());
         if (reports == null || reports.reports().isEmpty())
-            return java.util.Optional.of(new Registration.ChartExport(null, null));
-        if (reports.reports().size() != 1) return java.util.Optional.empty();
-        return java.util.Optional.of(new Registration.ChartExport(reports.reports().keySet().iterator().next(), null));
+            return Optional.of(new Registration.ChartExport(null, null));
+        if (reports.reports().size() != 1) return Optional.empty();
+        var report = reports.reports().values().iterator().next();
+        if (pinnedSelection != null && !report.selections().containsKey(pinnedSelection)) return Optional.empty();
+        return Optional.of(new Registration.ChartExport(report.id(), pinnedSelection));
     }
 
     /** Whether the line with the patient's name also stands above the printed pages. Otherwise the page names the patient itself. */

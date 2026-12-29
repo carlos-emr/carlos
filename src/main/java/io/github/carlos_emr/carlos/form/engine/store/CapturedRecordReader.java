@@ -22,7 +22,9 @@ package io.github.carlos_emr.carlos.form.engine.store;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.plan.Storage;
 import io.github.carlos_emr.carlos.form.engine.store.MappedLayout.Scope;
+import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -31,7 +33,7 @@ import java.util.Map;
 import java.util.Objects;
 import org.springframework.stereotype.Component;
 
-/** Interprets a complete capture of a mapped record and its flag and cell relations. Only schema metadata is read live. */
+/** Interprets a captured snapshot or mapped record and its children. Only schema metadata is read live. */
 @Component
 public class CapturedRecordReader {
     private final LiveTableLoader tables;
@@ -47,7 +49,7 @@ public class CapturedRecordReader {
         var names = source.relations().values().stream().map(HistorySource.Relation::table).toList();
         var layout = tables.withFreshTables(names, () -> MappedLayout.resolveCaptured(plan, source, tables));
         if (!tables.sameTable(layout.record().table().name(), capture.table()) || !layout.unavailable().isEmpty() || !layout.lost().isEmpty()
-                || !layout.unstored().isEmpty() || !layout.groups().isEmpty()) throw mismatch();
+                || !layout.unstored().isEmpty()) throw mismatch();
 
         var record = checked(layout.record(), capture.record(), patient, id);
         var children = new LinkedHashMap<String, List<Map<String, String>>>();
@@ -59,18 +61,33 @@ public class CapturedRecordReader {
             if (child.undeclared() || !remaining.remove(table)) throw mismatch();
             var rows = new ArrayList<Map<String, String>>();
             var indexed = new HashMap<List<String>, List<Map<String, String>>>();
+            boolean repeated = child.child().kind() == Storage.Child.Kind.ROWS;
             for (var supplied : capture.children().get(table)) {
                 var row = checked(child.scope(), supplied, patient, id);
-                var key = child.keyOf(row);
-                if (key.stream().anyMatch(Objects::isNull) || indexed.putIfAbsent(key, List.of(row)) != null) throw mismatch();
+                if (!repeated) {
+                    var key = child.keyOf(row);
+                    if (key.stream().anyMatch(Objects::isNull) || indexed.putIfAbsent(key, List.of(row)) != null) throw mismatch();
+                }
                 rows.add(row);
             }
+            if (repeated) rows.sort(order(child.order()).thenComparing(order(child.identity())).thenComparing(row -> row.values().toString()));
+            else cells.put(entry.getKey(), indexed);
             children.put(entry.getKey(), rows);
-            cells.put(entry.getKey(), indexed);
         }
         if (!remaining.isEmpty()) throw mismatch();
         var rows = new MappedRowLoader.Rows(id, record, children, cells);
         return MappedRowLoader.captured(plan, layout, rows, patient, capture.manifest());
+    }
+
+    /** The live loader orders a repeating child by its position and identity. These are
+     * numbers in a mapped row even though the chart capture carries them as SQL text. */
+    private static Comparator<Map<String, String>> order(LiveTable.Column column) {
+        if (column == null) return (a, b) -> 0;
+        Comparator<String> values = switch (column.kind()) {
+            case INTEGER, DECIMAL, FLOAT -> Comparator.comparing(BigDecimal::new);
+            default -> Comparator.naturalOrder();
+        };
+        return Comparator.comparing(row -> row.get(column.name()), Comparator.nullsFirst(values));
     }
 
     /** Use the saved snapshot, including repeated and retained answers. The export represents

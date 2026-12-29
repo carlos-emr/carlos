@@ -393,6 +393,9 @@ class CdsExportDataSummaryMariaDbIntegrationTest {
             // and an explicit historical revision with no digest are distinct cases.
             var revision = rows == 0 ? null : reader.reportRevision(chart);
             if (revision != null) revisions.put(reader.table(), revision);
+            if (rows > 0) {
+                for (var saved : reader.engineRevisions(chart)) revisions.put(reader.table() + "#" + saved.record(), saved);
+            }
             plan.put(reader.table(), new CdsExportNativeCaptureReader.Table(reader.columns(), rows));
         }
         var values = new ByteArrayOutputStream();
@@ -615,6 +618,26 @@ class CdsExportDataSummaryMariaDbIntegrationTest {
             }
             return result;
         });
+    }
+
+    @Test
+    void shouldPinOnlyTheLatestEngineRevision_forTheCapturedPatientAndSavingRelease() throws Exception {
+        String form = "fake-" + patient;
+        try {
+            engineRelease();
+            engineRevision(patient, form, null, 1, null, "2026-12-01 09:00:00", "first");
+            engineRevision(patient, form, null, 2, null, "2026-12-01 10:00:00", "second");
+            engineRevision(patient + 1, form, null, 1, null, "2026-12-01 11:00:00", "other");
+            var captured = capture();
+            var groups = CdsExportDataSummaryPlanner.plan(captured.rows(), ZoneId.of("America/Toronto"));
+            assertThat(groups).hasSize(2);
+            var latest = groups.getLast();
+            String digest = org.apache.commons.codec.digest.DigestUtils.sha256Hex(form);
+            assertThat(captured.revisions()).containsOnlyKeys(latest.table() + "#" + latest.id())
+                    .containsValue(new ReportRevision(patient, latest.table(), Integer.parseInt(latest.id()), form, "1", digest));
+        } finally {
+            cleanupEngine(patient, patient + 1);
+        }
     }
 
     private void engineRelease() {
