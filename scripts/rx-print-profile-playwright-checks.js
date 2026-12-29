@@ -1599,8 +1599,10 @@ DELIMITER ;`);
           const clearedText = `${firstText}\n${marker}-full-duration-cleared`;
           const secondId = await saveFull(clearedText, durationNames.map(() => ''), firstId, async () => {
             const checkedBefore = await page.locator('#noteIssues input[name$=".checked"]:checked').count();
+            // A second search after the 100 ms debounce aborts the first XHR.
+            // Enter one term, then select and verify the actual suggestion.
             const selected = await ui.typeAutocomplete(page, '#issueAutocomplete', inlineCode,
-              { option: inlineDescription, hidden: '#newIssueId', timeout: 30000 });
+              { inputMode: 'fill', option: inlineDescription, hidden: '#newIssueId', timeout: 30000 });
             h.assert(selected === inlineLookupId, 'The native autocomplete did not select the owned inline issue');
             const [assigned] = await Promise.all([
               page.waitForResponse(response => response.request().method() === 'POST'
