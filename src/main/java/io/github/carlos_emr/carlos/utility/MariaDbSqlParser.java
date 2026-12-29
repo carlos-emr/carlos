@@ -66,21 +66,20 @@ public final class MariaDbSqlParser {
             CCJSqlParserConstants.K_STRAIGHT, CCJSqlParserConstants.K_UNIQUE);
 
     /**
-     * Words 5.4 reserves for other databases' statements. MariaDB accepts each as a bare name, except
-     * {@code CONVERT}: there 5.4 expects the type first, so it took {@code NOW()} in {@code CONVERT(NOW(), CHAR)}
-     * for a type and no check saw the call. As a name, {@code CONVERT} is a function like any other.
+     * Words 5.4 reserves for other databases' statements. MariaDB accepts each as a bare name, so
+     * {@code symmetric(a)} is a call there. The exception is {@code CONVERT}, where 5.4 expects the type first:
+     * it took {@code NOW()} in {@code CONVERT(NOW(), CHAR)} for a type and no check saw the call. As a name,
+     * {@code CONVERT} is a function like any other.
      */
     private static final BitSet PLAIN_NAMES = kinds(
-            CCJSqlParserConstants.K_CONNECT_BY_ROOT, CCJSqlParserConstants.K_CONVERT, CCJSqlParserConstants.K_CSV,
-            CCJSqlParserConstants.K_ERRORS, CCJSqlParserConstants.K_FBV, CCJSqlParserConstants.K_FILE,
-            CCJSqlParserConstants.K_IMPORT, CCJSqlParserConstants.K_PREWHERE, CCJSqlParserConstants.K_PRIOR,
-            CCJSqlParserConstants.K_RETURNS, CCJSqlParserConstants.K_SAFE_CONVERT, CCJSqlParserConstants.K_SCRIPT,
-            CCJSqlParserConstants.K_SETTINGS, CCJSqlParserConstants.K_STATEMENT, CCJSqlParserConstants.K_STRUCT,
+            CCJSqlParserConstants.K_ASYMMETRIC, CCJSqlParserConstants.K_CONNECT_BY_ROOT,
+            CCJSqlParserConstants.K_CONVERT, CCJSqlParserConstants.K_CSV, CCJSqlParserConstants.K_ERRORS,
+            CCJSqlParserConstants.K_EXCLUDES, CCJSqlParserConstants.K_FBV, CCJSqlParserConstants.K_FILE,
+            CCJSqlParserConstants.K_ILIKE, CCJSqlParserConstants.K_IMPORT, CCJSqlParserConstants.K_INCLUDES,
+            CCJSqlParserConstants.K_PREWHERE, CCJSqlParserConstants.K_PRIOR, CCJSqlParserConstants.K_RETURNS,
+            CCJSqlParserConstants.K_SAFE_CONVERT, CCJSqlParserConstants.K_SCRIPT, CCJSqlParserConstants.K_SETTINGS,
+            CCJSqlParserConstants.K_STATEMENT, CCJSqlParserConstants.K_STRUCT, CCJSqlParserConstants.K_SYMMETRIC,
             CCJSqlParserConstants.K_TOP, CCJSqlParserConstants.K_TRY_CONVERT, CCJSqlParserConstants.K_VERIFY);
-
-    /** What may follow a type word when it starts a typed literal such as {@code DATE '2026-01-31'}. */
-    private static final BitSet LITERALS = kinds(
-            CCJSqlParserConstants.S_CHAR_LITERAL, CCJSqlParserConstants.S_LONG, CCJSqlParserConstants.S_DOUBLE);
 
     static {
         // 5.4 splits a quoted column name at its dots: `Dr. Name` became column " Name" of table "Dr", and
@@ -147,12 +146,13 @@ public final class MariaDbSqlParser {
             visitExpressions(function.getNamedParameters(), context); // SUBSTRING(a FROM b FOR c)
             visitOrderBy(function.getOrderByElements(), context);
             visitLimit(function.getLimit(), context);
-            List<Function.KeywordArgument> keywords = function.getKeywordArguments(); // CONVERT(a USING utf8)
-            if (keywords != null) {
-                if (function.getParameters() == null) { // COUNT(absent(a)): 5.4 took the call for a keyword and (a)
-                    visit(new Function(keywords.getFirst().getKeyword()), context);
+            if (function.getKeywordArguments() != null) { // CONVERT(a USING utf8)
+                for (Function.KeywordArgument keyword : function.getKeywordArguments()) {
+                    if (keyword.getExpression().toString().startsWith("(")) { // COUNT(absent(a)) holds a call
+                        visit(new Function(keyword.getKeyword()), context);
+                    }
+                    visitExpression(keyword.getExpression(), context);
                 }
-                keywords.forEach(keyword -> visitExpression(keyword.getExpression(), context));
             }
             return super.visit(function, context);
         }
@@ -305,24 +305,18 @@ public final class MariaDbSqlParser {
         }
 
         /**
-         * 5.4 takes a bare type word ({@code uuid}, {@code map}, {@code enum}) for the start of a typed
-         * literal whatever follows it, which loses every column and alias of that name. {@code BINARY} is
-         * the reverse: an operator in MariaDB, which 5.4 took for a column and its operand for the alias.
-         * As a typed literal it is read before a text or a number, and refused before anything else.
+         * 5.4 takes a type word ({@code uuid}, {@code map}, {@code number}) for the start of a typed literal.
+         * MariaDB has none but dates and times, which 5.4 reads elsewhere: there {@code uuid 'x'} is a column
+         * and {@code map(5) 'x'} a call, each with an alias. {@code BINARY} is the reverse: an operator in
+         * MariaDB, which 5.4 took for a column and its operand for the alias. As a typed literal it is read
+         * before a text or a number, and refused before anything else.
          */
         @Override
         protected boolean isImplicitCastAhead() {
-            int first = getToken(1).kind;
-            int second = getToken(2).kind;
-            if (first == CCJSqlParserConstants.K_BINARY) { // CONVERT(a, BINARY) names the type
-                return second != CCJSqlParserConstants.OPENING_BRACKET
-                        && second != CCJSqlParserConstants.CLOSING_BRACKET;
-            }
-            if (!super.isImplicitCastAhead()) {
-                return false;
-            }
-            return first != CCJSqlParserConstants.DATA_TYPE || second == CCJSqlParserConstants.OPENING_BRACKET
-                    || LITERALS.get(second);
+            int second = getToken(2).kind; // a bracket: BINARY(a) is read as a call, CONVERT(a, BINARY) names the type
+            return getToken(1).kind == CCJSqlParserConstants.K_BINARY
+                    && second != CCJSqlParserConstants.OPENING_BRACKET
+                    && second != CCJSqlParserConstants.CLOSING_BRACKET;
         }
     }
 

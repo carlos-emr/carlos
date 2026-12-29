@@ -3,6 +3,11 @@ package io.github.carlos_emr.carlos.utility;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -12,8 +17,12 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeoutException;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -61,7 +70,8 @@ class MariaDbSqlParserUnitTest {
     @ValueSource(strings = {
             "SELECT a FROM t\n/\nJOIN other_table",
             "SELECT a FROM t\ngo\nJOIN other_table",
-            "SELECT a FROM t; SELECT b FROM other_table"})
+            "SELECT a FROM t; SELECT b FROM other_table",
+            "SELECT a FROM t;; SELECT b FROM other_table"})
     void shouldRefuseTheStatement_whenTextFollowsASeparator(String sql) {
         assertThatThrownBy(() -> MariaDbSqlParser.parse(sql)).isInstanceOf(JSQLParserException.class);
     }
@@ -75,6 +85,8 @@ class MariaDbSqlParserUnitTest {
             "SELECT 1 /*M! , f() */ FROM t",
             "SELECT 1 /* /* */ , f() /* */ */ FROM t",
             "SELECT 1 --f()\n FROM t",
+            "SELECT 1 // , f()\n FROM t",
+            "SELECT $$it's$$ FROM t",
             "SELECT a#b\n FROM t"})
     void shouldRefuseTheStatement_whenMariaDbEndsATokenElsewhere(String sql) {
         assertThatThrownBy(() -> MariaDbSqlParser.parse(sql)).isInstanceOf(JSQLParserException.class);
@@ -103,6 +115,7 @@ class MariaDbSqlParserUnitTest {
             "SELECT a FROM t WHERE MATCH(a) AGAINST ('x' WITH QUERY EXPANSION)",
             "SELECT a, 'it''s', 'c:\\\\' FROM t -- a comment",
             "SELECT /* note */ a FROM t;\n",
+            "SELECT a FROM t --",
             "SELECT a FROM t WHERE b = DATE '2026-01-31' AND c = BINARY 'x'",
             "SELECT REPLACE(a, \".\", \"\") FROM t WHERE a <> \"10.0.0.1\"",
             "WITH \"patients\" AS (SELECT a FROM t) SELECT a FROM patients"})
@@ -113,7 +126,7 @@ class MariaDbSqlParserUnitTest {
     @ParameterizedTest
     @ValueSource(strings = {"uuid", "map", "enum", "bool", "number", "settings", "statement", "script",
             "import", "errors", "csv", "verify", "returns", "fbv", "prewhere", "file", "top", "prior", "struct",
-            "connect_by_root", "sel"})
+            "connect_by_root", "sel", "symmetric", "asymmetric", "ilike", "includes", "excludes"})
     void shouldReadTheWordAsAName_forWordsMariaDbDoesNotReserve(String word) throws Exception {
         String sql = "SELECT " + word + ", t." + word + ", MAX(" + word + ") AS " + word
                 + " FROM t WHERE " + word + " = 1 GROUP BY " + word + " ORDER BY " + word;
@@ -129,6 +142,7 @@ class MariaDbSqlParserUnitTest {
             "SELECT CONVERT(CONCAT(a, b) USING utf8mb4), t.convert FROM t",
             "SELECT a, sql_buffer_result(b), COUNT(DISTINCT sql_buffer_result(a)) FROM t",
             "SELECT a AS `Dr. Name` FROM t ORDER BY `Dr. Name`",
+            "SELECT `a\\b`, against, uuid FROM t",
             "SELECT a FROM t GROUP BY `.`, \"10.0.0.1\""})
     void shouldKeepEveryWord_whenTheStatementIsWrittenOut(String sql) throws Exception {
         assertThat(MariaDbSqlParser.parse(sql).toString()).isEqualTo(sql);
@@ -187,20 +201,31 @@ class MariaDbSqlParserUnitTest {
         assertThat(visited("SELECT " + options + " f(a) FROM t")).contains("f");
     }
 
+    /** 5.4 reads a typed value here. MariaDB has none of these: it reads a column or a call, then its alias. */
+    @ParameterizedTest
+    @ValueSource(strings = {"uuid", "map", "number", "varchar", "text", "string", "json"})
+    void shouldVisitTheName_whenATextFollowsATypeWord(String word) throws Exception {
+        assertThat(visited("SELECT " + word + " 'x' FROM t")).contains(word);
+        assertThat(visited("SELECT " + word + "(5) 'x' FROM t")).contains(word);
+        assertThat(visited("SELECT " + word + "(5, 6) 'x' FROM t")).contains(word);
+    }
+
     /** A library upgrade that gives one more word its own meaning would hide a stored function of that name. */
     @Test
     void shouldVisitTheCall_forEveryWordOfTheGrammar() {
-        // MariaDB calls no stored function here either: it reads an option, an operator, a query or a built-in
-        Set<String> neverStoredFunctions = Set.of("all", "distinct", "distinctrow", "exists", "high_priority",
-                "json_array", "json_arrayagg", "json_object", "not", "select", "sql_cache", "sql_calc_found_rows",
-                "sql_no_cache", "table", "trim", "unique", "values");
+        // MariaDB calls no stored function here either: the word is reserved, or names a built-in function
+        Set<String> neverStoredFunctions = Set.of("all", "and", "distinct", "distinctrow", "exists", "high_priority",
+                "in", "json_array", "json_arrayagg", "json_object", "like", "limit", "not", "or", "select",
+                "sql_cache", "sql_calc_found_rows", "sql_no_cache", "table", "trim", "unique", "values", "xor");
         Set<String> unseen = new TreeSet<>();
         for (String token : CCJSqlParserConstants.tokenImage) {
             if (!token.startsWith("<K_")) {
                 continue;
             }
             String word = token.substring(3, token.length() - 1).toLowerCase(Locale.ROOT);
-            for (String query : List.of("SELECT %s(a) FROM t", "SELECT (%s(a)) FROM t", "SELECT COUNT(%s(a)) FROM t")) {
+            for (String query : List.of("SELECT %s(a) FROM t", "SELECT (%s(a)) FROM t", "SELECT COUNT(%s(a)) FROM t",
+                    "SELECT %s(5) 'x' FROM t", "SELECT a BETWEEN %s(a) AND 5 FROM t",
+                    "SELECT a + INTERVAL %s(a) DAY FROM t", "SELECT DATE_ADD(a, INTERVAL %s(a) DAY) FROM t")) {
                 try {
                     if (!visited(query.formatted(word)).contains(word)) {
                         unseen.add(word);
@@ -211,6 +236,49 @@ class MariaDbSqlParserUnitTest {
             }
         }
         assertThat(unseen).isSubsetOf(neverStoredFunctions);
+    }
+
+    /** The fast grammar cannot read a comparison after THEN or ELSE, so this takes the second pass. */
+    @Test
+    void shouldApplyEveryRule_whenTheFullGrammarIsNeeded() throws Exception {
+        String sql = "SELECT CASE WHEN a = 1 THEN b = 2 ELSE f(c) = 3 END FROM t";
+
+        assertThat(visited(sql)).contains("a", "b", "c", "f", "t");
+        assertThatThrownBy(() -> MariaDbSqlParser.parse(sql + " WHERE MATCH(a) AGAINST (f())"))
+                .isInstanceOf(JSQLParserException.class).hasMessageContaining("cannot be checked");
+        assertThatThrownBy(() -> MariaDbSqlParser.parse(sql + "; SELECT b FROM other_table"))
+                .isInstanceOf(JSQLParserException.class).hasMessageContaining("continues after the statement");
+    }
+
+    /** The full grammar takes far longer on nested brackets, so the library stops at its own limit. */
+    @Test
+    void shouldNotTryTheFullGrammar_whenBracketsNestTooDeeply() throws Exception {
+        String nested = "(".repeat(12) + "a" + ")".repeat(12);
+
+        assertThat(visited("SELECT " + nested + " FROM t")).contains("a");
+        assertThatThrownBy(() -> MariaDbSqlParser.parse("SELECT CASE WHEN a = 1 THEN b = 2 END, " + nested + " FROM t"))
+                .isInstanceOf(JSQLParserException.class);
+    }
+
+    /** Trying again would double the time limit, or go on after a shutdown. */
+    @ParameterizedTest
+    @ValueSource(classes = {InterruptedException.class, TimeoutException.class, CancellationException.class})
+    void shouldNotTryAgain_whenTheParseWasStopped(Class<? extends Exception> stop) throws Exception {
+        Future<Object> stopped = mock();
+        when(stopped.get(anyLong(), any())).thenThrow(stop);
+        ExecutorService executor = mock();
+        when(executor.submit(anyParse())).thenReturn(stopped);
+        try {
+            assertThatThrownBy(() -> MariaDbSqlParser.parseStatements("SELECT a FROM t", executor))
+                    .isInstanceOf(JSQLParserException.class).hasCauseInstanceOf(stop);
+            verify(executor).submit(anyParse());
+        } finally {
+            Thread.interrupted(); // the library sets the flag again after an interruption
+        }
+    }
+
+    private static Callable<Object> anyParse() {
+        return any();
     }
 
     private static Set<String> visited(String sql) throws JSQLParserException {
