@@ -79,7 +79,17 @@ public final class CarlosSmtpTransport extends Transport {
     }
 
     private boolean enabled(String key) {
-        return Boolean.parseBoolean(session.getProperty(prefix + key));
+        return enabled(key, false);
+    }
+
+    private boolean enabled(String key, boolean fallback) {
+        String name = prefix + key;
+        // Spring callers can supply Boolean values, which Properties.getProperty ignores.
+        if (session.getProperties().get(name) instanceof Boolean flag) {
+            return flag;
+        }
+        String value = session.getProperty(name);
+        return value == null ? fallback : Boolean.parseBoolean(value);
     }
 
     /**
@@ -109,7 +119,7 @@ public final class CarlosSmtpTransport extends Transport {
             throw new AuthenticationFailedException("SMTP sign-in refused");
         }
         boolean implicit = prefix.equals("mail.smtps.") || enabled("ssl.enable");
-        boolean authenticate = session.getProperty(prefix + "auth") == null ? password != null : enabled("auth");
+        boolean authenticate = enabled("auth", password != null);
         if (authenticate && (user == null || password == null)) {
             return false;
         }

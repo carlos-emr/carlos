@@ -275,6 +275,43 @@ class CarlosSmtpTransportUnitTest {
     }
 
     @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldSelectPlain_whenSpringDisablesLoginWithBoolean(boolean implicit) throws Exception {
+        try (Peer peer = new Peer(implicit, trusted)) {
+            peer.method = "LOGIN PLAIN";
+            var sender = peer.sender();
+            String prefix = "mail." + sender.getProtocol() + ".auth.";
+            sender.getJavaMailProperties().put(prefix + "login.disable", Boolean.TRUE);
+            sender.getJavaMailProperties().put(prefix + "plain.disable", Boolean.FALSE);
+            sender.testConnection();
+            assertThat(peer.commands).filteredOn(line -> line.startsWith("AUTH ")).containsExactly("AUTH PLAIN");
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldWithholdLogin_whenSpringDisablesTheOnlyMechanismWithBoolean(boolean implicit) throws Exception {
+        try (Peer peer = new Peer(implicit, trusted)) {
+            peer.method = "PLAIN";
+            var sender = peer.sender();
+            sender.getJavaMailProperties().put("mail." + sender.getProtocol() + ".auth.plain.disable", Boolean.TRUE);
+            assertThrows(AuthenticationFailedException.class, sender::testConnection);
+            assertThat(peer.commands).noneMatch(line -> line.startsWith("AUTH "));
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldSkipAuthentication_whenDisabledByBooleanDespiteConfiguredPassword(boolean implicit) throws Exception {
+        try (Peer peer = new Peer(implicit, trusted)) {
+            var sender = peer.sender();
+            sender.getJavaMailProperties().put("mail." + sender.getProtocol() + ".auth", Boolean.FALSE);
+            sender.testConnection();
+            assertThat(peer.commands).noneMatch(line -> line.startsWith("AUTH "));
+        }
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"CRAM-MD5", "DIGEST-MD5", "NTLM"})
     void shouldAuthenticate_whenRelayOffersOnlyLegacySasl(String method) throws Exception {
         try (Peer peer = new Peer(method.equals("NTLM"), trusted)) {
