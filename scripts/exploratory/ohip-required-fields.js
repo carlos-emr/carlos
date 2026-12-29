@@ -41,13 +41,7 @@ demo.prepare(async () => {
 // contains one duplicate H985A, two B/C pairs and one unknown referral cell.
 // Exercise a single stored header per group. Every line needs the omitted field.
 // A flagged group needs investigation per line before inferring individual coverage.
-const {execFileSync}=require('node:child_process');
-const {readFileSync}=require('node:fs');
-const {createHash}=require('node:crypto');
-const pdf=require('node:path').resolve(__dirname,'../../docs/billing/moh-tech-spec-health-care-systems-manual-en-2023-06-12.pdf');
-assert.equal(createHash('sha256').update(readFileSync(pdf)).digest('hex'),
-  '549033700d20e3a5c083d5652fc4fe87580371bac8646f8617d9a355bb73f8a7');
-const table=execFileSync('pdftotext',['-layout','-f','40','-l','63',pdf,'-'],{encoding:'utf8'});
+const table = require('./ontario-reference').manual().slice(39, 63).join('\n');
 const rules=new Map();
 for (const match of table.matchAll(/^\s*([A-Z]\d{3}[ABC](?:\/C)?)\s+(Yes|No|\?)\s+(Yes|No)\s+(Yes|No)\s*$/gm)) {
   const [,key,...columns]=match;

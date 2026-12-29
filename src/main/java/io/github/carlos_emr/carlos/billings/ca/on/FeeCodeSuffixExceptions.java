@@ -32,10 +32,10 @@ import java.util.stream.Stream;
  * <p>A claim for a B (assistant) or C (anaesthetist) suffix normally counts time units: the
  * Ministry's technical specification requires its number of services to be greater than
  * {@code 01}, and the Fee Schedule Master's B/C columns for such a code hold base units priced at
- * the unit fee, not the amount of one claim. Section 4.11 "Fee Schedule Code Suffix B/C
- * Exceptions" of the MOH Technical Specification for Health Care Systems lists the codes exempt
- * from that rule (see {@code docs/billing/moh-tech-spec-health-care-systems-manual.md}, section
- * 4.11): for these B and C are flat fees of their own, such as the technical (B) and professional
+ * the unit fee, not the amount of one claim. The Ministry lists the exemptions in
+ * <a href="https://files.ontario.ca/moh-tech-spec-health-care-systems-manual-en-2023-06-12.pdf#page=65">section
+ * 4.11 of the Interface to Health Care Systems manual (v6.2)</a>. For these codes B and C
+ * are flat fees of their own, such as the technical (B) and professional
  * (C) components of diagnostic services, so the fee schedule import takes them from the file
  * instead of from the operator's flat per-unit values (#7154 D2).</p>
  *
