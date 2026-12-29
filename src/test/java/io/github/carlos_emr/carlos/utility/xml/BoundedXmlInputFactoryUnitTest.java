@@ -248,7 +248,8 @@ class BoundedXmlInputFactoryUnitTest {
         for (String charset : new String[]{null, "UTF-8"}) {
             var input = split(("<?xml version='1.1' encoding='UTF-8'?>" + content).getBytes(StandardCharsets.UTF_8));
             assertThatThrownBy(() -> BoundedXmlInputFactory.createReader(input, charset))
-                    .isExactlyInstanceOf(XMLStreamException.class).hasMessage("Unsupported XML version");
+                    .isExactlyInstanceOf(BoundedXmlInputFactory.UnsupportedVersionException.class)
+                    .hasMessage("Unsupported XML version");
             assertThat(content.length() - input.available()).isLessThan(16_384);
         }
         // The same text is ordinary XML 1.0.
@@ -268,7 +269,8 @@ class BoundedXmlInputFactoryUnitTest {
         try (var factories = mockStatic(XMLInputFactory.class)) {
             factories.when(XMLInputFactory::newDefaultFactory).thenReturn(factory);
             assertThatThrownBy(() -> BoundedXmlInputFactory.createReader(input))
-                    .isExactlyInstanceOf(XMLStreamException.class).hasMessage("Unsupported XML version");
+                    .isExactlyInstanceOf(BoundedXmlInputFactory.UnsupportedVersionException.class)
+                    .hasMessage("Unsupported XML version");
         }
         verify(parser).close();
         assertThatThrownBy(input::read).isInstanceOf(IOException.class);
